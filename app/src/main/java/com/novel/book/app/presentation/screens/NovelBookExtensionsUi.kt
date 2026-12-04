@@ -1,0 +1,1217 @@
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
+package com.novel.book.app.presentation.screens
+
+import android.content.Intent
+import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AddLink
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.extensions.NovelBookBookItem
+import com.novel.book.app.engine.extensions.NovelBookConfigField
+import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.NovelBookRepo
+import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
+import com.novel.book.app.presentation.clearNovelBookBanner
+import com.novel.book.app.presentation.closeNovelBookExplore
+import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.M3ExpressiveSwitch
+import com.novel.book.app.presentation.components.SectionLabel
+import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.importNovelBookZipUri
+import com.novel.book.app.presentation.installNovelBookRepoItem
+import com.novel.book.app.presentation.loadMoreNovelBookExplore
+import com.novel.book.app.presentation.openStoryDetailFromExplore
+import com.novel.book.app.presentation.openNovelBookExplore
+import com.novel.book.app.presentation.playNovelBookExploreItem
+import com.novel.book.app.presentation.refreshNovelBookRepo
+import com.novel.book.app.presentation.removeNovelBookExtension
+import com.novel.book.app.presentation.removeNovelBookRepo
+import com.novel.book.app.presentation.selectNovelBookCatalogRepo
+import com.novel.book.app.presentation.selectNovelBookExploreTab
+import com.novel.book.app.presentation.setNovelBookCatalogFilter
+import com.novel.book.app.presentation.theme.nbCardShape
+import com.novel.book.app.presentation.theme.nbCardSurface
+import com.novel.book.app.presentation.toggleNovelBookExtension
+import com.novel.book.app.presentation.updateNovelBookConfig
+
+/**
+ * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
+ * directly into the [SettingsExtensionsPage] `LazyColumn`.
+ */
+internal fun LazyListScope.novelbookExtensionsItems(
+    vm: PlayerViewModel,
+    ui: UiState,
+) {
+    val novelbook = ui.novelbook
+
+    item("novelbook_section_label", contentType = "section_label") {
+        Spacer(Modifier.height(6.dp))
+        SectionLabel("Extension Truyện chữ (NovelBook)")
+    }
+
+    if (!novelbook.statusMessage.isNullOrBlank() || !novelbook.errorMessage.isNullOrBlank()) {
+        item("novelbook_banner", contentType = "banner") {
+            NovelBookBannerCard(
+                message = novelbook.errorMessage ?: novelbook.statusMessage.orEmpty(),
+                isError = novelbook.errorMessage != null,
+                onDismiss = { vm.clearNovelBookBanner() },
+            )
+        }
+    }
+
+    item("novelbook_importer", contentType = "importer") {
+        NovelBookImporterCard(vm = vm, ui = ui)
+    }
+
+    if (novelbook.installed.isNotEmpty()) {
+        item("novelbook_installed_header", contentType = "section_label") {
+            SectionLabel("Đã cài đặt (${novelbook.installed.size})")
+        }
+        items(novelbook.installed, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
+            val matchingRepoItem = remember(ext, novelbook.repoItems) {
+                novelbook.repoItems.values.asSequence().flatten()
+                    .firstOrNull { repoItem -> NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem) }
+            }
+            NovelBookInstalledExtensionCard(
+                ext = ext,
+                configValues = novelbook.configValues[ext.id].orEmpty(),
+                repoUpdateItem = matchingRepoItem?.takeIf { it.version > ext.metadata.version },
+                isBusy = matchingRepoItem?.path in novelbook.busyKeys,
+                onToggle = { enabled -> vm.toggleNovelBookExtension(ext.id, enabled) },
+                onExplore = { vm.openNovelBookExplore(ext) },
+                onUpdate = { matchingRepoItem?.let { vm.installNovelBookRepoItem(it) } },
+                onSaveConfig = { values -> vm.updateNovelBookConfig(ext.id, values) },
+                onDelete = { vm.removeNovelBookExtension(ext.id) },
+            )
+        }
+    }
+
+    if (novelbook.repos.isNotEmpty()) {
+        novelbookReposCatalogItems(vm = vm, ui = ui)
+    }
+}
+
+@Composable
+private fun NovelBookBannerCard(
+    message: String,
+    isError: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val container = if (isError) cs.errorContainer else cs.secondaryContainer
+    val content = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = container,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = content,
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Close, "Đóng", tint = content, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
+    val cs = MaterialTheme.colorScheme
+    val novelbook = ui.novelbook
+    var urlInput by remember { mutableStateOf("") }
+    val busy = novelbook.installingUrl != null
+
+    val zipPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.importNovelBookZipUri(uri)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "Thêm kho hoặc gói Extension",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Text(
+                    "Dán link plugin.json / plugin.zip hoặc chọn tệp .zip",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            TextField(
+                value = urlInput,
+                onValueChange = { urlInput = it },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.55f),
+                    unfocusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.4f),
+                    disabledContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.25f),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                placeholder = {
+                    Text(
+                        "https://.../plugin.json",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                    )
+                },
+                trailingIcon = if (urlInput.isNotBlank()) {
+                    {
+                        IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Close, "Xoá link", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (urlInput.isNotBlank() && !busy) {
+                            vm.addOrDownloadNovelBookUrl(urlInput)
+                        }
+                    },
+                ),
+            )
+
+            if (busy) {
+                if (novelbook.installProgress in 0..100) {
+                    LinearProgressIndicator(
+                        progress = { novelbook.installProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = { vm.addOrDownloadNovelBookUrl(urlInput) },
+                    enabled = !busy && urlInput.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(40.dp),
+                ) {
+                    Text(if (busy) "Đang tải..." else "Tải / Thêm", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+                    },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.height(40.dp),
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Chọn ZIP", maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NovelBookInstalledExtensionCard(
+    ext: NovelBookExtension,
+    configValues: Map<String, String>,
+    repoUpdateItem: NovelBookRepoItem?,
+    isBusy: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onExplore: () -> Unit,
+    onUpdate: () -> Unit,
+    onSaveConfig: (Map<String, String>) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val domain = remember(ext, configValues) { ext.effectiveDomain(configValues) }
+    var showConfigDialog by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ExtensionIconBox(
+                    localIconFile = ext.localIconFile(),
+                    iconUrl = ext.iconUrl,
+                    fallbackLabel = ext.metadata.name,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        ext.metadata.name,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = buildString {
+                        append("v${ext.metadata.version}")
+                        if (domain.isNotBlank()) append(" · $domain")
+                        if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
+                    }
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (ext.metadata.description.isNotBlank()) {
+                        Text(
+                            ext.metadata.description,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                M3ExpressiveSwitch(
+                    checked = ext.enabled,
+                    onCheckedChange = onToggle,
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.4f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!ext.scripts.home.isNullOrBlank() || !ext.scripts.genre.isNullOrBlank()) {
+                    TextButton(
+                        onClick = onExplore,
+                        enabled = ext.enabled && !isBusy,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.Outlined.Explore, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Khám phá", maxLines = 1)
+                    }
+                }
+                if (repoUpdateItem != null) {
+                    TextButton(
+                        onClick = onUpdate,
+                        enabled = !isBusy,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        if (isBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Outlined.Update, null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text("Cập nhật v${repoUpdateItem.version}", maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { showConfigDialog = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Outlined.Tune, "Cấu hình", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Outlined.DeleteOutline, "Xoá extension", tint = cs.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+
+    if (showConfigDialog) {
+        var resolvedFields by remember(ext.id, ext.configFields) { mutableStateOf(ext.configFields) }
+        var loadingFields by remember(ext.id) { mutableStateOf(true) }
+        var loadError by remember(ext.id) { mutableStateOf<String?>(null) }
+        val draft = remember(ext.id, configValues) {
+            mutableStateMapOf<String, String>().apply {
+                for ((k, v) in configValues) put(k, v)
+                for (field in ext.configFields) {
+                    if (!containsKey(field.key)) put(field.key, field.defaultValue)
+                }
+            }
+        }
+        val revealedPasswords = remember(ext.id) { mutableStateMapOf<String, Boolean>() }
+
+        LaunchedEffect(showConfigDialog, ext.id) {
+            loadingFields = true
+            loadError = null
+            runCatching { NovelBookJsEngine.configFields(ext) }
+                .onSuccess { found ->
+                    resolvedFields = found
+                    for (field in found) {
+                        if (!draft.containsKey(field.key)) {
+                            draft[field.key] = configValues[field.key] ?: field.defaultValue
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    loadError = err.message ?: "Không tải được cấu hình của extension."
+                    // Static + scanned fields never need the network/script, keep them usable.
+                    runCatching {
+                        NovelBookConfigDiscovery.fromSettingFiles(ext) +
+                            NovelBookConfigDiscovery.fromScriptScan(ext, ext.configFields.map { it.key }.toSet())
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { extra ->
+                        resolvedFields = (ext.configFields + extra).distinctBy { it.key }
+                        for (field in resolvedFields) {
+                            if (!draft.containsKey(field.key)) draft[field.key] = field.defaultValue
+                        }
+                    }
+                }
+            loadingFields = false
+        }
+
+        AlertDialog(
+            onDismissRequest = { showConfigDialog = false },
+            title = { Text("Cấu hình ${ext.metadata.name}") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (loadingFields) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Đang tải tuỳ chọn cài đặt...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (!loadError.isNullOrBlank()) {
+                        Text(
+                            text = loadError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.error,
+                        )
+                    }
+                    if (!loadingFields && resolvedFields.isEmpty()) {
+                        Text(
+                            text = "Extension không khai báo trường cấu hình nào.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                    for (field in resolvedFields) {
+                        val modeLower = field.mode.trim().lowercase()
+                        val formatLower = field.format.trim().lowercase()
+                        when {
+                            modeLower in setOf("switch", "checkbox", "boolean", "toggle") -> {
+                                val checked = draft[field.key].orEmpty().equals("true", ignoreCase = true) ||
+                                    draft[field.key].orEmpty() == "1"
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(field.title, style = MaterialTheme.typography.bodyMedium)
+                                        if (field.description.isNotBlank()) {
+                                            Text(
+                                                field.description,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    M3ExpressiveSwitch(
+                                        checked = checked,
+                                        onCheckedChange = { draft[field.key] = if (it) "true" else "false" },
+                                    )
+                                }
+                            }
+                            field.options.isNotEmpty() || modeLower == "select" -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(field.title, style = MaterialTheme.typography.labelLarge)
+                                    if (field.description.isNotBlank()) {
+                                        Text(
+                                            field.description,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        val selectedVal = draft[field.key].orEmpty()
+                                        for (opt in field.options) {
+                                            FilterChip(
+                                                selected = selectedVal == opt.value,
+                                                onClick = { draft[field.key] = opt.value },
+                                                label = { Text(opt.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                val isPassword = formatLower == "password" || modeLower == "password" ||
+                                    field.key.contains("pass", ignoreCase = true) ||
+                                    field.key.contains("secret", ignoreCase = true)
+                                val visible = revealedPasswords[field.key] == true
+                                OutlinedTextField(
+                                    value = draft[field.key].orEmpty(),
+                                    onValueChange = { draft[field.key] = it },
+                                    label = { Text(field.title) },
+                                    supportingText = if (field.description.isNotBlank()) {
+                                        { Text(field.description) }
+                                    } else null,
+                                    singleLine = true,
+                                    visualTransformation = if (isPassword && !visible) {
+                                        PasswordVisualTransformation()
+                                    } else {
+                                        VisualTransformation.None
+                                    },
+                                    trailingIcon = if (isPassword) {
+                                        {
+                                            TextButton(onClick = { revealedPasswords[field.key] = !visible }) {
+                                                Text(if (visible) "Ẩn" else "Hiện", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    } else null,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !loadingFields,
+                    onClick = {
+                        onSaveConfig(draft.toMap())
+                        showConfigDialog = false
+                    },
+                ) { Text("Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfigDialog = false }) { Text("Huỷ") }
+            },
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Xoá extension?") },
+            text = { Text("Gỡ bỏ \"${ext.metadata.name}\" và dữ liệu lưu trữ riêng của extension này?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) { Text("Xoá", color = cs.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Huỷ") }
+            },
+        )
+    }
+}
+
+private fun LazyListScope.novelbookReposCatalogItems(vm: PlayerViewModel, ui: UiState) {
+    val novelbook = ui.novelbook
+    val activeRepo = novelbook.repos.firstOrNull { it.url == novelbook.catalogRepoUrl } ?: novelbook.repos.firstOrNull()
+    val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
+    val filterQuery = novelbook.catalogFilterQuery
+    val k = filterQuery.trim().lowercase()
+    val filteredItems = if (k.isBlank()) {
+        rawItems
+    } else {
+        rawItems.filter {
+            it.name.lowercase().contains(k) ||
+                it.author.lowercase().contains(k) ||
+                it.source.lowercase().contains(k) ||
+                it.description.lowercase().contains(k)
+        }
+    }
+
+    item("novelbook_repos_header", contentType = "section_label") {
+        SectionLabel("Kho Extension (${novelbook.repos.size})")
+    }
+
+    if (novelbook.repos.size > 1) {
+        item("novelbook_repo_tabs", contentType = "repo_tabs") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(novelbook.repos, key = { "tab_${it.url}" }, contentType = { "repo_tab" }) { repo ->
+                    val selected = repo.url == activeRepo?.url
+                    FilterChip(
+                        selected = selected,
+                        onClick = { vm.selectNovelBookCatalogRepo(repo.url) },
+                        label = { Text(repo.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = if (selected) {
+                            { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
+                        } else null,
+                    )
+                }
+            }
+        }
+    }
+
+    if (activeRepo != null) {
+        item("novelbook_repo_card_${activeRepo.url}", contentType = "repo_header") {
+            NovelBookRepoHeaderCard(
+                repo = activeRepo,
+                busy = activeRepo.url in novelbook.busyKeys,
+                onRefresh = { vm.refreshNovelBookRepo(activeRepo.url) },
+                onRemove = { vm.removeNovelBookRepo(activeRepo.url) },
+            )
+        }
+    }
+
+    if (rawItems.size >= 5) {
+        item("novelbook_repo_filter", contentType = "repo_filter") {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { vm.setNovelBookCatalogFilter(it) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                placeholder = { Text("Lọc ${rawItems.size} extension trong kho...") },
+                trailingIcon = if (filterQuery.isNotBlank()) {
+                    {
+                        IconButton(onClick = { vm.setNovelBookCatalogFilter("") }) {
+                            Icon(Icons.Filled.Close, "Xoá lọc")
+                        }
+                    }
+                } else null,
+            )
+        }
+    }
+
+    if (filteredItems.isEmpty()) {
+        item("novelbook_repo_empty", contentType = "empty") {
+            val cs = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = cs.surfaceContainerLow,
+            ) {
+                Text(
+                    if (rawItems.isEmpty()) "Kho chưa có extension truyện chữ nào."
+                    else "Không tìm thấy extension khớp \"$filterQuery\".",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    } else {
+        itemsIndexed(
+            items = filteredItems,
+            key = { index, item -> "repo_item_${activeRepo?.url}_${index}_${item.path}" },
+            contentType = { _, _ -> "repo_item" },
+        ) { _, item ->
+            val installedMatch = novelbook.installed.firstOrNull { ext ->
+                NovelBookExtensionPolicy.matchesRepoItem(ext, item)
+            }
+            val itemError = novelbook.itemErrors[item.path]
+            val sameHostAlternatives = remember(rawItems, item, itemError, novelbook.itemErrors) {
+                val host = NovelBookExtensionPolicy.normalizeHost(item.source)
+                if (host.isBlank() || !itemError.isNovelBookEncryptionError()) {
+                    emptyList()
+                } else {
+                    rawItems.asSequence()
+                        .filter { other ->
+                            other.path != item.path &&
+                                NovelBookExtensionPolicy.normalizeHost(other.source) == host &&
+                                (novelbook.itemErrors[other.path]?.let {
+                                    !it.isNovelBookEncryptionError() && "HTTP 404" !in it
+                                } != false)
+                        }
+                        .map { "${it.name} v${it.version}" + if (it.author.isNotBlank()) " (${it.author})" else "" }
+                        .take(2)
+                        .toList()
+                }
+            }
+            NovelBookRepoCatalogItemRow(
+                item = item,
+                installed = installedMatch,
+                busy = item.path in novelbook.busyKeys,
+                errorText = itemError,
+                alternativeNames = sameHostAlternatives,
+                onInstall = { vm.installNovelBookRepoItem(item) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NovelBookRepoHeaderCard(
+    repo: NovelBookRepo,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nbCardSurface(shape = RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(repo.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val filteredOut = (repo.totalCatalogCount - repo.itemCount).coerceAtLeast(0)
+            val summary = buildString {
+                append("${repo.itemCount} truyện chữ")
+                if (filteredOut > 0) append(" · đã ẩn $filteredOut mục khác")
+            }
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onRefresh, enabled = !busy) {
+            if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.Refresh, "Làm mới kho", tint = cs.primary)
+        }
+        IconButton(onClick = onRemove, enabled = !busy) {
+            Icon(Icons.Outlined.DeleteOutline, "Xoá kho", tint = cs.error)
+        }
+    }
+}
+
+@Composable
+private fun NovelBookRepoCatalogItemRow(
+    item: NovelBookRepoItem,
+    installed: NovelBookExtension?,
+    busy: Boolean,
+    errorText: String?,
+    alternativeNames: List<String>,
+    onInstall: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val needsUpdate = installed != null && item.version > installed.metadata.version
+    val upToDate = installed != null && !needsUpdate
+    val sourceHost = remember(item.source) { NovelBookExtensionPolicy.normalizeHost(item.source) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nbCardSurface(shape = RoundedCornerShape(18.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExtensionIconBox(
+                localIconFile = installed?.localIconFile(),
+                iconUrl = item.icon,
+                fallbackLabel = item.name,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(
+                        "v${item.version}",
+                        item.author.takeIf { it.isNotBlank() },
+                        sourceHost.takeIf { it.isNotBlank() },
+                        item.locale.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.description.isNotBlank()) {
+                    Text(
+                        item.description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (upToDate) {
+                Surface(
+                    shape = CircleShape,
+                    color = cs.secondaryContainer,
+                    contentColor = cs.onSecondaryContainer,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Filled.Check, null, modifier = Modifier.size(14.dp))
+                        Text("Đã cài", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else if (!errorText.isNullOrBlank() && !busy) {
+                val errLabel = when {
+                    errorText.isNovelBookEncryptionError() -> "Lỗi giải mã"
+                    "HTTP 404" in errorText -> "Link 404"
+                    else -> "Thử lại"
+                }
+                FilledTonalButton(
+                    onClick = onInstall,
+                    shape = CircleShape,
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                        containerColor = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Outlined.ErrorOutline, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(errLabel, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onInstall,
+                    enabled = !busy,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (needsUpdate) "Cập nhật" else "Tải", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        if (!errorText.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = cs.errorContainer.copy(alpha = 0.72f),
+            ) {
+                val hint = if (alternativeNames.isNotEmpty()) {
+                    "$errorText\nCó thể thử bản khác cùng web: ${alternativeNames.joinToString(", ")}"
+                } else {
+                    errorText
+                }
+                Text(
+                    text = hint,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onErrorContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionIconBox(
+    localIconFile: java.io.File?,
+    iconUrl: String,
+    fallbackLabel: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val model: Any? = localIconFile ?: iconUrl.takeIf { it.startsWith("https://") }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cs.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(model)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = fallbackLabel,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+        } else {
+            Icon(Icons.Outlined.Extension, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Interactive category & home feed browser modal for any installed NovelBook text-novel extension.
+ */
+@Composable
+fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
+    val novelbook = ui.novelbook
+    val ext = novelbook.exploreExt ?: return
+    val cs = MaterialTheme.colorScheme
+    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
+    val allTabs = remember(novelbook.exploreTabs, novelbook.exploreGenreTabs) {
+        novelbook.exploreTabs + novelbook.exploreGenreTabs
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { vm.closeNovelBookExplore() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = cs.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        ext.metadata.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        ext.effectiveDomain().ifBlank { ext.metadata.source },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { vm.closeNovelBookExplore() }) {
+                    Icon(Icons.Filled.Close, "Đóng")
+                }
+            }
+
+            if (allTabs.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(allTabs, key = { "${it.script}|${it.input}|${it.title}" }, contentType = { "explore_tab" }) { tab ->
+                        val selected = tab == novelbook.exploreSelectedTab
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.selectNovelBookExploreTab(tab) },
+                            label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
+                            } else null,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = cs.outlineVariant)
+            Spacer(Modifier.height(10.dp))
+
+            when {
+                novelbook.exploreLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+                novelbook.exploreError != null && novelbook.exploreItems.isEmpty() -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            novelbook.exploreError,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                        )
+                        novelbook.exploreSelectedTab?.let { curTab ->
+                            OutlinedButton(
+                                onClick = { vm.selectNovelBookExploreTab(curTab) },
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                            ) {
+                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Thử lại")
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        itemsIndexed(novelbook.exploreItems, key = { index, it -> "$index:${it.link}" }, contentType = { _, _ -> "explore_item" }) { _, item ->
+                            ExploreBookRow(
+                                item = item,
+                                opening = ui.webOpeningUrl == item.link,
+                                onClick = { vm.openStoryDetailFromExplore(item, novelbook.exploreExt) },
+                                onPlay = { vm.playNovelBookExploreItem(item) },
+                            )
+                        }
+                        if (!novelbook.exploreNextPage.isNullOrBlank()) {
+                            item("load_more", contentType = "load_more") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { vm.loadMoreNovelBookExplore() },
+                                        enabled = !novelbook.exploreLoadingMore,
+                                        shape = CircleShape,
+                                    ) {
+                                        if (novelbook.exploreLoadingMore) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(if (novelbook.exploreLoadingMore) "Đang tải..." else "Tải thêm")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreBookRow(
+    item: NovelBookBookItem,
+    opening: Boolean,
+    onPlay: () -> Unit,
+    onClick: () -> Unit = onPlay,
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = nbCardShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nbCardSurface(shape = shape)
+            .clip(shape)
+            .noGrayClick(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CoverArt(
+            colorHex = "#2B5B84",
+            imageUrl = item.cover,
+            modifier = Modifier.size(width = 52.dp, height = 72.dp),
+            corner = 10.dp,
+            label = item.name,
+            sizeHintPx = 160,
+            fallbackKey = item.link,
+            shape = RoundedCornerShape(10.dp),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.description.isNotBlank()) {
+                Text(
+                    item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.tag.isNotBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = cs.primaryContainer.copy(alpha = 0.7f),
+                    contentColor = cs.onPrimaryContainer,
+                ) {
+                    Text(
+                        item.tag,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (opening) {
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.PlayArrow, "Nghe ngay", tint = cs.primary)
+            }
+        }
+    }
+}
+
+private fun String?.isNovelBookEncryptionError(): Boolean =
+    this != null && (
+        "encrypt=true" in this ||
+            "mã hoá" in this ||
+            "mã hóa" in this ||
+            "giải mã" in this ||
+            "giai ma" in this
+    )

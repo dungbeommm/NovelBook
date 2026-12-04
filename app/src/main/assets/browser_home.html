@@ -41,7 +41,8 @@
         --md-sys-color-surface-container-highest: #e3e1e6;
         --md-sys-color-outline: #777680;
         --md-sys-color-outline-variant: #c7c5d0;
-        --md-sys-elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.08), 0px 1px 2px 0px rgba(0, 0, 0, 0.15);
+        --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+            --md-sys-elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.08), 0px 1px 2px 0px rgba(0, 0, 0, 0.15);
       }
 
       html.dark {
@@ -475,7 +476,7 @@
     <div class="app-layout">
       <!-- Status -->
       <div class="status">
-        <span id="resultsCount"><strong>73</strong> nguồn</span>
+        <span id="resultsCount"><strong>297</strong> nguồn</span>
         <div class="status-actions">
           <button type="button" id="themeToggleBtn" class="theme-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
             <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -502,22 +503,66 @@
 
     <script>
       const RAW_SOURCES = [
-        "aatruyen.net", "aztruyen.top", "dammy.cc", "dammy.me", "dichngay.com", "docfull.vip",
-        "docln.sbs", "dualeotruyenfull.net", "eviehouse.wordpress.com", "gaumeoteam.com",
-        "happypineappleee.wordpress.com", "hatduahau.com", "hongngucoc.wordpress.com", "inkitt.com",
-        "khotruyenchu.fun", "kyhuyen.com", "linhdi.vn", "ln.hako.vn", "lovetruyen.pro",
-        "metruyenhot.me", "metruyensangtac.com", "mongtruyen.com",
-        "navyteams.com", "nhatruyen.site", "noveltoon.mobi", "noveltoon.vn", "ntruyen.lat",
-        "phamvuc.com", "plnovel.com", "sangtacviet.xyz", "tacgiaviet.com", "teamtruyen.com",
-        "teenfic.net", "thungtruyen.com", "tienvuc.top", "tieuthuyet.vn", "tieuthuyetmang.com",
-        "truyen-h.com", "truyenchu.net", "truyencn.com", "truyendich.store", "truyendichai.top",
-        "truyenflow.com", "truyenfull.live", "truyenh.top", "truyenhdc.com", "truyenhoan.com",
-        "truyennet.org", "truyentronbo.com", "valvrareteam.net", "vietnamthuquan.eu",
-        "vivutruyen.net", "wattpad.com", "webnovel.com", "webnovel.vn", "webtruyendich.com",
-        "wikicv.org", "wikidichvn.com", "wuxiaworld.com", "www.chivi.app", "www.lacatruyen.vip",
-        "www.loppytoon.com", "www.metruyenchuvn.com", "www.msvtruyen.com", "www.sitruyencv.com",
-        "www.sstruyen.net", "www.truyencom.com", "www.truyenmoikk.com", "www.truyenyy.co",
-        "www.tvtruyen.com", "www.wattpad.com", "xtruyen.net", "zingtruyen.store"
+        "101kks.com", "17bqg.com", "8a8.bqg603.cc", "aatruyen.net", "akaytruyen.com",
+        "akirasaka.wordpress.com", "anhduongvinhcuu.wordpress.com", "www.anystories.app/id", "apexnovelhub.com", "apptruyenchu.pro",
+        "archtranslation.com", "asphodel5.wordpress.com", "asura.com.vn", "asurascans.com", "aztruyen.top",
+        "bachbon.wordpress.com", "bachngocsach.me", "www.baka-tsuki.org", "bdebooks.com", "bettertranslation9.wordpress.com",
+        "beyonder.pages.dev", "bhttv.top", "www.bientruyen.com", "bintruyen.de", "biquge.tw",
+        "blhvip.vn", "cabietleocay.com", "capngagiangson.wordpress.com", "cavienchienchao.wordpress.com", "caytruyen.site",
+        "ceritasilat-novel.blogspot.com", "cherryhouse8.wordpress.com", "chiasetruyen.net", "www.chivi.app", "chuyenmahoangez.com",
+        "comnguoinovel.com", "conduongbachu.com", "dainhukysutoanthu.wordpress.com", "dammy.cc", "dammy.me",
+        "dammythuquan.com", "dammyy.cc", "dasactruyen.com", "daunonchaycanh.wordpress.com", "davulacam.info",
+        "dichngay.com", "dichnovel.com", "dichtienghoa.net", "docfull.vip", "docln.sbs",
+        "docsach.info", "doctruyenai.com", "docvip.net", "dramascript-id.blogspot.com", "dualeotruyenfull.net",
+        "www.empirenovel.com", "en.novelcool.com", "etruyen.online", "eviehouse.wordpress.com", "www.fanfiction.net",
+        "www.fanmtl.com", "fictionzone.net", "www.fizzo.org", "fliphtml5.com", "flybirdyyfly.wordpress.com",
+        "forums.spacebattles.com", "freewebnovel.com", "gaumeoteam.com", "gocxinhh.com", "www.goodnovel.com",
+        "gumengsworld.wordpress.com", "guniangxingmei.wordpress.com", "www.gutenberg.org", "gwp.id", "hachoangdaide.online",
+        "haebalagi1306.wordpress.com", "hangtruyenchu.com", "happypineappleee.wordpress.com", "hatduahau.com", "home.tunwalai.com",
+        "hongngucoc.wordpress.com", "hostednovel.com", "idtruyen.com", "indo-novel.com", "indowebnovel.com",
+        "inkitt.com", "isach.info", "karyakarsa.com", "kenhtruyenfull.com", "khoaitay.cc",
+        "khodocsach.com", "khotruyenchu.fun", "khuanovel.top", "www.kiemhiep.net", "kultuscosmic.com",
+        "kurokochi.wordpress.com", "www.kwikku.com", "kyhuyen.com", "www.lacatruyen.fit", "www.lacatruyen.vip",
+        "lannho.io.vn", "lightnovel.to", "linhdi.vn", "ln.hako.vn", "lnkuro.top",
+        "lohi2.uk", "www.loppytoon.com", "lovetruyen.pro", "luclacnho2810.wordpress.com", "lumostories.com",
+        "m.52ydh.com", "m.cpxs123.cc", "m.fictionpress.com", "m.hetushu.com", "m.tapas.io",
+        "medoctruyen.vn", "medoctruyencv.com", "meeemeowmeoo.wordpress.com", "meionovels.com", "metarikkuhoseki.wordpress.com",
+        "metruyenchu.co", "metruyenchu.com.vn", "www.metruyenchuvn.com", "metruyenchuvn.org", "www.metruyencv.org",
+        "metruyenhot.com", "metruyenhot.me", "metruyenhotvn.com", "metruyensangtac.com", "metruyensangtac.vn",
+        "www.miharinovel.my.id", "monalicebebe.home.blog", "mongdoanvien.wordpress.com", "mongtruyen.com", "monkeydd.com",
+        "monkeydvn.com", "www.msvtruyen.com", "mtl-novel.com", "muahoatrucno.wordpress.com", "mybebabyenqan.netlify.app",
+        "mylifengayhomqua.blogspot.com", "navyteams.com", "ncode.syosetu.com", "nghiatrangduongso97.wordpress.com", "ngontinhtruyen.com.vn",
+        "nhathovameo.wordpress.com", "nhatruyen.site", "novel543.com", "novelarchive.st", "novelbuddy.me",
+        "novelflow.app", "www.novelgo.id", "novelhub.vn", "novelight.net", "novelmulti.com/id",
+        "novelphoenix.com", "noveltoon.mobi", "noveltoon.mobi/id", "noveltoon.vn", "novest.me",
+        "ntruyen.lat", "ocnnlcc.wordpress.com", "online.fliphtml5.com", "page.kakao.com", "www.penana.com",
+        "phamduytung.com", "phamnhantutien.org", "phamvuc.com", "phieutruyen.com", "phithang.com",
+        "pinellia.bestzhufu.com", "plnovel.com", "quarterfull.io", "randomtranslator.com", "readrealms.com",
+        "realmread.com", "reddit.com", "remusworld.wordpress.com", "roadsteami.net", "www.royalroad.com",
+        "sachhayonline.com", "sainokantls.com", "sakuranovel.id", "sangtacviet.xyz", "www.scribblehub.com",
+        "shadowslave.space", "shanghaifantasy.com", "www.sitruyencv.com", "sstruyen.lat", "www.sstruyen.net",
+        "sstruyen.pics", "standardebooks.org", "storya.click", "tacgiaviet.com", "tangthulau.com",
+        "tangthuvien.verbooks.vn", "tangthuvienhd.com", "tcom.blerino.com", "teamtruyen.com", "teenfic.net",
+        "tensurafan.github.io", "thoan.blerino.com", "thungtruyen.com", "thusinh.com", "tienhieplau.vercel.app",
+        "tienvuc.live", "tienvuc.top", "tieuthuyet.vn", "tieuthuyetmang.com", "tinhngoncoc.net",
+        "tobuontruyen.com", "toctruyen.net", "trangtruyenmang.com", "trichtienlau.com", "truyen-h.com",
+        "truyen.net.vn", "truyen.nhanisme.com", "truyen2u.com", "truyen66.com", "truyenc.com",
+        "truyenc.net", "truyenchu.net", "truyencn.com", "www.truyencom.com", "truyencotich.top",
+        "truyendammy.site", "truyendich.fit", "truyendich.space", "truyendich.store", "truyendich.us",
+        "truyendichai.top", "truyendichfull.site", "truyendocviet.shop", "truyendocviet1.shop", "truyenfast.com",
+        "truyenflow.com", "truyenfull.im", "truyenfull.live", "truyenh.top", "truyenhdc.com",
+        "truyenhh.com", "truyenhh3d.com", "truyenhiendai.com", "truyenhoan.com", "www.truyenhoangdung.xyz",
+        "truyenke.com", "truyenmoi.app", "truyenmoi3s.com", "www.truyenmoikk.com", "truyennet.org",
+        "truyennhaong.vn", "truyennova.com", "truyenon.net", "truyentop.one", "truyentronbo.com",
+        "truyenvip.co", "www.truyenyy.co", "truyenzz.net", "trxs.cc", "ttcnovel.online",
+        "tutruyen.us", "www.tvtruyen.com", "www.tvtruyen.space", "twkan.com", "www.uuread.tw",
+        "valvrareteam.net", "vandamphongkhuynh.com", "vietmessenger.com", "vietnamthuquan.eu", "vip.audiotruyenfull.org",
+        "vivutruyen.net", "vnthuquan.org", "wattpad.com", "web.mgnovel.id", "webnovel.com",
+        "webnovel.vn", "webtruyenchu.com", "webtruyendich.com", "wetriedtls.com", "wetruyen.com",
+        "wikicv.org", "wikidichvn.com", "witchculttranslation.com", "worldofrin.wordpress.com", "writer.dek-d.com",
+        "writersdoor.jobssuv.com", "wtr-lab.com", "www.wuxiabox.com", "wuxiaworld.com", "wuxiaworld.site",
+        "xalosach.com", "xemtruyenmoi.com", "xoandichtruyen.com", "xtruyen.net", "xtruyen.vn",
+        "yukiln.com", "zingtruyen.store"
       ];
 
       const TRUYEN_NHAT_SET = new Set([
@@ -527,7 +572,8 @@
       const TRUYEN_ANH_SET = new Set([
         "wattpad.com", "www.wattpad.com", "webnovel.com", "webnovel.vn",
         "wuxiaworld.com", "inkitt.com", "noveltoon.mobi", "noveltoon.vn",
-        "www.loppytoon.com"
+        "www.loppytoon.com",
+        "101kks.com", "apexnovelhub.com", "archtranslation.com", "asurascans.com", "bdebooks.com", "bettertranslation9.wordpress.com", "beyonder.pages.dev", "biquge.tw", "ceritasilat-novel.blogspot.com", "dramascript-id.blogspot.com", "en.novelcool.com", "fictionzone.net", "fliphtml5.com", "forums.spacebattles.com", "freewebnovel.com", "gwp.id", "home.tunwalai.com", "hostednovel.com", "indo-novel.com", "indowebnovel.com", "karyakarsa.com", "kultuscosmic.com", "lightnovel.to", "lumostories.com", "m.fictionpress.com", "m.tapas.io", "meionovels.com", "mtl-novel.com", "novelarchive.st", "novelbuddy.me", "novelflow.app", "novelight.net", "novelmulti.com/id", "novelphoenix.com", "noveltoon.mobi/id", "online.fliphtml5.com", "page.kakao.com", "pinellia.bestzhufu.com", "quarterfull.io", "randomtranslator.com", "readrealms.com", "realmread.com", "reddit.com", "remusworld.wordpress.com", "sainokantls.com", "sakuranovel.id", "shadowslave.space", "shanghaifantasy.com", "standardebooks.org", "tensurafan.github.io", "web.mgnovel.id", "wetriedtls.com", "witchculttranslation.com", "writer.dek-d.com", "writersdoor.jobssuv.com", "wtr-lab.com", "wuxiaworld.site", "www.anystories.app/id", "www.empirenovel.com", "www.fanmtl.com", "www.fizzo.org", "www.goodnovel.com", "www.gutenberg.org", "www.kwikku.com", "www.miharinovel.my.id", "www.novelgo.id", "www.penana.com", "www.royalroad.com", "www.scribblehub.com", "www.wuxiabox.com", "www.wuxiaworld.com"
       ]);
 
       const TRUYEN_VIET_SET = new Set([
@@ -607,12 +653,12 @@
       function handleLogoError(img, domain, letter) {
         if (!img.dataset.ddg) {
           img.dataset.ddg = "1";
-          img.src = `https://icons.duckduckgo.com/ip3/${domain}.ico`;
+          img.src = `https://icons.duckduckgo.com/ip3/${String(domain).split('/')[0]}.ico`;
           return;
         }
         if (!img.dataset.direct) {
           img.dataset.direct = "1";
-          img.src = `https://${domain}/favicon.ico`;
+          img.src = `https://${String(domain).split('/')[0]}/favicon.ico`;
           return;
         }
         img.style.display = "none";

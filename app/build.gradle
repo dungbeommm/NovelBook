@@ -5,20 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "vn.tramtruyen.reader"
-    dynamicFeatures = [":gecko"]
-
-    // Keep resources in each master APK for sideloading. Native libraries can
-    // stay in the master APK or move to a separate ABI split.
-    def standaloneGeckoSplit = providers.gradleProperty("standaloneGeckoSplit").map { it.toBoolean() }.getOrElse(false)
-    def splitGeckoByAbi = providers.gradleProperty("splitGeckoByAbi").map { it.toBoolean() }.getOrElse(false)
-    if (standaloneGeckoSplit || splitGeckoByAbi) {
-        bundle {
-            abi { enableSplit = !standaloneGeckoSplit }
-            density { enableSplit = false }
-            language { enableSplit = false }
-        }
-    }
+    namespace = "com.novel.book.app"
     compileSdk = 36
 
     // Release signing is supplied only by local/GitHub environment variables.
@@ -37,23 +24,32 @@ android {
 
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
-        applicationId = "com.novel.reader.app"
+        applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 149
-        versionName = "0.11"
-        resValue "string", "web_parser_bundle_download_url",
-            providers.gradleProperty("webParserBundleUrl").getOrElse(
-                "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/parsers/WebParser.json"
-            )
+        versionCode = 150
+        versionName = "0.12"
         resValue "string", "adblock_extension_download_url",
             providers.gradleProperty("adblockExtensionUrl").getOrElse(
                 "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/extensions/adblock/AdBlockExtension.json"
             )
+        resValue "string", "google_web_client_id",
+            providers.gradleProperty("googleWebClientId")
+                .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
+                .getOrElse("")
+        def googleOAuthClientId = providers.gradleProperty("googleOAuthClientId")
+            .orElse(providers.environmentVariable("GOOGLE_OAUTH_CLIENT_ID"))
+            .getOrElse("")
+        def googleOAuthRedirectScheme = googleOAuthClientId.endsWith(".apps.googleusercontent.com")
+            ? ("com.googleusercontent.apps." + googleOAuthClientId.replace(".apps.googleusercontent.com", ""))
+            : "com.novel.book.app"
+        resValue "string", "google_oauth_client_id", googleOAuthClientId
+        resValue "string", "google_oauth_redirect_scheme", googleOAuthRedirectScheme
+        manifestPlaceholders = [googleOAuthRedirectScheme: googleOAuthRedirectScheme]
         vectorDrawables { useSupportLibrary = true }
         // Chi giu tieng Viet + Anh: bot vai tram file resource -> tra cuu
         // resource nhanh hon va APK nhe hon.
-        resConfigs "vi", "en"
+        resourceConfigurations += ["vi", "en"]
         ndk {
             // Chỉ đóng gói native arm64-v8a cho APK gọn và đúng mục tiêu thiết bị mới.
             abiFilters providers.gradleProperty("readerAbi").getOrElse("arm64-v8a")
@@ -73,12 +69,10 @@ android {
 
     buildTypes {
         debug {
-            // Giữ cùng applicationId com.novel.reader.app cho debug và release.
+            // Giữ cùng applicationId com.novel.book.app cho debug và release.
         }
         release {
             debuggable = false
-            jniDebuggable = false
-            zipAlignEnabled = true
             minifyEnabled = optimizeRelease
             shrinkResources = optimizeRelease
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
@@ -122,8 +116,7 @@ dependencies {
     implementation project(":tts:Korva")
     implementation "com.linkedin.dexmaker:dexmaker:2.28.6"
     implementation "com.google.guava:guava:33.3.1-android"
-    implementation "com.google.android.play:feature-delivery:2.1.0"
-    // ---- Backend (Kotlin: scraper, HTTP, TTS cloud, WebView, MediaSession) ----
+    // ---- Backend (Kotlin: HTTP, QuickJS NovelBook, TTS cloud, WebView, MediaSession) ----
     implementation "androidx.core:core-ktx:1.18.0"
     implementation "androidx.activity:activity-ktx:1.13.0"
     implementation "androidx.webkit:webkit:1.15.0"          // dung boi ProxyManager + headless scraper
@@ -131,8 +124,10 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
+    implementation "io.github.dokar3:quickjs-kt:1.0.15"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
     implementation "com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0"
+    implementation "com.google.android.gms:play-services-cronet:18.1.0"
     // ---- Giao dien Jetpack Compose (Material 3, thay hoan toan WebView) ----
     def composeBom = platform("androidx.compose:compose-bom:2026.05.01")
     implementation composeBom
@@ -149,19 +144,37 @@ dependencies {
     // Dynamic color (Material You / Monet) + tai anh bia
     implementation "com.materialkolor:material-kolor:4.1.1"
     implementation "io.coil-kt:coil-compose:2.7.0"
+    // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
+    implementation "io.github.kyant0:backdrop:1.0.6"
     // Trich mau chu dao tu anh bia (nguon mau cho ca giao dien)
     implementation "androidx.palette:palette-ktx:1.0.0"
 
     // Luu cai dat (theme, giong doc...) — DataStore
     implementation "androidx.datastore:datastore-preferences:1.2.1"
 
+    // Native Google Sign-In (Credential Manager + Google ID), Drive AuthorizationClient & fallback Account Picker
+    implementation "androidx.credentials:credentials:1.5.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.5.0"
+    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+    implementation "com.google.android.gms:play-services-auth:21.3.0"
+    implementation "androidx.browser:browser:1.8.0"
+    implementation "com.google.android.gms:play-services-base:18.7.2"
+
     // Cai ho so khoi dong (baseline profile) tren Android 7-11, noi he thong
     // khong tu doc ho so trong APK.
     implementation "androidx.profileinstaller:profileinstaller:1.4.1"
 
     testImplementation "junit:junit:4.13.2"
+    testImplementation "com.squareup.okhttp3:mockwebserver:5.4.0"
+    testImplementation "io.github.dokar3:quickjs-kt-jvm:1.0.15"
 
     debugImplementation "androidx.compose.ui:ui-tooling"
+}
+
+configurations.configureEach { cfg ->
+    if (cfg.name.endsWith("UnitTestCompileClasspath") || cfg.name.endsWith("UnitTestRuntimeClasspath")) {
+        cfg.exclude(group: "io.github.dokar3", module: "quickjs-kt-android")
+    }
 }
 
 // Compatibility for AndroidIDE/older IDE importers that still request this

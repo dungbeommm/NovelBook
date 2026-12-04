@@ -1,0 +1,444 @@
+package com.novel.book.app.presentation
+
+import android.net.Uri
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import com.novel.book.app.engine.extensions.NovelBookBookItem
+import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookExtensionInstaller
+import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookTab
+import com.novel.book.app.model.WebSearchHit
+
+fun PlayerViewModel.clearNovelBookBanner() {
+    updateUiState {
+        it.copy(novelbook = it.novelbook.copy(statusMessage = null, errorMessage = null))
+    }
+}
+
+fun PlayerViewModel.selectNovelBookCatalogRepo(repoUrl: String) {
+    updateUiState { it.copy(novelbook = it.novelbook.copy(catalogRepoUrl = repoUrl)) }
+}
+
+fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
+    updateUiState { it.copy(novelbook = it.novelbook.copy(catalogFilterQuery = query)) }
+}
+
+fun PlayerViewModel.openSettingsRoute(route: String) {
+    updateUiState {
+        it.copy(
+            currentTab = com.novel.book.app.model.Tab.SETTINGS,
+            isPlayerOpen = false,
+            sheet = null,
+            pasteOpen = false,
+            pendingSettingsRoute = route,
+        )
+    }
+}
+
+fun PlayerViewModel.openExtensionsSettings() {
+    openSettingsRoute(com.novel.book.app.presentation.screens.SettingsRoute.EXTENSIONS)
+}
+
+fun PlayerViewModel.consumePendingSettingsRoute() {
+    updateUiState { it.copy(pendingSettingsRoute = null) }
+}
+
+fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
+    val clean = rawUrl.trim()
+    if (clean.isBlank()) return
+    if (ui.value.novelbook.installingUrl != null) return
+    launchIo {
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    installingUrl = clean,
+                    installProgress = -1,
+                    statusMessage = null,
+                    errorMessage = null,
+                )
+            )
+        }
+        runCatching {
+            NovelBookExtensionInstaller.addOrInstallFromUrl(appCtx(), clean) { pct ->
+                updateUiState {
+                    it.copy(novelbook = it.novelbook.copy(installProgress = pct))
+                }
+            }
+        }.onSuccess { outcome ->
+            refreshExtensionStatus()
+            reloadWebSearchSources()
+            val msg = when (outcome) {
+                is NovelBookExtensionInstaller.InstallOutcome.RepoSynced -> buildString {
+                    append("Đã thêm kho \"${outcome.repo.name}\" (${outcome.items.size} extension truyện chữ)")
+                    if (outcome.skippedNonNovelCount > 0) {
+                        append(" · đã lọc ${outcome.skippedNonNovelCount} mục không phải truyện chữ")
+                    }
+                }
+                is NovelBookExtensionInstaller.InstallOutcome.ExtensionInstalled ->
+                    "Đã cài extension \"${outcome.extension.metadata.name}\" (v${outcome.extension.metadata.version})"
+            }
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        statusMessage = msg,
+                        errorMessage = null,
+                    )
+                )
+            }
+        }.onFailure { err ->
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        errorMessage = err.message ?: "Không tải được từ liên kết này.",
+                    )
+                )
+            }
+        }
+    }
+}
+
+fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
+    if (ui.value.novelbook.installingUrl != null) return
+    launchIo {
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    installingUrl = "Tệp ZIP cục bộ",
+                    installProgress = -1,
+                    statusMessage = null,
+                    errorMessage = null,
+                )
+            )
+        }
+        runCatching {
+            val stream = appCtx().contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Không mở được tệp ZIP đã chọn.")
+            stream.use { input ->
+                NovelBookExtensionInstaller.installFromZipStream(appCtx(), input, uri.toString())
+            }
+        }.onSuccess { ext ->
+            refreshExtensionStatus()
+            reloadWebSearchSources()
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        statusMessage = "Đã cài extension \"${ext.metadata.name}\" (v${ext.metadata.version})",
+                        errorMessage = null,
+                    )
+                )
+            }
+        }.onFailure { err ->
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        errorMessage = err.message ?: "Không cài được gói ZIP.",
+                    )
+                )
+            }
+        }
+    }
+}
+
+fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
+    launchIo {
+        val prevPaths = ui.value.novelbook.repoItems[repoUrl].orEmpty().mapTo(HashSet()) { it.path }
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    busyKeys = it.novelbook.busyKeys + repoUrl,
+                    itemErrors = it.novelbook.itemErrors - prevPaths,
+                    errorMessage = null,
+                )
+            )
+        }
+        runCatching {
+            NovelBookExtensionInstaller.refreshRepo(appCtx(), repoUrl)
+        }.onSuccess { synced ->
+            val snapshot = NovelBookExtensionStore.snapshot()
+            val newPaths = synced.items.mapTo(HashSet()) { it.path }
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        repos = snapshot.repos,
+                        repoItems = snapshot.repoItems,
+                        busyKeys = it.novelbook.busyKeys - repoUrl,
+                        itemErrors = it.novelbook.itemErrors - prevPaths - newPaths,
+                        statusMessage = "Đã làm mới kho \"${synced.repo.name}\" (${synced.items.size} truyện chữ)",
+                    )
+                )
+            }
+            refreshExtensionStatus()
+        }.onFailure { err ->
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        busyKeys = it.novelbook.busyKeys - repoUrl,
+                        errorMessage = err.message ?: "Không làm mới được kho.",
+                    )
+                )
+            }
+        }
+    }
+}
+
+fun PlayerViewModel.removeNovelBookRepo(repoUrl: String) {
+    launchIo {
+        NovelBookExtensionStore.init(appCtx())
+        NovelBookExtensionStore.removeRepo(repoUrl)
+        refreshExtensionStatus()
+    }
+}
+
+fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
+    val itemKey = item.path
+    if (itemKey in ui.value.novelbook.busyKeys) return
+    launchIo {
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    busyKeys = it.novelbook.busyKeys + itemKey,
+                    itemErrors = it.novelbook.itemErrors - itemKey,
+                    statusMessage = null,
+                    errorMessage = null,
+                )
+            )
+        }
+        runCatching {
+            NovelBookExtensionInstaller.installRepoItem(appCtx(), item)
+        }.onSuccess { ext ->
+            val snapshot = NovelBookExtensionStore.snapshot()
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installed = snapshot.installed,
+                        configValues = snapshot.configValues,
+                        busyKeys = it.novelbook.busyKeys - itemKey,
+                        itemErrors = it.novelbook.itemErrors - itemKey,
+                        statusMessage = "Đã cài \"${ext.metadata.name}\" (v${ext.metadata.version})",
+                    )
+                )
+            }
+            refreshExtensionStatus()
+            reloadWebSearchSources()
+        }.onFailure { err ->
+            val reason = err.message?.takeIf { it.isNotBlank() }
+                ?: "Tải extension \"${item.name}\" thất bại."
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        busyKeys = it.novelbook.busyKeys - itemKey,
+                        itemErrors = it.novelbook.itemErrors + (itemKey to reason),
+                        errorMessage = "${item.name}: $reason",
+                    )
+                )
+            }
+        }
+    }
+}
+
+fun PlayerViewModel.toggleNovelBookExtension(id: String, enabled: Boolean) {
+    launchIo {
+        NovelBookExtensionStore.init(appCtx())
+        NovelBookExtensionStore.setEnabled(id, enabled)
+        refreshExtensionStatus()
+        reloadWebSearchSources()
+    }
+}
+
+fun PlayerViewModel.removeNovelBookExtension(id: String) {
+    launchIo {
+        NovelBookExtensionStore.init(appCtx())
+        val name = NovelBookExtensionStore.findById(id)?.metadata?.name ?: id
+        NovelBookExtensionStore.removeExtension(id)
+        refreshExtensionStatus()
+        reloadWebSearchSources()
+        updateUiState {
+            it.copy(novelbook = it.novelbook.copy(statusMessage = "Đã xoá extension \"$name\""))
+        }
+    }
+}
+
+fun PlayerViewModel.updateNovelBookConfig(id: String, values: Map<String, String>) {
+    launchIo {
+        NovelBookExtensionStore.init(appCtx())
+        NovelBookExtensionStore.setConfigValues(id, values)
+        refreshExtensionStatus()
+        updateUiState {
+            it.copy(novelbook = it.novelbook.copy(statusMessage = "Đã lưu cấu hình extension"))
+        }
+    }
+}
+
+fun PlayerViewModel.openNovelBookExplore(ext: NovelBookExtension) {
+    exploreJob?.cancel()
+    updateUiState {
+        it.copy(
+            novelbook = it.novelbook.copy(
+                exploreExt = ext,
+                exploreTabs = emptyList(),
+                exploreGenreTabs = emptyList(),
+                exploreSelectedTab = null,
+                exploreItems = emptyList(),
+                exploreNextPage = null,
+                exploreLoading = true,
+                exploreLoadingMore = false,
+                exploreError = null,
+            )
+        )
+    }
+    exploreJob = launchIoJob {
+        runCatching {
+            coroutineScope {
+                val homeDef = async { runCatching { NovelBookJsEngine.home(ext) }.getOrDefault(emptyList()) }
+                val genreDef = async { runCatching { NovelBookJsEngine.genre(ext) }.getOrDefault(emptyList()) }
+                homeDef.await() to genreDef.await()
+            }
+        }.onSuccess { (homeTabs, genreTabs) ->
+            if (currentUi().novelbook.exploreExt?.id != ext.id) return@onSuccess
+            val firstTab = homeTabs.firstOrNull() ?: genreTabs.firstOrNull()
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        exploreTabs = homeTabs,
+                        exploreGenreTabs = genreTabs,
+                        exploreSelectedTab = firstTab,
+                        exploreLoading = firstTab != null,
+                        exploreError = if (firstTab == null) "Extension này chưa có mục Khám phá (home/genre)." else null,
+                    )
+                )
+            }
+            if (firstTab != null) loadExploreTabPage(ext, firstTab, page = "", append = false)
+        }.onFailure { err ->
+            if (currentUi().novelbook.exploreExt?.id != ext.id) return@onFailure
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        exploreLoading = false,
+                        exploreError = err.message ?: "Không tải được danh mục của extension.",
+                    )
+                )
+            }
+        }
+    }
+}
+
+fun PlayerViewModel.closeNovelBookExplore() {
+    exploreJob?.cancel()
+    exploreJob = null
+    updateUiState {
+        it.copy(
+            novelbook = it.novelbook.copy(
+                exploreExt = null,
+                exploreTabs = emptyList(),
+                exploreGenreTabs = emptyList(),
+                exploreSelectedTab = null,
+                exploreItems = emptyList(),
+                exploreNextPage = null,
+                exploreLoading = false,
+                exploreLoadingMore = false,
+                exploreError = null,
+            )
+        )
+    }
+}
+
+fun PlayerViewModel.selectNovelBookExploreTab(tab: NovelBookTab) {
+    val ext = currentUi().novelbook.exploreExt ?: return
+    exploreJob?.cancel()
+    updateUiState {
+        it.copy(
+            novelbook = it.novelbook.copy(
+                exploreSelectedTab = tab,
+                exploreItems = emptyList(),
+                exploreNextPage = null,
+                exploreLoading = true,
+                exploreLoadingMore = false,
+                exploreError = null,
+            )
+        )
+    }
+    exploreJob = launchIoJob { loadExploreTabPage(ext, tab, page = "", append = false) }
+}
+
+fun PlayerViewModel.loadMoreNovelBookExplore() {
+    val st = currentUi().novelbook
+    val ext = st.exploreExt ?: return
+    val tab = st.exploreSelectedTab ?: return
+    val nextPage = st.exploreNextPage?.takeIf { it.isNotBlank() } ?: return
+    if (st.exploreLoading || st.exploreLoadingMore) return
+    exploreJob?.cancel()
+    updateUiState {
+        it.copy(novelbook = it.novelbook.copy(exploreLoadingMore = true, exploreError = null))
+    }
+    exploreJob = launchIoJob { loadExploreTabPage(ext, tab, page = nextPage, append = true) }
+}
+
+fun PlayerViewModel.playNovelBookExploreItem(item: NovelBookBookItem) {
+    val ext = currentUi().novelbook.exploreExt
+    val sourceLabel = ext?.effectiveDomain()?.ifBlank { ext.metadata.name }
+        ?: item.host.removePrefix("https://").removePrefix("www.").substringBefore('/')
+    closeNovelBookExplore()
+    playFirstChapter(
+        WebSearchHit(
+            title = item.name,
+            url = item.link,
+            author = item.description,
+            coverUrl = item.cover,
+            source = sourceLabel,
+            extensionId = ext?.id,
+        )
+    )
+}
+
+private suspend fun PlayerViewModel.loadExploreTabPage(
+    ext: NovelBookExtension,
+    tab: NovelBookTab,
+    page: String,
+    append: Boolean,
+) {
+    runCatching {
+        NovelBookJsEngine.browseTab(ext, tab.script, tab.input, page)
+    }.onSuccess { paged ->
+        val cur = currentUi().novelbook
+        if (cur.exploreExt?.id != ext.id || cur.exploreSelectedTab != tab) return@onSuccess
+        val combined = if (append) {
+            (cur.exploreItems + paged.items).distinctBy { it.link }
+        } else {
+            paged.items.distinctBy { it.link }
+        }
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    exploreItems = combined,
+                    exploreNextPage = paged.next,
+                    exploreLoading = false,
+                    exploreLoadingMore = false,
+                    exploreError = if (combined.isEmpty()) "Mục này chưa có truyện." else null,
+                )
+            )
+        }
+    }.onFailure { err ->
+        val cur = currentUi().novelbook
+        if (cur.exploreExt?.id != ext.id || cur.exploreSelectedTab != tab) return@onFailure
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    exploreLoading = false,
+                    exploreLoadingMore = false,
+                    exploreError = err.message ?: "Không tải được danh sách truyện.",
+                )
+            )
+        }
+    }
+}

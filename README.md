@@ -23,9 +23,9 @@
 | 📚 **Đọc truyện trực tuyến** | Duyệt các nguồn truyện, mở chương và lưu tiến độ đọc. |
 | 📖 **Đọc sách EPUB** | Nhập sách EPUB, xem mục lục và tiếp tục đọc chương đang dở. |
 | 🔊 **Nghe truyện** | Phát giọng đọc tổng hợp, nghe khi chuyển ứng dụng và điều khiển từ thông báo Android. |
-| 🗣️ **Giọng đọc ngoại tuyến** | Tải model giọng VBook Piper, ViFast hoặc VieNeu để nghe trên thiết bị. Cần nhập runtime từ tệp `.apks` của VBook. |
+| 🗣️ **Giọng đọc ngoại tuyến** | Tải model giọng đọc AI ngoại tuyến (Piper, ViFast, VieNeu, Korva) để nghe trực tiếp trên thiết bị. |
 | 🎨 **Giao diện Android hiện đại** | Jetpack Compose Material 3, hỗ trợ giao diện sáng và tối. |
-| 🌐 **Nguồn web mở rộng** | Có thể cập nhật bộ phân tích trang và tải module Gecko cho những nguồn cần trình duyệt tương thích. |
+| 🌐 **Nguồn web mở rộng** | Hỗ trợ cài đặt tiện ích mở rộng (extension) và cập nhật bộ lọc chặn quảng cáo. |
 
 ## Tải xuống
 
@@ -37,7 +37,7 @@ Thiết bị cần Android 8.0 trở lên. APK hiện được build cho ARM64.
 
 ## Build
 
-Cần JDK 25, Android SDK 36, Android SDK 37.2 cho module Gecko và Android Build Tools 36.0.0.
+Cần JDK 25, Android SDK 36 và Android Build Tools 36.0.0.
 
 ```bash
 ./gradlew testDebugUnitTest standaloneJavaTests lintDebug assembleDebug
@@ -47,7 +47,7 @@ APK debug xuất tại `app/build/outputs/apk/debug/`. GitHub Actions kiểm tra
 
 ## Cấu trúc mã nguồn
 
-Mã ứng dụng nằm trong `app/src/main/java/vn/tramtruyen/reader`. Ứng dụng dùng `com.novel.reader.app` làm application ID.
+Mã ứng dụng nằm trong `app/src/main/java/com/novel/book/app`. Ứng dụng dùng `com.novel.book.app` làm application ID.
 
 | Gói | Chức năng |
 |---|---|
@@ -55,20 +55,13 @@ Mã ứng dụng nằm trong `app/src/main/java/vn/tramtruyen/reader`. Ứng d�
 | `model` | Dữ liệu truyện, chương, tiến độ và định danh |
 | `engine/sources` | Cấu hình và trích xuất nội dung từ các nguồn web |
 | `engine/ebooks` | Nhập sách và đọc EPUB |
-| `engine/speech` | Giọng đọc trực tuyến, model VBook đã tải và phát âm thanh |
-| `engine/catalog` | Cài đặt và cập nhật bộ phân tích, module Gecko và extension |
+| `engine/speech` | Giọng đọc trực tuyến, model giọng đọc AI ngoại tuyến và phát âm thanh |
+| `engine/catalog` | Cài đặt và cập nhật bộ phân tích và extension |
 
-## Module Gecko
+## Ghi công (Credits)
 
-Một số nguồn truyện dùng module Gecko để hiển thị trang và xử lý nội dung. Trong ứng dụng, mở **Cài đặt → Trình duyệt & kết nối → Tải module Gecko**. Android có thể yêu cầu cấp quyền cài ứng dụng từ nguồn ngoài.
-
-Bản release tạo APK chính và APK Gecko riêng. Hai tệp cần cùng phiên bản và chữ ký khi cài thủ công. GitHub Actions tải module Gecko lên bucket công khai để ứng dụng có thể tải theo phiên bản.
-
-## Nguồn thành phần
-
-- [Tài liệu bộ phân tích](app/src/main/assets/parser_v4/README_ENGINE_V4.md) ghi thông tin và tham chiếu của bộ phân tích.
-- `engine/sources/AufiRules.kt` ghi chú nguồn gốc của bộ quy tắc dự phòng Aufi.
-- Danh mục model VBook lấy từ [vbook-settings](https://github.com/Darkrai9x/vbook-settings); runtime engine được người dùng nhập từ tệp `.apks`.
+- **vBook (Darkrai9x)**: Chuẩn hệ sinh thái tiện ích mở rộng (extension) và danh mục model giọng đọc AI ngoại tuyến ([vbook-settings](https://github.com/Darkrai9x/vbook-settings)).
+- Các thành phần mã nguồn mở khác: Piper, ViFast, VieNeu, Korva, QuickJS và Jetpack Compose Material 3.
 
 ---
 

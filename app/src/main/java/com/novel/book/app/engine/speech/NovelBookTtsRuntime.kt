@@ -1,0 +1,945 @@
+package com.novel.book.app.engine.speech
+
+import android.content.Context
+import android.os.Build
+import dalvik.system.DexClassLoader
+import dalvik.system.InMemoryDexClassLoader
+import com.android.dx.DexMaker
+import com.android.dx.Local
+import com.android.dx.TypeId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Request
+import com.novel.book.tts.Korva
+import com.novel.book.tts.Piper
+import com.novel.book.tts.Supertonic
+import com.novel.book.tts.ViFast
+import com.novel.book.tts.VieNeu
+import com.novel.book.tts.VieNeuNano
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Modifier
+import java.lang.reflect.Proxy
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.WeakHashMap
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+data class NovelBookModel(
+    val id: String,
+    val name: String,
+    val language: String,
+    val sizeBytes: Long,
+    val description: String,
+    val checksum: String,
+    val downloadUrl: String,
+    val speakerCount: Int,
+    val gender: String,
+    val modelType: String,
+    val format: String,
+    val sampleRate: Int,
+    val previewUrl: String? = null,
+    val catalogSpeakerNames: List<String> = emptyList(),
+)
+
+data class NovelBookModelRow(
+    val model: NovelBookModel,
+    val installed: Boolean,
+    val voiceCount: Int,
+    val progress: Float? = null,
+)
+
+data class NovelBookTtsUiState(
+    val models: List<NovelBookModelRow> = emptyList(),
+    val loadingCatalog: Boolean = true,
+    val runtimeReady: Boolean = false,
+    val message: String? = null,
+)
+
+/** Downloads NovelBook's public model catalog and runs the speech engines packaged with NovelBook. */
+object NovelBookTtsRuntime {
+    private const val CATALOG_URL = "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/catalog/vbook-models.json"
+    private const val COMMON_DATA_URL = "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/runtime/voice/runtime/common/data.zip"
+    private const val DATA_VERSION = 3
+    private val commonDataFiles = listOf("en-word_id.bin", "vi-word_id.bin", "sea_g2p.bin", "non-vietnamese-words.csv")
+    private const val SILENCE_PAUSE_MS = 150
+    private const val NATIVE_CALL_DRAIN_TIMEOUT_MS = 15_000L
+    private const val RUNTIME_ASSET = "voice-runtime/novelbook-1.3.1"
+    private const val MODEL_CATALOG_ASSET = "reader_catalog/novelbook-models.json"
+
+    private data class DexProfile(
+        val engineEnum: String,
+        val genderEnum: String,
+        val metadataClass: String,
+        val pathFactoryClass: String,
+        val emptyContextClass: String,
+        val suspendedClass: String,
+        val baseContinuation: String,
+        val contextHolder: String,
+        val contextField: String,
+        val failureClass: String,
+    )
+
+    private val PROFILE_VBOOK_127 = DexProfile(
+        engineEnum = "ap",
+        genderEnum = "em",
+        metadataClass = "km",
+        pathFactoryClass = "dv0",
+        emptyContextClass = "g36",
+        suspendedClass = "oz3",
+        baseContinuation = "Lev3;",
+        contextHolder = "q21",
+        contextField = "m",
+        failureClass = "wre",
+    )
+
+    private val PROFILE_VBOOK_132 = DexProfile(
+        engineEnum = "cp",
+        genderEnum = "fm",
+        metadataClass = "lm",
+        pathFactoryClass = "gv0",
+        emptyContextClass = "o46",
+        suspendedClass = "qz3",
+        baseContinuation = "Lhv3;",
+        contextHolder = "qh1",
+        contextField = "p",
+        failureClass = "oue",
+    )
+
+    private val engines = listOf(
+        Piper.ENGINE, ViFast.ENGINE, VieNeu.ENGINE, VieNeuNano.ENGINE, Supertonic.ENGINE, Korva.ENGINE,
+    ).associateBy { it.id() }
+    private val requiredNativeLibraries = engines.values.flatMap { it.libraries() }.toSet()
+    private val mutableState = MutableStateFlow(NovelBookTtsUiState())
+    val state: StateFlow<NovelBookTtsUiState> = mutableState.asStateFlow()
+    private val engineLock = kotlinx.coroutines.sync.Mutex()
+    private val runtimeInitLock = Any()
+    private val bridgeIds = AtomicInteger()
+    private val bridgeClasses = WeakHashMap<ClassLoader, Class<*>>()
+    @Volatile private var appContext: Context? = null
+    @Volatile private var runtimeHandle: RuntimeHandle? = null
+    @Volatile private var activeNativeCall: CompletableDeferred<Unit>? = null
+    private val downloadHttp by lazy {
+        TtsUtil.http.newBuilder()
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    @Volatile private var cachedBundledLibraries: Set<String>? = null
+
+    private fun resolveBundledLibraries(context: Context): Set<String> {
+        cachedBundledLibraries?.takeIf { it.isNotEmpty() }?.let { return it }
+        val info = context.applicationInfo
+        val found = LinkedHashSet<String>()
+        val nativeDir = info.nativeLibraryDir?.let(::File)
+        if (nativeDir != null && nativeDir.isDirectory) {
+            requiredNativeLibraries.filterTo(found) { File(nativeDir, it).isFile }
+        }
+        if (!found.containsAll(requiredNativeLibraries)) {
+            listOfNotNull(info.sourceDir, *info.splitSourceDirs.orEmpty()).forEach { apk ->
+                runCatching {
+                    ZipFile(apk).use { zip ->
+                        requiredNativeLibraries.filterTo(found) { zip.getEntry("lib/arm64-v8a/$it") != null }
+                    }
+                }
+            }
+        }
+        if (found.isNotEmpty()) cachedBundledLibraries = found
+        return found
+    }
+
+    private var activeEngine: LoadedEngine? = null
+
+    private data class RuntimeHandle(val loader: DexClassLoader, val profile: DexProfile)
+    private data class LoadedEngine(
+        val modelId: String,
+        val runtime: RuntimeHandle,
+        val instance: Any,
+        val modelRate: Int,
+        val language: String,
+    )
+
+    private fun detectDexProfile(loader: ClassLoader): DexProfile {
+        val isV127 = runCatching { loader.loadClass(PROFILE_VBOOK_127.engineEnum).isEnum }.getOrDefault(false)
+        if (isV127) return PROFILE_VBOOK_127
+        val isV132Compatible = runCatching {
+            loader.loadClass(PROFILE_VBOOK_132.engineEnum).isEnum &&
+                loader.loadClass(PROFILE_VBOOK_132.metadataClass) != null &&
+                loader.loadClass(PROFILE_VBOOK_132.contextHolder)
+                    .getDeclaredField(PROFILE_VBOOK_132.contextField) != null
+        }.getOrDefault(false)
+        check(isV132Compatible) {
+            "Runtime giọng đọc tích hợp không tương thích với DexProfile hiện tại (cần cập nhật mapping cho vBook 1.3.3)"
+        }
+        return PROFILE_VBOOK_132
+    }
+
+    fun initialize(context: Context) {
+        appContext = context.applicationContext
+        if (mutableState.value.models.isEmpty()) {
+            runCatching { context.assets.open(MODEL_CATALOG_ASSET).bufferedReader().use { it.readText() } }
+                .getOrNull()?.let { publishCatalog(parseCatalog(it), loading = true) }
+        }
+        refreshInstalledRows()
+    }
+
+    suspend fun loadCatalog(context: Context) {
+        initialize(context)
+        val bundled = runCatching {
+            context.assets.open(MODEL_CATALOG_ASSET).bufferedReader().use { it.readText() }
+        }.getOrNull()
+        if (bundled != null) publishCatalog(parseCatalog(bundled), loading = true)
+        mutableState.value = mutableState.value.copy(loadingCatalog = true)
+        val latest = runCatching {
+            withContext(Dispatchers.IO) {
+                val request = Request.Builder().url(CATALOG_URL).build()
+                TtsUtil.http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) error("Không tải được danh mục giọng đọc NovelBook (${response.code})")
+                    response.body?.string() ?: error("Danh mục giọng đọc NovelBook rỗng")
+                }
+            }
+        }.getOrNull()
+        if (latest != null) {
+            val local = bundled?.let(::parseCatalog).orEmpty()
+            val verified = local.associateBy { it.id }
+            val published = local + parseCatalog(latest).map { model ->
+                val known = verified[model.id]
+                if (known?.checksum == model.checksum && model.catalogSpeakerNames.isEmpty()) {
+                    model.copy(catalogSpeakerNames = known.catalogSpeakerNames)
+                } else model
+            }
+            publishCatalog(published.associateBy { it.id }.values.toList(), loading = false)
+        }
+        else mutableState.value = mutableState.value.copy(loadingCatalog = false)
+    }
+
+    suspend fun installModel(id: String) = withContext(Dispatchers.IO) {
+        val context = appContext ?: error("TTS chưa khởi tạo")
+        val row = mutableState.value.models.firstOrNull { it.model.id == id } ?: error("Không tìm thấy model $id")
+        val model = row.model
+        updateModelRow(id) { it.copy(progress = 0f) }
+        val stage = File(context.cacheDir, "novelbook-model-$id-${System.nanoTime()}")
+        stage.mkdirs()
+        val archive = File(stage, "model.zip.part")
+        try {
+            val request = Request.Builder().url(model.downloadUrl).header("Accept", "*/*").build()
+            downloadHttp.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Tải ${model.name} thất bại (${response.code})")
+                val body = response.body ?: error("Gói ${model.name} rỗng")
+                val expectedLength = body.contentLength()
+                body.byteStream().use { input -> FileOutputStream(archive).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var downloaded = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        downloaded += read
+                        val maxDownloadBytes = (model.sizeBytes + 16L * 1024 * 1024).coerceAtMost(512L * 1024 * 1024)
+                        check(downloaded <= maxDownloadBytes) { "Gói ${model.name} vượt kích thước trong danh mục" }
+                        output.write(buffer, 0, read)
+                        val progress = if (expectedLength > 0L) downloaded.toFloat() / expectedLength else -1f
+                        updateModelRow(id) { it.copy(progress = progress.coerceAtLeast(0f)) }
+                    }
+                } }
+            }
+            val actualHash = sha256(archive)
+            if (!actualHash.equals(model.checksum, ignoreCase = true)) error("Checksum của ${model.name} không khớp")
+            val outputRoot = File(stage, "model").apply { mkdirs() }
+            val engine = engines.getValue(model.modelType)
+            unzipSafely(archive, outputRoot, (model.sizeBytes * 4).coerceAtMost(1024L * 1024 * 1024))
+            check(engine.hasModelFiles(outputRoot)) { "Gói ${model.name} thiếu file model ${engine.format()}" }
+            val configType = JSONObject(File(outputRoot, "config.json").readText()).optString("model_type")
+            if (engine.format() == "mnn") {
+                check(configType == engine.id()) { "Cấu hình ${model.name} không khớp engine ${engine.name()}" }
+            }
+            engineLock.lock()
+            try {
+                val target = modelDirectory(context, id)
+                if (activeEngine?.modelId == id) {
+                    releaseEngine(activeEngine)
+                    activeEngine = null
+                }
+                target.parentFile?.mkdirs()
+                val backup = File(stage, "previous-model")
+                if (target.exists() && !target.renameTo(backup)) error("Không thể thay thế model ${model.name}")
+                if (!outputRoot.renameTo(target)) {
+                    if (backup.exists() && !backup.renameTo(target)) backup.copyRecursively(target, overwrite = true)
+                    error("Không thể lưu model ${model.name}")
+                }
+            } finally {
+                engineLock.unlock()
+            }
+            updateModelRow(id) { it.copy(progress = null) }
+            refreshInstalledRows()
+            mutableState.value = mutableState.value.copy(message = "Đã cài ${model.name}")
+        } catch (error: Throwable) {
+            updateModelRow(id) { it.copy(progress = null) }
+            mutableState.value = mutableState.value.copy(message = error.message ?: "Không tải được ${model.name}")
+            throw error
+        } finally {
+            archive.delete()
+            stage.deleteRecursively()
+        }
+    }
+
+    suspend fun removeModel(id: String) = withContext(Dispatchers.IO) {
+        val context = appContext ?: return@withContext
+        engineLock.lock()
+        try {
+            if (activeEngine?.modelId == id) {
+                releaseEngine(activeEngine)
+                activeEngine = null
+            }
+            modelDirectory(context, id).deleteRecursively()
+        } finally {
+            engineLock.unlock()
+        }
+        refreshInstalledRows()
+        mutableState.value = mutableState.value.copy(message = "Đã xóa model")
+    }
+
+    fun voices(): List<JsonObject> {
+        val context = appContext ?: return emptyList()
+        val rows = mutableState.value.models.filter { it.installed }
+        return rows.flatMap { row ->
+            val model = row.model
+            val names = speakerNames(modelDirectory(context, model.id), model.speakerCount)
+            names.mapIndexed { index, speaker ->
+                buildJsonObject {
+                    put("voice_id", "novelbook:${model.id}:$index")
+                    put("name", if (names.size == 1) model.name else "${model.name} · $speaker")
+                    put("gender", model.gender.uppercase(Locale.ROOT))
+                    put("tier", model.description)
+                    put("language", model.language)
+                    put("provider", engineLabel(model.modelType))
+                    put("engine_key", model.modelType)
+                    put("icon", "")
+                    put("needs_api_key", false)
+                }
+            }
+        }
+    }
+
+    private fun hasInstalledModelFiles(context: Context, model: NovelBookModel): Boolean {
+        val dir = modelDirectory(context, model.id)
+        return engines[model.modelType]?.hasModelFiles(dir) == true
+    }
+
+    fun engineTypeForModel(id: String): String? {
+        mutableState.value.models.firstOrNull { it.model.id == id }?.model?.modelType?.let { return it }
+        val context = appContext ?: return null
+        val configFile = File(modelDirectory(context, id), "config.json")
+        if (!configFile.isFile) return null
+        return runCatching { JSONObject(configFile.readText()).optString("model_type").takeIf { it.isNotBlank() } }.getOrNull()
+    }
+
+    fun isModelInstalled(context: Context, id: String): Boolean {
+        val dir = modelDirectory(context, id)
+        val model = mutableState.value.models.firstOrNull { it.model.id == id }?.model
+        if (model != null) return engines[model.modelType]?.hasModelFiles(dir) == true
+        val configFile = File(dir, "config.json")
+        if (!configFile.isFile) return false
+        val configType = runCatching { JSONObject(configFile.readText()).optString("model_type") }.getOrNull()
+        val module = configType?.lowercase(Locale.ROOT)?.let { engines[it] }
+        return module?.hasModelFiles(dir) ?: true
+    }
+
+    fun isConfigured(): Boolean = mutableState.value.runtimeReady && mutableState.value.models.any { it.installed }
+
+    private fun isRuntimeReady(context: Context): Boolean =
+        "arm64-v8a" in Build.SUPPORTED_ABIS && hasBundledRuntime(context)
+
+    private fun hasBundledRuntime(context: Context): Boolean {
+        if (!resolveBundledLibraries(context).containsAll(requiredNativeLibraries)) return false
+        val assets = runCatching { context.assets.list(RUNTIME_ASSET)?.toSet().orEmpty() }.getOrDefault(emptySet())
+        return (1..4).all { "engine-$it.jar" in assets }
+    }
+
+    suspend fun synthesize(text: String, voiceId: String, speed: Double): ByteArray = withContext(Dispatchers.IO) {
+        val context = appContext ?: error("TTS chưa khởi tạo")
+        if (!mutableState.value.runtimeReady) {
+            check("arm64-v8a" in Build.SUPPORTED_ABIS) { "Thiết bị không hỗ trợ runtime giọng đọc ARM64" }
+            runCatching { getRuntime(context) }
+                .onFailure { error("Không tải được runtime giọng đọc: ${it.message ?: "lỗi không xác định"}") }
+            mutableState.value = mutableState.value.copy(runtimeReady = true)
+        }
+        val modelId = voiceId.substringBefore(':')
+        val speaker = voiceId.substringAfter(':', "0").toIntOrNull() ?: 0
+        val model = mutableState.value.models.firstOrNull { it.model.id == modelId && it.installed }?.model
+            ?: error("Model giọng đọc NovelBook chưa được tải")
+        val module = engines.getValue(model.modelType)
+        if (text.codePoints().noneMatch { Character.isLetterOrDigit(it) }) {
+            val sampleRate = module.sampleRate()
+            return@withContext pcmToWav(ShortArray(sampleRate * SILENCE_PAUSE_MS / 1000), sampleRate)
+        }
+        engineLock.lock()
+        try {
+            if (module.usesCommonData()) ensureCommonData(context)
+            val engine = ensureEngine(context, model)
+            val loader = engine.runtime.loader
+            val continuationClass = loader.loadClass("kotlin.coroutines.Continuation")
+            val method = engine.instance.javaClass.methods.firstOrNull { it.name == "d" && it.parameterTypes.size == 7 }
+                ?: error("Không tìm thấy bộ tổng hợp giọng đọc NovelBook")
+            val language = engine.language
+            val generated = invokeSuspend(engine.runtime, continuationClass, method, engine.instance, arrayOf(text, speaker, speed, false, false, language, null))
+            currentCoroutineContext().ensureActive()
+            var pcm = generated as? ShortArray
+            if (pcm == null || pcm.isEmpty()) {
+                val normalized = normalizeTextForFallback(text)
+                if (normalized.isNotEmpty() && normalized != text && normalized.codePoints().anyMatch { Character.isLetterOrDigit(it) }) {
+                    val retried = invokeSuspend(engine.runtime, continuationClass, method, engine.instance, arrayOf(normalized, speaker, speed, false, false, language, null))
+                    currentCoroutineContext().ensureActive()
+                    pcm = retried as? ShortArray
+                }
+            }
+            if (pcm == null || pcm.isEmpty()) {
+                val detail = nativeLastError(loader, model.modelType)
+                val message = "${module.name()} · ${model.name}: không tạo được âm thanh cho đoạn này"
+                error(detail?.let { "$message ($it)" } ?: message)
+            }
+            val sampleRate = engine.instance.javaClass.getMethod("e").invoke(engine.instance) as? Int ?: engine.modelRate
+            pcmToWav(pcm, sampleRate)
+        } finally {
+            withContext(NonCancellable) {
+                activeNativeCall?.let { pending ->
+                    withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { pending.await() }
+                }
+            }
+            engineLock.unlock()
+        }
+    }
+
+    private fun normalizeTextForFallback(text: String): String {
+        val cleaned = buildString(text.length) {
+            text.codePoints().forEach { cp ->
+                when {
+                    Character.isLetterOrDigit(cp) -> appendCodePoint(cp)
+                    Character.isWhitespace(cp) -> append(' ')
+                    cp == '.'.code || cp == ','.code || cp == '!'.code || cp == '?'.code ||
+                        cp == ';'.code || cp == ':'.code || cp == '-'.code ||
+                        cp == '\''.code || cp == '"'.code || cp == '('.code || cp == ')'.code ->
+                        appendCodePoint(cp)
+                    else -> append(' ')
+                }
+            }
+        }
+        return cleaned.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private suspend fun ensureEngine(context: Context, model: NovelBookModel): LoadedEngine {
+        val runtime = getRuntime(context)
+        val profile = runtime.profile
+        activeEngine?.takeIf { it.modelId == model.id && it.runtime === runtime }?.let { return it }
+        activeEngine?.let { releaseEngine(it) }
+        activeEngine = null
+        val module = engines.getValue(model.modelType)
+        val modelDir = modelDirectory(context, model.id)
+        check(module.hasModelFiles(modelDir)) { "Tải lại ${model.name}: thiếu file model ${module.format()}" }
+        val config = JSONObject(File(modelDir, "config.json").readText())
+        val sampleRateHint = config.optJSONObject("audio")?.optInt("sample_rate", model.sampleRate)
+            ?: config.optInt("sample_rate", model.sampleRate)
+        val languageList = config.optJSONArray("languages")
+        val languages = if (languageList != null) {
+            (0 until languageList.length()).map { languageList.getString(it) }
+        } else {
+            listOf(model.language)
+        }
+        val language = if (model.language == "mul") {
+            if ("vi" in languages) "vi" else languages.firstOrNull() ?: "en"
+        } else {
+            model.language.substringBefore('-').ifBlank { "vi" }
+        }
+        val speakers = speakerNames(modelDir, model.speakerCount)
+        val speakerMap = speakers.mapIndexed { index, name -> index to name }.toMap()
+        val genderEnum = runtime.loader.loadClass(profile.genderEnum)
+        val gender = genderEnum.getMethod("valueOf", String::class.java).invoke(null, when (model.gender.lowercase(Locale.ROOT)) {
+            "male" -> "MALE"
+            "female" -> "FEMALE"
+            else -> "MULTI"
+        })
+        val engineType = module.runtimeType(runtime.loader)
+        val metadata = runtime.loader.loadClass(profile.metadataClass)
+            .getConstructor(String::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Map::class.java, genderEnum, Long::class.javaPrimitiveType,
+                engineType.declaringJavaClass, String::class.java, List::class.java)
+            .newInstance(model.id, model.name, model.language, sampleRateHint,
+                model.speakerCount, speakerMap, gender, model.sizeBytes, engineType, model.format, languages)
+        val pathFactory = runtime.loader.loadClass(profile.pathFactoryClass).getMethod("h", String::class.java, Boolean::class.javaPrimitiveType)
+        val path = pathFactory.invoke(null, modelDir.absolutePath, false)
+        val instance = module.createEngine(runtime.loader, engineType)
+            ?: error("NovelBook không tạo được engine ${module.name()}")
+        val engineClass = instance.javaClass
+        val loadMethod = engineClass.methods.first { it.name == "c" && it.parameterTypes.size == 3 }
+        val continuationClass = runtime.loader.loadClass("kotlin.coroutines.Continuation")
+        try {
+            val loaded = invokeSuspend(runtime, continuationClass, loadMethod, instance, arrayOf(metadata, path, null))
+            if (loaded != true) {
+                val nativeError = nativeLastError(runtime.loader, model.modelType)
+                val message = "${module.name()}: không mở được gói ${model.name}"
+                error(nativeError?.takeIf { it.isNotBlank() }?.let { "$message ($it)" } ?: message)
+            }
+            val sampleRate = runCatching { engineClass.getMethod("e").invoke(instance) as? Int }.getOrNull()
+                ?: sampleRateHint
+            return LoadedEngine(model.id, runtime, instance, sampleRate, language).also { activeEngine = it }
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                activeNativeCall?.let { pending ->
+                    withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { pending.await() }
+                }
+                runCatching { engineClass.getMethod("a").invoke(instance) }
+            }
+            throw error
+        }
+    }
+
+    private fun nativeLastError(loader: ClassLoader, modelType: String): String? {
+        val classNames = when (modelType) {
+            "piper" -> listOf("com.reader.piper.PiperTtsNative", "com.vbook.piper.PiperTtsNative")
+            "vieneu_nano" -> listOf(
+                "com.reader.vieneunano.VieNeuNanoNative",
+                "com.reader.vieneu_nano.VieNeuNanoNative",
+                "com.reader.vieneu.VieNeuNanoNative",
+            )
+            "vifast" -> listOf("com.reader.vifast.ViFastTtsNative")
+            "vieneu" -> listOf("com.reader.vieneu.VieNeuTtsNative")
+            "supertonic" -> listOf("com.reader.supertonic.SupertonicTtsNative")
+            "korva" -> listOf("com.reader.korva.KorvaTtsNative")
+            else -> return null
+        }
+        for (className in classNames) {
+            val detail = runCatching {
+                val wrapper = loader.loadClass(className)
+                val method = wrapper.methods.firstOrNull { it.name == "lastError" && it.parameterTypes.isEmpty() }
+                    ?: return@runCatching null
+                val target = if (Modifier.isStatic(method.modifiers)) {
+                    null
+                } else {
+                    wrapper.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+                }
+                (method.invoke(target) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
+            if (detail != null) return detail
+        }
+        return null
+    }
+
+    private suspend fun invokeSuspend(
+        runtime: RuntimeHandle,
+        continuationClass: Class<*>,
+        method: java.lang.reflect.Method,
+        target: Any,
+        args: Array<Any?>,
+    ): Any? {
+        val profile = runtime.profile
+        val callDone = CompletableDeferred<Unit>()
+        activeNativeCall = callDone
+        try {
+            return suspendCancellableCoroutine { completion ->
+                try {
+                    val emptyContextClass = runtime.loader.loadClass(profile.emptyContextClass)
+                    val coroutineContext = emptyContextClass.getField("a").get(null)
+                    val continuation = Proxy.newProxyInstance(runtime.loader, arrayOf(continuationClass)) { proxy, called, values ->
+                        when (called.name) {
+                            "getContext" -> coroutineContext
+                            "resumeWith" -> {
+                                try {
+                                    if (completion.isActive) {
+                                        val result = values?.firstOrNull()
+                                        val failure = unwrapFailure(result, profile)
+                                        if (failure != null) completion.resumeWithException(failure) else completion.resume(result)
+                                    }
+                                } finally {
+                                    callDone.complete(Unit)
+                                }
+                                null
+                            }
+                            "toString" -> "NovelBook continuation"
+                            "hashCode" -> System.identityHashCode(proxy)
+                            "equals" -> (proxy === values?.firstOrNull())
+                            else -> null
+                        }
+                    }
+                    val bridgeClass = generateContinuationClass(runtime.loader, profile)
+                    val bridge = bridgeClass.getConstructor(continuationClass).newInstance(continuation)
+                    val callArgs = args.copyOf()
+                    callArgs[callArgs.lastIndex] = bridge
+                    val immediate = method.invoke(target, *callArgs)
+                    val suspended = runtime.loader.loadClass(profile.suspendedClass).getField("a").get(null)
+                    if (immediate !== suspended) {
+                        callDone.complete(Unit)
+                        if (completion.isActive) completion.resume(immediate)
+                    }
+                } catch (error: Throwable) {
+                    callDone.complete(Unit)
+                    val actual = if (error is InvocationTargetException) (error.targetException ?: error) else error
+                    if (actual is kotlinx.coroutines.CancellationException) throw actual
+                    if (completion.isActive) completion.resumeWithException(actual)
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { callDone.await() }
+                if (activeNativeCall === callDone) activeNativeCall = null
+            }
+        }
+    }
+
+    private fun generateContinuationClass(loader: ClassLoader, profile: DexProfile): Class<*> {
+        synchronized(bridgeClasses) {
+            bridgeClasses[loader]?.let { return it }
+            val id = bridgeIds.incrementAndGet()
+            val className = "NovelBookContinuation$id"
+            val descriptor = "L$className;"
+            val bridgeType = TypeId.get<Any>(descriptor)
+            val superType = TypeId.get<Any>(profile.baseContinuation)
+            val callbackType = TypeId.get<Any>("Lkotlin/coroutines/Continuation;")
+            val objectType = TypeId.OBJECT
+            val maker = DexMaker()
+            maker.declare(bridgeType, "NovelBook runtime bridge", Modifier.PUBLIC, superType)
+            val constructor = bridgeType.getConstructor(callbackType)
+            val constructorCode = maker.declare(constructor, Modifier.PUBLIC)
+            val self = constructorCode.getThis(bridgeType)
+            val callback: Local<Any> = constructorCode.getParameter(0, callbackType)
+            constructorCode.invokeDirect(superType.getConstructor(callbackType), null, self, callback)
+            constructorCode.returnVoid()
+            val invoke = bridgeType.getMethod(objectType, "invokeSuspend", objectType)
+            val invokeCode = maker.declare(invoke, Modifier.PUBLIC)
+            invokeCode.returnValue(invokeCode.getParameter(0, objectType))
+            val dexBytes = maker.generate()
+            val generatedLoader = InMemoryDexClassLoader(ByteBuffer.wrap(dexBytes), loader)
+            return generatedLoader.loadClass(className).also { bridgeClasses[loader] = it }
+        }
+    }
+
+    private fun getRuntime(context: Context): RuntimeHandle {
+        runtimeHandle?.let { return it }
+        synchronized(runtimeInitLock) {
+            runtimeHandle?.let { return it }
+            check(hasBundledRuntime(context)) { "Bản cài đặt thiếu runtime giọng đọc tích hợp (ARM64)" }
+            val runtimeCache = File(context.codeCacheDir, RUNTIME_ASSET).apply { mkdirs() }
+            val dexArchives = (1..4).map { index ->
+                val name = "engine-$index.jar"
+                val assetPath = "$RUNTIME_ASSET/$name"
+                val destination = File(runtimeCache, name)
+                val hashFile = File(runtimeCache, "$name.sha256")
+                val expectedHash = context.assets.open(assetPath).use(::sha256Stream)
+                val cachedHash = runCatching { hashFile.takeIf { it.isFile }?.readText()?.trim() }.getOrNull()
+                val valid = destination.isFile &&
+                    destination.length() > 0L &&
+                    expectedHash.equals(cachedHash, ignoreCase = true) &&
+                    sha256(destination).equals(expectedHash, ignoreCase = true)
+                if (!valid) {
+                    val temporary = File.createTempFile("engine-", ".jar", runtimeCache)
+                    try {
+                        FileOutputStream(temporary).use { output ->
+                            context.assets.open(assetPath).use { input -> input.copyTo(output) }
+                        }
+                        check(sha256(temporary).equals(expectedHash, ignoreCase = true)) {
+                            "Mã giọng đọc $name bị hỏng khi giải nén"
+                        }
+                        temporary.setReadable(true, true)
+                        check(temporary.setReadOnly()) { "Không thể khóa mã giọng đọc" }
+                        if (destination.exists()) {
+                            destination.setWritable(true)
+                            destination.delete()
+                        }
+                        check(temporary.renameTo(destination)) { "Không thể chuẩn bị mã giọng đọc" }
+                        if (hashFile.exists()) hashFile.setWritable(true)
+                        hashFile.writeText(expectedHash)
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
+                }
+                destination.setReadable(true, true)
+                check(destination.setReadOnly()) { "Không thể khóa mã giọng đọc" }
+                destination
+            }
+            val info = context.applicationInfo
+            val apkLibraryPaths = listOfNotNull(info.sourceDir, *info.splitSourceDirs.orEmpty())
+                .map { "$it!/lib/arm64-v8a" }
+            val librarySearchPaths = buildList {
+                add(info.nativeLibraryDir)
+                addAll(apkLibraryPaths)
+            }
+            val loader = NovelBookDexClassLoader(
+                dexArchives.joinToString(File.pathSeparator) { it.absolutePath },
+                runtimeCache.absolutePath,
+                librarySearchPaths.joinToString(File.pathSeparator),
+                context.classLoader,
+            )
+            val profile = detectDexProfile(loader)
+            val appContext = context.applicationContext
+            // Inject application Context into the detected DEX profile's context holder
+            // (q21.m for vBook 1.2.7, qh1.p for vBook 1.3.2).
+            loader.loadClass(profile.contextHolder)
+                .getDeclaredField(profile.contextField)
+                .apply { isAccessible = true }
+                .set(null, appContext)
+            runCatching {
+                loader.loadClass("qcm")
+                    .getDeclaredField("e")
+                    .apply { isAccessible = true }
+                    .set(null, appContext)
+            }
+            runCatching {
+                loader.loadClass("org.jetbrains.compose.resources.AndroidContextProvider")
+                    .getDeclaredField("a")
+                    .apply { isAccessible = true }
+                    .set(null, appContext)
+            }
+            return RuntimeHandle(loader, profile).also { runtimeHandle = it }
+        }
+    }
+
+    private class NovelBookDexClassLoader(dexPath: String, optimizedDirectory: String, librarySearchPath: String, parent: ClassLoader) :
+        DexClassLoader(dexPath, optimizedDirectory, librarySearchPath, parent) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            if ('.' !in name || name == "kotlin.coroutines.Continuation") {
+                synchronized(this) {
+                    findLoadedClass(name)?.let { return it }
+                    val embeddedClass = try {
+                        findClass(name)
+                    } catch (_: ClassNotFoundException) {
+                        null
+                    }
+                    embeddedClass?.let { loaded ->
+                        if (resolve) resolveClass(loaded)
+                        return loaded
+                    }
+                }
+            }
+            return super.loadClass(name, resolve)
+        }
+    }
+
+    private fun ensureCommonData(context: Context) {
+        val dataDirectory = File(context.filesDir, "tts/data")
+        val marker = File(dataDirectory, ".novelbook-data-version")
+        if (marker.isFile && marker.readText().trim() == DATA_VERSION.toString() && hasCommonData(dataDirectory)) return
+        val archive = File(context.cacheDir, "novelbook-tts-data.zip")
+        val stage = File(context.cacheDir, "novelbook-tts-data-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            downloadHttp.newCall(Request.Builder().url(COMMON_DATA_URL).header("Accept", "*/*").build()).execute().use { response ->
+                if (!response.isSuccessful) error("Không tải được dữ liệu dùng chung giọng đọc NovelBook (${response.code})")
+                response.body?.byteStream()?.use { input -> FileOutputStream(archive).use { input.copyTo(it) } }
+                    ?: error("Dữ liệu dùng chung giọng đọc NovelBook rỗng")
+            }
+            unzipSafely(archive, stage, 100L * 1024 * 1024)
+            if (!hasCommonData(stage)) {
+                error("Gói dữ liệu dùng chung giọng đọc NovelBook không hợp lệ")
+            }
+            if (dataDirectory.exists()) dataDirectory.deleteRecursively()
+            dataDirectory.mkdirs()
+            stage.listFiles()?.forEach { source ->
+                if (!source.renameTo(File(dataDirectory, source.name))) source.copyRecursively(File(dataDirectory, source.name), overwrite = true)
+            }
+            marker.writeText(DATA_VERSION.toString())
+        } finally {
+            archive.delete()
+            stage.deleteRecursively()
+        }
+    }
+
+    private fun hasCommonData(directory: File): Boolean = commonDataFiles.all { name ->
+        val file = File(directory, name)
+        file.isFile && file.length() > 0
+    }
+
+    private suspend fun releaseEngine(engine: LoadedEngine?) {
+        engine ?: return
+        withContext(NonCancellable) {
+            activeNativeCall?.let { pending ->
+                withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { pending.await() }
+            }
+            runCatching { engine.instance.javaClass.getMethod("a").invoke(engine.instance) }
+        }
+    }
+
+    private fun refreshInstalledRows() {
+        val context = appContext ?: return
+        val installedIds = mutableState.value.models
+            .asSequence()
+            .filter { hasInstalledModelFiles(context, it.model) }
+            .map { it.model.id }
+            .toSet()
+        mutableState.value = mutableState.value.copy(
+            runtimeReady = appContext?.let(::isRuntimeReady) ?: false,
+            models = mutableState.value.models.map { row ->
+                val installed = row.model.id in installedIds
+                row.copy(
+                    installed = installed,
+                    voiceCount = if (installed) speakerNames(modelDirectory(context, row.model.id), row.model.speakerCount).size else row.model.speakerCount,
+                    progress = null,
+                )
+            },
+        )
+    }
+
+    private fun publishCatalog(models: List<NovelBookModel>, loading: Boolean) {
+        val context = appContext
+        val old = mutableState.value.models.associateBy { it.model.id }
+        mutableState.value = mutableState.value.copy(
+            runtimeReady = context?.let(::isRuntimeReady) ?: mutableState.value.runtimeReady,
+            models = models.map { model ->
+                val installed = context != null && hasInstalledModelFiles(context, model)
+                NovelBookModelRow(model, installed, if (installed && context != null) speakerNames(modelDirectory(context, model.id), model.speakerCount).size else model.speakerCount, old[model.id]?.progress)
+            },
+            loadingCatalog = loading,
+        )
+    }
+
+    private fun updateModelRow(id: String, transform: (NovelBookModelRow) -> NovelBookModelRow) {
+        mutableState.value = mutableState.value.copy(models = mutableState.value.models.map { if (it.model.id == id) transform(it) else it })
+    }
+
+    private fun parseCatalog(text: String): List<NovelBookModel> {
+        val array = JSONArray(text)
+        return buildList(array.length()) {
+            for (index in 0 until array.length()) {
+                val item = array.getJSONObject(index)
+                val id = item.optString("id")
+                val modelType = item.optString("model_type", "piper").lowercase(Locale.ROOT)
+                val downloadUrl = item.optString("download_url", "")
+                val checksum = item.optString("checksum", "")
+                if (!id.matches(Regex("[a-zA-Z0-9_-]{1,80}"))) continue
+                if (modelType == "vieneu_nano" && id != TtsVoicePolicy.NANO_V4_MODEL) continue
+                val engine = engines[modelType] ?: continue
+                val format = item.optString("model_format", engine.format())
+                if (!engine.accepts(format)) continue
+                val size = item.optLong("size_bytes")
+                if (size !in 1..(512L * 1024 * 1024)) continue
+                if (!downloadUrl.startsWith("https://github.com/Darkrai9x/vbook-settings/releases/download/ai-tts/") && !downloadUrl.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/")) continue
+                if (!checksum.matches(Regex("[a-fA-F0-9]{64}"))) continue
+                add(NovelBookModel(
+                    id = id, name = item.optString("name", id),
+                    language = item.optString("language", ""), sizeBytes = size,
+                    description = item.optString("description", ""), checksum = checksum,
+                    downloadUrl = downloadUrl, speakerCount = item.optInt("num_speakers", 1).coerceAtLeast(1),
+                    gender = item.optString("gender", "multi"), modelType = modelType,
+                    format = format, sampleRate = item.optInt("sample_rate", engine.sampleRate()),
+                    previewUrl = item.optString("preview_url").takeIf {
+                        it.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/")
+                    },
+                    catalogSpeakerNames = item.optJSONArray("speaker_names")?.let { names ->
+                        (0 until names.length()).map { names.optString(it) }.filter(String::isNotBlank)
+                    }.orEmpty(),
+                ))
+            }
+        }
+    }
+
+    private fun speakerNames(directory: File, fallbackCount: Int): List<String> {
+        val config = runCatching { JSONObject(File(directory, "config.json").readText()) }.getOrNull()
+        val list = config?.optJSONArray("speakers")
+        if (list != null && list.length() > 0) return (0 until list.length()).map { list.optString(it).ifBlank { "Giọng ${it + 1}" } }
+        val objectMap = config?.optJSONObject("speaker_id_map")
+        if (objectMap != null && objectMap.length() > 0) {
+            val byIndex = objectMap.keys().asSequence().mapNotNull { key ->
+                val value = objectMap.opt(key)
+                val index = if (value is Number) value.toInt() else key.toIntOrNull()
+                val name = if (value is String) value else key.takeIf { index != null }
+                if (index == null || name == null) null else index to name
+            }.sortedBy { it.first }.map { it.second }.toList()
+            if (byIndex.isNotEmpty()) return byIndex
+        }
+        return List(fallbackCount.coerceAtLeast(1)) { index -> "Giọng ${index + 1}" }
+    }
+
+    private fun unzipSafely(archive: File, destination: File, maxExpandedBytes: Long) {
+        val canonicalRoot = destination.canonicalFile
+        var total = 0L
+        ZipInputStream(FileInputStream(archive)).use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                val target = File(destination, entry.name).canonicalFile
+                if (target != canonicalRoot && !target.path.startsWith(canonicalRoot.path + File.separator)) error("Đường dẫn không hợp lệ trong gói tải")
+                if (entry.isDirectory) target.mkdirs() else {
+                    target.parentFile?.mkdirs()
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > maxExpandedBytes) error("Gói model giải nén vượt giới hạn")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                input.closeEntry()
+            }
+        }
+    }
+
+    private fun sha256(file: File): String = FileInputStream(file).use(::sha256Stream)
+
+    private fun sha256Stream(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun modelDirectory(context: Context, id: String) = File(File(context.filesDir, "tts/models"), id)
+
+    internal fun engineLabel(engine: String): String = engines[engine]?.name() ?: engine
+
+    private fun pcmToWav(pcm: ShortArray, sampleRate: Int): ByteArray {
+        val dataLength = pcm.size * 2
+        val output = ByteArrayOutputStream(dataLength + 44)
+        fun writeAscii(value: String) = output.write(value.toByteArray(Charsets.US_ASCII))
+        fun writeInt(value: Int) { output.write(value and 0xff); output.write((value ushr 8) and 0xff); output.write((value ushr 16) and 0xff); output.write((value ushr 24) and 0xff) }
+        fun writeShort(value: Int) { output.write(value and 0xff); output.write((value ushr 8) and 0xff) }
+        writeAscii("RIFF"); writeInt(36 + dataLength); writeAscii("WAVE"); writeAscii("fmt "); writeInt(16)
+        writeShort(1); writeShort(1); writeInt(sampleRate); writeInt(sampleRate * 2); writeShort(2); writeShort(16)
+        writeAscii("data"); writeInt(dataLength)
+        pcm.forEach { value -> writeShort(value.toInt()) }
+        return output.toByteArray()
+    }
+
+    private fun unwrapFailure(result: Any?, profile: DexProfile): Throwable? {
+        if (result == null || result.javaClass.name != profile.failureClass) return null
+        val field = runCatching { result.javaClass.getDeclaredField("a").apply { isAccessible = true } }.getOrNull() ?: return null
+        return field.get(result) as? Throwable
+    }
+}
+
+class NovelBookTtsProvider : TtsProvider {
+    override val voiceList: List<JsonObject> get() = NovelBookTtsRuntime.voices()
+    override fun isConfigured(): Boolean = NovelBookTtsRuntime.isConfigured()
+    override suspend fun synthesize(text: String, voiceId: String, speed: Double, pitch: Double): ByteArray =
+        NovelBookTtsRuntime.synthesize(text, voiceId, speed)
+}

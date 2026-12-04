@@ -1,12 +1,22 @@
-# TramTruyenReader release rules
+# NovelBook release rules
 -keepattributes *Annotation*,AnnotationDefault,InnerClasses,Signature,EnclosingMethod,SourceFile
 -dontwarn kotlinx.coroutines.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**
 -dontwarn org.jsoup.**
+-dontwarn org.chromium.net.**
+-keep class org.chromium.net.** { *; }
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
-# Serialization is JSON-tree/manual; no broad app keep rule is needed.
+# Keep kotlinx.serialization companions/serializers for @Serializable models under R8 fullMode + -repackageclasses.
+-keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+-keep,includedescriptorclasses class com.novel.book.app.engine.extensions.NovelBook*$$serializer { *; }
+-keepclassmembers class com.novel.book.app.engine.extensions.NovelBook* {
+    *** Companion;
+}
+-keepclassmembers class com.novel.book.app.engine.extensions.NovelBook*$Companion {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 # ---- TOI UU TOC DO CHAY (v31) ----
 # Cho R8 doi package/quyen truy cap de inline manh tay hon -> it lenh goi hon.
@@ -29,27 +39,18 @@
 
 
 # sherpa-onnx JNI resolves these exact class/method/field names.
--keep class com.k2fsa.sherpa.onnx.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 
-# GeckoFeature resolves these entry points after Android installs the split.
--keep class vn.tramtruyen.reader.gecko.GeckoBrowserActivity { public <init>(); }
--keep class vn.tramtruyen.reader.gecko.GeckoLoader { public <init>(); }
+-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
 
-# Suppress warnings for missing Play Services / Fido internal optional classes referenced by GeckoView
--dontwarn com.google.android.apps.common.proguard.SideEffectFree
--dontwarn com.google.android.gms.common.api.ApiMetadata$Builder
--dontwarn com.google.android.gms.common.api.ApiMetadata
--dontwarn com.google.android.gms.common.api.ComplianceOptions$Builder
--dontwarn com.google.android.gms.common.api.ComplianceOptions
--dontwarn com.google.android.gms.common.wrappers.AttributionSourceWrapper
-
-# Offline VBook TTS runtime (reflection + DexMaker bridge + dynamic DexClassLoader).
-# Keep kotlin.coroutines.Continuation so -adaptclassstrings never rewrites the
-# class-name literal used to load Continuation from VBook's embedded DEX.
+# Offline NovelBook TTS runtime (reflection + DexMaker bridge + dynamic DexClassLoader).
 -keep class kotlin.coroutines.Continuation { *; }
 -keep class com.android.dx.** { *; }
--dontwarn com.android.dx.**
--keep class vn.tramtruyen.tts.** { *; }
--keep class vn.tramtruyen.reader.engine.speech.VBookTtsRuntime { *; }
--keep class vn.tramtruyen.reader.engine.speech.VBookTtsRuntime$* { *; }
+-keep class com.novel.book.tts.** { *; }
+-keep class com.novel.book.app.engine.speech.NovelBookTtsRuntime { *; }
+-keep class com.novel.book.app.engine.speech.NovelBookTtsRuntime$* { *; }
+
+# Keep WebView @JavascriptInterface methods (e.g. VariableJsBridge)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
