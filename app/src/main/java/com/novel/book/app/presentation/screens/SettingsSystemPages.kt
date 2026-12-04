@@ -125,7 +125,6 @@ import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
-import com.novel.book.app.presentation.installAdBlockExtensionBundle
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshExtensionStatus
@@ -1542,8 +1541,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
     val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(Unit) { vm.refreshExtensionStatus() }
-    val ext = ui.extensionStatus
-    val adBlock by AdBlockManager.state.collectAsState()
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
 
@@ -1561,15 +1558,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                     repoItem.version > installed.metadata.version
             }
         }
-    }
-
-    val showAdBlock = remember(searchQuery, ext.adBlockInstalled) {
-        if (!ext.adBlockInstalled) return@remember false
-        val q = searchQuery.trim()
-        q.isEmpty() ||
-            "adblock".contains(q, ignoreCase = true) ||
-            "quảng cáo".contains(q, ignoreCase = true) ||
-            "chặn".contains(q, ignoreCase = true)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1770,28 +1758,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                 item("ext_status") { SettingsStatusBanner(message = ui.backupStatus) }
             }
 
-            // 1. AdBlock Extension
-            if (showAdBlock) {
-                item("ext_adblock") {
-                    ExtensionModuleCard(
-                        icon = Icons.Outlined.Security,
-                        title = "AdBlock Extension",
-                        desc = if (ext.adBlockInstalled) {
-                            "Đã tải bản ${ext.adBlockVersion ?: "mới"} · ${ext.adBlockRuleCount} quy tắc"
-                        } else {
-                            "Tải luật URL và script ẩn quảng cáo; bộ có sẵn (${ext.adBlockRuleCount} quy tắc) vẫn hoạt động."
-                        },
-                        installed = ext.adBlockInstalled,
-                        showToggle = true,
-                        enabled = adBlock.enabled,
-                        onToggle = { vm.setBrowserAdBlockEnabled(it) },
-                        buttonLabel = if (ext.adBlockInstalled) "Cập nhật AdBlock Extension" else "Tải AdBlock Extension",
-                        onAction = { vm.installAdBlockExtensionBundle() },
-                    )
-                }
-            }
-
-            // 2. Installed Extensions (filtered by searchQuery)
+            // Installed Extensions (filtered by searchQuery)
             novelbookInstalledExtensionsItems(
                 vm = vm,
                 ui = ui,
@@ -1815,23 +1782,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                 ui = ui,
                 onOpenImport = { showImportSheet = true },
                 onDismiss = { showCatalogSheet = false },
-                extraDownloadItem = if (!ext.adBlockInstalled) {
-                    {
-                        ExtensionModuleCard(
-                            icon = Icons.Outlined.Security,
-                            title = "AdBlock Extension",
-                            desc = "Tải luật URL và script ẩn quảng cáo (${ext.adBlockRuleCount} quy tắc).",
-                            installed = false,
-                            showToggle = false,
-                            enabled = adBlock.enabled,
-                            onToggle = { vm.setBrowserAdBlockEnabled(it) },
-                            buttonLabel = "Tải AdBlock Extension",
-                            onAction = { vm.installAdBlockExtensionBundle() },
-                        )
-                    }
-                } else {
-                    null
-                },
             )
         }
 
@@ -1887,75 +1837,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
     }
 }
 
-@Composable
-private fun ExtensionModuleCard(
-    icon: ImageVector,
-    title: String,
-    desc: String,
-    installed: Boolean,
-    showToggle: Boolean,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    buttonLabel: String,
-    onAction: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerLow,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            title,
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (installed) {
-                            Icon(Icons.Outlined.CheckCircle, null, tint = cs.primary, modifier = Modifier.size(15.dp))
-                        }
-                    }
-                    Text(
-                        desc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (showToggle) {
-                    com.novel.book.app.presentation.components.M3ExpressiveSwitch(
-                        checked = enabled,
-                        onCheckedChange = onToggle,
-                    )
-                }
-            }
-            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.4f))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
-                    onClick = onAction,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(buttonLabel, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-    }
-}
 
 // =============================================================================
 // 6. About & Support Page (`about`)

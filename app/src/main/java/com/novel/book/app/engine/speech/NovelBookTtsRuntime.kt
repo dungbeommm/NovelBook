@@ -93,44 +93,6 @@ object NovelBookTtsRuntime {
     private const val RUNTIME_ASSET = "voice-runtime/novelbook-1.3.1"
     private const val MODEL_CATALOG_ASSET = "reader_catalog/novelbook-models.json"
 
-    private data class DexProfile(
-        val engineEnum: String,
-        val genderEnum: String,
-        val metadataClass: String,
-        val pathFactoryClass: String,
-        val emptyContextClass: String,
-        val suspendedClass: String,
-        val baseContinuation: String,
-        val contextHolder: String,
-        val contextField: String,
-        val failureClass: String,
-    )
-
-    private val PROFILE_VBOOK_127 = DexProfile(
-        engineEnum = "ap",
-        genderEnum = "em",
-        metadataClass = "km",
-        pathFactoryClass = "dv0",
-        emptyContextClass = "g36",
-        suspendedClass = "oz3",
-        baseContinuation = "Lev3;",
-        contextHolder = "q21",
-        contextField = "m",
-        failureClass = "wre",
-    )
-
-    private val PROFILE_VBOOK_132 = DexProfile(
-        engineEnum = "cp",
-        genderEnum = "fm",
-        metadataClass = "lm",
-        pathFactoryClass = "gv0",
-        emptyContextClass = "o46",
-        suspendedClass = "qz3",
-        baseContinuation = "Lhv3;",
-        contextHolder = "qh1",
-        contextField = "p",
-        failureClass = "oue",
-    )
 
     private val engines = listOf(
         Piper.ENGINE, ViFast.ENGINE, VieNeu.ENGINE, VieNeuNano.ENGINE, Supertonic.ENGINE, Korva.ENGINE,
@@ -188,22 +150,10 @@ object NovelBookTtsRuntime {
         val instance: Any,
         val modelRate: Int,
         val language: String,
+        val synthesizeMethod: java.lang.reflect.Method,
+        val sampleRateMethod: java.lang.reflect.Method?,
+        val releaseMethod: java.lang.reflect.Method?,
     )
-
-    private fun detectDexProfile(loader: ClassLoader): DexProfile {
-        val isV127 = runCatching { loader.loadClass(PROFILE_VBOOK_127.engineEnum).isEnum }.getOrDefault(false)
-        if (isV127) return PROFILE_VBOOK_127
-        val isV132Compatible = runCatching {
-            loader.loadClass(PROFILE_VBOOK_132.engineEnum).isEnum &&
-                loader.loadClass(PROFILE_VBOOK_132.metadataClass) != null &&
-                loader.loadClass(PROFILE_VBOOK_132.contextHolder)
-                    .getDeclaredField(PROFILE_VBOOK_132.contextField) != null
-        }.getOrDefault(false)
-        check(isV132Compatible) {
-            "Runtime giọng đọc tích hợp không tương thích với DexProfile hiện tại (cần cập nhật mapping cho vBook 1.3.3)"
-        }
-        return PROFILE_VBOOK_132
-    }
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -470,8 +420,7 @@ object NovelBookTtsRuntime {
             val engine = ensureEngine(context, model)
             val loader = engine.runtime.loader
             val continuationClass = loader.loadClass("kotlin.coroutines.Continuation")
-            val method = engine.instance.javaClass.methods.firstOrNull { it.name == "d" && it.parameterTypes.size == 7 }
-                ?: error("Không tìm thấy bộ tổng hợp giọng đọc NovelBook")
+            val method = engine.synthesizeMethod
             val language = engine.language
             val generated = invokeSuspend(engine.runtime, continuationClass, method, engine.instance, arrayOf(text, speaker, speed, false, false, language, null))
             currentCoroutineContext().ensureActive()
@@ -489,7 +438,7 @@ object NovelBookTtsRuntime {
                 val message = "${module.name()} · ${model.name}: không tạo được âm thanh cho đoạn này"
                 error(detail?.let { "$message ($it)" } ?: message)
             }
-            val sampleRate = engine.instance.javaClass.getMethod("e").invoke(engine.instance) as? Int ?: engine.modelRate
+            val sampleRate = runCatching { engine.sampleRateMethod?.invoke(engine.instance) as? Int }.getOrNull() ?: engine.modelRate
             pcmToWav(pcm, sampleRate)
         } finally {
             withContext(NonCancellable) {
@@ -549,20 +498,33 @@ object NovelBookTtsRuntime {
             "female" -> "FEMALE"
             else -> "MULTI"
         })
-        val engineType = module.runtimeType(runtime.loader)
-        val metadata = runtime.loader.loadClass(profile.metadataClass)
+        val engineType = module.runtimeType(runtime.loader, profile.engineEnum)
+        val metadataClass = runtime.loader.loadClass(profile.metadataClass)
+        val metadata = metadataClass
             .getConstructor(String::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType,
                 Int::class.javaPrimitiveType, Map::class.java, genderEnum, Long::class.javaPrimitiveType,
                 engineType.declaringJavaClass, String::class.java, List::class.java)
             .newInstance(model.id, model.name, model.language, sampleRateHint,
                 model.speakerCount, speakerMap, gender, model.sizeBytes, engineType, model.format, languages)
-        val pathFactory = runtime.loader.loadClass(profile.pathFactoryClass).getMethod("h", String::class.java, Boolean::class.javaPrimitiveType)
-        val path = pathFactory.invoke(null, modelDir.absolutePath, false)
-        val instance = module.createEngine(runtime.loader, engineType)
-            ?: error("NovelBook không tạo được engine ${module.name()}")
+        val path = NovelBookDexProfileResolver.invokePathFactory(runtime.loader, profile, modelDir.absolutePath, false)
+        val instance = module.createEngine(
+            runtime.loader,
+            engineType,
+            profile.engineFactoryClass,
+            profile.engineFactoryMethod,
+        ) ?: error("NovelBook không tạo được engine ${module.name()}")
         val engineClass = instance.javaClass
-        val loadMethod = engineClass.methods.first { it.name == "c" && it.parameterTypes.size == 3 }
         val continuationClass = runtime.loader.loadClass("kotlin.coroutines.Continuation")
+        val loadMethod = NovelBookDexProfileResolver.findLoadMethod(
+            engineClass,
+            metadataClass,
+            path.javaClass,
+            continuationClass,
+        ) ?: error("Không tìm thấy hàm nạp model giọng đọc NovelBook")
+        val synthesizeMethod = NovelBookDexProfileResolver.findSynthesizeMethod(engineClass, continuationClass)
+            ?: error("Không tìm thấy bộ tổng hợp giọng đọc NovelBook")
+        val sampleRateMethod = NovelBookDexProfileResolver.findSampleRateMethod(engineClass)
+        val releaseMethod = NovelBookDexProfileResolver.findReleaseMethod(engineClass)
         try {
             val loaded = invokeSuspend(runtime, continuationClass, loadMethod, instance, arrayOf(metadata, path, null))
             if (loaded != true) {
@@ -570,15 +532,24 @@ object NovelBookTtsRuntime {
                 val message = "${module.name()}: không mở được gói ${model.name}"
                 error(nativeError?.takeIf { it.isNotBlank() }?.let { "$message ($it)" } ?: message)
             }
-            val sampleRate = runCatching { engineClass.getMethod("e").invoke(instance) as? Int }.getOrNull()
+            val sampleRate = runCatching { sampleRateMethod?.invoke(instance) as? Int }.getOrNull()
                 ?: sampleRateHint
-            return LoadedEngine(model.id, runtime, instance, sampleRate, language).also { activeEngine = it }
+            return LoadedEngine(
+                modelId = model.id,
+                runtime = runtime,
+                instance = instance,
+                modelRate = sampleRate,
+                language = language,
+                synthesizeMethod = synthesizeMethod,
+                sampleRateMethod = sampleRateMethod,
+                releaseMethod = releaseMethod,
+            ).also { activeEngine = it }
         } catch (error: Throwable) {
             withContext(NonCancellable) {
                 activeNativeCall?.let { pending ->
                     withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { pending.await() }
                 }
-                runCatching { engineClass.getMethod("a").invoke(instance) }
+                runCatching { releaseMethod?.invoke(instance) }
             }
             throw error
         }
@@ -628,8 +599,7 @@ object NovelBookTtsRuntime {
         try {
             return suspendCancellableCoroutine { completion ->
                 try {
-                    val emptyContextClass = runtime.loader.loadClass(profile.emptyContextClass)
-                    val coroutineContext = emptyContextClass.getField("a").get(null)
+                    val coroutineContext = NovelBookDexProfileResolver.resolveEmptyCoroutineContext(runtime.loader, profile)
                     val continuation = Proxy.newProxyInstance(runtime.loader, arrayOf(continuationClass)) { proxy, called, values ->
                         when (called.name) {
                             "getContext" -> coroutineContext
@@ -656,7 +626,7 @@ object NovelBookTtsRuntime {
                     val callArgs = args.copyOf()
                     callArgs[callArgs.lastIndex] = bridge
                     val immediate = method.invoke(target, *callArgs)
-                    val suspended = runtime.loader.loadClass(profile.suspendedClass).getField("a").get(null)
+                    val suspended = NovelBookDexProfileResolver.resolveCoroutineSuspended(runtime.loader, profile)
                     if (immediate !== suspended) {
                         callDone.complete(Unit)
                         if (completion.isActive) completion.resume(immediate)
@@ -759,26 +729,9 @@ object NovelBookTtsRuntime {
                 librarySearchPaths.joinToString(File.pathSeparator),
                 context.classLoader,
             )
-            val profile = detectDexProfile(loader)
+            val profile = NovelBookDexProfileResolver.resolve(loader, dexArchives)
             val appContext = context.applicationContext
-            // Inject application Context into the detected DEX profile's context holder
-            // (q21.m for vBook 1.2.7, qh1.p for vBook 1.3.2).
-            loader.loadClass(profile.contextHolder)
-                .getDeclaredField(profile.contextField)
-                .apply { isAccessible = true }
-                .set(null, appContext)
-            runCatching {
-                loader.loadClass("qcm")
-                    .getDeclaredField("e")
-                    .apply { isAccessible = true }
-                    .set(null, appContext)
-            }
-            runCatching {
-                loader.loadClass("org.jetbrains.compose.resources.AndroidContextProvider")
-                    .getDeclaredField("a")
-                    .apply { isAccessible = true }
-                    .set(null, appContext)
-            }
+            NovelBookDexProfileResolver.injectAppContext(loader, profile, appContext)
             return RuntimeHandle(loader, profile).also { runtimeHandle = it }
         }
     }
@@ -843,7 +796,7 @@ object NovelBookTtsRuntime {
             activeNativeCall?.let { pending ->
                 withTimeoutOrNull(NATIVE_CALL_DRAIN_TIMEOUT_MS) { pending.await() }
             }
-            runCatching { engine.instance.javaClass.getMethod("a").invoke(engine.instance) }
+            runCatching { engine.releaseMethod?.invoke(engine.instance) }
         }
     }
 
@@ -1029,9 +982,25 @@ object NovelBookTtsRuntime {
     }
 
     private fun unwrapFailure(result: Any?, profile: DexProfile): Throwable? {
-        if (result == null || result.javaClass.name != profile.failureClass) return null
-        val field = runCatching { result.javaClass.getDeclaredField("a").apply { isAccessible = true } }.getOrNull() ?: return null
-        return field.get(result) as? Throwable
+        if (result == null) return null
+        if (result.javaClass.name == profile.failureClass) {
+            val field = runCatching {
+                result.javaClass.getDeclaredField(profile.failureField).apply { isAccessible = true }
+            }.getOrNull()
+            if (field != null) return field.get(result) as? Throwable
+        }
+        if (result is java.io.Serializable && result.toString().startsWith("Failure(")) {
+            val field = result.javaClass.declaredFields.firstOrNull { f ->
+                !Modifier.isStatic(f.modifiers) && Throwable::class.java.isAssignableFrom(f.type)
+            }
+            if (field != null) {
+                return runCatching {
+                    field.isAccessible = true
+                    field.get(result) as? Throwable
+                }.getOrNull()
+            }
+        }
+        return null
     }
 }
 

@@ -210,7 +210,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.EXTENSIONS,
                 "Tiện ích mở rộng",
-                "Kho extension truyện chữ NovelBook, AdBlock",
+                "Kho extension truyện chữ NovelBook",
                 Icons.Outlined.Extension,
             ),
         ),

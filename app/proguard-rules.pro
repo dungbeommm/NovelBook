@@ -49,6 +49,9 @@
 -keep class com.novel.book.tts.** { *; }
 -keep class com.novel.book.app.engine.speech.NovelBookTtsRuntime { *; }
 -keep class com.novel.book.app.engine.speech.NovelBookTtsRuntime$* { *; }
+-keep class com.novel.book.app.engine.speech.DexProfile { *; }
+-keep class com.novel.book.app.engine.speech.NovelBookDexProfileResolver { *; }
+-keep class com.novel.book.app.engine.speech.NovelBookDexProfileResolver$* { *; }
 
 # Keep WebView @JavascriptInterface methods (e.g. VariableJsBridge)
 -keepclassmembers class * {

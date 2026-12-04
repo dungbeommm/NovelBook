@@ -623,13 +623,18 @@ object NovelBookExtensionInstaller {
     }
 
     private fun deriveRepoName(repoUrl: String, author: String): String {
+        if (repoUrl.equals(NovelBookMahoaCodec.EXT_CATALOG_URL, ignoreCase = true) ||
+            repoUrl.contains("uri410/", ignoreCase = true)
+        ) {
+            return "Kho NovelBook"
+        }
         val uri = runCatching { URI(repoUrl) }.getOrNull()
         val host = uri?.host.orEmpty()
         val pathParts = uri?.path?.split('/')?.filter { it.isNotBlank() }.orEmpty()
         return when {
             host == "raw.githubusercontent.com" && pathParts.size >= 2 ->
                 "${pathParts[0]}/${pathParts[1]}"
-            author.isNotBlank() -> "$author ($host)"
+            author.isNotBlank() -> author
             host.isNotBlank() -> host
             else -> "Kho Extension"
         }
@@ -676,12 +681,11 @@ object NovelBookExtensionInstaller {
                 mahoaSha256 = sha256,
             )
         }
-        val bucketName = obj.optStr("bucket").trim().ifBlank { "NovelBook Cloud" }
         val repo = NovelBookRepo(
             url = repoUrl,
-            name = "Kho NovelBook ($bucketName)",
+            name = "Kho NovelBook",
             author = "NovelBook",
-            description = "Danh mục extension mã hoá & kiểm chứng SHA-256",
+            description = "Kho tiện ích đọc truyện NovelBook",
             itemCount = allItems.size,
             totalCatalogCount = itemsArr.size,
             lastSyncedAt = System.currentTimeMillis(),
