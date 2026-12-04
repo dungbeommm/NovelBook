@@ -3,18 +3,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-// Downloads the official ARM64 vBook 1.3.3 APK directly from GitHub Releases
+// Downloads the official ARM64 vBook 1.3.4 APK directly from GitHub Releases
 // and extracts the verified voice runtime DEX jars and native libraries.
-def runtimeApkUrl = "https://github.com/Darkrai9x/vbook-settings/releases/download/android/vBook_1.3.3-arm64-v8a.apk"
-def runtimeApkName = "vBook_1.3.3-arm64-v8a.apk"
-def runtimeApkSha256 = "7c1798e9c7e0046651ba03e55e5257ea9bb18f4a22411ae6ccf74b82700571cf"
+def runtimeApkUrl = "https://github.com/Darkrai9x/vbook-settings/releases/download/android/vBook_1.3.4-arm64-v8a.apk"
+def runtimeApkName = "vBook_1.3.4-arm64-v8a.apk"
+def runtimeApkSha256 = "a38e25163ec80d2aebc2175af738684ba51646842f11b44dcfe9f49ec0211da8"
 def runtimeAsset = "voice-runtime/novelbook-1.3.1"
 
 def dexEntries = [
-    "classes.dex" : [jar: "engine-1.jar", sha256: "f29bab5a8a99efe7b5d45c35e2c86ce32a042be941c25af1932f61d1270ddd40"],
-    "classes2.dex": [jar: "engine-2.jar", sha256: "70baf84d4748472f9465690452fb6a85c36a46087ff851223ca2d34369dc0dcf"],
-    "classes3.dex": [jar: "engine-3.jar", sha256: "a90303dbdeb9535601216b6f4f61857774d213a8a06b28cd8078677cb85b60a1"],
-    "classes4.dex": [jar: "engine-4.jar", sha256: "5ae737aa173cc29cbbf1e63f4a435fe15ea755f65657baed83b5fbfc14e5b4f4"],
+    "classes.dex" : [jar: "engine-1.jar", sha256: "8d83f229a373281510a4f31eff7ac402329df544a0175873026f5b86e3b22a5c"],
+    "classes2.dex": [jar: "engine-2.jar", sha256: "06035a8f3eff27989271485d101a91aaa1e75d99af15198a56df7d4fed567b11"],
+    "classes3.dex": [jar: "engine-3.jar", sha256: "8e29ec9824e2aede9d2ffda09b8792fc8af4ba6cbc6ff3df6fe1e95d21a45574"],
+    "classes4.dex": [jar: "engine-4.jar", sha256: "aa56192fb0e6af0ba5bf2842fc2563433e1eb730dc576afd1a5f136dbe64433b"],
 ]
 
 def voiceLibraries = [
