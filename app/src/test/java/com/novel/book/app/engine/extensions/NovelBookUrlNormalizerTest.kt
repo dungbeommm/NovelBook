@@ -51,9 +51,12 @@ class NovelBookUrlNormalizerTest {
         }
 
         val dnsBlocked = runCatching {
-            NovelBookUrlNormalizer.assertSafeExternalUrl("https://rebind.example.com/test") {
-                arrayOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
-            }
+            NovelBookUrlNormalizer.assertSafeExternalUrl(
+                "https://rebind.example.com/test",
+                resolveHostAddresses = {
+                    arrayOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+                },
+            )
         }
         assertTrue(dnsBlocked.isFailure)
     }
