@@ -185,7 +185,22 @@ internal fun LazyListScope.novelbookExtensionsItems(
     }
 
     if (novelbook.repos.isNotEmpty()) {
-        novelbookReposCatalogItems(vm = vm, ui = ui)
+        val activeRepo = novelbook.repos.firstOrNull { it.url == novelbook.catalogRepoUrl }
+            ?: novelbook.repos.firstOrNull()
+        val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
+        val installedByPath = rawItems.associate { item ->
+            item.path to novelbook.installed.firstOrNull { ext ->
+                NovelBookExtensionPolicy.matchesRepoItem(ext, item)
+            }
+        }
+        novelbookReposCatalogItems(
+            vm = vm,
+            ui = ui,
+            activeRepo = activeRepo,
+            rawItems = rawItems,
+            installedByPath = installedByPath,
+            selectedTab = CatalogFilterTab.ALL,
+        )
     }
 }
 
@@ -1275,7 +1290,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
                 Text(
                     text = when {
                         rawItems.isEmpty() -> "Kho chưa có nguồn truyện nào."
-                        filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp "$filterQuery"."
+                        filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp \"$filterQuery\"."
                         selectedTab == CatalogFilterTab.NOT_INSTALLED -> "Bạn đã cài tất cả tiện ích trong kho."
                         selectedTab == CatalogFilterTab.UPDATABLE -> "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         else -> "Không có tiện ích phù hợp bộ lọc hiện tại."
@@ -1488,8 +1503,7 @@ private fun NovelBookRepoCatalogItemRow(
                 color = cs.errorContainer.copy(alpha = 0.72f),
             ) {
                 val hint = if (alternativeNames.isNotEmpty()) {
-                    "$errorText
-Có thể thử bản khác cùng web: ${alternativeNames.joinToString(", ")}"
+                    "$errorText\nCó thể thử bản khác cùng web: ${alternativeNames.joinToString(", ")}"
                 } else {
                     errorText
                 }
