@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,23 +26,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowOutward
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,8 +57,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import com.novel.book.app.engine.auth.GoogleAuthCoordinator
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import com.novel.book.app.model.BrowserAccountSession
 import com.novel.book.app.model.DriveBackupEntry
 import com.novel.book.app.model.StorySourceType
@@ -91,6 +94,7 @@ import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
+import kotlinx.coroutines.launch
 
 private val QUICK_WEB_DOMAINS = listOf(
     "metruyenchu.com.vn",
@@ -105,15 +109,21 @@ private val QUICK_WEB_DOMAINS = listOf(
 internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val profile = ui.googleProfile
     val signedIn = profile.signedIn
+    val hasCloudOAuth = remember(context) {
+        GoogleAuthCoordinator.hasWebClientId(context) || GoogleAuthCoordinator.hasOAuthClientId(context)
+    }
 
-    var browserExpanded by remember { mutableStateOf(true) }
-    var driveFilesExpanded by remember { mutableStateOf(false) }
+    var localBackupsExpanded by remember { mutableStateOf(false) }
+    var browserExpanded by remember { mutableStateOf(ui.browserAccounts.isNotEmpty()) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDriveRestore by remember { mutableStateOf(false) }
     var addWebOpen by remember { mutableStateOf(false) }
-    var driveBackupName by remember { mutableStateOf("NovelBook-backup.json") }
-    var pendingDriveConfirm by remember { mutableStateOf<Pair<String, DriveBackupEntry>?>(null) }
+    var localBackupName by remember { mutableStateOf("NovelBook-backup.json") }
+    var pendingLocalConfirm by remember { mutableStateOf<Pair<String, DriveBackupEntry>?>(null) }
+    var pendingRemoveWeb by remember { mutableStateOf<BrowserAccountSession?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
     val googleFlow = rememberGoogleAccountFlow(vm, ui) { msg -> feedback = msg }
@@ -124,14 +134,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
     val epubCount = remember(realStories) {
         realStories.count { it.sourceType == StorySourceType.EPUB || it.localBookId != null }
     }
-    val epubBytes = remember(realStories) {
-        realStories.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
-    }
-    val driveBackupBytes = remember(ui.driveBackups) {
+    val localBackupBytes = remember(ui.driveBackups) {
         ui.driveBackups.sumOf { it.sizeBytes.coerceAtLeast(0L) }
     }
-    val quotaBytes = ui.storageStats.driveQuotaBytes.coerceAtLeast(1L)
-    val totalUsedBytes = epubBytes + driveBackupBytes
+
+    val cardShape = RoundedCornerShape(26.dp)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -143,147 +150,108 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!feedback.isNullOrBlank()) {
+        // Status banner (dismissible, auto-detects error tone)
+        feedback?.takeIf { it.isNotBlank() }?.let { msg ->
             item("acc_feedback") {
-                SettingsStatusBanner(message = feedback!!)
+                val isError = msg.startsWith("Không", ignoreCase = true) ||
+                    msg.startsWith("Lỗi", ignoreCase = true) ||
+                    msg.contains("thất bại", ignoreCase = true) ||
+                    msg.contains("huỷ", ignoreCase = true)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SettingsStatusBanner(
+                        message = msg,
+                        isError = isError,
+                        modifier = Modifier.noGrayClick { feedback = null },
+                    )
+                    IconButton(
+                        onClick = { feedback = null },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 4.dp)
+                            .size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Đóng thông báo",
+                            tint = if (isError) cs.onErrorContainer else cs.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
 
-        // 1. Top Profile & Google Account Card
+        // 1. Google Account Card
         item("acc_profile") {
-            val cardShape = RoundedCornerShape(28.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .nbCardSurface(shape = cardShape)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .noGrayClick {
-                                if (signedIn) googleFlow.openAccountSheet() else googleFlow.pickAccount()
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val displayName = profile.name.ifBlank { "Độc giả NovelBook" }
-                        if (signedIn) {
-                            GoogleAvatar(
-                                name = displayName,
-                                email = profile.email,
-                                photoUrl = profile.photoUrl,
-                                size = 50.dp,
-                                showGoogleBadge = true,
-                                badgeBorderColor = cs.surfaceContainerLow,
-                            )
-                        } else {
-                            Box(modifier = Modifier.size(50.dp)) {
-                                GoogleAvatar(
-                                    name = displayName,
-                                    email = profile.email,
-                                    size = 50.dp,
-                                    showGoogleBadge = false,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White)
-                                        .padding(2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    GoogleGLogo(size = 12.dp)
-                                }
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (signedIn) profile.name.ifBlank { profile.email.substringBefore('@') } else "Đăng nhập Google",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (signedIn) {
-                                    profile.email.ifBlank { "Tài khoản Google trên thiết bị" }
-                                } else {
-                                    "Chọn tài khoản Google trên thiết bị"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    val displayName = profile.name.ifBlank {
+                        profile.email.substringBefore('@').ifBlank { "Tài khoản Google" }
+                    }
+                    if (signedIn) {
+                        GoogleAvatar(
+                            name = displayName,
+                            email = profile.email,
+                            photoUrl = profile.photoUrl,
+                            size = 52.dp,
+                            showGoogleBadge = true,
+                            badgeBorderColor = cs.surfaceContainerLow,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(cs.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GoogleGLogo(size = 24.dp)
                         }
                     }
 
-                    if (signedIn) {
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(cs.surfaceContainerHigh)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.surfaceContainerLowest)
-                                    .noGrayClick { googleFlow.openAccountSheet() },
-                                contentAlignment = Alignment.Center,
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (signedIn) displayName else "Đăng nhập Google",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (signedIn) {
+                                profile.email.ifBlank { "Tài khoản Google trên thiết bị" }
+                            } else {
+                                "Đồng bộ thư viện, tiến độ đọc và cài đặt giữa các thiết bị"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (signedIn) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (hasCloudOAuth) cs.primaryContainer else cs.surfaceContainerHigh,
+                                modifier = Modifier.padding(top = 4.dp),
                             ) {
-                                Icon(
-                                    Icons.Outlined.Edit,
-                                    contentDescription = "Quản lý tài khoản Google",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.errorContainer)
-                                    .noGrayClick { confirmSignOut = !confirmSignOut },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.Logout,
-                                    contentDescription = "Đăng xuất Google",
-                                    tint = cs.error,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            onClick = { googleFlow.pickAccount() },
-                            shape = CircleShape,
-                            color = cs.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            ) {
-                                GoogleGLogo(size = 16.dp)
                                 Text(
-                                    text = "Đăng nhập",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                    color = cs.onSurface,
+                                    text = if (hasCloudOAuth) "Đã kết nối · Sẵn sàng đồng bộ" else "Chế độ thiết bị · Chưa cấu hình OAuth",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasCloudOAuth) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                         }
@@ -296,6 +264,32 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                         label = "Tiếp tục với Google",
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = { googleFlow.pickAccount() },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = CircleShape,
+                        ) {
+                            Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Đổi tài khoản", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = { confirmSignOut = !confirmSignOut },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Đăng xuất", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
 
                 AnimatedVisibility(visible = confirmSignOut && signedIn) {
@@ -308,7 +302,7 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Đăng xuất khỏi tài khoản Google ${profile.email}?",
+                            text = "Đăng xuất khỏi ${profile.email.ifBlank { "tài khoản Google" }}? Dữ liệu cục bộ trên máy vẫn được giữ nguyên.",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = cs.onErrorContainer,
                         )
@@ -321,12 +315,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                                 Text("Huỷ", color = cs.onErrorContainer)
                             }
                             Spacer(Modifier.width(6.dp))
-                            val accountSignOutContext = LocalContext.current
-                            val accountSignOutScope = rememberCoroutineScope()
                             Button(
                                 onClick = {
                                     confirmSignOut = false
-                                    accountSignOutScope.launch { GoogleAuthCoordinator.signOutCredentialManager(accountSignOutContext) }
+                                    confirmDriveRestore = false
+                                    scope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
                                     vm.signOutGoogle()
                                     feedback = "Đã đăng xuất tài khoản Google"
                                 },
@@ -344,9 +337,368 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
             }
         }
 
-        // 2. Collapsible App Browser Card
+        // 2. Google Drive Cloud Sync Card (Separated cleanly from Local Backups)
+        item("acc_drive_sync") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nbCardSurface(shape = cardShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.CloudUpload,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Đồng bộ Google Drive",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = when {
+                                !signedIn -> "Đăng nhập Google để bật sao lưu đám mây (appDataFolder)"
+                                ui.lastBackupAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastBackupAt)}"
+                                else -> "Chưa đồng bộ lên Drive · ${realStories.size} truyện trong thư viện"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                SettingsSwitchRow(
+                    title = "Tự động đồng bộ khi đăng nhập",
+                    subtitle = "Tự đẩy bản sao lưu mới nhất lên thư mục ẩn appDataFolder",
+                    checked = ui.driveAutoSync,
+                    onCheckedChange = { vm.setDriveAutoSync(it) },
+                )
+
+                if (signedIn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                confirmDriveRestore = false
+                                googleFlow.syncDriveNow()
+                            },
+                            enabled = !googleFlow.isBusy,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = CircleShape,
+                        ) {
+                            if (googleFlow.isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = cs.onPrimary,
+                                )
+                            } else {
+                                Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(17.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FilledTonalButton(
+                            onClick = { confirmDriveRestore = !confirmDriveRestore },
+                            enabled = !googleFlow.isBusy,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = CircleShape,
+                        ) {
+                            Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Khôi phục", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    AnimatedVisibility(visible = confirmDriveRestore) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(cs.secondaryContainer)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Khôi phục dữ liệu từ Google Drive? Các cài đặt và tiến độ đọc hiện tại sẽ được cập nhật theo bản sao lưu trên Drive.",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = cs.onSecondaryContainer,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                TextButton(onClick = { confirmDriveRestore = false }) {
+                                    Text("Huỷ", color = cs.onSecondaryContainer)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Button(
+                                    onClick = {
+                                        confirmDriveRestore = false
+                                        googleFlow.restoreFromDrive()
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Khôi phục ngay")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = { googleFlow.pickAccount() },
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Chạm để đăng nhập Google và bật đồng bộ Drive",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = cs.primary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Local Device Backups Card (Collapsible, dedicated to local snapshots)
+        item("acc_local_backups") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nbCardSurface(shape = cardShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .noGrayClick { localBackupsExpanded = !localBackupsExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(cs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.InsertDriveFile,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sao lưu cục bộ trên máy",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = "${ui.driveBackups.size} bản chụp · ${formatByteSize(localBackupBytes)} · $epubCount tệp EPUB",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = if (localBackupsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (localBackupsExpanded) "Thu gọn" else "Mở rộng",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                AnimatedVisibility(visible = localBackupsExpanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = localBackupName,
+                                onValueChange = { localBackupName = it },
+                                singleLine = true,
+                                label = { Text("Tên bản sao lưu") },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = {
+                                    feedback = vm.saveLocalBackup(
+                                        name = localBackupName.trim().takeIf { it.isNotBlank() },
+                                    )
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                Icon(Icons.Outlined.Save, null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Lưu", maxLines = 1)
+                            }
+                        }
+
+                        pendingLocalConfirm?.let { (actionType, entry) ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (actionType == "delete") cs.errorContainer else cs.secondaryContainer)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = if (actionType == "restore") {
+                                        "Khôi phục dữ liệu từ \"${entry.name}\"?"
+                                    } else {
+                                        "Xoá bản sao lưu \"${entry.name}\"?"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = if (actionType == "delete") cs.onErrorContainer else cs.onSecondaryContainer,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(onClick = { pendingLocalConfirm = null }) { Text("Huỷ") }
+                                    Spacer(Modifier.width(6.dp))
+                                    Button(
+                                        onClick = {
+                                            pendingLocalConfirm = null
+                                            if (actionType == "restore") {
+                                                vm.restoreLocalBackup(entry.id) { msg -> feedback = msg }
+                                            } else {
+                                                vm.deleteLocalBackup(entry.id)
+                                                feedback = "Đã xoá \"${entry.name}\""
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (actionType == "delete") cs.error else cs.primary,
+                                        ),
+                                        shape = CircleShape,
+                                    ) {
+                                        Text("Xác nhận")
+                                    }
+                                }
+                            }
+                        }
+
+                        if (ui.driveBackups.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(cs.surfaceContainerLowest)
+                                    .padding(14.dp),
+                            ) {
+                                Text(
+                                    text = "Chưa có bản sao lưu cục bộ nào. Nhập tên rồi bấm \"Lưu\" để tạo bản chụp ngay trên máy.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ui.driveBackups.forEach { entry ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(cs.surfaceContainerLowest)
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.InsertDriveFile,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.name,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = { pendingLocalConfirm = "restore" to entry },
+                                            shape = CircleShape,
+                                            color = cs.secondaryContainer,
+                                            contentColor = cs.onSecondaryContainer,
+                                        ) {
+                                            Text(
+                                                "Khôi phục",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { pendingLocalConfirm = "delete" to entry },
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = "Xoá",
+                                                tint = cs.error,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Collapsible App Browser Sessions Card
         item("acc_browser") {
-            val cardShape = RoundedCornerShape(28.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -365,7 +717,7 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surfaceContainerLowest),
+                            .background(cs.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -377,33 +729,22 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Trình duyệt app",
+                            text = "Tài khoản trình duyệt web",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                         )
                         Text(
-                            text = "${ui.browserAccounts.size} web đã đăng nhập · " +
-                                if (ui.autoGoogleSignIn) "Tự động Google" else "Thủ công",
+                            text = "${ui.browserAccounts.size} trang đã lưu · " +
+                                if (ui.autoGoogleSignIn) "Tự gợi ý Google" else "Thủ công",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = cs.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = "${ui.browserAccounts.size} web",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
                     Icon(
                         imageVector = if (browserExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        contentDescription = null,
+                        contentDescription = if (browserExpanded) "Thu gọn" else "Mở rộng",
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -418,59 +759,92 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                     ) {
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
                         SettingsSwitchRow(
-                            title = "Tự động đăng nhập bằng Google",
-                            subtitle = "Gợi ý ${profile.email.ifBlank { "tài khoản Google" }} khi mở web",
+                            title = "Tự động gợi ý Google trên web",
+                            subtitle = "Dùng ${profile.email.ifBlank { "tài khoản Google" }} khi mở trang nguồn truyện",
                             checked = ui.autoGoogleSignIn,
                             onCheckedChange = { vm.toggleAutoGoogleSignIn(it) },
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "ĐÃ ĐĂNG NHẬP",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 0.8.sp,
-                                ),
-                                color = cs.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(
-                                    onClick = { addWebOpen = true },
-                                    shape = nbControlShape(),
-                                    color = cs.primaryContainer,
-                                    contentColor = cs.onPrimaryContainer,
+                            Surface(
+                                onClick = { addWebOpen = true },
+                                shape = nbControlShape(),
+                                color = cs.primaryContainer,
+                                contentColor = cs.onPrimaryContainer,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(Icons.Outlined.Add, null, modifier = Modifier.size(15.dp))
-                                        Text("Thêm web", style = MaterialTheme.typography.labelMedium)
-                                    }
+                                    Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Thêm web", style = MaterialTheme.typography.labelMedium)
                                 }
-                                Surface(
-                                    onClick = {
-                                        context.startActivity(
-                                            Intent(context, SourceBrowserActivity::class.java)
-                                                .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
-                                        )
-                                    },
-                                    shape = nbControlShape(),
-                                    color = cs.surfaceContainerHigh,
-                                    contentColor = cs.onSurface,
+                            }
+                            Surface(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(context, SourceBrowserActivity::class.java)
+                                            .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+                                    )
+                                },
+                                shape = nbControlShape(),
+                                color = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    Icon(Icons.Outlined.ArrowOutward, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Mở trình duyệt", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        pendingRemoveWeb?.let { target ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(cs.errorContainer)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Xoá phiên đăng nhập \"${target.domain}\"?",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = cs.onErrorContainer,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(onClick = { pendingRemoveWeb = null }) {
+                                        Text("Huỷ", color = cs.onErrorContainer)
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Button(
+                                        onClick = {
+                                            pendingRemoveWeb = null
+                                            vm.removeBrowserAccount(target.id)
+                                            feedback = "Đã xoá phiên ${target.domain}"
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = cs.error,
+                                            contentColor = cs.onError,
+                                        ),
+                                        shape = CircleShape,
                                     ) {
-                                        Icon(Icons.Outlined.ArrowOutward, null, modifier = Modifier.size(15.dp))
-                                        Text("Trình duyệt", style = MaterialTheme.typography.labelMedium)
+                                        Text("Xoá")
                                     }
                                 }
                             }
@@ -480,12 +854,12 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(cs.surfaceContainerLowest)
                                     .padding(14.dp),
                             ) {
                                 Text(
-                                    text = "Chưa có web nào được đăng nhập. Chạm \"+ Thêm web\" hoặc mở trình duyệt để kết nối bằng Google.",
+                                    text = "Chưa có phiên web nào được lưu. Chạm \"Thêm web\" hoặc mở trình duyệt để đăng nhập nguồn truyện.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -499,309 +873,10 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                                         session = session,
                                         isDark = cs.surface.luminance() < 0.5f,
                                         onToggle = { vm.toggleBrowserAccount(session.id) },
-                                        onRemove = { vm.removeBrowserAccount(session.id) },
+                                        onRemove = { pendingRemoveWeb = session },
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Google Drive Card
-        item("acc_drive") {
-            val cardShape = RoundedCornerShape(28.dp)
-            val backupPct = if (totalUsedBytes > 0L) {
-                (driveBackupBytes.toFloat() / quotaBytes.toFloat()).coerceIn(0.03f, 0.45f)
-            } else {
-                0.025f
-            }
-            val epubPct = if (totalUsedBytes > 0L) {
-                (epubBytes.toFloat() / quotaBytes.toFloat()).coerceIn(0.04f, 0.50f)
-            } else {
-                0.035f
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .nbCardSurface(shape = cardShape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surfaceContainerLowest),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.InsertDriveFile,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Sao lưu cục bộ trên máy",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = if (ui.lastBackupAt > 0L) {
-                                "Đã lưu trên thiết bị · ${formatRelativeTime(ui.lastBackupAt)}"
-                            } else {
-                                "Lưu bản chụp JSON trên thiết bị"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // Storage Summary Box
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(cs.surfaceContainerLowest)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Dữ liệu sách & sao lưu",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        Text(
-                            text = formatByteSize(totalUsedBytes),
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainerHigh)
-                            .padding(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(backupPct)
-                                .clip(CircleShape)
-                                .background(cs.primary),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(epubPct)
-                                .clip(CircleShape)
-                                .background(Color(0xFF10B981)),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DriveStatTile(
-                            value = ui.driveBackups.size.toString(),
-                            label = "Bản sao lưu",
-                            modifier = Modifier.weight(1f),
-                            onClick = { driveFilesExpanded = !driveFilesExpanded },
-                        )
-                        DriveStatTile(
-                            value = epubCount.toString(),
-                            label = "Tệp EPUB",
-                            modifier = Modifier.weight(1f),
-                        )
-                        DriveStatTile(
-                            value = if (ui.driveAutoSync) "Tự động" else "Thủ công",
-                            label = "Chế độ lưu",
-                            modifier = Modifier.weight(1f),
-                            onClick = { vm.setDriveAutoSync(!ui.driveAutoSync) },
-                        )
-                    }
-
-                    AnimatedVisibility(visible = driveFilesExpanded) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedTextField(
-                                    value = driveBackupName,
-                                    onValueChange = { driveBackupName = it },
-                                    singleLine = true,
-                                    label = { Text("Tên bản sao lưu") },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Button(
-                                    onClick = {
-                                        feedback = vm.saveLocalBackup(
-                                            name = driveBackupName.trim().takeIf { it.isNotBlank() },
-                                        )
-                                    },
-                                    shape = CircleShape,
-                                ) {
-                                    Text("Lưu ngay", maxLines = 1)
-                                }
-                            }
-
-                            pendingDriveConfirm?.let { (actionType, entry) ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (actionType == "delete") cs.errorContainer else cs.secondaryContainer)
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = if (actionType == "restore") {
-                                            "Khôi phục dữ liệu từ \"${entry.name}\"?"
-                                        } else {
-                                            "Xoá bản sao lưu \"${entry.name}\"?"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                        color = if (actionType == "delete") cs.onErrorContainer else cs.onSecondaryContainer,
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        TextButton(onClick = { pendingDriveConfirm = null }) { Text("Huỷ") }
-                                        Button(
-                                            onClick = {
-                                                pendingDriveConfirm = null
-                                                if (actionType == "restore") {
-                                                    vm.restoreLocalBackup(entry.id)
-                                                    feedback = "Đã khôi phục từ \"${entry.name}\""
-                                                } else {
-                                                    vm.deleteLocalBackup(entry.id)
-                                                    feedback = "Đã xoá \"${entry.name}\""
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (actionType == "delete") cs.error else cs.primary,
-                                            ),
-                                        ) { Text("Xác nhận") }
-                                    }
-                                }
-                            }
-
-                            if (ui.driveBackups.isEmpty()) {
-                                Text(
-                                    text = "Chưa có bản sao lưu cục bộ nào. Dùng \"Sao lưu & Khôi phục > Xuất dữ liệu\" để lưu file trực tiếp lên ứng dụng Drive.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            } else {
-                                ui.driveBackups.forEach { entry ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(cs.surfaceContainerLow)
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.InsertDriveFile,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = entry.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Surface(
-                                            onClick = { pendingDriveConfirm = "restore" to entry },
-                                            shape = CircleShape,
-                                            color = cs.secondaryContainer,
-                                            contentColor = cs.onSecondaryContainer,
-                                        ) {
-                                            Text(
-                                                "Khôi phục",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            )
-                                        }
-                                        IconButton(onClick = { pendingDriveConfirm = "delete" to entry }) {
-                                            Icon(Icons.Outlined.DeleteOutline, "Xoá", tint = cs.error, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                SettingsSwitchRow(
-                    title = "Tự động đồng bộ Google Drive",
-                    subtitle = "Tự tải lên Drive (appDataFolder) ngay khi đăng nhập Google",
-                    checked = ui.driveAutoSync,
-                    onCheckedChange = { vm.setDriveAutoSync(it) },
-                )
-
-                if (signedIn) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { googleFlow.syncDriveNow() },
-                            modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
-                        ) {
-                            Text("Đồng bộ Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        FilledTonalButton(
-                            onClick = { googleFlow.restoreFromDrive() },
-                            modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
-                        ) {
-                            Text("Khôi phục Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -884,41 +959,6 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun DriveStatTile(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(cs.surfaceContainerLow)
-            .let { mod -> if (onClick != null) mod.noGrayClick(onClick = onClick) else mod }
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 private fun BrowserAccountRow(
     session: BrowserAccountSession,
     isDark: Boolean,
@@ -930,7 +970,7 @@ private fun BrowserAccountRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(cs.surfaceContainerLowest)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -938,8 +978,8 @@ private fun BrowserAccountRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(badgeColors.first),
             contentAlignment = Alignment.Center,
         ) {
@@ -949,44 +989,37 @@ private fun BrowserAccountRow(
                 color = badgeColors.second,
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = session.domain,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = cs.surfaceContainerHigh,
-                ) {
-                    Text(
-                        text = if (session.signedIn) "Hoạt động" else "Tạm dừng",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (session.signedIn) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                text = "${session.username.ifBlank { session.siteName }} · ${formatRelativeTime(session.updatedAt)}",
+                text = session.domain,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = buildString {
+                    append(if (session.signedIn) "Hoạt động" else "Tạm dừng")
+                    val accountLabel = session.username.ifBlank { session.siteName }
+                    if (accountLabel.isNotBlank()) append(" · $accountLabel")
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = if (session.signedIn) cs.onSurfaceVariant else cs.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         M3ExpressiveSwitch(checked = session.signedIn, onCheckedChange = { onToggle() })
-        IconButton(onClick = onRemove) {
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(34.dp),
+        ) {
             Icon(
-                Icons.AutoMirrored.Outlined.Logout,
-                contentDescription = "Đăng xuất ${session.domain}",
+                Icons.Outlined.DeleteOutline,
+                contentDescription = "Xoá ${session.domain}",
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )

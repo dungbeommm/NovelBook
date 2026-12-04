@@ -82,6 +82,9 @@ data class NovelBookRepoItem(
     val locale: String = "",
     val type: String = "novel",
     val repoUrl: String = "",
+    val mahoaMethod: String = "",
+    val mahoaPadBits: Int = 0,
+    val mahoaSha256: String = "",
 )
 
 @Immutable

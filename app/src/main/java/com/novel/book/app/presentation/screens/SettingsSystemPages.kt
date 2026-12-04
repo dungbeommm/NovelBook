@@ -39,7 +39,11 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
@@ -59,6 +63,10 @@ import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -116,7 +124,10 @@ import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.presentation.installAdBlockExtensionBundle
+import com.novel.book.app.presentation.installNovelBookRepoItem
+import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshExtensionStatus
 import com.novel.book.app.presentation.refreshStatsAndStorage
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
@@ -1529,12 +1540,37 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 @Composable
 internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) { vm.refreshExtensionStatus() }
     val ext = ui.extensionStatus
     val adBlock by AdBlockManager.state.collectAsState()
-    val floatingError = ui.novelbook.errorMessage
+    val novelbook = ui.novelbook
+    val floatingError = novelbook.errorMessage
+
+    var searchQuery by remember { mutableStateOf("") }
+    var showCatalogSheet by remember { mutableStateOf(false) }
+    var showImportSheet by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var actionFeedback by remember { mutableStateOf<String?>(null) }
+
+    val updatableItems = remember(novelbook.installed, novelbook.repoItems) {
+        val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
+        novelbook.installed.mapNotNull { installed ->
+            allRepoItems.firstOrNull { repoItem ->
+                NovelBookExtensionPolicy.matchesRepoItem(installed, repoItem) &&
+                    repoItem.version > installed.metadata.version
+            }
+        }
+    }
+
+    val showAdBlock = remember(searchQuery, ext.adBlockInstalled) {
+        if (!ext.adBlockInstalled) return@remember false
+        val q = searchQuery.trim()
+        q.isEmpty() ||
+            "adblock".contains(q, ignoreCase = true) ||
+            "quảng cáo".contains(q, ignoreCase = true) ||
+            "chặn".contains(q, ignoreCase = true)
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -1547,31 +1583,256 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Top bar: Search pill + Download Store button + 3-dot Popup Menu
+            item("ext_search_actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(CircleShape),
+                        shape = CircleShape,
+                        placeholder = {
+                            Text(
+                                "Tìm kiếm tiện ích mở rộng",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotBlank()) {
+                            {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Xoá tìm kiếm",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = cs.surfaceContainerHigh,
+                            unfocusedContainerColor = cs.surfaceContainerLow,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                        ),
+                    )
+
+                    // Button to open Extension Download / Catalog sheet (with update badge)
+                    Box {
+                        Surface(
+                            onClick = { showCatalogSheet = true },
+                            shape = CircleShape,
+                            color = cs.surfaceContainerHigh,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.Download,
+                                    contentDescription = "Tải tiện ích mở rộng",
+                                    tint = cs.onSurface,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+                        if (updatableItems.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(19.dp)
+                                    .clip(CircleShape)
+                                    .background(cs.error),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = updatableItems.size.coerceAtMost(99).toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = cs.onError,
+                                )
+                            }
+                        }
+                    }
+
+                    // 3-dot More button with compact popup menu
+                    Box {
+                        Surface(
+                            onClick = { showMoreMenu = true },
+                            shape = CircleShape,
+                            color = cs.surfaceContainerHigh,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.MoreVert,
+                                    contentDescription = "Tùy chọn tiện ích",
+                                    tint = cs.onSurface,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = cs.surfaceContainerHigh,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Nhập tiện ích mở rộng") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(19.dp))
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showImportSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Kiểm tra tiện ích") },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Update, null, modifier = Modifier.size(19.dp))
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    vm.refreshExtensionStatus()
+                                    novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
+                                    actionFeedback = if (novelbook.repos.isEmpty()) {
+                                        "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                                    } else if (updatableItems.isNotEmpty()) {
+                                        "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                                    } else {
+                                        "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    val label = if (updatableItems.isNotEmpty()) {
+                                        "Cập nhật tất cả (${updatableItems.size})"
+                                    } else {
+                                        "Cập nhật tất cả"
+                                    }
+                                    Text(label)
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(19.dp))
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    if (updatableItems.isEmpty()) {
+                                        actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+                                    } else {
+                                        updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
+                                        actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            actionFeedback?.takeIf { it.isNotBlank() }?.let { msg ->
+                item("ext_action_feedback") {
+                    SettingsStatusBanner(
+                        message = msg,
+                        modifier = Modifier.noGrayClick { actionFeedback = null },
+                    )
+                }
+            }
+
             if (!ui.backupStatus.isNullOrBlank()) {
                 item("ext_status") { SettingsStatusBanner(message = ui.backupStatus) }
             }
 
             // 1. AdBlock Extension
-            item("ext_adblock") {
-                ExtensionModuleCard(
-                    icon = Icons.Outlined.Security,
-                    title = "AdBlock Extension",
-                    desc = if (ext.adBlockInstalled) {
-                        "Đã tải bản ${ext.adBlockVersion ?: "mới"} · ${ext.adBlockRuleCount} quy tắc"
-                    } else {
-                        "Tải luật URL và script ẩn quảng cáo; bộ có sẵn (${ext.adBlockRuleCount} quy tắc) vẫn hoạt động."
-                    },
-                    installed = ext.adBlockInstalled,
-                    showToggle = true,
-                    enabled = adBlock.enabled,
-                    onToggle = { vm.setBrowserAdBlockEnabled(it) },
-                    buttonLabel = if (ext.adBlockInstalled) "Cập nhật AdBlock Extension" else "Tải AdBlock Extension",
-                    onAction = { vm.installAdBlockExtensionBundle() },
-                )
+            if (showAdBlock) {
+                item("ext_adblock") {
+                    ExtensionModuleCard(
+                        icon = Icons.Outlined.Security,
+                        title = "AdBlock Extension",
+                        desc = if (ext.adBlockInstalled) {
+                            "Đã tải bản ${ext.adBlockVersion ?: "mới"} · ${ext.adBlockRuleCount} quy tắc"
+                        } else {
+                            "Tải luật URL và script ẩn quảng cáo; bộ có sẵn (${ext.adBlockRuleCount} quy tắc) vẫn hoạt động."
+                        },
+                        installed = ext.adBlockInstalled,
+                        showToggle = true,
+                        enabled = adBlock.enabled,
+                        onToggle = { vm.setBrowserAdBlockEnabled(it) },
+                        buttonLabel = if (ext.adBlockInstalled) "Cập nhật AdBlock Extension" else "Tải AdBlock Extension",
+                        onAction = { vm.installAdBlockExtensionBundle() },
+                    )
+                }
             }
 
-            // 2. Extension Truyện chữ (NovelBook repo & plugin.zip)
-            novelbookExtensionsItems(vm = vm, ui = ui)
+            // 2. Installed Extensions (filtered by searchQuery)
+            novelbookInstalledExtensionsItems(
+                vm = vm,
+                ui = ui,
+                searchQuery = searchQuery,
+                onOpenStore = { showCatalogSheet = true },
+                onOpenImport = { showImportSheet = true },
+            )
+        }
+
+        if (showImportSheet) {
+            NovelBookImportExtensionSheet(
+                vm = vm,
+                ui = ui,
+                onDismiss = { showImportSheet = false },
+            )
+        }
+
+        if (showCatalogSheet) {
+            NovelBookCatalogDownloadSheet(
+                vm = vm,
+                ui = ui,
+                onOpenImport = { showImportSheet = true },
+                onDismiss = { showCatalogSheet = false },
+                extraDownloadItem = if (!ext.adBlockInstalled) {
+                    {
+                        ExtensionModuleCard(
+                            icon = Icons.Outlined.Security,
+                            title = "AdBlock Extension",
+                            desc = "Tải luật URL và script ẩn quảng cáo (${ext.adBlockRuleCount} quy tắc).",
+                            installed = false,
+                            showToggle = false,
+                            enabled = adBlock.enabled,
+                            onToggle = { vm.setBrowserAdBlockEnabled(it) },
+                            buttonLabel = "Tải AdBlock Extension",
+                            onAction = { vm.installAdBlockExtensionBundle() },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
         }
 
         if (!floatingError.isNullOrBlank()) {

@@ -506,6 +506,33 @@ object GoogleAuthCoordinator {
     }
 
     /**
+     * Xoá access_token tạm khi nhận HTTP 401 nhưng giữ lại refresh_token để tự làm mới ở lần gọi sau.
+     */
+    fun clearCachedAccessToken(context: Context) {
+        context.getSharedPreferences(OAUTH_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_ACCESS_TOKEN_ENC)
+            .putLong(KEY_EXPIRES_AT, 0L)
+            .apply()
+    }
+
+    /**
+     * Lấy access_token Google Drive hoàn toàn ngầm (không hiện UI):
+     * - Ưu tiên token OAuth đã lưu / tự refresh nếu có.
+     * - Nếu đăng nhập Native qua Credential Manager, tự xin token ngầm từ Play Services AuthorizationClient
+     *   (chỉ trả về khi người dùng đã cấp quyền trước đó; trả null nếu cần UI consent).
+     */
+    suspend fun getSilentDriveAccessToken(context: Context, accountEmail: String = ""): String? {
+        getValidSavedDriveAccessToken(context)?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!isPlayServicesAvailable(context)) return null
+        return when (val auth = authorizeGoogleDrive(context, accountEmail = accountEmail)) {
+            is DriveAuthOutcome.Authorized -> auth.accessToken.takeIf { it.isNotBlank() }
+            else -> null
+        }
+    }
+
+    /**
      * Lấy access_token hợp lệ từ phiên OAuth Custom Tabs đã lưu (tự refresh ngầm nếu hết hạn).
      */
     suspend fun getValidSavedDriveAccessToken(context: Context): String? = withContext(Dispatchers.IO) {

@@ -172,7 +172,22 @@ object NovelBookExtensionInstaller {
             "Extension \"${item.name}\" (${item.type}) không phải truyện chữ."
         }
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(item.path, allowHttp = true)
-        val bytes = downloadBytes(zipUrl, MAX_ZIP_BYTES, onProgress)
+        val isMahoa = item.mahoaMethod.equals("bytes", ignoreCase = true) ||
+            zipUrl.substringBefore('?').endsWith(".mahoa.txt", ignoreCase = true)
+        val maxBytes = if (isMahoa) MAX_ZIP_BYTES * 4L else MAX_ZIP_BYTES
+        val rawBytes = downloadBytes(zipUrl, maxBytes, onProgress)
+        val bytes = if (isMahoa) {
+            withContext(Dispatchers.Default) {
+                NovelBookMahoaCodec.decodeBytes(
+                    encodedBytes = rawBytes,
+                    padBits = item.mahoaPadBits,
+                    expectedSha256 = item.mahoaSha256.takeIf { it.isNotBlank() },
+                    maxDecodedBytes = MAX_ZIP_BYTES,
+                )
+            }
+        } else {
+            rawBytes
+        }
         return installMutex.withLock {
             installZipBytesInternal(
                 bytes = bytes,
@@ -209,6 +224,10 @@ object NovelBookExtensionInstaller {
 
     internal fun parseRepoJson(repoUrl: String, jsonText: String): InstallOutcome.RepoSynced {
         val obj = jsonParser.parseToJsonElement(jsonText).jsonObject
+        // Hỗ trợ trực tiếp danh mục mã hoá `ext.json` của bucket NovelBook_Extend_MaHoa
+        if (obj.optArr("items") != null && (obj.optBoolVal("encoded", false) || obj.optStr("type").equals("extensions", ignoreCase = true))) {
+            return parseMahoaExtCatalogJson(repoUrl, obj)
+        }
         val metaObj = obj.optObj("metadata")
         val dataArr = obj.optArr("data")
             ?: throw IllegalArgumentException("Thiếu mảng \"data\" trong plugin.json")
@@ -619,10 +638,64 @@ object NovelBookExtensionInstaller {
     private fun looksLikeZip(bytes: ByteArray): Boolean =
         bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
 
+    private fun parseMahoaExtCatalogJson(repoUrl: String, obj: JsonObject): InstallOutcome.RepoSynced {
+        val itemsArr = obj.optArr("items")
+            ?: throw IllegalArgumentException("Thiếu mảng \"items\" trong ext.json")
+        val allItems = mutableListOf<NovelBookRepoItem>()
+        for (idx in itemsArr.indices) {
+            val entry = itemsArr[idx] as? JsonObject ?: continue
+            val downloadLink = entry.optStr("download_link").trim()
+                .ifBlank { entry.optStr("file").trim() }
+            if (downloadLink.isBlank()) continue
+            val resolvedPath = resolveRelativeOrRawUrl(downloadLink, repoUrl) ?: continue
+            val websiteUrl = entry.optStr("website_url").trim()
+                .ifBlank {
+                    val host = entry.optStr("website").trim()
+                    if (host.isNotBlank() && !host.startsWith("http", ignoreCase = true)) "https://$host" else host
+                }
+            val method = entry.optStr("method").trim().ifBlank { "bytes" }
+            val padBits = entry.optIntVal("pad_bits", 0).coerceIn(0, 4)
+            val sha256 = entry.optStr("sha256").trim()
+            val originalFile = entry.optStr("original_file").trim()
+            val name = entry.optStr("name").trim().ifBlank {
+                originalFile.substringAfterLast('/').removeSuffix(".zip").ifBlank { "Extension" }
+            }
+            allItems += NovelBookRepoItem(
+                name = name,
+                author = entry.optStr("author").trim(),
+                path = resolvedPath,
+                version = entry.optIntVal("version", 1).coerceAtLeast(1),
+                source = websiteUrl,
+                icon = "",
+                description = entry.optStr("website").trim(),
+                locale = "vi_VN",
+                type = "novel",
+                repoUrl = repoUrl,
+                mahoaMethod = method,
+                mahoaPadBits = padBits,
+                mahoaSha256 = sha256,
+            )
+        }
+        val bucketName = obj.optStr("bucket").trim().ifBlank { "NovelBook Cloud" }
+        val repo = NovelBookRepo(
+            url = repoUrl,
+            name = "Kho NovelBook ($bucketName)",
+            author = "NovelBook",
+            description = "Danh mục extension mã hoá & kiểm chứng SHA-256",
+            itemCount = allItems.size,
+            totalCatalogCount = itemsArr.size,
+            syncedAt = System.currentTimeMillis(),
+        )
+        return InstallOutcome.RepoSynced(repo = repo, items = allItems, skippedCount = 0)
+    }
+
     private fun looksLikeRepoJson(bytes: ByteArray): Boolean {
         val text = runCatching { bytes.toString(Charsets.UTF_8).removePrefix("﻿").trimStart() }.getOrNull() ?: return false
         if (!text.startsWith("{")) return false
-        return runCatching { jsonParser.parseToJsonElement(text).jsonObject.containsKey("data") }.getOrDefault(false)
+        return runCatching {
+            val obj = jsonParser.parseToJsonElement(text).jsonObject
+            obj.containsKey("data") || (obj.containsKey("items") && (obj.containsKey("encoded") || obj.containsKey("bucket")))
+        }.getOrDefault(false)
     }
 
     private suspend fun downloadBytes(

@@ -63,6 +63,9 @@ data class NovelBookModel(
     val sampleRate: Int,
     val previewUrl: String? = null,
     val catalogSpeakerNames: List<String> = emptyList(),
+    val mahoaMethod: String = "",
+    val mahoaPadBits: Int = 0,
+    val encodedSizeBytes: Long = 0L,
 )
 
 data class NovelBookModelRow(
@@ -227,7 +230,19 @@ object NovelBookTtsRuntime {
                 }
             }
         }.getOrNull()
-        if (latest != null) {
+        val mahoaTtsIndex = runCatching {
+            withContext(Dispatchers.IO) {
+                val req = Request.Builder()
+                    .url(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TTS_CATALOG_URL)
+                    .build()
+                TtsUtil.http.newCall(req).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyMap<String, MahoaTtsEntry>()
+                    parseMahoaTtsIndex(response.body?.string().orEmpty())
+                }
+            }
+        }.getOrDefault(emptyMap())
+
+        val baseModels = if (latest != null) {
             val local = bundled?.let(::parseCatalog).orEmpty()
             val verified = local.associateBy { it.id }
             val published = local + parseCatalog(latest).map { model ->
@@ -236,9 +251,32 @@ object NovelBookTtsRuntime {
                     model.copy(catalogSpeakerNames = known.catalogSpeakerNames)
                 } else model
             }
-            publishCatalog(published.associateBy { it.id }.values.toList(), loading = false)
+            published.associateBy { it.id }.values.toList()
+        } else {
+            bundled?.let(::parseCatalog).orEmpty()
         }
-        else mutableState.value = mutableState.value.copy(loadingCatalog = false)
+
+        if (baseModels.isNotEmpty()) {
+            val overlaid = baseModels.map { model ->
+                val fileName = model.downloadUrl.substringAfterLast('/').substringBefore('?').lowercase(Locale.ROOT)
+                val matched = mahoaTtsIndex[fileName]
+                if (matched != null) {
+                    model.copy(
+                        downloadUrl = matched.downloadLink,
+                        checksum = matched.sha256.ifBlank { model.checksum },
+                        sizeBytes = if (matched.originalSize > 0L) matched.originalSize else model.sizeBytes,
+                        mahoaMethod = matched.method,
+                        mahoaPadBits = matched.padBits,
+                        encodedSizeBytes = matched.encodedSize,
+                    )
+                } else {
+                    model
+                }
+            }
+            publishCatalog(overlaid, loading = false)
+        } else {
+            mutableState.value = mutableState.value.copy(loadingCatalog = false)
+        }
     }
 
     suspend fun installModel(id: String) = withContext(Dispatchers.IO) {
@@ -250,29 +288,54 @@ object NovelBookTtsRuntime {
         stage.mkdirs()
         val archive = File(stage, "model.zip.part")
         try {
+            val isMahoa = model.mahoaMethod.equals("bytes", ignoreCase = true) ||
+                model.downloadUrl.substringBefore('?').endsWith(".mahoa.txt", ignoreCase = true)
             val request = Request.Builder().url(model.downloadUrl).header("Accept", "*/*").build()
             downloadHttp.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("Tải ${model.name} thất bại (${response.code})")
                 val body = response.body ?: error("Gói ${model.name} rỗng")
-                val expectedLength = body.contentLength()
-                body.byteStream().use { input -> FileOutputStream(archive).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var downloaded = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        downloaded += read
-                        val maxDownloadBytes = (model.sizeBytes + 16L * 1024 * 1024).coerceAtMost(512L * 1024 * 1024)
-                        check(downloaded <= maxDownloadBytes) { "Gói ${model.name} vượt kích thước trong danh mục" }
-                        output.write(buffer, 0, read)
-                        val progress = if (expectedLength > 0L) downloaded.toFloat() / expectedLength else -1f
-                        updateModelRow(id) { it.copy(progress = progress.coerceAtLeast(0f)) }
+                val expectedLength = body.contentLength().takeIf { it > 0L } ?: model.encodedSizeBytes
+                if (isMahoa) {
+                    val maxDecodedBytes = (model.sizeBytes + 16L * 1024 * 1024).coerceAtMost(512L * 1024 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(archive).use { output ->
+                            com.novel.book.app.engine.extensions.NovelBookMahoaCodec.decodeBytesStream(
+                                input = input,
+                                output = output,
+                                padBits = model.mahoaPadBits,
+                                expectedSha256 = model.checksum,
+                                maxDecodedBytes = maxDecodedBytes,
+                                onEncodedBytesRead = { readBytes ->
+                                    val progress = if (expectedLength > 0L) {
+                                        (readBytes.toFloat() / expectedLength).coerceIn(0f, 1f)
+                                    } else {
+                                        0f
+                                    }
+                                    updateModelRow(id) { it.copy(progress = progress) }
+                                },
+                            )
+                        }
                     }
-                } }
+                } else {
+                    body.byteStream().use { input -> FileOutputStream(archive).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            downloaded += read
+                            val maxDownloadBytes = (model.sizeBytes + 16L * 1024 * 1024).coerceAtMost(512L * 1024 * 1024)
+                            check(downloaded <= maxDownloadBytes) { "Gói ${model.name} vượt kích thước trong danh mục" }
+                            output.write(buffer, 0, read)
+                            val progress = if (expectedLength > 0L) downloaded.toFloat() / expectedLength else -1f
+                            updateModelRow(id) { it.copy(progress = progress.coerceAtLeast(0f)) }
+                        }
+                    } }
+                    val actualHash = sha256(archive)
+                    if (!actualHash.equals(model.checksum, ignoreCase = true)) error("Checksum của ${model.name} không khớp")
+                }
             }
-            val actualHash = sha256(archive)
-            if (!actualHash.equals(model.checksum, ignoreCase = true)) error("Checksum của ${model.name} không khớp")
             val outputRoot = File(stage, "model").apply { mkdirs() }
             val engine = engines.getValue(model.modelType)
             unzipSafely(archive, outputRoot, (model.sizeBytes * 4).coerceAtMost(1024L * 1024 * 1024))
@@ -837,7 +900,10 @@ object NovelBookTtsRuntime {
                 if (!engine.accepts(format)) continue
                 val size = item.optLong("size_bytes")
                 if (size !in 1..(512L * 1024 * 1024)) continue
-                if (!downloadUrl.startsWith("https://github.com/Darkrai9x/vbook-settings/releases/download/ai-tts/") && !downloadUrl.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/")) continue
+                if (!downloadUrl.startsWith("https://github.com/Darkrai9x/vbook-settings/releases/download/ai-tts/") &&
+                    !downloadUrl.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/") &&
+                    !downloadUrl.startsWith(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUCKET_RESOLVE_PREFIX)
+                ) continue
                 if (!checksum.matches(Regex("[a-fA-F0-9]{64}"))) continue
                 add(NovelBookModel(
                     id = id, name = item.optString("name", id),
@@ -855,6 +921,38 @@ object NovelBookTtsRuntime {
                 ))
             }
         }
+    }
+
+    private data class MahoaTtsEntry(
+        val downloadLink: String,
+        val sha256: String,
+        val method: String,
+        val padBits: Int,
+        val originalSize: Long,
+        val encodedSize: Long,
+    )
+
+    private fun parseMahoaTtsIndex(jsonText: String): Map<String, MahoaTtsEntry> {
+        val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return emptyMap()
+        val items = root.optJSONArray("items") ?: return emptyMap()
+        val out = LinkedHashMap<String, MahoaTtsEntry>(items.length())
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val name = item.optString("name").trim().lowercase(Locale.ROOT)
+            val link = item.optString("download_link").trim()
+            if (name.isBlank() || !link.startsWith(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUCKET_RESOLVE_PREFIX)) {
+                continue
+            }
+            out[name] = MahoaTtsEntry(
+                downloadLink = link,
+                sha256 = item.optString("sha256").trim(),
+                method = item.optString("method", "bytes").trim(),
+                padBits = item.optInt("pad_bits", 0).coerceIn(0, 4),
+                originalSize = item.optLong("original_size", 0L),
+                encodedSize = item.optLong("size", 0L),
+            )
+        }
+        return out
     }
 
     private fun speakerNames(directory: File, fallbackCount: Int): List<String> {

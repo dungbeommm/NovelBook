@@ -72,7 +72,9 @@ internal class GoogleAccountFlowController(
     private val onOpenAccountSheet: () -> Unit,
     private val onSyncDriveNow: () -> Unit = {},
     private val onRestoreFromDrive: () -> Unit = {},
+    private val isBusyProvider: () -> Boolean = { false },
 ) {
+    val isBusy: Boolean get() = isBusyProvider()
     fun pickAccount() = onPickAccount()
     fun openAccountSheet() = onOpenAccountSheet()
     fun syncDriveNow() = onSyncDriveNow()
@@ -93,6 +95,7 @@ internal fun rememberGoogleAccountFlow(
     val latestUi by rememberUpdatedState(ui)
 
     var showAccountSheet by remember { mutableStateOf(false) }
+    var isBusy by remember { mutableStateOf(false) }
     var pendingDriveActionName by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Nếu người dùng bấm đóng (X) trình duyệt Custom Tabs mà không đăng nhập,
@@ -111,11 +114,14 @@ internal fun rememberGoogleAccountFlow(
     }
 
     fun executeDriveAction(action: DrivePendingAction, accessToken: String) {
+        isBusy = true
         when (action) {
             DrivePendingAction.SYNC -> vm.syncDriveBackupWithToken(accessToken) { msg ->
+                isBusy = false
                 latestOnFeedback(msg)
             }
             DrivePendingAction.RESTORE -> vm.restoreDriveBackupWithToken(accessToken) { msg ->
+                isBusy = false
                 latestOnFeedback(msg)
             }
         }
@@ -131,12 +137,17 @@ internal fun rememberGoogleAccountFlow(
         if (action == null) return@rememberLauncherForActivityResult
         when (val outcome = GoogleAuthCoordinator.parseDriveAuthorizationResult(context, res.resultCode, res.data)) {
             is DriveAuthOutcome.Authorized -> executeDriveAction(action, outcome.accessToken)
-            is DriveAuthOutcome.Failed -> latestOnFeedback(outcome.message)
-            is DriveAuthOutcome.NeedsConsent -> Unit
+            is DriveAuthOutcome.Failed -> {
+                isBusy = false
+                latestOnFeedback(outcome.message)
+            }
+            is DriveAuthOutcome.NeedsConsent -> isBusy = false
         }
     }
 
     fun requestDriveAction(action: DrivePendingAction, preferredEmail: String = "") {
+        if (isBusy) return
+        isBusy = true
         scope.launch {
             val targetEmail = preferredEmail.ifBlank { latestUi.googleProfile.email }
             when (val auth = GoogleAuthCoordinator.authorizeGoogleDrive(context, accountEmail = targetEmail)) {
@@ -149,6 +160,7 @@ internal fun rememberGoogleAccountFlow(
                         )
                     }.onFailure { err ->
                         pendingDriveActionName = null
+                        isBusy = false
                         latestOnFeedback("Không mở được màn hình cấp quyền Google Drive: ${err.message ?: "lỗi hệ thống"}")
                     }
                 }
@@ -158,10 +170,12 @@ internal fun rememberGoogleAccountFlow(
                         val msg = vm.completeNativeGoogleSignIn(oauth)
                         if (oauth is GoogleSignInOutcome.SignedIn && oauth.accessToken.isNotBlank()) {
                             executeDriveAction(action, oauth.accessToken)
-                        } else if (!msg.isNullOrBlank()) {
-                            latestOnFeedback(msg)
+                        } else {
+                            isBusy = false
+                            if (!msg.isNullOrBlank()) latestOnFeedback(msg)
                         }
                     } else {
+                        isBusy = false
                         latestOnFeedback(auth.message)
                     }
                 }
@@ -398,6 +412,7 @@ internal fun rememberGoogleAccountFlow(
                     startGoogleSignIn()
                 }
             },
+            isBusyProvider = { isBusy },
         )
     }
 }

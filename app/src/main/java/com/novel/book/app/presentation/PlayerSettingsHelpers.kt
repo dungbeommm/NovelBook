@@ -14,6 +14,7 @@ import com.novel.book.app.engine.ReadingPreferences
 import com.novel.book.app.engine.Store
 import com.novel.book.app.engine.WarpIntegration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import com.novel.book.app.engine.auth.DriveDownloadResult
 import com.novel.book.app.engine.auth.DriveUploadResult
@@ -159,33 +160,50 @@ fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): St
     }
 }
 
+private val driveSyncMutex = Mutex()
+private val lastAutoDriveSyncAt = AtomicLong(0L)
+private const val AUTO_DRIVE_SYNC_MIN_INTERVAL_MS = 120_000L
+
 fun PlayerViewModel.syncDriveBackupWithToken(
     accessToken: String,
     onFinished: (String) -> Unit = {},
 ) {
+    if (!driveSyncMutex.tryLock()) {
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        return
+    }
     updateUiState { it.copy(backupStatus = "Đang đồng bộ lên Google Drive…") }
     launchIo {
-        val payload = exportSelectiveBackupJson()
-        val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
-            accessToken = accessToken,
-            jsonPayload = payload,
-        )
-        val msg = when (result) {
-            is DriveUploadResult.Success -> {
-                val now = System.currentTimeMillis()
-                updateUiState { st ->
-                    st.copy(
-                        lastBackupAt = now,
-                        backupStatus = "Đã đồng bộ Google Drive (${result.fileName})",
-                    )
+        val msg = try {
+            val payload = exportSelectiveBackupJson()
+            val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
+                accessToken = accessToken,
+                jsonPayload = payload,
+            )
+            when (result) {
+                is DriveUploadResult.Success -> {
+                    val now = System.currentTimeMillis()
+                    lastAutoDriveSyncAt.set(now)
+                    updateUiState { st ->
+                        st.copy(
+                            lastBackupAt = now,
+                            backupStatus = "Đã đồng bộ Google Drive (${result.fileName})",
+                        )
+                    }
+                    persist()
+                    refreshStatsAndStorage()
+                    "Đã đồng bộ dữ liệu lên Google Drive"
                 }
-                persist()
-                "Đã đồng bộ dữ liệu lên Google Drive"
+                is DriveUploadResult.Error -> {
+                    if (result.isAuthError) {
+                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
+                    }
+                    updateUiState { it.copy(backupStatus = result.message) }
+                    result.message
+                }
             }
-            is DriveUploadResult.Error -> {
-                updateUiState { it.copy(backupStatus = result.message) }
-                result.message
-            }
+        } finally {
+            driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
             onFinished(msg)
@@ -197,48 +215,59 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
     accessToken: String,
     onFinished: (String) -> Unit = {},
 ) {
+    if (!driveSyncMutex.tryLock()) {
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        return
+    }
     updateUiState { it.copy(backupStatus = "Đang tải bản sao lưu từ Google Drive…") }
     launchIo {
-        val result = GoogleDriveAppDataClient.downloadLatestBackup(accessToken = accessToken)
-        val msg = when (result) {
-            is DriveDownloadResult.Success -> {
-                if (result.jsonPayload.isBlank()) {
-                    "Bản sao lưu trên Google Drive đang trống."
-                } else {
-                    val imported = importBackupJsonSuspend(result.jsonPayload)
-                    if (imported.isSuccess) {
-                        updateUiState {
-                            it.copy(
-                                lastBackupAt = System.currentTimeMillis(),
-                                backupStatus = "Đã khôi phục từ Google Drive (${result.fileName})",
-                            )
-                        }
-                        persist()
-                        "Đã khôi phục dữ liệu từ Google Drive"
+        val msg = try {
+            val result = GoogleDriveAppDataClient.downloadLatestBackup(accessToken = accessToken)
+            when (result) {
+                is DriveDownloadResult.Success -> {
+                    if (result.jsonPayload.isBlank()) {
+                        "Bản sao lưu trên Google Drive đang trống."
                     } else {
-                        imported.exceptionOrNull()?.message?.let { "Khôi phục từ Google Drive thất bại: $it" }
-                            ?: "Khôi phục từ Google Drive thất bại"
+                        val imported = importBackupJsonSuspend(result.jsonPayload)
+                        if (imported.isSuccess) {
+                            val now = System.currentTimeMillis()
+                            lastAutoDriveSyncAt.set(now)
+                            updateUiState {
+                                it.copy(
+                                    lastBackupAt = now,
+                                    backupStatus = "Đã khôi phục từ Google Drive (${result.fileName})",
+                                )
+                            }
+                            persist()
+                            refreshStatsAndStorage()
+                            "Đã khôi phục dữ liệu từ Google Drive"
+                        } else {
+                            imported.exceptionOrNull()?.message?.let { "Khôi phục từ Google Drive thất bại: $it" }
+                                ?: "Khôi phục từ Google Drive thất bại"
+                        }
                     }
                 }
+                DriveDownloadResult.NotFound -> {
+                    val m = "Chưa có bản sao lưu nào trong Google Drive (appDataFolder)."
+                    updateUiState { it.copy(backupStatus = m) }
+                    m
+                }
+                is DriveDownloadResult.Error -> {
+                    if (result.isAuthError) {
+                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
+                    }
+                    updateUiState { it.copy(backupStatus = result.message) }
+                    result.message
+                }
             }
-            DriveDownloadResult.NotFound -> {
-                val m = "Chưa có bản sao lưu nào trong Google Drive (appDataFolder)."
-                updateUiState { it.copy(backupStatus = m) }
-                m
-            }
-            is DriveDownloadResult.Error -> {
-                updateUiState { it.copy(backupStatus = result.message) }
-                result.message
-            }
+        } finally {
+            driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
             onFinished(msg)
         }
     }
 }
-
-private val lastAutoDriveSyncAt = AtomicLong(0L)
-private const val AUTO_DRIVE_SYNC_MIN_INTERVAL_MS = 120_000L
 
 fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
     val st = ui.value
@@ -249,20 +278,43 @@ fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
     if (!lastAutoDriveSyncAt.compareAndSet(prev, now)) return
 
     launchIo {
-        val token = GoogleAuthCoordinator.getValidSavedDriveAccessToken(appCtx()) ?: return@launchIo
-        val payload = exportSelectiveBackupJson()
-        val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
-            accessToken = token,
-            jsonPayload = payload,
-        )
-        if (result is DriveUploadResult.Success) {
-            updateUiState { cur ->
-                cur.copy(
-                    lastBackupAt = System.currentTimeMillis(),
-                    backupStatus = "Tự động đồng bộ Drive (${result.fileName})",
-                )
+        if (!driveSyncMutex.tryLock()) {
+            lastAutoDriveSyncAt.compareAndSet(now, prev)
+            return@launchIo
+        }
+        try {
+            val token = GoogleAuthCoordinator.getSilentDriveAccessToken(
+                context = appCtx(),
+                accountEmail = st.googleProfile.email,
+            )
+            if (token.isNullOrBlank()) {
+                lastAutoDriveSyncAt.compareAndSet(now, prev)
+                return@launchIo
             }
-            persist()
+            val payload = exportSelectiveBackupJson()
+            val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
+                accessToken = token,
+                jsonPayload = payload,
+            )
+            when (result) {
+                is DriveUploadResult.Success -> {
+                    updateUiState { cur ->
+                        cur.copy(
+                            lastBackupAt = System.currentTimeMillis(),
+                            backupStatus = "Tự động đồng bộ Drive (${result.fileName})",
+                        )
+                    }
+                    persist()
+                }
+                is DriveUploadResult.Error -> {
+                    if (result.isAuthError) {
+                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
+                    }
+                    lastAutoDriveSyncAt.compareAndSet(now, prev)
+                }
+            }
+        } finally {
+            driveSyncMutex.unlock()
         }
     }
 }
@@ -416,16 +468,32 @@ fun PlayerViewModel.saveLocalBackup(
     return "Đã tạo bản sao lưu cục bộ: $displayName"
 }
 
-fun PlayerViewModel.restoreLocalBackup(id: String) {
-    val item = ui.value.driveBackups.firstOrNull { it.id == id } ?: return
+fun PlayerViewModel.restoreLocalBackup(
+    id: String,
+    onFinished: (String) -> Unit = {},
+) {
+    val item = ui.value.driveBackups.firstOrNull { it.id == id } ?: run {
+        onFinished("Không tìm thấy bản sao lưu cục bộ.")
+        return
+    }
     launchIo {
         val payload = SettingsStore.readBackupPayload(appCtx(), item)
-        if (payload.isNotBlank()) {
-            importBackupJsonSuspend(payload)
-        } else {
-            updateUiState {
-                it.copy(backupStatus = "Bản sao lưu này không có dữ liệu cục bộ để khôi phục.")
+        val msg = if (payload.isNotBlank()) {
+            val imported = importBackupJsonSuspend(payload)
+            if (imported.isSuccess) {
+                refreshStatsAndStorage()
+                "Đã khôi phục từ "${item.name}""
+            } else {
+                imported.exceptionOrNull()?.message?.let { "Khôi phục thất bại: $it" }
+                    ?: "Khôi phục từ "${item.name}" thất bại"
             }
+        } else {
+            val m = "Bản sao lưu này không có dữ liệu cục bộ để khôi phục."
+            updateUiState { it.copy(backupStatus = m) }
+            m
+        }
+        withContext(Dispatchers.Main) {
+            onFinished(msg)
         }
     }
 }

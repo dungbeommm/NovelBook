@@ -3,16 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Nguồn truyện NovelBook</title>
-    <meta name="description" content="Nguồn truyện NovelBook" />
-
-    <!-- Google Fonts: Roboto -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>Nguồn truyện Tiếng Việt · NovelBook</title>
+    <meta name="description" content="Danh sách web truyện chữ tiếng Việt trên trình duyệt NovelBook" />
 
     <script>
-      (function() {
+      (function () {
         const saved = localStorage.getItem("theme");
         if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
           document.documentElement.classList.add("dark");
@@ -22,203 +17,171 @@
 
     <style>
       :root {
-        --md-sys-color-primary: #415aa8;
-        --md-sys-color-on-primary: #ffffff;
-        --md-sys-color-primary-container: #dce1ff;
-        --md-sys-color-on-primary-container: #001552;
-        --md-sys-color-secondary-container: #dee1f9;
-        --md-sys-color-on-secondary-container: #161b2c;
-        --md-sys-color-success-container: #a4f5b5;
-        --md-sys-color-on-success-container: #00210b;
-        --md-sys-color-background: #fbf8fd;
-        --md-sys-color-surface: #fbf8fd;
-        --md-sys-color-on-surface: #1b1b1f;
-        --md-sys-color-on-surface-variant: #46464f;
-        --md-sys-color-surface-container-lowest: #ffffff;
-        --md-sys-color-surface-container-low: #f5f2f8;
-        --md-sys-color-surface-container: #efedf2;
-        --md-sys-color-surface-container-high: #e9e7ec;
-        --md-sys-color-surface-container-highest: #e3e1e6;
-        --md-sys-color-outline: #777680;
-        --md-sys-color-outline-variant: #c7c5d0;
-        --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
-            --md-sys-elevation-2: 0px 2px 6px 2px rgba(0, 0, 0, 0.08), 0px 1px 2px 0px rgba(0, 0, 0, 0.15);
+        --primary: #415aa8;
+        --on-primary: #ffffff;
+        --primary-container: #dce1ff;
+        --on-primary-container: #001552;
+        --secondary-container: #e0e3f8;
+        --on-secondary-container: #171c2e;
+        --bg: #fbf8fd;
+        --surface-lowest: #ffffff;
+        --surface-low: #f4f1f8;
+        --surface: #efecf3;
+        --surface-high: #e8e5ee;
+        --on-surface: #1b1b1f;
+        --on-surface-variant: #46464f;
+        --outline-variant: #c7c5d0;
+        --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+        --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.08);
       }
 
       html.dark {
-        --md-sys-color-primary: #adc6ff;
-        --md-sys-color-on-primary: #002e69;
-        --md-sys-color-primary-container: #004494;
-        --md-sys-color-on-primary-container: #d8e2ff;
-        --md-sys-color-secondary-container: #2b3042;
-        --md-sys-color-on-secondary-container: #dee1f9;
-        --md-sys-color-background: #111318;
-        --md-sys-color-surface: #111318;
-        --md-sys-color-on-surface: #e2e2e9;
-        --md-sys-color-on-surface-variant: #c4c6d0;
-        --md-sys-color-surface-container-lowest: #191c20;
-        --md-sys-color-surface-container-low: #1d2024;
-        --md-sys-color-surface-container: #212429;
-        --md-sys-color-surface-container-high: #2b2e33;
-        --md-sys-color-surface-container-highest: #36393e;
-        --md-sys-color-outline: #8e9099;
-        --md-sys-color-outline-variant: #3c3f46;
-        --md-sys-elevation-2: 0px 2px 8px 2px rgba(0, 0, 0, 0.4);
-      }
-
-      html {
-        scroll-behavior: smooth;
+        --primary: #adc6ff;
+        --on-primary: #002e69;
+        --primary-container: #26428a;
+        --on-primary-container: #dce1ff;
+        --secondary-container: #2b3042;
+        --on-secondary-container: #dee1f9;
+        --bg: #111318;
+        --surface-lowest: #191c22;
+        --surface-low: #1e2128;
+        --surface: #23262e;
+        --surface-high: #2b2f38;
+        --on-surface: #e4e4ec;
+        --on-surface-variant: #b8bcc8;
+        --outline-variant: #3b3f4a;
+        --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.35);
+        --shadow-2: 0 6px 16px rgba(0, 0, 0, 0.45);
       }
 
       * {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html {
+        scroll-behavior: smooth;
       }
 
       body {
-        font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        background-color: var(--md-sys-color-background);
-        color: var(--md-sys-color-on-surface);
-        line-height: 1.5;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--on-surface);
+        line-height: 1.45;
         min-height: 100vh;
-        display: flex;
-        flex-direction: column;
         -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
       }
 
       button, input {
         font-family: inherit;
       }
 
-      a {
-        text-decoration: none;
-        color: inherit;
-      }
-
       .sticky-header {
         position: sticky;
         top: 0;
         z-index: 100;
-        width: 100%;
-        background-color: rgba(251, 248, 253, 0.78);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        padding: 12px 16px;
+        background: rgba(251, 248, 253, 0.85);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
         border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-        transition: background-color 0.2s, border-color 0.2s;
+        padding: 12px 14px 10px;
       }
 
       html.dark .sticky-header {
-        background-color: rgba(17, 19, 24, 0.78);
+        background: rgba(17, 19, 24, 0.85);
         border-bottom-color: rgba(255, 255, 255, 0.06);
       }
 
-      .app-layout {
-        width: 100%;
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 14px 16px 24px;
-      }
-
-      /* MD3 Search Bar */
-      .search-box {
-        max-width: 480px;
-        width: 80%;
+      .header-inner {
+        max-width: 980px;
         margin: 0 auto;
         display: flex;
-        align-items: center;
-        height: 46px;
-        background-color: var(--md-sys-color-surface-container-high);
-        border-radius: 23px;
-        padding: 0 14px;
-        border: 1px solid transparent;
-        transition: background-color 0.2s, box-shadow 0.2s, border-color 0.2s;
+        flex-direction: column;
+        gap: 10px;
       }
 
-      .search-box:hover {
-        background-color: var(--md-sys-color-surface-container-highest);
-      }
-
-      .search-box:focus-within {
-        background-color: var(--md-sys-color-surface-container-lowest);
-        border-color: var(--md-sys-color-primary);
-        box-shadow: var(--md-sys-elevation-2);
-      }
-
-      .search-icon {
-        color: var(--md-sys-color-on-surface-variant);
-        display: flex;
-        margin-right: 10px;
-      }
-
-      .search-input {
-        flex: 1;
-        height: 100%;
-        border: none;
-        outline: none;
-        background: transparent;
-        font-size: 15px;
-        color: var(--md-sys-color-on-surface);
-      }
-
-      .search-actions {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .icon-btn {
-        display: none;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        border: none;
-        background: transparent;
-        color: var(--md-sys-color-on-surface-variant);
-        cursor: pointer;
-      }
-
-      .icon-btn:hover {
-        background-color: rgba(0, 0, 0, 0.06);
-      }
-
-      /* Status bar */
-      .status {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 14px;
-        padding: 0 2px;
-        font-size: 13px;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .status-actions {
+      .search-row {
         display: flex;
         align-items: center;
         gap: 8px;
       }
 
+      .search-box {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        height: 46px;
+        background: var(--surface-high);
+        border-radius: 23px;
+        padding: 0 14px;
+        border: 1.5px solid transparent;
+        transition: background 0.18s, border-color 0.18s, box-shadow 0.18s;
+      }
+
+      .search-box:focus-within {
+        background: var(--surface-lowest);
+        border-color: var(--primary);
+        box-shadow: var(--shadow-2);
+      }
+
+      .search-icon {
+        color: var(--on-surface-variant);
+        display: flex;
+        margin-right: 10px;
+        flex-shrink: 0;
+      }
+
+      .search-input {
+        flex: 1;
+        border: none;
+        outline: none;
+        background: transparent;
+        font-size: 15px;
+        color: var(--on-surface);
+        min-width: 0;
+      }
+
+      .search-input::placeholder {
+        color: var(--on-surface-variant);
+      }
+
+      .clear-btn {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: var(--on-surface-variant);
+        cursor: pointer;
+      }
+
       .theme-btn {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        border: none;
+        background: var(--surface-high);
+        color: var(--on-surface);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background-color: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface);
         cursor: pointer;
-        transition: background-color 0.2s, border-color 0.2s, transform 0.15s, color 0.2s;
+        flex-shrink: 0;
+        transition: transform 0.15s, background 0.18s;
       }
 
-      .theme-btn:hover {
-        background-color: var(--md-sys-color-surface-container-highest);
-        transform: scale(1.08);
+      .theme-btn:active {
+        transform: scale(0.94);
       }
 
       html.dark .sun-icon { display: block; }
@@ -226,115 +189,140 @@
       html:not(.dark) .sun-icon { display: none; }
       html:not(.dark) .moon-icon { display: block; }
 
+      .chips-row {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+
+      .chips-row::-webkit-scrollbar {
+        display: none;
+      }
+
+      .chip {
+        flex-shrink: 0;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 17px;
+        border: 1px solid var(--outline-variant);
+        background: transparent;
+        color: var(--on-surface-variant);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.16s, color 0.16s, border-color 0.16s;
+      }
+
+      .chip.active {
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        border-color: transparent;
+        font-weight: 600;
+      }
+
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 14px 14px 32px;
+      }
+
+      .status-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        padding: 0 2px;
+        font-size: 13px;
+        color: var(--on-surface-variant);
+      }
+
       .reset-btn {
         display: none;
         background: none;
         border: none;
-        color: var(--md-sys-color-primary);
+        color: var(--primary);
         font-size: 13px;
-        font-weight: 500;
+        font-weight: 600;
         cursor: pointer;
         padding: 4px 8px;
-        border-radius: 12px;
+        border-radius: 10px;
       }
 
-      .reset-btn:hover {
-        background-color: rgba(65, 90, 168, 0.08);
-      }
-
-      /* Cards Grid */
       .grid {
         display: grid;
         grid-template-columns: 1fr;
-        gap: 12px;
+        gap: 10px;
       }
 
-      @media (min-width: 640px) {
+      @media (min-width: 600px) {
         .grid {
           grid-template-columns: repeat(2, 1fr);
         }
       }
 
-      @media (min-width: 1024px) {
+      @media (min-width: 920px) {
         .grid {
           grid-template-columns: repeat(3, 1fr);
         }
       }
 
-      @media (min-width: 1280px) {
-        .grid {
-          grid-template-columns: repeat(4, 1fr);
-        }
-      }
-
       .card {
-        background-color: var(--md-sys-color-surface-container-lowest);
-        border: 1px solid rgba(0, 0, 0, 0.08);
-        border-radius: 16px;
-        padding: 8px 12px;
         display: flex;
-        flex-direction: row;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        text-decoration: none;
-        color: inherit;
-        cursor: pointer;
-        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 20px;
+        background: var(--surface-lowest);
+        border: 1px solid rgba(128, 128, 140, 0.12);
+        box-shadow: var(--shadow-1);
+        transition: transform 0.14s, background 0.16s, border-color 0.16s;
       }
 
-      .card:hover {
-        transform: translateY(-2px);
-        border-color: var(--md-sys-color-primary);
-        box-shadow: var(--md-sys-elevation-2);
-        background-color: var(--md-sys-color-surface-container-low);
-      }
-
-      .card:focus-visible {
-        outline: 2px solid var(--md-sys-color-primary);
-        outline-offset: 2px;
+      .card:active {
+        transform: scale(0.985);
+        background: var(--surface-low);
       }
 
       .card-left {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
         min-width: 0;
         flex: 1;
       }
 
-      /* Logo bên trái */
-      .card-logo-box {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background-color: var(--md-sys-color-surface-container-high);
-        border: 1px solid rgba(0, 0, 0, 0.06);
+      .logo-box {
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        background: var(--surface-low);
         display: flex;
         align-items: center;
         justify-content: center;
-        flex-shrink: 0;
         overflow: hidden;
-        position: relative;
+        flex-shrink: 0;
       }
 
-      .web-logo {
-        width: 24px;
-        height: 24px;
+      .logo-img {
+        width: 26px;
+        height: 26px;
         object-fit: contain;
-        display: block;
+        border-radius: 6px;
       }
 
-      .avatar-fallback {
+      .avatar-fb {
         width: 100%;
         height: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
-        font-size: 15px;
-        color: var(--md-sys-color-primary);
-        background-color: var(--md-sys-color-surface-container-high);
+        font-size: 16px;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
       }
 
       .card-info {
@@ -342,293 +330,329 @@
         flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 3px;
       }
 
-      .domain {
-        font-size: 14px;
+      .site-name {
+        font-size: 14.5px;
         font-weight: 600;
-        color: var(--md-sys-color-on-surface);
+        color: var(--on-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        transition: color 0.15s;
       }
 
-      .card:hover .domain {
-        color: var(--md-sys-color-primary);
+      .meta-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .domain {
+        font-size: 12px;
+        color: var(--on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .tag {
-        display: inline-block;
-        font-size: 10.5px;
-        font-weight: 500;
-        padding: 1px 6px;
-        border-radius: 4px;
-        width: fit-content;
-      }
-
-      .t-trung { background-color: #ffe6cc; color: #873600; }
-      .t-nhat { background-color: #ffd8eb; color: #83004f; }
-      .t-viet { background-color: #c4f3d0; color: #00532b; }
-      .t-anh { background-color: #cbe6ff; color: #004d80; }
-
-      html.dark .t-trung { background-color: #4a2800; color: #ffcc99; }
-      html.dark .t-nhat { background-color: #4d0b33; color: #ffb5db; }
-      html.dark .t-viet { background-color: #00391d; color: #85f3b2; }
-      html.dark .t-anh { background-color: #00325b; color: #a8d5ff; }
-      html.dark .icon-btn:hover { background-color: rgba(255, 255, 255, 0.08); }
-      html.dark .reset-btn:hover { background-color: rgba(173, 198, 255, 0.12); }
-      html.dark .card { border-color: rgba(255, 255, 255, 0.08); }
-      html.dark .card-logo-box { border-color: rgba(255, 255, 255, 0.08); }
-      html.dark .card:hover .card-open-btn {
-        background-color: #004494;
-        color: #d8e2ff;
-      }
-
-      /* Nút mở chuyển link bên phải theo hình vẽ */
-      .card-open-btn {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background-color: var(--md-sys-color-primary-container);
-        color: var(--md-sys-color-on-primary-container);
-        display: flex;
-        align-items: center;
-        justify-content: center;
         flex-shrink: 0;
-        transition: background-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 8px;
       }
 
-      .card:hover .card-open-btn {
-        background-color: #cbd5ff;
-        color: var(--md-sys-color-primary);
-        transform: scale(1.06);
-        box-shadow: var(--md-sys-elevation-1);
+      .t-phobien { background: #dce1ff; color: #1a3282; }
+      .t-dich { background: #d6f5e3; color: #0b5a34; }
+      .t-ln { background: #f3e0ff; color: #5b2189; }
+      .t-sangtac { background: #ffe8cc; color: #8c4400; }
+      .t-ngontinh { background: #ffe0ec; color: #8d1d4f; }
+
+      html.dark .t-phobien { background: #243875; color: #c7d6ff; }
+      html.dark .t-dich { background: #143f29; color: #96eab9; }
+      html.dark .t-ln { background: #3f225c; color: #e2c2ff; }
+      html.dark .t-sangtac { background: #4d2e0d; color: #ffd099; }
+      html.dark .t-ngontinh { background: #4d1b32; color: #ffb8d4; }
+
+      .open-icon {
+        color: var(--on-surface-variant);
+        opacity: 0.7;
+        flex-shrink: 0;
+        display: flex;
       }
 
-      /* Empty State */
+      mark.hl {
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        border-radius: 4px;
+        padding: 0 2px;
+      }
+
       .empty {
-        text-align: center;
-        padding: 48px 16px;
-        background-color: var(--md-sys-color-surface-container-low);
-        border-radius: 14px;
-        border: 1px dashed var(--md-sys-color-outline-variant);
-        margin: 16px 0;
         display: none;
+        text-align: center;
+        padding: 48px 20px;
+        color: var(--on-surface-variant);
       }
 
       .empty h3 {
         font-size: 16px;
-        font-weight: 600;
+        color: var(--on-surface);
         margin-bottom: 12px;
       }
 
       .btn-empty {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 36px;
-        padding: 0 16px;
-        border-radius: 999px;
         border: none;
-        background-color: var(--md-sys-color-primary);
-        color: var(--md-sys-color-on-primary);
-        font-size: 13px;
-        font-weight: 500;
+        background: var(--primary);
+        color: var(--on-primary);
+        padding: 10px 20px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 600;
         cursor: pointer;
-      }
-
-      mark.hl {
-        background-color: #ffe085;
-        padding: 0 1px;
-        border-radius: 2px;
       }
     </style>
   </head>
   <body>
-    <!-- Sticky Search Header with Blur -->
     <header class="sticky-header">
-      <div class="search-box">
-        <div class="search-icon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
-          </svg>
-        </div>
-        <input
-          type="text"
-          id="searchInput"
-          class="search-input"
-          placeholder="Tìm kiếm..."
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <div class="search-actions">
-          <button type="button" id="clearSearchBtn" class="icon-btn" title="Xóa">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+      <div class="header-inner">
+        <div class="search-row">
+          <div class="search-box">
+            <div class="search-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+              </svg>
+            </div>
+            <input
+              type="text"
+              id="searchInput"
+              class="search-input"
+              placeholder="Tìm web truyện tiếng Việt..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" id="clearSearchBtn" class="clear-btn" title="Xoá">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+              </svg>
+            </button>
+          </div>
+          <button type="button" id="themeToggleBtn" class="theme-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
+            <svg class="sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z" />
+            </svg>
+            <svg class="moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z" />
             </svg>
           </button>
+        </div>
+
+        <div class="chips-row" id="categoryChips">
+          <button type="button" class="chip active" data-cat="all">Tất cả</button>
+          <button type="button" class="chip" data-cat="Phổ biến">Phổ biến</button>
+          <button type="button" class="chip" data-cat="Dịch & Convert">Dịch &amp; Convert</button>
+          <button type="button" class="chip" data-cat="Light Novel">Light Novel</button>
+          <button type="button" class="chip" data-cat="Sáng tác & Sách">Sáng tác &amp; Sách</button>
+          <button type="button" class="chip" data-cat="Ngôn tình & Đam mỹ">Ngôn tình &amp; Đam mỹ</button>
         </div>
       </div>
     </header>
 
-    <div class="app-layout">
-      <!-- Status -->
-      <div class="status">
-        <span id="resultsCount"><strong>297</strong> nguồn</span>
-        <div class="status-actions">
-          <button type="button" id="themeToggleBtn" class="theme-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
-            <svg class="sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>
-            </svg>
-            <svg class="moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/>
-            </svg>
-          </button>
-          <button type="button" id="resetFiltersBtn" class="reset-btn">Đặt lại</button>
-        </div>
+    <div class="container">
+      <div class="status-bar">
+        <span id="resultsCount"></span>
+        <button type="button" id="resetFiltersBtn" class="reset-btn">Đặt lại</button>
       </div>
 
-      <!-- Grid -->
       <main>
         <div class="grid" id="sourcesGrid"></div>
-
         <div class="empty" id="emptyState">
-          <h3>Không tìm thấy nguồn</h3>
-          <button type="button" class="btn-empty" id="emptyResetBtn">Đặt lại bộ lọc</button>
+          <h3>Không tìm thấy web truyện tiếng Việt phù hợp</h3>
+          <button type="button" class="btn-empty" id="emptyResetBtn">Xem tất cả nguồn</button>
         </div>
       </main>
     </div>
 
     <script>
-      const RAW_SOURCES = [
-        "101kks.com", "17bqg.com", "8a8.bqg603.cc", "aatruyen.net", "akaytruyen.com",
-        "akirasaka.wordpress.com", "anhduongvinhcuu.wordpress.com", "www.anystories.app/id", "apexnovelhub.com", "apptruyenchu.pro",
-        "archtranslation.com", "asphodel5.wordpress.com", "asura.com.vn", "asurascans.com", "aztruyen.top",
-        "bachbon.wordpress.com", "bachngocsach.me", "www.baka-tsuki.org", "bdebooks.com", "bettertranslation9.wordpress.com",
-        "beyonder.pages.dev", "bhttv.top", "www.bientruyen.com", "bintruyen.de", "biquge.tw",
-        "blhvip.vn", "cabietleocay.com", "capngagiangson.wordpress.com", "cavienchienchao.wordpress.com", "caytruyen.site",
-        "ceritasilat-novel.blogspot.com", "cherryhouse8.wordpress.com", "chiasetruyen.net", "www.chivi.app", "chuyenmahoangez.com",
-        "comnguoinovel.com", "conduongbachu.com", "dainhukysutoanthu.wordpress.com", "dammy.cc", "dammy.me",
-        "dammythuquan.com", "dammyy.cc", "dasactruyen.com", "daunonchaycanh.wordpress.com", "davulacam.info",
-        "dichngay.com", "dichnovel.com", "dichtienghoa.net", "docfull.vip", "docln.sbs",
-        "docsach.info", "doctruyenai.com", "docvip.net", "dramascript-id.blogspot.com", "dualeotruyenfull.net",
-        "www.empirenovel.com", "en.novelcool.com", "etruyen.online", "eviehouse.wordpress.com", "www.fanfiction.net",
-        "www.fanmtl.com", "fictionzone.net", "www.fizzo.org", "fliphtml5.com", "flybirdyyfly.wordpress.com",
-        "forums.spacebattles.com", "freewebnovel.com", "gaumeoteam.com", "gocxinhh.com", "www.goodnovel.com",
-        "gumengsworld.wordpress.com", "guniangxingmei.wordpress.com", "www.gutenberg.org", "gwp.id", "hachoangdaide.online",
-        "haebalagi1306.wordpress.com", "hangtruyenchu.com", "happypineappleee.wordpress.com", "hatduahau.com", "home.tunwalai.com",
-        "hongngucoc.wordpress.com", "hostednovel.com", "idtruyen.com", "indo-novel.com", "indowebnovel.com",
-        "inkitt.com", "isach.info", "karyakarsa.com", "kenhtruyenfull.com", "khoaitay.cc",
-        "khodocsach.com", "khotruyenchu.fun", "khuanovel.top", "www.kiemhiep.net", "kultuscosmic.com",
-        "kurokochi.wordpress.com", "www.kwikku.com", "kyhuyen.com", "www.lacatruyen.fit", "www.lacatruyen.vip",
-        "lannho.io.vn", "lightnovel.to", "linhdi.vn", "ln.hako.vn", "lnkuro.top",
-        "lohi2.uk", "www.loppytoon.com", "lovetruyen.pro", "luclacnho2810.wordpress.com", "lumostories.com",
-        "m.52ydh.com", "m.cpxs123.cc", "m.fictionpress.com", "m.hetushu.com", "m.tapas.io",
-        "medoctruyen.vn", "medoctruyencv.com", "meeemeowmeoo.wordpress.com", "meionovels.com", "metarikkuhoseki.wordpress.com",
-        "metruyenchu.co", "metruyenchu.com.vn", "www.metruyenchuvn.com", "metruyenchuvn.org", "www.metruyencv.org",
-        "metruyenhot.com", "metruyenhot.me", "metruyenhotvn.com", "metruyensangtac.com", "metruyensangtac.vn",
-        "www.miharinovel.my.id", "monalicebebe.home.blog", "mongdoanvien.wordpress.com", "mongtruyen.com", "monkeydd.com",
-        "monkeydvn.com", "www.msvtruyen.com", "mtl-novel.com", "muahoatrucno.wordpress.com", "mybebabyenqan.netlify.app",
-        "mylifengayhomqua.blogspot.com", "navyteams.com", "ncode.syosetu.com", "nghiatrangduongso97.wordpress.com", "ngontinhtruyen.com.vn",
-        "nhathovameo.wordpress.com", "nhatruyen.site", "novel543.com", "novelarchive.st", "novelbuddy.me",
-        "novelflow.app", "www.novelgo.id", "novelhub.vn", "novelight.net", "novelmulti.com/id",
-        "novelphoenix.com", "noveltoon.mobi", "noveltoon.mobi/id", "noveltoon.vn", "novest.me",
-        "ntruyen.lat", "ocnnlcc.wordpress.com", "online.fliphtml5.com", "page.kakao.com", "www.penana.com",
-        "phamduytung.com", "phamnhantutien.org", "phamvuc.com", "phieutruyen.com", "phithang.com",
-        "pinellia.bestzhufu.com", "plnovel.com", "quarterfull.io", "randomtranslator.com", "readrealms.com",
-        "realmread.com", "reddit.com", "remusworld.wordpress.com", "roadsteami.net", "www.royalroad.com",
-        "sachhayonline.com", "sainokantls.com", "sakuranovel.id", "sangtacviet.xyz", "www.scribblehub.com",
-        "shadowslave.space", "shanghaifantasy.com", "www.sitruyencv.com", "sstruyen.lat", "www.sstruyen.net",
-        "sstruyen.pics", "standardebooks.org", "storya.click", "tacgiaviet.com", "tangthulau.com",
-        "tangthuvien.verbooks.vn", "tangthuvienhd.com", "tcom.blerino.com", "teamtruyen.com", "teenfic.net",
-        "tensurafan.github.io", "thoan.blerino.com", "thungtruyen.com", "thusinh.com", "tienhieplau.vercel.app",
-        "tienvuc.live", "tienvuc.top", "tieuthuyet.vn", "tieuthuyetmang.com", "tinhngoncoc.net",
-        "tobuontruyen.com", "toctruyen.net", "trangtruyenmang.com", "trichtienlau.com", "truyen-h.com",
-        "truyen.net.vn", "truyen.nhanisme.com", "truyen2u.com", "truyen66.com", "truyenc.com",
-        "truyenc.net", "truyenchu.net", "truyencn.com", "www.truyencom.com", "truyencotich.top",
-        "truyendammy.site", "truyendich.fit", "truyendich.space", "truyendich.store", "truyendich.us",
-        "truyendichai.top", "truyendichfull.site", "truyendocviet.shop", "truyendocviet1.shop", "truyenfast.com",
-        "truyenflow.com", "truyenfull.im", "truyenfull.live", "truyenh.top", "truyenhdc.com",
-        "truyenhh.com", "truyenhh3d.com", "truyenhiendai.com", "truyenhoan.com", "www.truyenhoangdung.xyz",
-        "truyenke.com", "truyenmoi.app", "truyenmoi3s.com", "www.truyenmoikk.com", "truyennet.org",
-        "truyennhaong.vn", "truyennova.com", "truyenon.net", "truyentop.one", "truyentronbo.com",
-        "truyenvip.co", "www.truyenyy.co", "truyenzz.net", "trxs.cc", "ttcnovel.online",
-        "tutruyen.us", "www.tvtruyen.com", "www.tvtruyen.space", "twkan.com", "www.uuread.tw",
-        "valvrareteam.net", "vandamphongkhuynh.com", "vietmessenger.com", "vietnamthuquan.eu", "vip.audiotruyenfull.org",
-        "vivutruyen.net", "vnthuquan.org", "wattpad.com", "web.mgnovel.id", "webnovel.com",
-        "webnovel.vn", "webtruyenchu.com", "webtruyendich.com", "wetriedtls.com", "wetruyen.com",
-        "wikicv.org", "wikidichvn.com", "witchculttranslation.com", "worldofrin.wordpress.com", "writer.dek-d.com",
-        "writersdoor.jobssuv.com", "wtr-lab.com", "www.wuxiabox.com", "wuxiaworld.com", "wuxiaworld.site",
-        "xalosach.com", "xemtruyenmoi.com", "xoandichtruyen.com", "xtruyen.net", "xtruyen.vn",
-        "yukiln.com", "zingtruyen.store"
+      // Danh sách web truyện chữ Tiếng Việt tuyển chọn (đã loại bỏ toàn bộ nguồn ngoại ngữ)
+      const VIET_SOURCES = [
+        // Phổ biến
+        { name: "Mê Truyện Chữ", domain: "metruyenchu.com.vn", cat: "Phổ biến" },
+        { name: "Truyện Full", domain: "truyenfull.live", cat: "Phổ biến" },
+        { name: "Tàng Thư Viện", domain: "tangthuvien.verbooks.vn", cat: "Phổ biến" },
+        { name: "Bạch Ngọc Sách", domain: "bachngocsach.me", cat: "Phổ biến" },
+        { name: "Sáng Tác Việt", domain: "sangtacviet.xyz", cat: "Phổ biến" },
+        { name: "WikiCV", domain: "wikicv.org", cat: "Phổ biến" },
+        { name: "Truyện YY", domain: "www.truyenyy.co", cat: "Phổ biến" },
+        { name: "SS Truyện", domain: "www.sstruyen.net", cat: "Phổ biến" },
+        { name: "MonkeyD VN", domain: "monkeydvn.com", cat: "Phổ biến" },
+        { name: "Hako Light Novel", domain: "ln.hako.vn", cat: "Phổ biến" },
+        { name: "Dịch Ngay", domain: "dichngay.com", cat: "Phổ biến" },
+        { name: "Truyện Net", domain: "truyennet.org", cat: "Phổ biến" },
+        { name: "Truyện Chữ", domain: "truyenchu.net", cat: "Phổ biến" },
+        { name: "Việt Nam Thư Quán", domain: "vnthuquan.org", cat: "Phổ biến" },
+        { name: "iSách", domain: "isach.info", cat: "Phổ biến" },
+
+        // Light Novel tiếng Việt
+        { name: "Đọc Light Novel", domain: "docln.sbs", cat: "Light Novel" },
+        { name: "Valvrare Team", domain: "valvrareteam.net", cat: "Light Novel" },
+        { name: "Yuki LN", domain: "yukiln.com", cat: "Light Novel" },
+        { name: "LN Kuro", domain: "lnkuro.top", cat: "Light Novel" },
+        { name: "PL Novel", domain: "plnovel.com", cat: "Light Novel" },
+
+        // Sáng tác & Sách tiếng Việt
+        { name: "Mê Truyện Sáng Tác", domain: "metruyensangtac.com", cat: "Sáng tác & Sách" },
+        { name: "Mê Truyện Sáng Tác VN", domain: "metruyensangtac.vn", cat: "Sáng tác & Sách" },
+        { name: "Tác Giả Việt", domain: "tacgiaviet.com", cat: "Sáng tác & Sách" },
+        { name: "TeenFic", domain: "teenfic.net", cat: "Sáng tác & Sách" },
+        { name: "Việt Nam Thư Quán (EU)", domain: "vietnamthuquan.eu", cat: "Sáng tác & Sách" },
+        { name: "Kho Đọc Sách", domain: "khodocsach.com", cat: "Sáng tác & Sách" },
+        { name: "Sách Hay Online", domain: "sachhayonline.com", cat: "Sáng tác & Sách" },
+        { name: "Đọc Sách Info", domain: "docsach.info", cat: "Sáng tác & Sách" },
+        { name: "Xa Lộ Sách", domain: "xalosach.com", cat: "Sáng tác & Sách" },
+        { name: "VietMessenger", domain: "vietmessenger.com", cat: "Sáng tác & Sách" },
+        { name: "Truyện Cổ Tích", domain: "truyencotich.top", cat: "Sáng tác & Sách" },
+
+        // Dịch & Convert tiếng Việt
+        { name: "AA Truyện", domain: "aatruyen.net", cat: "Dịch & Convert" },
+        { name: "Akay Truyện", domain: "akaytruyen.com", cat: "Dịch & Convert" },
+        { name: "App Truyện Chữ", domain: "apptruyenchu.pro", cat: "Dịch & Convert" },
+        { name: "AZ Truyện", domain: "aztruyen.top", cat: "Dịch & Convert" },
+        { name: "Biên Truyện", domain: "www.bientruyen.com", cat: "Dịch & Convert" },
+        { name: "Bin Truyện", domain: "bintruyen.de", cat: "Dịch & Convert" },
+        { name: "Cày Truyện", domain: "caytruyen.site", cat: "Dịch & Convert" },
+        { name: "Chia Sẻ Truyện", domain: "chiasetruyen.net", cat: "Dịch & Convert" },
+        { name: "Chivi", domain: "www.chivi.app", cat: "Dịch & Convert" },
+        { name: "Cơm Nguội Novel", domain: "comnguoinovel.com", cat: "Dịch & Convert" },
+        { name: "Con Đường Bá Chủ", domain: "conduongbachu.com", cat: "Dịch & Convert" },
+        { name: "Đa Sắc Truyện", domain: "dasactruyen.com", cat: "Dịch & Convert" },
+        { name: "Dịch Novel", domain: "dichnovel.com", cat: "Dịch & Convert" },
+        { name: "Dịch Tiếng Hoa", domain: "dichtienghoa.net", cat: "Dịch & Convert" },
+        { name: "Đọc Full VIP", domain: "docfull.vip", cat: "Dịch & Convert" },
+        { name: "Đọc Truyện AI", domain: "doctruyenai.com", cat: "Dịch & Convert" },
+        { name: "Đọc VIP", domain: "docvip.net", cat: "Dịch & Convert" },
+        { name: "eTruyện", domain: "etruyen.online", cat: "Dịch & Convert" },
+        { name: "Hắc Hoàng Đại Đế", domain: "hachoangdaide.online", cat: "Dịch & Convert" },
+        { name: "Hang Truyện Chữ", domain: "hangtruyenchu.com", cat: "Dịch & Convert" },
+        { name: "ID Truyện", domain: "idtruyen.com", cat: "Dịch & Convert" },
+        { name: "Kênh Truyện Full", domain: "kenhtruyenfull.com", cat: "Dịch & Convert" },
+        { name: "Kho Truyện Chữ", domain: "khotruyenchu.fun", cat: "Dịch & Convert" },
+        { name: "Kiếm Hiệp", domain: "www.kiemhiep.net", cat: "Dịch & Convert" },
+        { name: "Kỳ Huyễn", domain: "kyhuyen.com", cat: "Dịch & Convert" },
+        { name: "Lá Cà Truyện", domain: "www.lacatruyen.vip", cat: "Dịch & Convert" },
+        { name: "Linh Dị VN", domain: "linhdi.vn", cat: "Dịch & Convert" },
+        { name: "Love Truyện", domain: "lovetruyen.pro", cat: "Dịch & Convert" },
+        { name: "Mê Đọc Truyện", domain: "medoctruyen.vn", cat: "Dịch & Convert" },
+        { name: "Mê Đọc Truyện CV", domain: "medoctruyencv.com", cat: "Dịch & Convert" },
+        { name: "Mê Truyện Chữ CO", domain: "metruyenchu.co", cat: "Dịch & Convert" },
+        { name: "Mê Truyện Chữ VN", domain: "www.metruyenchuvn.com", cat: "Dịch & Convert" },
+        { name: "Mê Truyện CV", domain: "www.metruyencv.org", cat: "Dịch & Convert" },
+        { name: "Mê Truyện Hot", domain: "metruyenhot.me", cat: "Dịch & Convert" },
+        { name: "Mộng Truyện", domain: "mongtruyen.com", cat: "Dịch & Convert" },
+        { name: "MSV Truyện", domain: "www.msvtruyen.com", cat: "Dịch & Convert" },
+        { name: "Nhà Truyện", domain: "nhatruyen.site", cat: "Dịch & Convert" },
+        { name: "NovelHub VN", domain: "novelhub.vn", cat: "Dịch & Convert" },
+        { name: "NovelToon VN", domain: "noveltoon.vn", cat: "Dịch & Convert" },
+        { name: "NTruyện", domain: "ntruyen.lat", cat: "Dịch & Convert" },
+        { name: "Phàm Nhân Tu Tiên", domain: "phamnhantutien.org", cat: "Dịch & Convert" },
+        { name: "Phàm Vực", domain: "phamvuc.com", cat: "Dịch & Convert" },
+        { name: "Phiêu Truyện", domain: "phieutruyen.com", cat: "Dịch & Convert" },
+        { name: "Phi Thăng", domain: "phithang.com", cat: "Dịch & Convert" },
+        { name: "Si Truyện CV", domain: "www.sitruyencv.com", cat: "Dịch & Convert" },
+        { name: "SS Truyện (Lat)", domain: "sstruyen.lat", cat: "Dịch & Convert" },
+        { name: "Tàng Thư Lâu", domain: "tangthulau.com", cat: "Dịch & Convert" },
+        { name: "Tàng Thư Viện HD", domain: "tangthuvienhd.com", cat: "Dịch & Convert" },
+        { name: "Team Truyện", domain: "teamtruyen.com", cat: "Dịch & Convert" },
+        { name: "Thùng Truyện", domain: "thungtruyen.com", cat: "Dịch & Convert" },
+        { name: "Thư Sinh", domain: "thusinh.com", cat: "Dịch & Convert" },
+        { name: "Tiên Hiệp Lâu", domain: "tienhieplau.vercel.app", cat: "Dịch & Convert" },
+        { name: "Tiên Vực", domain: "tienvuc.live", cat: "Dịch & Convert" },
+        { name: "Tiểu Thuyết VN", domain: "tieuthuyet.vn", cat: "Dịch & Convert" },
+        { name: "Tiểu Thuyết Mạng", domain: "tieuthuyetmang.com", cat: "Dịch & Convert" },
+        { name: "Tình Ngôn Cốc", domain: "tinhngoncoc.net", cat: "Dịch & Convert" },
+        { name: "Tốc Truyện", domain: "toctruyen.net", cat: "Dịch & Convert" },
+        { name: "Trích Tiên Lâu", domain: "trichtienlau.com", cat: "Dịch & Convert" },
+        { name: "Truyện VN", domain: "truyen.net.vn", cat: "Dịch & Convert" },
+        { name: "Truyện 2U", domain: "truyen2u.com", cat: "Dịch & Convert" },
+        { name: "Truyện 66", domain: "truyen66.com", cat: "Dịch & Convert" },
+        { name: "Truyện C", domain: "truyenc.net", cat: "Dịch & Convert" },
+        { name: "Truyện Com", domain: "www.truyencom.com", cat: "Dịch & Convert" },
+        { name: "Truyện Dịch Space", domain: "truyendich.space", cat: "Dịch & Convert" },
+        { name: "Truyện Dịch AI", domain: "truyendichai.top", cat: "Dịch & Convert" },
+        { name: "Truyện Đọc Việt", domain: "truyendocviet.shop", cat: "Dịch & Convert" },
+        { name: "Truyện Fast", domain: "truyenfast.com", cat: "Dịch & Convert" },
+        { name: "Truyện Full IM", domain: "truyenfull.im", cat: "Dịch & Convert" },
+        { name: "Truyện HDC", domain: "truyenhdc.com", cat: "Dịch & Convert" },
+        { name: "Truyện Hoàn", domain: "truyenhoan.com", cat: "Dịch & Convert" },
+        { name: "Truyện Kể", domain: "truyenke.com", cat: "Dịch & Convert" },
+        { name: "Truyện Mới App", domain: "truyenmoi.app", cat: "Dịch & Convert" },
+        { name: "Truyện Mới 3S", domain: "truyenmoi3s.com", cat: "Dịch & Convert" },
+        { name: "Truyện Nova", domain: "truyennova.com", cat: "Dịch & Convert" },
+        { name: "Truyện On", domain: "truyenon.net", cat: "Dịch & Convert" },
+        { name: "Truyện Top", domain: "truyentop.one", cat: "Dịch & Convert" },
+        { name: "Truyện Trọn Bộ", domain: "truyentronbo.com", cat: "Dịch & Convert" },
+        { name: "Truyện VIP", domain: "truyenvip.co", cat: "Dịch & Convert" },
+        { name: "Truyện ZZ", domain: "truyenzz.net", cat: "Dịch & Convert" },
+        { name: "Tủ Truyện", domain: "tutruyen.us", cat: "Dịch & Convert" },
+        { name: "TV Truyện", domain: "www.tvtruyen.com", cat: "Dịch & Convert" },
+        { name: "Vivu Truyện", domain: "vivutruyen.net", cat: "Dịch & Convert" },
+        { name: "WebNovel VN", domain: "webnovel.vn", cat: "Dịch & Convert" },
+        { name: "Web Truyện Chữ", domain: "webtruyenchu.com", cat: "Dịch & Convert" },
+        { name: "Web Truyện Dịch", domain: "webtruyendich.com", cat: "Dịch & Convert" },
+        { name: "WeTruyện", domain: "wetruyen.com", cat: "Dịch & Convert" },
+        { name: "Wikidich VN", domain: "wikidichvn.com", cat: "Dịch & Convert" },
+        { name: "Xem Truyện Mới", domain: "xemtruyenmoi.com", cat: "Dịch & Convert" },
+        { name: "Xoan Dịch Truyện", domain: "xoandichtruyen.com", cat: "Dịch & Convert" },
+        { name: "XTruyện", domain: "xtruyen.vn", cat: "Dịch & Convert" },
+        { name: "Zing Truyện", domain: "zingtruyen.store", cat: "Dịch & Convert" },
+
+        // Ngôn tình & Đam mỹ tiếng Việt
+        { name: "Ngôn Tình Truyện", domain: "ngontinhtruyen.com.vn", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Đam Mỹ CC", domain: "dammy.cc", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Đam Mỹ ME", domain: "dammy.me", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Đam Mỹ Thư Quán", domain: "dammythuquan.com", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Truyện Đam Mỹ", domain: "truyendammy.site", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Dưa Leo Truyện Full", domain: "dualeotruyenfull.net", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Gấu Mèo Team", domain: "gaumeoteam.com", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Hạt Dưa Hấu", domain: "hatduahau.com", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Navy Teams", domain: "navyteams.com", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Góc Xinh", domain: "gocxinhh.com", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Khoai Tây", domain: "khoaitay.cc", cat: "Ngôn tình & Đam mỹ" },
+        { name: "Truyện Hiện Đại", domain: "truyenhiendai.com", cat: "Ngôn tình & Đam mỹ" }
       ];
 
-      const TRUYEN_NHAT_SET = new Set([
-        "docln.sbs", "ln.hako.vn", "plnovel.com", "valvrareteam.net"
-      ]);
-
-      const TRUYEN_ANH_SET = new Set([
-        "wattpad.com", "www.wattpad.com", "webnovel.com", "webnovel.vn",
-        "wuxiaworld.com", "inkitt.com", "noveltoon.mobi", "noveltoon.vn",
-        "www.loppytoon.com",
-        "101kks.com", "apexnovelhub.com", "archtranslation.com", "asurascans.com", "bdebooks.com", "bettertranslation9.wordpress.com", "beyonder.pages.dev", "biquge.tw", "ceritasilat-novel.blogspot.com", "dramascript-id.blogspot.com", "en.novelcool.com", "fictionzone.net", "fliphtml5.com", "forums.spacebattles.com", "freewebnovel.com", "gwp.id", "home.tunwalai.com", "hostednovel.com", "indo-novel.com", "indowebnovel.com", "karyakarsa.com", "kultuscosmic.com", "lightnovel.to", "lumostories.com", "m.fictionpress.com", "m.tapas.io", "meionovels.com", "mtl-novel.com", "novelarchive.st", "novelbuddy.me", "novelflow.app", "novelight.net", "novelmulti.com/id", "novelphoenix.com", "noveltoon.mobi/id", "online.fliphtml5.com", "page.kakao.com", "pinellia.bestzhufu.com", "quarterfull.io", "randomtranslator.com", "readrealms.com", "realmread.com", "reddit.com", "remusworld.wordpress.com", "sainokantls.com", "sakuranovel.id", "shadowslave.space", "shanghaifantasy.com", "standardebooks.org", "tensurafan.github.io", "web.mgnovel.id", "wetriedtls.com", "witchculttranslation.com", "writer.dek-d.com", "writersdoor.jobssuv.com", "wtr-lab.com", "wuxiaworld.site", "www.anystories.app/id", "www.empirenovel.com", "www.fanmtl.com", "www.fizzo.org", "www.goodnovel.com", "www.gutenberg.org", "www.kwikku.com", "www.miharinovel.my.id", "www.novelgo.id", "www.penana.com", "www.royalroad.com", "www.scribblehub.com", "www.wuxiabox.com", "www.wuxiaworld.com"
-      ]);
-
-      const TRUYEN_VIET_SET = new Set([
-        "metruyensangtac.com", "sangtacviet.xyz", "tacgiaviet.com",
-        "teenfic.net", "vietnamthuquan.eu"
-      ]);
-
-      const DAM_MY_SET = new Set([
-        "dammy.cc", "dammy.me", "dualeotruyenfull.net", "eviehouse.wordpress.com",
-        "gaumeoteam.com", "happypineappleee.wordpress.com", "hatduahau.com",
-        "hongngucoc.wordpress.com", "navyteams.com"
-      ]);
-
-      function isDamMy(domain) {
-        const d = domain.toLowerCase();
-        return DAM_MY_SET.has(d) || d.includes("dammy");
-      }
-
-      function getCategory(domain) {
-        const d = domain.toLowerCase();
-        if (TRUYEN_NHAT_SET.has(d)) return "Truyện Nhật";
-        if (TRUYEN_ANH_SET.has(d)) return "Truyện Anh";
-        if (TRUYEN_VIET_SET.has(d)) return "Truyện Việt";
-        return "Truyện Trung";
+      function normalizeVi(s) {
+        return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
       }
 
       function getTagClass(cat) {
         switch (cat) {
-          case "Truyện Nhật": return "t-nhat";
-          case "Truyện Anh": return "t-anh";
-          case "Truyện Việt": return "t-viet";
-          default: return "t-trung";
+          case "Phổ biến": return "t-phobien";
+          case "Light Novel": return "t-ln";
+          case "Sáng tác & Sách": return "t-sangtac";
+          case "Ngôn tình & Đam mỹ": return "t-ngontinh";
+          default: return "t-dich";
         }
       }
 
-      function getLetter(d) {
-        const c = d.replace(/^www\./i, "").replace(/^m\./i, "");
-        return (c.charAt(0) || "T").toUpperCase();
-      }
-
-      const DATA = RAW_SOURCES.map(d => ({
-        domain: d,
-        dLower: d.toLowerCase(),
-        dClean: d.toLowerCase().replace(/^www\./i, ""),
-        cat: getCategory(d),
-        isDamMy: isDamMy(d),
-        letter: getLetter(d)
-      })).sort((a, b) => {
-        if (a.isDamMy !== b.isDamMy) {
-          return a.isDamMy ? 1 : -1;
-        }
-        return a.dClean.localeCompare(b.dClean);
+      const DATA = VIET_SOURCES.map(item => {
+        const dClean = item.domain.toLowerCase().replace(/^www\./i, "");
+        return {
+          name: item.name,
+          nameNorm: normalizeVi(item.name),
+          domain: item.domain,
+          dClean,
+          cat: item.cat,
+          catNorm: normalizeVi(item.cat),
+          letter: (item.name.charAt(0) || dClean.charAt(0) || "T").toUpperCase()
+        };
       });
 
       let query = "";
+      let activeCat = "all";
 
       const searchInput = document.getElementById("searchInput");
       const clearSearchBtn = document.getElementById("clearSearchBtn");
@@ -636,6 +660,7 @@
       const resetFiltersBtn = document.getElementById("resetFiltersBtn");
       const grid = document.getElementById("sourcesGrid");
       const empty = document.getElementById("emptyState");
+      const chipsRow = document.getElementById("categoryChips");
 
       function escapeHtml(s) {
         return s.replace(/[&<>"']/g, m => ({
@@ -653,41 +678,37 @@
       function handleLogoError(img, domain, letter) {
         if (!img.dataset.ddg) {
           img.dataset.ddg = "1";
-          img.src = `https://icons.duckduckgo.com/ip3/${String(domain).split('/')[0]}.ico`;
-          return;
-        }
-        if (!img.dataset.direct) {
-          img.dataset.direct = "1";
-          img.src = `https://${String(domain).split('/')[0]}/favicon.ico`;
+          img.src = `https://icons.duckduckgo.com/ip3/${String(domain).split("/")[0]}.ico`;
           return;
         }
         img.style.display = "none";
         const parent = img.parentElement;
-        if (parent && !parent.querySelector(".avatar-fallback")) {
+        if (parent && !parent.querySelector(".avatar-fb")) {
           const fb = document.createElement("div");
-          fb.className = "avatar-fallback";
+          fb.className = "avatar-fb";
           fb.textContent = letter;
           parent.appendChild(fb);
         }
       }
 
       function update() {
-        const q = query.trim().toLowerCase();
-        const qNoWww = q.replace(/^www\./i, "");
+        const q = query.trim();
+        const qNorm = normalizeVi(q);
 
         const filtered = DATA.filter(item => {
-          if (q) {
-            const m1 = item.dLower.includes(q);
-            const m2 = item.dClean.includes(qNoWww);
-            const m3 = item.cat.toLowerCase().includes(q);
-            if (!m1 && !m2 && !m3) return false;
+          if (activeCat !== "all" && item.cat !== activeCat) return false;
+          if (qNorm) {
+            return (
+              item.nameNorm.includes(qNorm) ||
+              item.dClean.includes(qNorm) ||
+              item.catNorm.includes(qNorm)
+            );
           }
           return true;
         });
 
-        resultsCountEl.innerHTML = `<strong>${filtered.length}</strong> / ${DATA.length} nguồn`;
-
-        const hasFilter = q.length > 0;
+        resultsCountEl.innerHTML = `<strong>${filtered.length}</strong> / ${DATA.length} nguồn tiếng Việt`;
+        const hasFilter = q.length > 0 || activeCat !== "all";
         resetFiltersBtn.style.display = hasFilter ? "inline-block" : "none";
         clearSearchBtn.style.display = q.length > 0 ? "inline-flex" : "none";
 
@@ -703,41 +724,38 @@
 
         let html = "";
         filtered.forEach(item => {
-          const domHtml = q ? highlight(item.domain, qNoWww || q) : escapeHtml(item.domain);
+          const nameHtml = q ? highlight(item.name, q) : escapeHtml(item.name);
+          const domHtml = q ? highlight(item.dClean, q) : escapeHtml(item.dClean);
           html += `
-            <a
-              href="https://${escapeHtml(item.domain)}"
-              target="_self"
-              rel="noopener noreferrer"
-              class="card"
-              title="Mở https://${escapeHtml(item.domain)}"
-            >
+            <a href="https://${escapeHtml(item.domain)}" target="_self" rel="noopener noreferrer" class="card">
               <div class="card-left">
-                <div class="card-logo-box">
+                <div class="logo-box">
                   <img
-                    class="web-logo"
+                    class="logo-img"
                     src="https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${escapeHtml(item.dClean)}&size=64"
                     alt=""
-                    loading="eager"
+                    loading="lazy"
                     decoding="async"
                     referrerpolicy="no-referrer"
                     onerror="handleLogoError(this, '${escapeHtml(item.dClean)}', '${escapeHtml(item.letter)}')"
                   />
                 </div>
                 <div class="card-info">
-                  <div class="domain">${domHtml}</div>
-                  <span class="tag ${getTagClass(item.cat)}">${item.cat}</span>
+                  <div class="site-name">${nameHtml}</div>
+                  <div class="meta-row">
+                    <span class="domain">${domHtml}</span>
+                    <span class="tag ${getTagClass(item.cat)}">${escapeHtml(item.cat)}</span>
+                  </div>
                 </div>
               </div>
-              <div class="card-open-btn" aria-label="Mở trang">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/>
+              <div class="open-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
                 </svg>
               </div>
             </a>
           `;
         });
-
         grid.innerHTML = html;
       }
 
@@ -753,47 +771,29 @@
         update();
       });
 
+      chipsRow.addEventListener("click", e => {
+        const btn = e.target.closest(".chip");
+        if (!btn) return;
+        activeCat = btn.dataset.cat || "all";
+        chipsRow.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c === btn));
+        update();
+      });
+
       function resetAll() {
         query = "";
+        activeCat = "all";
         searchInput.value = "";
+        chipsRow.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.cat === "all"));
         update();
-        searchInput.focus();
-        window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
       resetFiltersBtn.addEventListener("click", resetAll);
       document.getElementById("emptyResetBtn").addEventListener("click", resetAll);
 
-      document.addEventListener("keydown", e => {
-        const inInput = ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
-        if (e.key === "/" && !inInput) {
-          e.preventDefault();
-          searchInput.focus();
-          searchInput.select();
-        } else if (e.key === "Escape" && inInput) {
-          if (searchInput.value) {
-            searchInput.value = "";
-            query = "";
-            update();
-          } else {
-            searchInput.blur();
-          }
-        }
-      });
-
-      const themeToggleBtn = document.getElementById("themeToggleBtn");
-      function applyTheme(theme) {
-        if (theme === "dark") {
-          document.documentElement.classList.add("dark");
-        } else {
-          document.documentElement.classList.remove("dark");
-        }
-        localStorage.setItem("theme", theme);
-      }
-
-      themeToggleBtn.addEventListener("click", () => {
-        const isDark = document.documentElement.classList.contains("dark");
-        applyTheme(isDark ? "light" : "dark");
+      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+        const nextDark = !document.documentElement.classList.contains("dark");
+        document.documentElement.classList.toggle("dark", nextDark);
+        localStorage.setItem("theme", nextDark ? "dark" : "light");
       });
 
       update();

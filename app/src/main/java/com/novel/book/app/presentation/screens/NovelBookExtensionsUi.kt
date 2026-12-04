@@ -189,6 +189,267 @@ internal fun LazyListScope.novelbookExtensionsItems(
     }
 }
 
+/**
+ * Renders only the installed NovelBook extensions (filtered by [searchQuery]) inside
+ * [SettingsExtensionsPage], keeping the main screen compact while catalog & import live in sheets.
+ */
+internal fun LazyListScope.novelbookInstalledExtensionsItems(
+    vm: PlayerViewModel,
+    ui: UiState,
+    searchQuery: String,
+    onOpenStore: () -> Unit,
+    onOpenImport: () -> Unit,
+) {
+    val novelbook = ui.novelbook
+    val q = searchQuery.trim()
+    val filteredInstalled = if (q.isEmpty()) {
+        novelbook.installed
+    } else {
+        novelbook.installed.filter { ext ->
+            ext.metadata.name.contains(q, ignoreCase = true) ||
+                ext.metadata.source.contains(q, ignoreCase = true) ||
+                ext.metadata.author.contains(q, ignoreCase = true) ||
+                ext.metadata.description.contains(q, ignoreCase = true)
+        }
+    }
+
+    if (!novelbook.statusMessage.isNullOrBlank() || !novelbook.errorMessage.isNullOrBlank()) {
+        item("novelbook_banner", contentType = "banner") {
+            NovelBookBannerCard(
+                message = novelbook.errorMessage ?: novelbook.statusMessage.orEmpty(),
+                isError = novelbook.errorMessage != null,
+                onDismiss = { vm.clearNovelBookBanner() },
+            )
+        }
+    }
+
+    item("novelbook_installed_header", contentType = "section_label") {
+        val label = if (q.isEmpty()) {
+            "Đã cài đặt (${novelbook.installed.size})"
+        } else {
+            "Kết quả tìm kiếm (${filteredInstalled.size}/${novelbook.installed.size})"
+        }
+        SectionLabel(label)
+    }
+
+    if (novelbook.installed.isEmpty()) {
+        item("novelbook_installed_empty", contentType = "empty") {
+            val cs = MaterialTheme.colorScheme
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nbCardSurface(shape = RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    Icons.Outlined.Extension,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(32.dp),
+                )
+                Text(
+                    text = "Chưa cài tiện ích mở rộng nào",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = "Mở trang tải tiện ích để cài từ kho hoặc bấm nút 3 chấm để nhập file .zip / liên kết.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onOpenStore,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tải tiện ích", maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenImport,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Nhập tiện ích", maxLines = 1)
+                    }
+                }
+            }
+        }
+    } else if (filteredInstalled.isEmpty()) {
+        item("novelbook_search_empty", contentType = "empty") {
+            val cs = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = cs.surfaceContainerLow,
+            ) {
+                Text(
+                    text = "Không tìm thấy tiện ích đã cài khớp "$q".",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    } else {
+        items(filteredInstalled, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
+            val matchingRepoItem = remember(ext, novelbook.repoItems) {
+                novelbook.repoItems.values.asSequence().flatten()
+                    .firstOrNull { repoItem -> NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem) }
+            }
+            NovelBookInstalledExtensionCard(
+                ext = ext,
+                configValues = novelbook.configValues[ext.id].orEmpty(),
+                repoUpdateItem = matchingRepoItem?.takeIf { it.version > ext.metadata.version },
+                isBusy = matchingRepoItem?.path in novelbook.busyKeys,
+                onToggle = { enabled -> vm.toggleNovelBookExtension(ext.id, enabled) },
+                onExplore = { vm.openNovelBookExplore(ext) },
+                onUpdate = { matchingRepoItem?.let { vm.installNovelBookRepoItem(it) } },
+                onSaveConfig = { values -> vm.updateNovelBookConfig(ext.id, values) },
+                onDelete = { vm.removeNovelBookExtension(ext.id) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun NovelBookImportExtensionSheet(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = cs.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsSheetHeader(
+                title = "Nhập tiện ích mở rộng",
+                onClose = onDismiss,
+            )
+            NovelBookImporterCard(vm = vm, ui = ui)
+        }
+    }
+}
+
+@Composable
+internal fun NovelBookCatalogDownloadSheet(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onOpenImport: () -> Unit,
+    onDismiss: () -> Unit,
+    extraDownloadItem: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Tự động đồng bộ kho tiện ích mã hoá mặc định nếu người dùng chưa có kho nào.
+    LaunchedEffect(ui.novelbook.repos.isEmpty()) {
+        if (ui.novelbook.repos.isEmpty() && ui.novelbook.installingUrl == null) {
+            vm.addOrDownloadNovelBookUrl(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL)
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = cs.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsSheetHeader(
+                title = "Tải tiện ích mở rộng",
+                onClose = onDismiss,
+            )
+            if (ui.novelbook.repos.isEmpty()) {
+                if (extraDownloadItem != null) {
+                    extraDownloadItem()
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .nbCardSurface(shape = RoundedCornerShape(20.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Chưa có kho tiện ích nào được thêm.",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = "Thêm liên kết kho plugin.json để duyệt và tải tiện ích trực tiếp.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                vm.addOrDownloadNovelBookUrl(
+                                    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL,
+                                )
+                            },
+                            shape = CircleShape,
+                        ) {
+                            Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tải kho mặc định")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenImport()
+                            },
+                            shape = CircleShape,
+                        ) {
+                            Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Nhập thủ công")
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                ) {
+                    if (extraDownloadItem != null) {
+                        item("catalog_extra_adblock") {
+                            extraDownloadItem()
+                        }
+                    }
+                    novelbookReposCatalogItems(vm = vm, ui = ui)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NovelBookBannerCard(
     message: String,
