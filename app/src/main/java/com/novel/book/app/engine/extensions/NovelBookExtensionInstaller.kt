@@ -684,9 +684,9 @@ object NovelBookExtensionInstaller {
             description = "Danh mục extension mã hoá & kiểm chứng SHA-256",
             itemCount = allItems.size,
             totalCatalogCount = itemsArr.size,
-            syncedAt = System.currentTimeMillis(),
+            lastSyncedAt = System.currentTimeMillis(),
         )
-        return InstallOutcome.RepoSynced(repo = repo, items = allItems, skippedCount = 0)
+        return InstallOutcome.RepoSynced(repo = repo, items = allItems, skippedNonNovelCount = 0)
     }
 
     private fun looksLikeRepoJson(bytes: ByteArray): Boolean {

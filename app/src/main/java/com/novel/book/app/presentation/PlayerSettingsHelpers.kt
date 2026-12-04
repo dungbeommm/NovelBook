@@ -482,10 +482,10 @@ fun PlayerViewModel.restoreLocalBackup(
             val imported = importBackupJsonSuspend(payload)
             if (imported.isSuccess) {
                 refreshStatsAndStorage()
-                "Đã khôi phục từ "${item.name}""
+                "Đã khôi phục từ \"${item.name}\""
             } else {
                 imported.exceptionOrNull()?.message?.let { "Khôi phục thất bại: $it" }
-                    ?: "Khôi phục từ "${item.name}" thất bại"
+                    ?: "Khôi phục từ \"${item.name}\" thất bại"
             }
         } else {
             val m = "Bản sao lưu này không có dữ liệu cục bộ để khôi phục."

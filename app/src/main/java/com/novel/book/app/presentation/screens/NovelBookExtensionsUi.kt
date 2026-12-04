@@ -293,7 +293,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 color = cs.surfaceContainerLow,
             ) {
                 Text(
-                    text = "Không tìm thấy tiện ích đã cài khớp "$q".",
+                    text = "Không tìm thấy tiện ích đã cài khớp \"$q\".",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
