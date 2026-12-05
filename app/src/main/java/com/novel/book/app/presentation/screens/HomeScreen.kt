@@ -65,6 +65,12 @@ import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.SectionHeader
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
@@ -104,16 +110,22 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             HomeHeader(onSettings = { vm.setTab(Tab.SETTINGS) })
         }
 
-        clipboardLink?.let { link ->
-            item(key = "clipboard_link", contentType = "action") {
-                Spacer(Modifier.height(16.dp))
-                ClipboardLinkCard(
-                    onOpen = {
-                        vm.analyzeFromSearch(link)
-                        clipboardLink = null
-                    },
-                    onDismiss = { clipboardLink = null },
-                )
+        item(key = "clipboard_link", contentType = "action") {
+            AnimatedVisibility(
+                visible = clipboardLink != null,
+                enter = Motion.expandFadeEnter(ui.smoothAnimations),
+                exit = Motion.shrinkFadeExit(ui.smoothAnimations),
+            ) {
+                Column {
+                    Spacer(Modifier.height(16.dp))
+                    ClipboardLinkCard(
+                        onOpen = {
+                            clipboardLink?.let(vm::analyzeFromSearch)
+                            clipboardLink = null
+                        },
+                        onDismiss = { clipboardLink = null },
+                    )
+                }
             }
         }
 
@@ -174,11 +186,20 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     contentPadding = PaddingValues(end = 4.dp),
                 ) {
                     items(explore, key = { it.id }, contentType = { "story" }) { story ->
-                        ExploreCard(
-                            story = story,
-                            showProgressBar = ui.showCoverProgress,
-                            onClick = { vm.openStoryDetail(story) },
-                        )
+                        val smooth = LocalUiStyleConfig.current.smoothAnimations
+                        Box(
+                            Modifier.animateItem(
+                                fadeInSpec = Motion.effectsFloat(smooth),
+                                fadeOutSpec = Motion.effectsFastFloat(smooth),
+                                placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                            ),
+                        ) {
+                            ExploreCard(
+                                story = story,
+                                showProgressBar = ui.showCoverProgress,
+                                onClick = { vm.openStoryDetail(story) },
+                            )
+                        }
                     }
                 }
             }
@@ -193,15 +214,24 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 key = { _, story -> "trending_${story.id}" },
                 contentType = { _, _ -> "trending_story" },
             ) { index, story ->
-                if (index > 0) {
-                    Spacer(Modifier.height(8.dp))
+                val smooth = LocalUiStyleConfig.current.smoothAnimations
+                Column(
+                    Modifier.animateItem(
+                        fadeInSpec = Motion.effectsFloat(smooth),
+                        fadeOutSpec = Motion.effectsFastFloat(smooth),
+                        placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                    ),
+                ) {
+                    if (index > 0) {
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    RecentListenedCard(
+                        rank = index + 1,
+                        story = story,
+                        onClick = { vm.openStoryDetail(story) },
+                        onPlayClick = { vm.openPlayer(story) },
+                    )
                 }
-                RecentListenedCard(
-                    rank = index + 1,
-                    story = story,
-                    onClick = { vm.openStoryDetail(story) },
-                    onPlayClick = { vm.openPlayer(story) },
-                )
             }
         }
     }
@@ -241,33 +271,50 @@ private fun ClipboardLinkCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun HomeHeader(onSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val logoShape = RoundedCornerShape(17.dp)
-    val settingsShape = RoundedCornerShape(16.dp)
+    val isMornye = LocalUiStyleConfig.current.isMornye
+    val logoShape = RoundedCornerShape(if (isMornye) 16.dp else 17.dp)
+    val settingsShape = if (isMornye) CircleShape else RoundedCornerShape(16.dp)
+    val greeting = remember {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        when (hour) {
+            in 5..11 -> "Chào buổi sáng"
+            in 12..17 -> "Chào buổi chiều"
+            else -> "Chào buổi tối"
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(50.dp)
                 .clip(logoShape)
                 .background(cs.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             AppLogo(
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(28.dp),
                 tint = cs.onPrimaryContainer,
             )
         }
         Spacer(Modifier.width(13.dp))
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Box(
             modifier = Modifier
                 .size(48.dp)

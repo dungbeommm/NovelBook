@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -505,6 +507,7 @@ internal fun SettingsReaderVoicePage(
 
         ModalBottomSheet(
             onDismissRequest = { sourcesSheetOpen = false },
+            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
             containerColor = cs.surfaceContainerHigh,
         ) {
             Column(
@@ -885,7 +888,7 @@ private fun ApiCredentialRow(
                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
-                    IconButton(onClick = onToggleVisible, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onToggleVisible, modifier = Modifier.size(44.dp)) {
                         Icon(
                             if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             "Hiện/ẩn khoá",

@@ -17,6 +17,15 @@ import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 
+/**
+ * Root Material 3 Expressive theme for NovelBook.
+ *
+ * Avoids running 23 simultaneous `animateColorAsState` animations at the root
+ * `MaterialTheme` (which previously caused full-tree recomposition storms on
+ * every theme or cover-color switch and fought with `ThemeRevealOverlay`).
+ * Theme switches are revealed smoothly by `ThemeRevealOverlay`, while local
+ * ambient surfaces (such as the Player backdrop tint) animate independently.
+ */
 @Composable
 fun ReaderTheme(
     uiTheme: UiTheme,
@@ -25,7 +34,7 @@ fun ReaderTheme(
     /** Chỉ bật khi người dùng chọn chế độ “Màu ảnh bìa”. */
     followActiveCover: Boolean = false,
     coverImageUrl: String? = null,
-    uiStyle: UiStyle = UiStyle.MD3,
+    uiStyle: UiStyle = UiStyle.MORNYE,
     amoledDark: Boolean = false,
     coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
     smoothAnimations: Boolean = true,
@@ -40,20 +49,19 @@ fun ReaderTheme(
     val useAmoled = amoledDark && dark
     val context = LocalContext.current
 
-    // Tạo mọi chế độ màu qua cùng một bộ sinh palette Material 3 (Tonal Spot).
-    // Trước đây Android 12+ dùng scheme hệ thống trực tiếp, còn màu tự chọn/ảnh
-    // bìa dùng MaterialKolor; hai bộ scheme có role/tone khác nhau nên UI lệch màu.
     val useCover = followActiveCover && colorMode == ColorMode.COVER_ART
     val coverSeed = rememberCoverSeedColor(
         imageUrl = if (useCover) coverImageUrl else null,
         fallback = seedColor,
     )
-    val wallpaperSeed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        runCatching {
-            Color(ContextCompat.getColor(context, android.R.color.system_accent1_500))
-        }.getOrDefault(seedColor)
-    } else {
-        seedColor
+    val wallpaperSeed = remember(context, seedColor, colorMode) {
+        if (colorMode == ColorMode.SYSTEM_WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                Color(ContextCompat.getColor(context, android.R.color.system_accent1_500))
+            }.getOrDefault(seedColor)
+        } else {
+            seedColor
+        }
     }
     val activeSeed = when (colorMode) {
         ColorMode.SYSTEM_WALLPAPER -> wallpaperSeed
@@ -66,18 +74,20 @@ fun ReaderTheme(
         isAmoled = useAmoled,
         style = PaletteStyle.TonalSpot,
     )
-    val colorScheme: ColorScheme = if (useAmoled) {
-        baseScheme.copy(
-            background = AmoledSurfacePalette.Background,
-            surface = AmoledSurfacePalette.Surface,
-            surfaceContainerLowest = AmoledSurfacePalette.SurfaceContainerLowest,
-            surfaceContainerLow = AmoledSurfacePalette.SurfaceContainerLow,
-            surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
-            surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
-            surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
-        )
-    } else {
-        baseScheme
+    val colorScheme: ColorScheme = remember(baseScheme, useAmoled) {
+        if (useAmoled) {
+            baseScheme.copy(
+                background = AmoledSurfacePalette.Background,
+                surface = AmoledSurfacePalette.Surface,
+                surfaceContainerLowest = AmoledSurfacePalette.SurfaceContainerLowest,
+                surfaceContainerLow = AmoledSurfacePalette.SurfaceContainerLow,
+                surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
+                surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
+                surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
+            )
+        } else {
+            baseScheme
+        }
     }
 
     val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp) {
@@ -100,4 +110,3 @@ fun ReaderTheme(
         )
     }
 }
-

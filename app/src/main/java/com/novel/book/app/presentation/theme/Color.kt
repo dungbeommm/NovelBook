@@ -82,22 +82,6 @@ object UiStyleColors {
         val DarkOutline = Color(0xFF94A3B8)
     }
 
-    object Aquamorphic {
-        val LightBgTop = Color(0xFFEAF4FA)
-        val LightBgMid = Color(0xFFF3F6F9)
-        val LightBgEnd = Color(0xFFEEF5F8)
-        val LightGlow = Color(0xFF7DD3FC)
-
-        val DarkBgTop = Color(0xFF0B0E14)
-        val DarkBgEnd = Color(0xFF0D151E)
-        val DarkGlow = Color(0xFF0EA5E9)
-
-        val DarkCard = Color(0xFF161A22)
-        val AmoledCard = Color(0xFF0F131A)
-        val LightShadow = Color(0xFF0EA5E9)
-        val LightBorder = Color(0xFF0F172A)
-    }
-
     object Minimalist {
         val LightBg = Color(0xFFF6F8F3)
         val DarkBg = Color(0xFF0E100D)

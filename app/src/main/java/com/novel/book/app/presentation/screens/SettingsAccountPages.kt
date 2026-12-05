@@ -1,4 +1,8 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import com.novel.book.app.presentation.motion.Motion
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -292,7 +296,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                     }
                 }
 
-                AnimatedVisibility(visible = confirmSignOut && signedIn) {
+                AnimatedVisibility(
+                    visible = confirmSignOut && signedIn,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -430,7 +438,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
 
-                    AnimatedVisibility(visible = confirmDriveRestore) {
+                    AnimatedVisibility(
+                    visible = confirmDriveRestore,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -536,7 +548,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                     )
                 }
 
-                AnimatedVisibility(visible = localBackupsExpanded) {
+                AnimatedVisibility(
+                    visible = localBackupsExpanded,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -750,7 +766,11 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                     )
                 }
 
-                AnimatedVisibility(visible = browserExpanded) {
+                AnimatedVisibility(
+                    visible = browserExpanded,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -892,6 +912,7 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
 
         ModalBottomSheet(
             onDismissRequest = { addWebOpen = false },
+            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
             containerColor = cs.surface,
         ) {
             Column(

@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -272,6 +274,7 @@ internal fun rememberGoogleAccountFlow(
             GoogleAuthCoordinator.hasWebClientId(context)
         ModalBottomSheet(
             onDismissRequest = { showAccountSheet = false },
+            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
             containerColor = cs.surface,
         ) {
             Column(

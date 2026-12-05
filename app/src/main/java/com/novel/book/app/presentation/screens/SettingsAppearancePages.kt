@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.animation.core.snap
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -154,7 +155,7 @@ internal fun SettingsAppearancePage(
                                     val reveal = themeReveal
                                     if (reveal == null) vm.setUiTheme(mode)
                                     else scope.launch {
-                                        reveal.reveal(origin, cs.surface) { vm.setUiTheme(mode) }
+                                        reveal.reveal(origin, cs.surface, smooth = ui.smoothAnimations) { vm.setUiTheme(mode) }
                                     }
                                 }
                             },
@@ -209,14 +210,8 @@ internal fun SettingsAppearancePage(
 
                         AnimatedVisibility(
                             visible = ui.colorMode == ColorMode.CUSTOM_SEED,
-                            enter = fadeIn(tween(Motion.StateChangeMs)) + slideInVertically(
-                                animationSpec = tween(Motion.ContentChangeMs, easing = Motion.EnterEasing),
-                                initialOffsetY = { it.coerceAtMost(48) },
-                            ),
-                            exit = fadeOut(tween(Motion.QuickFadeMs)) + slideOutVertically(
-                                animationSpec = tween(Motion.ContentChangeMs, easing = Motion.ExitEasing),
-                                targetOffsetY = { it.coerceAtMost(32) },
-                            ),
+                            enter = Motion.expandFadeEnter(ui.smoothAnimations),
+                            exit = Motion.shrinkFadeExit(ui.smoothAnimations),
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
@@ -394,7 +389,11 @@ internal fun SettingsAppearancePage(
                             if (enabled) haptics.preview(ui.hapticIntensity, force = true)
                         },
                     )
-                    AnimatedVisibility(visible = ui.hapticEnabled) {
+                    AnimatedVisibility(
+                        visible = ui.hapticEnabled,
+                        enter = Motion.expandFadeEnter(ui.smoothAnimations),
+                        exit = Motion.shrinkFadeExit(ui.smoothAnimations),
+                    ) {
                         Column {
                             val label = when {
                                 intensityDraft < 34f -> "Nhẹ"
@@ -546,7 +545,7 @@ internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("ui_style_hdr") {
-            SettingsSubHeader("Ngôn ngữ thiết kế toàn ứng dụng (3 kiểu)")
+            SettingsSubHeader("Ngôn ngữ thiết kế toàn ứng dụng (${UiStyle.entries.size} kiểu)")
         }
         items(UiStyle.entries.size, key = { UiStyle.entries[it].id }) { idx ->
             val style = UiStyle.entries[idx]
@@ -598,6 +597,60 @@ private fun UiStylePreviewCard(style: UiStyle) {
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
+            UiStyle.MORNYE -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    cs.surfaceContainerLow,
+                                    cs.primaryContainer.copy(alpha = 0.45f),
+                                ),
+                            ),
+                        )
+                        .padding(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cs.surface)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(cs.primary))
+                        Box(Modifier.fillMaxWidth(0.55f).height(7.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.78f)))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(0.86f)
+                            .height(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.32f))
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .height(16.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.78f))
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Mornye", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                        }
+                        Box(Modifier.size(12.dp, 6.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.35f)))
+                        Box(Modifier.size(12.dp, 6.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.35f)))
+                    }
+                }
+            }
             UiStyle.MD3 -> {
                 Row(
                     modifier = Modifier
@@ -621,49 +674,6 @@ private fun UiStylePreviewCard(style: UiStyle) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("MD3", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
-                    }
-                }
-            }
-            UiStyle.AQUAMORPHIC -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFFEEF1F6))
-                        .padding(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White)
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF0EA5E9).copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFF0EA5E9)))
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth(0.65f).height(9.dp).clip(CircleShape).background(Color(0xFF1E293B).copy(alpha = 0.85f)))
-                            Box(Modifier.fillMaxWidth(0.42f).height(7.dp).clip(CircleShape).background(Color(0xFF94A3B8).copy(alpha = 0.6f)))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFE2E8F0))
-                                .padding(2.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White))
-                        }
                     }
                 }
             }
@@ -1034,9 +1044,10 @@ private fun ThemeModeSelector(
         )
     }
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     val indicatorPosition by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = Motion.TabPageSpring,
+        animationSpec = if (smooth) Motion.TabPageSpring else snap(),
         label = "themeModeIndicator",
     )
     var innerWidthPx by remember { mutableIntStateOf(0) }
@@ -1085,15 +1096,16 @@ private fun ThemeModeItem(
     onClick: (Offset) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     var centerInWindow by remember { mutableStateOf(Offset.Zero) }
     val contentColor by animateColorAsState(
-        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-        animationSpec = tween(Motion.StateChangeMs, easing = Motion.EnterEasing),
+        targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+        animationSpec = Motion.effectsColor(smooth),
         label = "themeModeContent",
     )
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.10f else 1f,
-        animationSpec = Motion.SelectionSpring,
+        animationSpec = Motion.spatialFloat(smooth),
         label = "themeModeIcon",
     )
     Column(
@@ -1174,19 +1186,20 @@ private fun ColorSeedDot(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     val borderWidth by animateDpAsState(
         targetValue = if (selected) 3.dp else 1.dp,
-        animationSpec = tween(Motion.StateChangeMs, easing = Motion.EnterEasing),
+        animationSpec = Motion.spatialDp(smooth),
         label = "seedBorderWidth",
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) cs.onSurface else cs.outlineVariant,
-        animationSpec = tween(Motion.StateChangeMs, easing = Motion.EnterEasing),
+        animationSpec = Motion.effectsColor(smooth),
         label = "seedBorderColor",
     )
     val scale by animateFloatAsState(
         targetValue = if (selected) 1.12f else 1f,
-        animationSpec = Motion.SelectionSpring,
+        animationSpec = Motion.spatialFloat(smooth),
         label = "seedScale",
     )
     Box(

@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.animation.AnimatedContent
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,7 +78,16 @@ import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
@@ -163,8 +173,14 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             Spacer(Modifier.height(14.dp))
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (stories.isEmpty()) {
+        val smooth = LocalUiStyleConfig.current.smoothAnimations
+        AnimatedContent(
+            targetState = stories.isEmpty(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = { Motion.tabFadeThroughTransform(smooth) },
+            label = "libraryContentFadeThrough",
+        ) { isEmpty ->
+            if (isEmpty) {
                 EmptyLibrary(
                     modifier = Modifier.fillMaxSize(),
                     onPaste = vm::openPaste,
@@ -193,7 +209,11 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             onClick = { vm.openStoryDetail(story) },
                             onPlay = { vm.openPlayer(story) },
                             onDelete = { vm.askDelete(story) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = Motion.effectsFloat(smooth),
+                                fadeOutSpec = Motion.effectsFastFloat(smooth),
+                                placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                            ),
                         )
                     }
                 }
@@ -236,10 +256,23 @@ private fun LibraryFilterPill(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     val pillShape = nbControlShape(50.dp)
-    val bg = if (selected) cs.secondaryContainer else Color.Transparent
-    val fg = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant
-    val border = if (selected) null else cs.outlineVariant
+    val bg by animateColorAsState(
+        targetValue = if (selected) cs.secondaryContainer else Color.Transparent,
+        animationSpec = Motion.effectsColor(smooth),
+        label = "libPillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+        animationSpec = Motion.effectsColor(smooth),
+        label = "libPillFg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else cs.outlineVariant,
+        animationSpec = Motion.effectsColor(smooth),
+        label = "libPillBorder",
+    )
 
     Row(
         modifier = Modifier
@@ -254,12 +287,19 @@ private fun LibraryFilterPill(
                 this.selected = selected
             }
             .noGrayClick(onClick = onClick)
+            .animateContentSize(animationSpec = Motion.spatialSize(smooth))
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+        AnimatedVisibility(
+            visible = selected,
+            enter = expandHorizontally(animationSpec = Motion.spatialSize(smooth)) + fadeIn(Motion.effectsFloat(smooth)),
+            exit = shrinkHorizontally(animationSpec = Motion.spatialSize(smooth)) + fadeOut(Motion.effectsFastFloat(smooth)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
         }
         Text(
             text = label,

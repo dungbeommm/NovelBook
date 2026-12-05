@@ -78,7 +78,10 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
         val memoryCachePercent = if (isLowRamDevice) 0.08 else 0.16
         return ImageLoader.Builder(this)
             .okHttpClient(ok)
-            .crossfade(120)
+            // Tắt crossfade mặc định toàn cục để tránh tạo lớp alpha thừa trên cell danh sách;
+            // ảnh hero lớn tự bật crossfade trong CoverArt.
+            .crossfade(false)
+            .allowHardware(true)
             // TOI UU: anh bia khong can alpha -> RGB_565 giam mot nua bo nho va
             // thoi gian giai ma, cuon danh sach truyen do giat hon han.
             .allowRgb565(true)

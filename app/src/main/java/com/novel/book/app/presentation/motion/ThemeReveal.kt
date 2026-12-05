@@ -13,16 +13,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.hypot
 import kotlin.math.max
 
 /**
  * Circular theme reveal: the old surface remains above the newly selected
- * theme, then a transparent circle grows from the tapped tile.
+ * theme, then a transparent circle grows smoothly from the tapped tile.
+ * Honors reduced-motion (`smooth = false`) by switching immediately.
  */
 @Stable
 class ThemeRevealState {
@@ -38,10 +40,17 @@ class ThemeRevealState {
     suspend fun reveal(
         from: Offset,
         oldColor: Color,
+        smooth: Boolean = true,
         switchTheme: () -> Unit,
     ) {
         val ticket = ++generation
         progress.stop()
+        if (!smooth) {
+            active = false
+            progress.snapTo(1f)
+            switchTheme()
+            return
+        }
         origin = from
         oldSurface = oldColor
         progress.snapTo(0f)
@@ -51,7 +60,7 @@ class ThemeRevealState {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 520,
+                    durationMillis = 460,
                     easing = Motion.EnterEasing,
                 ),
             )
@@ -73,7 +82,8 @@ fun ThemeRevealOverlay(
     state: ThemeRevealState,
     modifier: Modifier = Modifier,
 ) {
-    if (!state.active) return
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    if (!state.active || !smooth) return
     val mask = remember { Path().apply { fillType = PathFillType.EvenOdd } }
     Canvas(modifier.fillMaxSize()) {
         val x = state.origin.x.coerceIn(0f, size.width)
@@ -93,8 +103,6 @@ fun ThemeRevealOverlay(
                 bottom = y + radius,
             ),
         )
-        // EvenOdd punches the circular opening directly. No full-screen
-        // offscreen layer and no BlendMode.Clear pass are needed.
         drawPath(mask, state.oldSurface)
     }
 }

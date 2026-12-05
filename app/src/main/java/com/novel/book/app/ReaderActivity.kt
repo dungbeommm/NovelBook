@@ -1,4 +1,7 @@
 package com.novel.book.app
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.isSystemInDarkTheme
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -62,6 +65,17 @@ class ReaderActivity : ComponentActivity() {
             // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
             // seed Monet lấy từ cài đặt (currentSeedColor), KHÔNG bị story.color ghi đè.
             val ui by vm.contentUi.collectAsStateSafe()
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (ui.uiTheme) {
+                com.novel.book.app.model.UiTheme.DARK -> true
+                com.novel.book.app.model.UiTheme.LIGHT -> false
+                com.novel.book.app.model.UiTheme.SYSTEM -> systemDark
+            }
+            LaunchedEffect(isDarkTheme) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !isDarkTheme
+                controller.isAppearanceLightNavigationBars = !isDarkTheme
+            }
             val activeStory = ui.activeStory?.takeIf { story ->
                 story.id != com.novel.book.app.model.placeholderStory.id
             }
@@ -210,7 +224,7 @@ class ReaderActivity : ComponentActivity() {
     private fun applyAdaptiveFrameRateCategory() {
         if (Build.VERSION.SDK_INT < 35) return
         try {
-            window.decorView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
+            window.decorView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
         } catch (_: Throwable) {}
     }
 

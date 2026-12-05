@@ -8,10 +8,8 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.UiStyle
 
 /**
- * Playful shape language for the app's Material theme: rounder and roomier
- * than stock Material 3 defaults so every default-shaped surface (buttons,
- * dialogs, chips, cards) already reads friendlier without a per-component
- * override.
+ * Material 3 Expressive shape scale: generous, friendly radii that stay
+ * cohesive across cards, dialogs, chips, and bottom sheets.
  */
 val PlayfulShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -21,36 +19,16 @@ val PlayfulShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-private val LiquidGlassShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
-)
-
-private val ClayShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(18.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(34.dp),
-)
-
-private val FlatShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp),
-)
-
-private val AquamorphicShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+/**
+ * Mornye 5.4 / Apple HIG continuous-feel shape scale: sleek, disciplined radii
+ * keeping content cards crisp while floating chrome uses full-pill geometry.
+ */
+private val MornyeShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 private val MinimalistShapes = Shapes(
@@ -63,27 +41,26 @@ private val MinimalistShapes = Shapes(
 
 /** Returns the Material [Shapes] scale aligned with [style]. */
 fun shapesForStyle(style: UiStyle): Shapes = when (style) {
+    UiStyle.MORNYE -> MornyeShapes
     UiStyle.MD3 -> PlayfulShapes
-    UiStyle.AQUAMORPHIC -> AquamorphicShapes
     UiStyle.MINIMALIST -> MinimalistShapes
 }
 
 /** Maps a requested card corner radius onto [style]'s geometry language. */
 fun cardCornerForStyle(style: UiStyle, defaultCorner: Dp = 20.dp): Dp = when (style) {
+    UiStyle.MORNYE -> minOf(defaultCorner, 22.dp)
     UiStyle.MINIMALIST -> minOf(defaultCorner, 18.dp)
-    UiStyle.MD3, UiStyle.AQUAMORPHIC -> defaultCorner
+    UiStyle.MD3 -> defaultCorner
 }
 
 /** Maps a requested pill/chip/button corner radius onto [style]'s geometry language. */
 fun controlCornerForStyle(style: UiStyle, defaultCorner: Dp = 50.dp): Dp = when (style) {
-    UiStyle.MD3, UiStyle.AQUAMORPHIC, UiStyle.MINIMALIST -> defaultCorner
+    UiStyle.MORNYE, UiStyle.MD3, UiStyle.MINIMALIST -> defaultCorner
 }
 
 /**
- * Signature asymmetric "tucked corner" shape used for hero cover art and the
- * player's primary action — one corner stays tight while the rest stay
- * roomy, giving the app a distinct, hand-drawn silhouette instead of a
- * uniform rounded rectangle.
+ * Signature asymmetric "tucked corner" shape used for hero cover art and
+ * expressive accents.
  */
 fun tuckedCornerShape(radius: Dp, tuck: Dp = radius * 0.32f): Shape = RoundedCornerShape(
     topStart = radius,
@@ -91,4 +68,3 @@ fun tuckedCornerShape(radius: Dp, tuck: Dp = radius * 0.32f): Shape = RoundedCor
     bottomEnd = tuck,
     bottomStart = radius,
 )
-

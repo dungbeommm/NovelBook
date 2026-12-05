@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -302,7 +303,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         !ui.isPlayerOpen && ui.sheet == null && !ui.pasteOpen
 
     val navigateTo: (String) -> Unit = { nextId ->
-        if (navigationActive && !pageTransition.isRunning) {
+        if (navigationActive && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
             selectedId = nextId
@@ -310,7 +311,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val navigateBack: () -> Unit = {
-        if (navigationActive && !pageTransition.isRunning) {
+        if (navigationActive) {
             haptics.back()
             pronMenuOpen = false
             if (selectedId == null) {
@@ -385,31 +386,25 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                 ),
             transitionSpec = {
                 val returning = routeDepth(targetState) < routeDepth(initialState)
-                val enterMs = styleConfig.durationMs(Motion.NavEnterMs)
-                val exitMs = styleConfig.durationMs(Motion.NavExitMs)
-                val fadeInMs = styleConfig.durationMs(Motion.NavFadeInMs)
-                val fadeOutMs = styleConfig.durationMs(Motion.NavFadeOutMs)
-                (slideInHorizontally(
-                    animationSpec = tween(enterMs, easing = Motion.EnterEasing),
-                ) { width -> if (returning) -width / 4 else width } + fadeIn(
-                    animationSpec = tween(fadeInMs, easing = Motion.EnterEasing),
-                )).togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = tween(exitMs, easing = Motion.ExitEasing),
-                    ) { width -> if (returning) width else -width / 4 } + fadeOut(
-                        animationSpec = tween(fadeOutMs, easing = Motion.ExitEasing),
-                    ),
+                Motion.pageTransition(
+                    forward = !returning,
+                    smooth = styleConfig.smoothAnimations,
+                    style = styleConfig.style,
                 )
             },
             contentKey = { route -> route ?: "settings_root" },
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
-                Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .nbAppBackground(),
+                ) {
                     SettingsTopBar(
                         title = routeTitle(route),
                         isRoot = route == null,
                         onBack = navigateBack,
-                        backEnabled = navigationActive && !pageTransition.isRunning,
+                        backEnabled = navigationActive,
                         trailing = if (route == SettingsRoute.PRONUNCIATION) {
                             {
                                 Box {
@@ -547,24 +542,24 @@ private fun SettingsTopBar(
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(cs.primaryContainer)
+                .background(cs.surfaceContainerHigh)
                 .noGrayClick(enabled = backEnabled, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = "Quay lại",
-                tint = cs.onPrimaryContainer,
-                modifier = Modifier.size(21.dp),
+                tint = cs.onSurface,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            fontSize = if (isRoot) 26.sp else 22.sp,
-            fontWeight = if (isRoot) FontWeight.Bold else FontWeight.Medium,
+            style = if (isRoot) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+            fontWeight = if (isRoot) FontWeight.Bold else FontWeight.SemiBold,
             color = cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -651,12 +646,18 @@ private fun SettingsRootPage(
 internal fun nbGroupedTileShape(
     index: Int,
     count: Int,
-    outerCorner: Dp = 20.dp,
-    innerCorner: Dp = 4.dp,
+    outerCorner: Dp = 22.dp,
+    innerCorner: Dp = 6.dp,
 ): RoundedCornerShape {
-    val resolvedOuter = cardCornerForStyle(LocalUiStyleConfig.current.style, outerCorner)
-    val top = if (index == 0) resolvedOuter else innerCorner
-    val bottom = if (index == count - 1) resolvedOuter else innerCorner
+    val style = LocalUiStyleConfig.current.style
+    val resolvedOuter = if (style == com.novel.book.app.model.UiStyle.MORNYE) {
+        minOf(outerCorner, 18.dp)
+    } else {
+        cardCornerForStyle(style, outerCorner)
+    }
+    val resolvedInner = if (style == com.novel.book.app.model.UiStyle.MORNYE) 3.dp else innerCorner
+    val top = if (index == 0) resolvedOuter else resolvedInner
+    val bottom = if (index == count - 1) resolvedOuter else resolvedInner
     return RoundedCornerShape(
         topStart = top,
         topEnd = top,
@@ -715,12 +716,24 @@ internal fun SettingsGroupedTile(
             if (leadingContent != null) {
                 leadingContent()
             } else if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = iconTint ?: if (active) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                val smooth = LocalUiStyleConfig.current.smoothAnimations
+                val resolvedIconTint by animateColorAsState(
+                    targetValue = iconTint ?: if (active) cs.primary else cs.onSurfaceVariant,
+                    animationSpec = Motion.effectsColor(smooth),
+                    label = "tileIconTint",
                 )
+                // Mornye clean M3 Expressive icon treatment: airy, unboxed leading icon.
+                Box(
+                    modifier = Modifier.size(28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = resolvedIconTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),

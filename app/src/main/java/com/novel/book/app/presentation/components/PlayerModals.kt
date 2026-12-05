@@ -3,6 +3,8 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.components
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -165,8 +167,8 @@ import kotlin.math.roundToInt
 @Composable
 private fun sheetContainerColor(config: UiStyleConfig, cs: ColorScheme): Color = when {
     config.amoledDark && config.isDark -> Color(0xFF0A0A0D)
+    config.style == UiStyle.MORNYE -> if (config.isDark) Color(0xFF15171E) else Color(0xFFF8F9FC)
     config.style == UiStyle.MINIMALIST -> if (config.isDark) Color(0xFF141613) else Color(0xFFFFFFFF)
-    config.style == UiStyle.AQUAMORPHIC -> if (config.isDark) Color(0xFF12161E) else Color(0xFFF8FBFD)
     else -> cs.surfaceContainerLow
 }
 
@@ -198,6 +200,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 
     ModalBottomSheet(
         onDismissRequest = vm::closeSheet,
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = sheetContainerColor(styleConfig, cs),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetDragHandle(cs) },
@@ -1174,11 +1177,11 @@ private fun PlayerLinkInfoRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onCopy, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.ContentCopy, "Sao chép $label", modifier = Modifier.size(17.dp))
         }
         if (onOpen != null) {
-            IconButton(onClick = onOpen, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Outlined.Public, "Mở trình duyệt", modifier = Modifier.size(17.dp))
             }
         }
@@ -1310,6 +1313,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
 
     ModalBottomSheet(
         onDismissRequest = vm::closePaste,
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = sheetContainerColor(styleConfig, cs),
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         dragHandle = { SheetDragHandle(cs) },
@@ -1558,6 +1562,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
 
     ModalBottomSheet(
         onDismissRequest = { if (!e.importing) vm.clearEpubImport() },
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = sheetContainerColor(styleConfig, cs),
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         dragHandle = { SheetDragHandle(cs) },
@@ -1790,14 +1795,8 @@ fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
     Dialog(onDismissRequest = { vm.askDelete(null) }) {
         AnimatedVisibility(
             visibleState = visibility,
-            enter = fadeIn(tween(styleConfig.durationMs(Motion.NavFadeInMs))) + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = Motion.SelectionSpring,
-            ),
-            exit = fadeOut(tween(styleConfig.durationMs(Motion.NavFadeOutMs))) + scaleOut(
-                targetScale = 0.96f,
-                animationSpec = tween(styleConfig.durationMs(Motion.NavExitMs), easing = Motion.ExitEasing),
-            ),
+            enter = Motion.overlayScaleFadeEnter(styleConfig.smoothAnimations),
+            exit = Motion.overlayScaleFadeExit(styleConfig.smoothAnimations),
         ) {
             Column(
                 Modifier

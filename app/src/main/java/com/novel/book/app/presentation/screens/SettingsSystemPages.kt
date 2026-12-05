@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import android.content.Intent
 import android.net.Uri
@@ -1068,6 +1070,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
     if (restoreSheetOpen) {
         ModalBottomSheet(
             onDismissRequest = { restoreSheetOpen = false },
+            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
             containerColor = cs.surface,
         ) {
             Column(
@@ -1361,6 +1364,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     if (activeSheet != null) {
         ModalBottomSheet(
             onDismissRequest = { activeSheet = null },
+            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
             containerColor = cs.surfaceContainerHigh,
         ) {
             Column(
@@ -1584,7 +1588,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                         singleLine = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .heightIn(min = 56.dp)
                             .clip(CircleShape),
                         shape = CircleShape,
                         placeholder = {

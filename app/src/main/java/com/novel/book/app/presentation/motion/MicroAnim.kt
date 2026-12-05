@@ -8,10 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.abs
 
 /**
- * Scale ở draw phase: giữ chuyển động nhưng không tạo RenderNode/graphicsLayer
+ * Scale ở draw phase: giữ chuyển động mượt ở 120 Hz nhưng không tạo RenderNode/graphicsLayer
  * thường trực và không remeasure/recompose theo từng frame.
  */
 fun Modifier.renderScale(
@@ -33,13 +34,14 @@ fun Modifier.renderScale(
     }
 }
 
-/** Lightweight press feedback used by buttons and cards. */
+/** Tactile style-aware press feedback used by buttons, pills, and cards. */
 @Composable
-fun Modifier.pressScale(interactionSource: MutableInteractionSource, down: Float = 0.98f): Modifier {
+fun Modifier.pressScale(interactionSource: MutableInteractionSource, down: Float = 0.965f): Modifier {
+    val config = LocalUiStyleConfig.current
     val pressed = interactionSource.collectIsPressedAsState()
     val animatedScale = animateFloatAsState(
         targetValue = if (pressed.value) down else 1f,
-        animationSpec = Motion.PressSpring,
+        animationSpec = Motion.pressSpring(config.style, config.smoothAnimations),
         label = "pressScale",
     )
     return renderScale { animatedScale.value }

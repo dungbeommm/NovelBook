@@ -3,6 +3,8 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import android.content.Intent
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
@@ -345,6 +347,7 @@ internal fun NovelBookImportExtensionSheet(
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = cs.surface,
     ) {
         Column(
@@ -430,6 +433,7 @@ internal fun NovelBookCatalogDownloadSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = cs.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { BottomSheetDefaults.DragHandle() },
@@ -613,9 +617,9 @@ internal fun NovelBookCatalogDownloadSheet(
                         value = filterQuery,
                         onValueChange = { vm.setNovelBookCatalogFilter(it) },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
                             .clip(CircleShape),
                         shape = CircleShape,
                         leadingIcon = {
@@ -638,7 +642,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             {
                                 IconButton(
                                     onClick = { vm.setNovelBookCatalogFilter("") },
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Icon(Icons.Filled.Close, "Xoá lọc", modifier = Modifier.size(16.dp))
                                 }
@@ -818,7 +822,7 @@ private fun NovelBookBannerCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = content,
             )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Filled.Close, "Đóng", tint = content, modifier = Modifier.size(16.dp))
             }
         }
@@ -883,7 +887,7 @@ private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
                 },
                 trailingIcon = if (urlInput.isNotBlank()) {
                     {
-                        IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Filled.Close, "Xoá link", modifier = Modifier.size(16.dp))
                         }
                     }
@@ -1046,10 +1050,10 @@ private fun NovelBookInstalledExtensionCard(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { showConfigDialog = true }, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = { showConfigDialog = true }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Tune, "Cấu hình", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.DeleteOutline, "Xoá extension", tint = cs.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
@@ -1568,6 +1572,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
     ModalBottomSheet(
         onDismissRequest = { vm.closeNovelBookExplore() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
         containerColor = cs.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { BottomSheetDefaults.DragHandle() },

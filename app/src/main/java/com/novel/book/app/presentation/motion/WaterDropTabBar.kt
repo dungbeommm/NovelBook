@@ -31,8 +31,9 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.abs
 
 /**
- * 120 Hz tab indicator. Position changes are applied only on the render layer,
- * so a frame never remeasures or replaces the navigation row.
+ * 120 Hz fluid Liquid Glass / water-drop tab indicator. Position and liquid stretch
+ * are computed strictly in the render layer (`graphicsLayer`) so tab transitions never
+ * remeasure or recompose the navigation bar.
  */
 @Composable
 fun WaterDropTabBar(
@@ -41,7 +42,7 @@ fun WaterDropTabBar(
     positionProvider: (() -> Float)? = null,
     blobColor: Color,
     modifier: Modifier = Modifier,
-    blobWidth: Dp = 58.dp,
+    blobWidth: Dp = 64.dp,
     blobHeight: Dp = 34.dp,
     blobTopOffset: Dp = 2.dp,
     blobShape: Shape = RoundedCornerShape(50),
@@ -49,29 +50,26 @@ fun WaterDropTabBar(
     smoothAnimations: Boolean = LocalUiStyleConfig.current.smoothAnimations,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val styleConfig = LocalUiStyleConfig.current
     var width by remember { mutableIntStateOf(0) }
     var initialized by remember { mutableStateOf(false) }
     val indicatorX = remember { Animatable(0f) }
     val density = LocalDensity.current
+    val blobWidthPx = with(density) { blobWidth.toPx() }
     val targetX = if (selectedIndex in 0 until itemCount && width > 0) {
-        with(density) {
-            width * (selectedIndex + 0.5f) / itemCount - blobWidth.toPx() / 2f
-        }
+        width * (selectedIndex + 0.5f) / itemCount - blobWidthPx / 2f
     } else {
         null
     }
-    val blobWidthPx = with(density) { blobWidth.toPx() }
 
-    LaunchedEffect(targetX, positionProvider, smoothAnimations) {
-        // Khi gắn với Pager, vị trí được đọc thẳng ở graphicsLayer bên dưới.
-        // Không chạy một Animatable thứ hai vì hai clock lệch nhau gây giật tab.
+    LaunchedEffect(targetX, positionProvider, smoothAnimations, styleConfig.style) {
         if (positionProvider != null) return@LaunchedEffect
         targetX ?: return@LaunchedEffect
         if (!initialized || !smoothAnimations) {
             indicatorX.snapTo(targetX)
             initialized = true
         } else {
-            indicatorX.animateTo(targetX, Motion.TabIndicatorSpring)
+            indicatorX.animateTo(targetX, Motion.tabIndicatorSpring(styleConfig.style, true))
         }
     }
 
@@ -93,9 +91,13 @@ fun WaterDropTabBar(
                             val clamped = continuous.coerceIn(0f, (itemCount - 1).toFloat())
                             translationX = width * (clamped + 0.5f) / itemCount - blobWidthPx / 2f
                             if (smoothAnimations) {
-                                val midDist = (1f - abs((clamped % 1f) - 0.5f) * 2f).coerceIn(0f, 1f)
-                                scaleX = 1f + 0.16f * midDist
-                                scaleY = 1f - 0.05f * midDist
+                                // Fluid liquid stretch peaking smoothly at the midpoint between tabs.
+                                val frac = clamped - kotlin.math.floor(clamped)
+                                val midDist = (1f - abs(frac - 0.5f) * 2f).coerceIn(0f, 1f)
+                                val stretchX = if (styleConfig.isMornye) 0.26f else 0.22f
+                                val squeezeY = if (styleConfig.isMornye) 0.08f else 0.06f
+                                scaleX = 1f + stretchX * midDist
+                                scaleY = 1f - squeezeY * midDist
                             }
                             alpha = if (selectedIndex < 0) 0f else 1f
                         } else {

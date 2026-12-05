@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import com.novel.book.app.presentation.motion.Motion
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -552,7 +554,11 @@ private fun NamedVoiceCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                AnimatedVisibility(open) {
+                AnimatedVisibility(
+                    visible = open,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                         versions.forEach { variant ->
                             key(variant.key) {
@@ -898,7 +904,11 @@ fun VoiceClonePage(
                             contentDescription = if (showTips) "Ẩn mẹo" else "Hiện mẹo",
                         )
                     }
-                    AnimatedVisibility(showTips) {
+                    AnimatedVisibility(
+                    visible = showTips,
+                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+                ) {
                         Column(
                             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 15.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),

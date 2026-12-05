@@ -45,7 +45,7 @@ data class PersistedSettings(
     val contentLanguage: String,
     val contentExtractionMode: String,
     val disabledTtsSources: Set<String> = emptySet(),
-    val uiStyle: UiStyle = UiStyle.MD3,
+    val uiStyle: UiStyle = UiStyle.MORNYE,
     val taskbarStyle: TaskbarStyle = TaskbarStyle.FLOATING_PILL,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,

@@ -1,15 +1,16 @@
 /*
- * WaveSeekBar -- thanh tua dạng sóng.
+ * WaveSeekBar -- thanh tua dạng sóng chuẩn Material 3 Expressive.
  *
- * Pha sóng chỉ được đọc trong draw phase, vì vậy animation không recompose hay
- * remeasure cây Player. Khi tạm dừng coroutine dừng hẳn; khi phát, vòng lặp nối
- * 2π về 0 (cùng một hình) nên không có khung hình bị cắt.
+ * - Pha sóng chỉ đọc trong draw phase nên không recompose hay remeasure cây Player.
+ * - Khi phát, biên độ sóng nâng lên mượt mà; khi tạm dừng, sóng duỗi thẳng thành đường
+ *   phẳng tinh tế (chuẩn M3 Expressive media seekbar) và dừng coroutine hoàn toàn.
  */
 package com.novel.book.app.presentation.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,9 +37,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.isActive
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -63,6 +65,7 @@ fun WaveSeekBar(
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val v = value.coerceIn(0f, 1f)
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     val density = LocalDensity.current
     val haptics = rememberHaptics()
     val onChange by rememberUpdatedState(onValueChange)
@@ -91,12 +94,18 @@ fun WaveSeekBar(
 
     val animatedThumbRadiusPx by animateFloatAsState(
         targetValue = if (isDragging) thumbRadiusPx * 1.36f else thumbRadiusPx,
-        animationSpec = Motion.PressSpring,
+        animationSpec = if (smooth) Motion.PressSpring else snap(),
         label = "waveThumbRadius",
     )
+    // M3 Expressive: sóng nâng lên khi phát và duỗi phẳng nhẹ khi tạm dừng.
+    val waveAmplitudeScale by animateFloatAsState(
+        targetValue = if (animate) 1f else 0f,
+        animationSpec = Motion.effectsFloat(smooth),
+        label = "waveAmplitudeScale",
+    )
 
-    LaunchedEffect(animate) {
-        if (!animate) {
+    LaunchedEffect(animate, smooth) {
+        if (!animate || !smooth) {
             phase.stop()
             return@LaunchedEffect
         }
@@ -110,7 +119,6 @@ fun WaveSeekBar(
                 targetValue = twoPi,
                 animationSpec = tween(durationMs, easing = LinearEasing),
             )
-            // 2π và 0 cho đúng cùng vị trí sóng nên bước nối này không nhìn thấy.
             phase.snapTo(0f)
         }
     }
@@ -192,28 +200,39 @@ fun WaveSeekBar(
         val activeEnd = trackStart + trackW * v
         val activeLen = (activeEnd - trackStart).coerceAtLeast(0f)
         val livePhase = phase.value
+        val currentAmplitude = amplitudePx * waveAmplitudeScale
 
-        path.rewind()
-        path.moveTo(trackStart, cy)
-        if (activeLen > 0.5f) {
-            var x = trackStart
-            // Tối đa khoảng 180 đoạn cho phần active. Trên tablet/1440p cách cũ có
-            // thể tính sin và nối Path hơn 500 lần mỗi frame ở 120 Hz.
-            val stepPx = maxOf(minimumStepPx, activeLen / 180f)
-            while (x < activeEnd) {
-                val fade = ((activeEnd - x) / (waveLengthPx * 0.6f)).coerceIn(0f, 1f)
-                val y = cy + amplitudePx * fade *
-                    sin(((x - trackStart) / waveLengthPx) * 2.0 * PI + livePhase).toFloat()
-                path.lineTo(x, y)
-                x += stepPx
+        if (currentAmplitude <= 0.1f) {
+            if (activeLen > 0.5f) {
+                drawLine(
+                    color = activeColor,
+                    start = Offset(trackStart, cy),
+                    end = Offset(activeEnd, cy),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round,
+                )
             }
-            path.lineTo(activeEnd, cy)
+        } else {
+            path.rewind()
+            path.moveTo(trackStart, cy)
+            if (activeLen > 0.5f) {
+                var x = trackStart
+                val stepPx = maxOf(minimumStepPx, activeLen / 180f)
+                while (x < activeEnd) {
+                    val fade = ((activeEnd - x) / (waveLengthPx * 0.6f)).coerceIn(0f, 1f)
+                    val y = cy + currentAmplitude * fade *
+                        sin(((x - trackStart) / waveLengthPx) * 2.0 * PI + livePhase).toFloat()
+                    path.lineTo(x, y)
+                    x += stepPx
+                }
+                path.lineTo(activeEnd, cy)
+            }
+            drawPath(
+                path = path,
+                color = activeColor,
+                style = waveStroke,
+            )
         }
-        drawPath(
-            path = path,
-            color = activeColor,
-            style = waveStroke,
-        )
 
         if (activeEnd < trackEnd) {
             drawLine(

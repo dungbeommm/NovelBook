@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
@@ -39,7 +38,7 @@ import com.novel.book.app.model.UiStyle
  */
 @Immutable
 data class UiStyleConfig(
-    val style: UiStyle = UiStyle.MD3,
+    val style: UiStyle = UiStyle.MORNYE,
     val isDark: Boolean = false,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
@@ -50,6 +49,10 @@ data class UiStyleConfig(
     val coverCornerDp: Dp
         get() = coverRadius.cornerDp.dp
 
+    /** True when the Mornye Apple HIG Liquid Glass language is active. */
+    val isMornye: Boolean
+        get() = style == UiStyle.MORNYE
+
     /** Scales a transition duration to 0 when smooth animations are disabled. */
     fun durationMs(ms: Int): Int = if (smoothAnimations) ms else 0
 }
@@ -58,16 +61,18 @@ data class UiStyleConfig(
 val LocalUiStyleConfig = staticCompositionLocalOf { UiStyleConfig() }
 
 /**
- * Optional live [Backdrop] captured from the main content layer when Liquid Glass (removed) is active.
- * Floating overlays (taskbar, mini-player, CD disc, popups) use this to render real-time backdrop
- * blur, vibrancy, and SDF lens refraction via `io.github.kyant0:backdrop`.
+ * Optional live [Backdrop] captured from the main content layer.
+ * Following Mornye 5.4 / Apple HIG Liquid Glass alignment, real-time backdrop blur +
+ * vibrancy is reserved strictly for floating navigation chrome and controls (taskbar,
+ * mini-player, CD button, floating pills) — never content cards — and stays completely
+ * borderless (`highlight = null, shadow = null`).
  */
 val LocalLiquidBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
- * Applies real-time Liquid Glass backdrop blur + vibrancy + SDF lens refraction when
- * Liquid Glass (removed) is active and [LocalLiquidBackdrop] is provided.
- * Safe no-op for other styles or when no backdrop is supplied.
+ * Applies borderless real-time Liquid Glass backdrop blur + vibrancy for floating chrome
+ * (taskbar, mini-player, floating controls) when [LocalLiquidBackdrop] is provided.
+ * Safe no-op when blur is disabled or API < 31.
  */
 @Composable
 fun Modifier.nbLiquidGlassBackdrop(
@@ -82,9 +87,11 @@ fun Modifier.nbLiquidGlassBackdrop(
     val activeBlurDp = blurRadius ?: config.appBlurDp.dp
     if (backdrop == null || activeBlurDp <= 0.dp || Build.VERSION.SDK_INT < 31) return this
     val resolvedTint = tint ?: if (config.isDark) {
-        Color(0xFF141821).copy(alpha = 0.62f)
+        if (config.isMornye) Color(0xFF15171E).copy(alpha = 0.56f)
+        else Color(0xFF141821).copy(alpha = 0.62f)
     } else {
-        Color.White.copy(alpha = 0.68f)
+        if (config.isMornye) Color.White.copy(alpha = 0.64f)
+        else Color.White.copy(alpha = 0.68f)
     }
     return this.drawBackdrop(
         backdrop = backdrop,
@@ -93,6 +100,8 @@ fun Modifier.nbLiquidGlassBackdrop(
             vibrancy()
             blur(activeBlurDp.toPx())
         },
+        highlight = null,
+        shadow = null,
         onDrawSurface = {
             drawRect(resolvedTint)
         },
@@ -118,9 +127,8 @@ fun nbControlShape(defaultCorner: Dp = 50.dp): Shape {
 }
 
 /**
- * Applies the global atmospheric backdrop for the active [UiStyle] (solid clean MD3/Flat/Minimalist
- * surface, multi-radial Liquid Glass gradient, soft pastel Claymorphism gradient, or serene
- * Aquamorphic mist), honoring pure black OLED mode when enabled.
+ * Applies the global atmospheric backdrop for the active [UiStyle] (Mornye Liquid Glass,
+ * Material 3 Expressive, or Minimalist), honoring pure black OLED mode when enabled.
  */
 @Composable
 fun Modifier.nbAppBackground(): Modifier {
@@ -162,9 +170,9 @@ fun Modifier.nbAppBackground(): Modifier {
 }
 
 /**
- * Applies the active [UiStyle]'s card surface fill, elevation shadow, inner specular/clay sheen,
- * and outline border directly for [shape]. Apply before any `.clip()` or `.padding()` so outer
- * shadows (Liquid Glass, Claymorphism, Aquamorphic) are not clipped.
+ * Applies the active [UiStyle]'s solid content card surface fill and subtle outline for [shape].
+ * Following Mornye 5.4 / Apple HIG alignment, content surfaces always remain solid and legible
+ * (Liquid Glass is reserved exclusively for floating navigation bars and controls).
  */
 @Composable
 fun Modifier.nbCardSurface(
@@ -181,13 +189,6 @@ fun Modifier.nbCardSurface(
         shape
     }
     val spec = resolveCardSpec(config, cs, elevated, containerColor, active)
-    val backdrop = LocalLiquidBackdrop.current
-    if (elevated && config.appBlurDp > 0 && backdrop != null && Build.VERSION.SDK_INT >= 31) {
-        val glassTint = (containerColor ?: spec.fillColor).copy(alpha = if (config.isDark) 0.72f else 0.76f)
-        return this
-            .nbLiquidGlassBackdrop(shape = resolvedShape, tint = glassTint)
-            .nbStyledSurface(resolvedShape, spec.copy(fillColor = Color.Transparent))
-    }
     return nbStyledSurface(resolvedShape, spec)
 }
 
@@ -244,41 +245,20 @@ private data class SurfaceRenderSpec(
 private fun resolveBackgroundSpec(config: UiStyleConfig, cs: ColorScheme): BackgroundSpec {
     val amoled = config.amoledDark && config.isDark
     return when (config.style) {
+        UiStyle.MORNYE -> {
+            // Mornye 5.4 clean Apple HIG grouped canvas with subtle Monet tint so NovelBook's
+            // dynamic cover/wallpaper palette still breathes softly into the surface.
+            val canvas = when {
+                amoled -> Color.Black
+                config.isDark -> lerp(Color(0xFF0B0C10), cs.surface, 0.42f)
+                else -> lerp(Color(0xFFF3F4F8), cs.surface, 0.45f)
+            }
+            BackgroundSpec(solidColor = canvas)
+        }
+
         UiStyle.MD3 -> BackgroundSpec(
             solidColor = if (amoled) Color.Black else cs.surface,
         )
-
-        UiStyle.AQUAMORPHIC -> if (!config.isDark) {
-            BackgroundSpec(
-                solidColor = UiStyleColors.Aquamorphic.LightBgMid,
-                linearColors = listOf(
-                    UiStyleColors.Aquamorphic.LightBgTop,
-                    UiStyleColors.Aquamorphic.LightBgMid,
-                    UiStyleColors.Aquamorphic.LightBgEnd,
-                ),
-                radialGlows = listOf(
-                    RadialGlowSpec(UiStyleColors.Aquamorphic.LightGlow.copy(alpha = 0.16f), 0.50f, 0.06f, 0.65f),
-                ),
-            )
-        } else if (amoled) {
-            BackgroundSpec(
-                solidColor = Color.Black,
-                radialGlows = listOf(
-                    RadialGlowSpec(UiStyleColors.Aquamorphic.DarkGlow.copy(alpha = 0.08f), 0.50f, 0.08f, 0.55f),
-                ),
-            )
-        } else {
-            BackgroundSpec(
-                solidColor = UiStyleColors.Aquamorphic.DarkBgTop,
-                linearColors = listOf(
-                    UiStyleColors.Aquamorphic.DarkBgTop,
-                    UiStyleColors.Aquamorphic.DarkBgEnd,
-                ),
-                radialGlows = listOf(
-                    RadialGlowSpec(UiStyleColors.Aquamorphic.DarkGlow.copy(alpha = 0.14f), 0.50f, 0.08f, 0.60f),
-                ),
-            )
-        }
 
         UiStyle.MINIMALIST -> BackgroundSpec(
             solidColor = when {
@@ -301,6 +281,28 @@ private fun resolveCardSpec(
     val amoled = config.amoledDark && isDark
 
     return when (config.style) {
+        UiStyle.MORNYE -> {
+            val baseSolid = when {
+                amoled -> if (elevated) AmoledSurfacePalette.SurfaceContainerHigh else AmoledSurfacePalette.SurfaceContainerLow
+                isDark -> if (elevated) lerp(Color(0xFF1C1E26), cs.surfaceContainerHigh, 0.48f) else lerp(Color(0xFF15171E), cs.surfaceContainerLow, 0.50f)
+                else -> if (elevated) Color.White else lerp(Color.White, cs.surfaceContainerLowest, 0.35f)
+            }
+            val fill = when {
+                containerColor == Color.Transparent -> Color.Transparent
+                containerColor != null && active -> lerp(containerColor, cs.secondaryContainer, 0.30f)
+                containerColor != null -> containerColor
+                active -> lerp(baseSolid, cs.primaryContainer, if (isDark) 0.36f else 0.42f)
+                else -> baseSolid
+            }
+            val border = if (active) cs.primary.copy(alpha = 0.45f) else Color.Transparent
+            SurfaceRenderSpec(
+                fillColor = fill,
+                borderTopColor = border,
+                borderBottomColor = border,
+                borderWidth = if (active) 1.dp else 0.dp,
+            )
+        }
+
         UiStyle.MD3 -> {
             val fill = when {
                 containerColor == Color.Transparent -> Color.Transparent
@@ -316,42 +318,6 @@ private fun resolveCardSpec(
                 borderTopColor = border,
                 borderBottomColor = border,
                 borderWidth = if (active) 1.dp else 0.dp,
-            )
-        }
-
-        UiStyle.AQUAMORPHIC -> {
-            val baseCard = when {
-                !isDark -> Color.White.copy(alpha = if (elevated) 0.96f else 0.90f)
-                amoled -> UiStyleColors.Aquamorphic.AmoledCard.copy(alpha = if (elevated) 0.96f else 0.92f)
-                else -> UiStyleColors.Aquamorphic.DarkCard.copy(alpha = if (elevated) 0.95f else 0.90f)
-            }
-            val fill = when {
-                containerColor == Color.Transparent -> Color.Transparent
-                containerColor != null -> lerp(
-                    containerColor,
-                    if (isDark) UiStyleColors.Aquamorphic.DarkCard else Color.White,
-                    0.42f,
-                ).copy(alpha = 0.92f)
-                active -> lerp(
-                    cs.secondaryContainer,
-                    if (isDark) UiStyleColors.Aquamorphic.DarkCard else Color.White,
-                    0.35f,
-                ).copy(alpha = 0.94f)
-                else -> baseCard
-            }
-            val border = when {
-                active -> cs.primary.copy(alpha = 0.55f)
-                isDark -> Color.White.copy(alpha = 0.09f)
-                else -> UiStyleColors.Aquamorphic.LightBorder.copy(alpha = 0.06f)
-            }
-            SurfaceRenderSpec(
-                fillColor = fill,
-                borderTopColor = border,
-                borderBottomColor = border,
-                borderWidth = 1.dp,
-                shadowColor = if (isDark) Color.Black.copy(alpha = 0.44f) else UiStyleColors.Aquamorphic.LightShadow.copy(alpha = 0.16f),
-                shadowOffsetY = if (elevated) 4.dp else 2.5.dp,
-                shadowSpread = if (elevated) 9.dp else 6.5.dp,
             )
         }
 
@@ -397,32 +363,19 @@ private fun resolvePillSpec(
         )
 
     return when (config.style) {
+        UiStyle.MORNYE -> SurfaceRenderSpec(
+            fillColor = containerColor,
+            borderTopColor = borderColor ?: Color.Transparent,
+            borderBottomColor = borderColor ?: Color.Transparent,
+            borderWidth = if (borderColor != null) 0.75.dp else 0.dp,
+        )
+
         UiStyle.MD3 -> SurfaceRenderSpec(
             fillColor = containerColor,
             borderTopColor = borderColor ?: Color.Transparent,
             borderBottomColor = borderColor ?: Color.Transparent,
             borderWidth = if (borderColor != null) 1.dp else 0.dp,
         )
-
-        UiStyle.AQUAMORPHIC -> {
-            val fill = when {
-                transparent -> Color.Transparent
-                isVividAction -> containerColor
-                else -> lerp(containerColor, if (isDark) UiStyleColors.Aquamorphic.DarkCard else Color.White, 0.36f)
-                    .copy(alpha = 0.94f)
-            }
-            val defaultBorder = if (isDark) Color.White.copy(alpha = 0.10f) else UiStyleColors.Aquamorphic.LightBorder.copy(alpha = 0.06f)
-            val border = borderColor ?: if (transparent) Color.Transparent else defaultBorder
-            SurfaceRenderSpec(
-                fillColor = fill,
-                borderTopColor = border,
-                borderBottomColor = border,
-                borderWidth = if (border == Color.Transparent) 0.dp else 1.dp,
-                shadowColor = if (transparent) Color.Transparent else if (isDark) Color.Black.copy(alpha = 0.35f) else UiStyleColors.Aquamorphic.LightShadow.copy(alpha = 0.14f),
-                shadowOffsetY = if (transparent) 0.dp else 2.dp,
-                shadowSpread = if (transparent) 0.dp else 5.dp,
-            )
-        }
 
         UiStyle.MINIMALIST -> {
             val inkBorder = borderColor ?: when {

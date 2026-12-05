@@ -8,17 +8,17 @@ enum class UiStyle(
     val subtitle: String,
     val badge: String,
 ) {
+    MORNYE(
+        id = "mornye",
+        title = "Mornye · Liquid Glass",
+        subtitle = "Kính lỏng cho thanh nổi & nút điều khiển, thẻ nội dung sắc nét và lò xo mượt kiểu Apple HIG",
+        badge = "Mặc định",
+    ),
     MD3(
         id = "md3",
         title = "Material 3 Expressive",
-        subtitle = "Màu động Monet theo bìa & hình nền, bo tròn mềm mại",
-        badge = "Mặc định",
-    ),
-    AQUAMORPHIC(
-        id = "aquamorphic",
-        title = "Aquamorphic",
-        subtitle = "Thẻ nổi nhẹ thanh thoát, sắc xanh nước dịu mắt hiện đại",
-        badge = "Thanh thoát",
+        subtitle = "Màu động Monet theo bìa & hình nền, chuyển cảnh Fade-Through và bo tròn mềm mại",
+        badge = "Expressive",
     ),
     MINIMALIST(
         id = "minimalist",
@@ -30,7 +30,7 @@ enum class UiStyle(
 
     companion object {
         fun fromId(raw: String?): UiStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: MD3
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: MORNYE
     }
 }
 

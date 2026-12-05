@@ -3,6 +3,9 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.motion.Motion
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
@@ -314,13 +317,22 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                             key = { "explore_${explore.selectedTab?.input.orEmpty()}_${it.url}" },
                             contentType = { "webHit" },
                         ) { hit ->
-                            WebHitCard(
-                                hit = hit,
-                                opening = ui.webOpeningUrl == hit.url,
-                                onClick = { vm.openStoryDetailFromSearch(hit) },
-                                onPlay = { vm.playFirstChapter(hit) },
-                                onOpenLink = { vm.analyzeFromSearch(hit.url) },
-                            )
+                            val smooth = LocalUiStyleConfig.current.smoothAnimations
+                            Box(
+                                Modifier.animateItem(
+                                    fadeInSpec = Motion.effectsFloat(smooth),
+                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
+                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                                ),
+                            ) {
+                                WebHitCard(
+                                    hit = hit,
+                                    opening = ui.webOpeningUrl == hit.url,
+                                    onClick = { vm.openStoryDetailFromSearch(hit) },
+                                    onPlay = { vm.playFirstChapter(hit) },
+                                    onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                                )
+                            }
                         }
                         if (!explore.nextPage.isNullOrBlank()) {
                             item(key = "explore_load_more", contentType = "load_more") {
@@ -353,13 +365,22 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                         key = { index, hit -> "$index:${hit.url}" },
                         contentType = { _, _ -> "webHit" },
                     ) { _, hit ->
-                        WebHitCard(
-                            hit = hit,
-                            opening = ui.webOpeningUrl == hit.url,
-                            onClick = { vm.openStoryDetailFromSearch(hit) },
-                            onPlay = { vm.playFirstChapter(hit) },
-                            onOpenLink = { vm.analyzeFromSearch(hit.url) },
-                        )
+                        val smooth = LocalUiStyleConfig.current.smoothAnimations
+                        Box(
+                            Modifier.animateItem(
+                                fadeInSpec = Motion.effectsFloat(smooth),
+                                fadeOutSpec = Motion.effectsFastFloat(smooth),
+                                placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                            ),
+                        ) {
+                            WebHitCard(
+                                hit = hit,
+                                opening = ui.webOpeningUrl == hit.url,
+                                onClick = { vm.openStoryDetailFromSearch(hit) },
+                                onPlay = { vm.playFirstChapter(hit) },
+                                onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                            )
+                        }
                     }
 
                     if (webList.isNotEmpty() && !ui.webSearchNextPage.isNullOrBlank()) {
@@ -780,7 +801,7 @@ private fun SearchSourceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = cs.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        modifier = Modifier.imePadding(),
+        modifier = Modifier.statusBarsPadding().displayCutoutPadding().imePadding(),
     ) {
         Column(
             modifier = Modifier
@@ -955,7 +976,7 @@ private fun WebSectionHeader(
             if (searching) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
-                IconButton(onClick = onRetry, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onRetry, modifier = Modifier.size(44.dp)) {
                     Icon(
                         Icons.Filled.Refresh,
                         "Tìm lại",

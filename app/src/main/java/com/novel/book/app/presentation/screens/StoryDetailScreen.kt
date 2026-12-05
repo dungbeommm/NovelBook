@@ -1,5 +1,6 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.novel.book.app.presentation.screens
+import androidx.compose.ui.draw.drawBehind
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -7,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,7 +104,9 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.SourceBadge
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playDetailChapter
 import com.novel.book.app.presentation.playFromStoryDetail
@@ -144,8 +149,10 @@ fun StoryDetailScreen(
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24
         }
     }
-    val topBarBgAlpha by animateFloatAsState(
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    val topBarBgAlphaState = animateFloatAsState(
         targetValue = if (isScrolled) 0.94f else 0f,
+        animationSpec = Motion.effectsFloat(smooth),
         label = "detailTopBarBgAlpha",
     )
 
@@ -215,24 +222,24 @@ fun StoryDetailScreen(
                         CoverArt(
                             story = story,
                             corner = 0.dp,
-                            sizeHintPx = 320,
+                            sizeHintPx = 72,
                             shape = RoundedCornerShape(0.dp),
                             modifier = Modifier
                                 .matchParentSize()
-                                .alpha(0.22f)
-                                .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(26.dp) else Modifier),
+                                .alpha(0.24f),
+                        )
+                    }
+                    val heroScrim = remember(cs.surface) {
+                        Brush.verticalGradient(
+                            0f to cs.surface.copy(alpha = 0.55f),
+                            0.7f to cs.surface.copy(alpha = 0.82f),
+                            1f to cs.surface,
                         )
                     }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to cs.surface.copy(alpha = 0.55f),
-                                    0.7f to cs.surface.copy(alpha = 0.82f),
-                                    1f to cs.surface,
-                                ),
-                            ),
+                            .background(heroScrim),
                     )
                     Column(
                         modifier = Modifier
@@ -519,6 +526,7 @@ fun StoryDetailScreen(
                             color = cs.onSurfaceVariant,
                             maxLines = if (descExpanded) Int.MAX_VALUE else 4,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.animateContentSize(Motion.spatialSize(smooth)),
                         )
                         if (detail.description.length > 160 || detail.description.count { it == '\n' } >= 3) {
                             TextButton(
@@ -741,6 +749,13 @@ fun StoryDetailScreen(
                     contentType = { _, _ -> "detail_chapter" },
                 ) { idx, item ->
                     val prevSection = displayedChapters.getOrNull(idx - 1)?.section.orEmpty()
+                    Column(
+                        Modifier.animateItem(
+                            fadeInSpec = Motion.effectsFloat(smooth),
+                            fadeOutSpec = Motion.effectsFastFloat(smooth),
+                            placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                        ),
+                    ) {
                     if (item.section.isNotBlank() && item.section != prevSection) {
                         Text(
                             text = item.section,
@@ -763,6 +778,7 @@ fun StoryDetailScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = cs.outlineVariant.copy(alpha = 0.25f),
                     )
+                    }
                 }
             }
 
@@ -776,7 +792,12 @@ fun StoryDetailScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(cs.surface.copy(alpha = topBarBgAlpha)),
+                .drawBehind {
+                    val alpha = topBarBgAlphaState.value
+                    if (alpha > 0.001f) {
+                        drawRect(cs.surface.copy(alpha = alpha))
+                    }
+                },
         ) {
             Spacer(Modifier.height(resolvedTopInset))
             Row(
@@ -793,17 +814,25 @@ fun StoryDetailScreen(
                         vm.closeStoryDetail()
                     },
                 )
-                Text(
-                    text = if (isScrolled) story.title.ifBlank { "Thông tin truyện" } else "Thông tin truyện",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AnimatedContent(
+                    targetState = isScrolled,
+                    transitionSpec = {
+                        Motion.tabFadeThroughTransform(smooth, LocalUiStyleConfig.current.style)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 12.dp),
-                )
+                    label = "detailTopBarTitle",
+                ) { scrolled ->
+                    Text(
+                        text = if (scrolled) story.title.ifBlank { "Thông tin truyện" } else "Thông tin truyện",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (story.sourceType == StorySourceType.ONLINE) {
                     DetailRoundIconButton(
                         icon = Icons.Outlined.Refresh,
@@ -917,11 +946,11 @@ private fun DetailLinkRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onCopy, modifier = Modifier.size(34.dp)) {
+        IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.ContentCopy, "Sao chép $label", modifier = Modifier.size(17.dp))
         }
         if (onOpen != null) {
-            IconButton(onClick = onOpen, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Outlined.Public, "Mở trình duyệt", modifier = Modifier.size(17.dp))
             }
         }

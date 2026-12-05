@@ -1,35 +1,37 @@
 package com.novel.book.app.presentation.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import com.novel.book.app.model.UiStyle
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.renderScale
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 
 /**
- * Vung bam khong ve lop indication hinh chu nhat mac dinh.
- * Trang thai bam da duoc the/nut Material tu xu ly theo dung shape; custom row/card
- * chi can phan hoi thao tac, tranh mieng xam vuong lo ra ngoai goc bo tron.
+ * Vùng bấm không vẽ lớp indication hình chữ nhật mặc định.
+ * Dùng lò xo nhấn thích ứng phong cách (Mornye Apple HIG / M3 Expressive) ở draw phase
+ * để mọi thẻ/nút có cảm giác phản hồi mượt mà không remeasure danh sách.
  */
 fun Modifier.noGrayClick(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ): Modifier = composed {
+    val config = LocalUiStyleConfig.current
     val interaction = remember { MutableInteractionSource() }
     val pressed = interaction.collectIsPressedAsState()
+    val pressedScale = if (config.style == UiStyle.MORNYE) 0.976f else 0.968f
     val animatedScale = animateFloatAsState(
-        targetValue = if (enabled && pressed.value) 0.985f else 1f,
-        animationSpec = Motion.PressSpring,
+        targetValue = if (enabled && pressed.value) pressedScale else 1f,
+        animationSpec = Motion.pressSpring(config.style, config.smoothAnimations),
         label = "surfacePress",
     )
-    // Có đầy đủ press animation, nhưng scale chỉ chạy ở draw phase. Không tạo
-    // graphicsLayer riêng cho từng cell và không remeasure danh sách.
     renderScale { animatedScale.value }.clickable(
         enabled = enabled,
         interactionSource = interaction,
@@ -39,9 +41,7 @@ fun Modifier.noGrayClick(
 }
 
 /**
- * Long-press variant for library cards. The stock combinedClickable indication
- * is rectangular when attached outside a shaped Surface, which produced the
- * dark blocks seen on some OEM Compose/WebView renderers.
+ * Long-press variant for library cards with unified style-aware press spring.
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.noGrayCombinedClick(
@@ -49,11 +49,13 @@ fun Modifier.noGrayCombinedClick(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ): Modifier = composed {
+    val config = LocalUiStyleConfig.current
     val interaction = remember { MutableInteractionSource() }
     val pressed = interaction.collectIsPressedAsState()
+    val pressedScale = if (config.style == UiStyle.MORNYE) 0.968f else 0.958f
     val animatedScale = animateFloatAsState(
-        targetValue = if (enabled && pressed.value) 0.975f else 1f,
-        animationSpec = Motion.PressSpring,
+        targetValue = if (enabled && pressed.value) pressedScale else 1f,
+        animationSpec = Motion.pressSpring(config.style, config.smoothAnimations),
         label = "surfaceCombinedPress",
     )
     renderScale { animatedScale.value }.combinedClickable(

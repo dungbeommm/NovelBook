@@ -1,5 +1,24 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithCache
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import com.novel.book.app.presentation.openSettingsRoute
+import com.novel.book.app.presentation.components.noGrayCombinedClick
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.ContentCopy
+import android.widget.Toast
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -109,6 +128,9 @@ import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.Radii
 import com.novel.book.app.presentation.components.WaveSeekBar
 import com.novel.book.app.presentation.components.noGrayClick
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import com.novel.book.app.presentation.motion.pressScale
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -135,26 +157,6 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
     ReaderFontFamily.SANS -> FontFamily.SansSerif
 }
 
-private fun nightColorScheme(base: ColorScheme): ColorScheme = base.copy(
-    primary = Color(0xFFE5A95C),
-    onPrimary = Color(0xFF281700),
-    primaryContainer = Color(0xFF3A2713),
-    onPrimaryContainer = Color(0xFFFFDDB5),
-    secondaryContainer = Color(0xFF221A13),
-    onSecondaryContainer = Color(0xFFE9D7C0),
-    surface = Color(0xFF0F0B08),
-    background = Color(0xFF0F0B08),
-    surfaceVariant = Color(0xFF2C2118),
-    surfaceContainerLow = Color(0xFF17120D),
-    surfaceContainer = Color(0xFF1E1711),
-    surfaceContainerHigh = Color(0xFF261D16),
-    surfaceContainerHighest = Color(0xFF30241C),
-    onSurface = Color(0xFFF3DEC4),
-    onSurfaceVariant = Color(0xFFBBA58D),
-    outline = Color(0xFF6B5845),
-    outlineVariant = Color(0xFF423427),
-)
-
 /**
  * Full-screen audio player supporting [PlayerLayoutStyle] (`FULL`, `KARAOKE`, `NIGHT`)
  * and [PlayerSeekStyle] (`WAVE`, `LINEAR`, `VINYL`), preserving cover palette backdrop,
@@ -178,31 +180,14 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
         )
         val tint by animateColorAsState(
             targetValue = tintTarget,
-            animationSpec = tween(styleConfig.durationMs(Motion.ColorChangeMs), easing = Motion.EnterEasing),
+            animationSpec = Motion.effectsColorSlow(styleConfig.smoothAnimations),
             label = "playerAmbientTint",
         )
-        val ambientBrush = remember(tint, isNightLayout) {
-            val topAlpha = if (isNightLayout) 0.14f else 0.34f
-            val midAlpha = if (isNightLayout) 0.05f else 0.12f
-            Brush.verticalGradient(
-                colors = listOf(
-                    tint.copy(alpha = topAlpha),
-                    tint.copy(alpha = midAlpha),
-                    Color.Transparent,
-                ),
-            )
-        }
-
-        val rootBackdropModifier = if (isNightLayout) {
-            Modifier.fillMaxSize().background(cs.surface)
-        } else {
-            Modifier.fillMaxSize().nbAppBackground()
-        }
+        val rootBackdropModifier = Modifier.fillMaxSize().nbAppBackground()
 
         Box(rootBackdropModifier) {
             if (ui.playerBlur > 0 && story.coverUrl.isNotBlank()) {
-                val baseAlpha = (0.08f + ui.playerBlur * 0.0035f).coerceIn(0.08f, 0.36f)
-                val backgroundAlpha = if (isNightLayout) baseAlpha * 0.36f else baseAlpha
+                val backgroundAlpha = (0.08f + ui.playerBlur * 0.0032f).coerceIn(0.08f, 0.30f)
                 CoverArt(
                     colorHex = story.color,
                     imageUrl = story.coverUrl,
@@ -210,20 +195,24 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                         .fillMaxSize()
                         .graphicsLayer {
                             alpha = backgroundAlpha
-                            scaleX = 1.12f
-                            scaleY = 1.12f
+                            scaleX = 1.14f
+                            scaleY = 1.14f
                         },
                     corner = 0.dp,
                     label = null,
-                    sizeHintPx = 96,
+                    sizeHintPx = 72,
                     fallbackKey = story.id,
                     shape = RoundedCornerShape(0.dp),
                 )
             }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(ambientBrush),
+            PlayerMeshBackdrop(
+                primaryTint = tint,
+                secondaryTint = cs.primary,
+                tertiaryTint = cs.tertiary,
+                surfaceColor = cs.surface,
+                animate = ui.isPlaying && styleConfig.smoothAnimations,
+                isDark = styleConfig.isDark,
+                modifier = Modifier.fillMaxSize(),
             )
             if (isNightLayout) {
                 Box(
@@ -233,15 +222,15 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                 )
             }
 
-            Crossfade(
-                targetState = ui.isKaraoke,
-                animationSpec = tween(styleConfig.durationMs(Motion.ContentChangeMs), easing = Motion.EnterEasing),
+            AnimatedContent(
+                targetState = Pair(ui.isKaraoke, ui.playerLayoutStyle),
+                transitionSpec = { Motion.tabFadeThroughTransform(styleConfig.smoothAnimations, styleConfig.style) },
                 label = "playerModeTransition",
-            ) { karaoke ->
+            ) { (karaoke, layoutStyle) ->
                 if (karaoke) {
                     KaraokeView(vm, ui, story = story, isNight = isNightLayout)
                 } else {
-                    when (ui.playerLayoutStyle) {
+                    when (layoutStyle) {
                         PlayerLayoutStyle.KARAOKE -> KaraokeLayoutPlayerView(vm, ui, story = story)
                         PlayerLayoutStyle.FULL -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = false)
                         PlayerLayoutStyle.NIGHT -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = true)
@@ -250,6 +239,99 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
+}
+
+/**
+ * Dynamic 3-orb ambient mesh gradient driven purely in draw-phase (0 recompositions/frame).
+ * Gently breathes while playing and rests softly when paused or reduced-motion is active.
+ */
+@Composable
+private fun PlayerMeshBackdrop(
+    primaryTint: Color,
+    secondaryTint: Color,
+    tertiaryTint: Color,
+    surfaceColor: Color,
+    animate: Boolean,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(animate) {
+        if (!animate) {
+            phase.stop()
+            return@LaunchedEffect
+        }
+        val twoPi = (2.0 * PI).toFloat()
+        while (isActive) {
+            val current = phase.value % twoPi
+            phase.snapTo(current)
+            val remaining = ((twoPi - current) / twoPi).coerceIn(0.01f, 1f)
+            val durationMs = (18_000f * remaining).roundToInt().coerceAtLeast(32)
+            phase.animateTo(
+                targetValue = twoPi,
+                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
+            )
+            phase.snapTo(0f)
+        }
+    }
+
+    val topAlpha = if (isDark) 0.34f else 0.26f
+    val midAlpha = if (isDark) 0.22f else 0.18f
+    val lowAlpha = if (isDark) 0.16f else 0.12f
+
+    Box(
+        modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val maxDim = maxOf(w, h).coerceAtLeast(1f)
+            val r1 = maxDim * 0.62f
+            val r2 = maxDim * 0.56f
+            val r3 = maxDim * 0.52f
+            val orb1Brush = Brush.radialGradient(
+                colors = listOf(primaryTint.copy(alpha = topAlpha), Color.Transparent),
+                center = Offset.Zero,
+                radius = r1,
+            )
+            val orb2Brush = Brush.radialGradient(
+                colors = listOf(secondaryTint.copy(alpha = midAlpha), Color.Transparent),
+                center = Offset.Zero,
+                radius = r2,
+            )
+            val orb3Brush = Brush.radialGradient(
+                colors = listOf(tertiaryTint.copy(alpha = lowAlpha), Color.Transparent),
+                center = Offset.Zero,
+                radius = r3,
+            )
+            val veilBrush = Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.55f to surfaceColor.copy(alpha = 0.28f),
+                1.0f to surfaceColor.copy(alpha = 0.72f),
+            )
+            onDrawBehind {
+                if (w <= 0f || h <= 0f) return@onDrawBehind
+                val t = phase.value
+                translate(
+                    left = w * (0.22f + 0.12f * cos(t)),
+                    top = h * (0.16f + 0.06f * sin(t)),
+                ) {
+                    drawCircle(brush = orb1Brush, radius = r1, center = Offset.Zero)
+                }
+                translate(
+                    left = w * (0.78f + 0.10f * sin(t * 0.9f)),
+                    top = h * (0.34f + 0.08f * cos(t * 0.8f)),
+                ) {
+                    drawCircle(brush = orb2Brush, radius = r2, center = Offset.Zero)
+                }
+                translate(
+                    left = w * (0.50f + 0.14f * cos(t + 1.8f)),
+                    top = h * (0.72f + 0.07f * sin(t + 1.2f)),
+                ) {
+                    drawCircle(brush = orb3Brush, radius = r3, center = Offset.Zero)
+                }
+                drawRect(veilBrush)
+            }
+        },
+    )
 }
 
 @Composable
@@ -406,7 +488,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                     story = st,
                     isPlaying = ui.isPlaying,
                     size = 46.dp,
-                    modifier = Modifier.clickable { vm.togglePlay() },
+                    modifier = Modifier.noGrayClick { vm.togglePlay() },
                 )
             } else {
                 CoverArt(
@@ -414,7 +496,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                     imageUrl = st.coverUrl,
                     modifier = Modifier
                         .size(46.dp)
-                        .clickable { vm.togglePlay() },
+                        .noGrayClick { vm.togglePlay() },
                     corner = coverCorner,
                     sizeHintPx = 160,
                     fallbackKey = st.id,
@@ -511,7 +593,7 @@ private fun KaraokeView(
     var chromeVisible by remember { mutableStateOf(true) }
     val chromeAlpha by animateFloatAsState(
         targetValue = if (chromeVisible) 1f else 0f,
-        animationSpec = tween(styleConfig.durationMs(Motion.StateChangeMs), easing = Motion.EnterEasing),
+        animationSpec = Motion.effectsFloat(styleConfig.smoothAnimations),
         label = "karaokeChrome",
     )
 
@@ -644,9 +726,9 @@ private fun KaraokeView(
                     if (ui.isBuffering) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = cs.onPrimary)
                     } else {
-                        Crossfade(
+                        AnimatedContent(
                             targetState = ui.isPlaying,
-                            animationSpec = tween(styleConfig.durationMs(Motion.StateChangeMs), easing = Motion.EnterEasing),
+                            transitionSpec = { Motion.playPauseIconTransition(styleConfig.smoothAnimations) },
                             label = "karaokePlayPause",
                         ) { playing ->
                             Icon(
@@ -709,6 +791,10 @@ private fun KaraokeLyricsList(
         listState.animateScrollToItem(target, anchor)
     }
 
+    val context = LocalContext.current
+    val haptics = rememberHaptics()
+    var menuSentenceIndex by remember { mutableStateOf<Int?>(null) }
+
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -716,48 +802,116 @@ private fun KaraokeLyricsList(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, _ -> "archive_lyric" }) { i, line ->
-            val active = i == ui.activeSentenceIndex
+            val distance = abs(i - ui.activeSentenceIndex)
+            val active = distance == 0
+            val smooth = styleConfig.smoothAnimations
+            // Depth-focus dimming (Apple Music / Mornye style): fades smoothly with distance.
+            val targetAlpha = when (distance) {
+                0 -> 1f
+                1 -> 0.56f
+                2 -> 0.34f
+                else -> 0.20f
+            }
+            val targetScale = when (distance) {
+                0 -> 1.015f
+                1 -> 0.975f
+                else -> 0.955f
+            }
             val lineColor by animateColorAsState(
-                targetValue = if (active) cs.onSurface else cs.onSurface.copy(alpha = 0.36f),
-                animationSpec = tween(styleConfig.durationMs(Motion.StateChangeMs), easing = Motion.EnterEasing),
+                targetValue = cs.onSurface.copy(alpha = targetAlpha),
+                animationSpec = Motion.effectsColor(smooth),
                 label = "karaokeLineColor",
             )
+            val rowBg by animateColorAsState(
+                targetValue = if (active) cs.primaryContainer.copy(alpha = 0.26f) else Color.Transparent,
+                animationSpec = Motion.effectsColor(smooth),
+                label = "karaokeRowBg",
+            )
+            val indicatorColor by animateColorAsState(
+                targetValue = if (active) cs.primary else Color.Transparent,
+                animationSpec = Motion.effectsColor(smooth),
+                label = "karaokeIndicatorColor",
+            )
             val lineScale = animateFloatAsState(
-                targetValue = if (active) 1f else 0.96f,
-                animationSpec = Motion.SelectionSpring,
+                targetValue = targetScale,
+                animationSpec = if (smooth) Motion.SelectionSpring else snap(),
                 label = "karaokeLineScale",
             )
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .renderScale(pivotFractionX = 0f) { lineScale.value }
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (active) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent)
-                    .noGrayClick {
-                        if (active) onActiveLineClick()
-                        else vm.seekToSentence(i)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+            Box(Modifier.fillMaxWidth()) {
+                Row(
                     Modifier
-                        .width(4.dp)
-                        .height(32.dp)
-                        .clip(CircleShape)
-                        .background(if (active) cs.primary else Color.Transparent),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = line,
-                    modifier = Modifier.weight(1f),
-                    fontFamily = fontFamily,
-                    fontSize = ui.karaokeFontSize.sp,
-                    lineHeight = (ui.karaokeFontSize * 1.38f).sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    color = lineColor,
-                )
+                        .fillMaxWidth()
+                        .renderScale(pivotFractionX = 0f) { lineScale.value }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(rowBg)
+                        .noGrayCombinedClick(
+                            onClick = {
+                                if (active) onActiveLineClick()
+                                else vm.seekToSentence(i)
+                            },
+                            onLongClick = {
+                                haptics.tick()
+                                menuSentenceIndex = i
+                            },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(4.dp)
+                            .height(32.dp)
+                            .clip(CircleShape)
+                            .background(indicatorColor),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = line,
+                        modifier = Modifier.weight(1f),
+                        fontFamily = fontFamily,
+                        fontSize = ui.karaokeFontSize.sp,
+                        lineHeight = (ui.karaokeFontSize * 1.38f).sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = lineColor,
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuSentenceIndex == i,
+                    onDismissRequest = { menuSentenceIndex = null },
+                ) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) },
+                        text = { Text("Đọc từ câu này") },
+                        onClick = {
+                            menuSentenceIndex = null
+                            vm.seekToSentence(i)
+                        },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) },
+                        text = { Text("Sao chép câu") },
+                        onClick = {
+                            menuSentenceIndex = null
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
+                            Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.size(18.dp)) },
+                        text = { Text("Sửa phát âm") },
+                        onClick = {
+                            menuSentenceIndex = null
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
+                            Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
+                            vm.closePlayer()
+                            vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
+                        },
+                    )
+                }
             }
         }
     }
@@ -808,10 +962,20 @@ private fun InteractiveArtworkStage(
     val dragX = remember { Animatable(0f) }
 
     val playScale by animateFloatAsState(
-        targetValue = if (ui.isPlaying) 1f else 0.94f,
-        animationSpec = Motion.SelectionSpring,
+        targetValue = if (ui.isPlaying) 1f else 0.93f,
+        animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounce else snap(),
         label = "coverPlayScale",
     )
+    val coverShadowDp by animateDpAsState(
+        targetValue = if (ui.isPlaying) 18.dp else 4.dp,
+        animationSpec = Motion.spatialDp(styleConfig.smoothAnimations),
+        label = "coverPlayShadow",
+    )
+    val coverCornerForShadow = rememberCoverCornerDp()
+    val coverShadowShape = remember(ui.playerSeekStyle, coverCornerForShadow) {
+        if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) CircleShape
+        else RoundedCornerShape(coverCornerForShadow)
+    }
 
     val artworkGestureModifier = Modifier
         .size(artSize)
@@ -857,9 +1021,15 @@ private fun InteractiveArtworkStage(
             },
         )
         .graphicsLayer {
-            translationX = dragX.value
+            val dx = dragX.value
+            translationX = dx
+            // Subtle physical tilt while dragging horizontally to skip chapters.
+            rotationZ = ((dx / swipeThresholdPx.coerceAtLeast(1f)).coerceIn(-1.4f, 1.4f)) * 2.4f
             scaleX = playScale
             scaleY = playScale
+            shadowElevation = coverShadowDp.toPx()
+            shape = coverShadowShape
+            clip = false
             alpha = if (isNight) 0.90f else 1f
         }
 
@@ -1084,7 +1254,7 @@ private fun PlayerHeaderBar(
             Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .then(if (onOpenDetail != null) Modifier.clickable(onClick = onOpenDetail) else Modifier)
+                .then(if (onOpenDetail != null) Modifier.noGrayClick(onClick = onOpenDetail) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1125,7 +1295,12 @@ private fun PlaybackStatusNotices(
     onRetry: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    AnimatedVisibility(visible = ui.chapterLoadError != null || !ui.ttsFallbackReason.isNullOrBlank()) {
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    AnimatedVisibility(
+        visible = ui.chapterLoadError != null || !ui.ttsFallbackReason.isNullOrBlank(),
+        enter = Motion.expandFadeEnter(smooth),
+        exit = Motion.shrinkFadeExit(smooth),
+    ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ui.chapterLoadError?.let { message ->
                 Surface(
@@ -1133,7 +1308,7 @@ private fun PlaybackStatusNotices(
                     color = cs.errorContainer.copy(alpha = 0.88f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onRetry),
+                        .noGrayClick(onClick = onRetry),
                 ) {
                     Text(
                         text = "$message · Chạm để thử lại",
@@ -1302,8 +1477,33 @@ private fun PlayerProgressSection(
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        val speedState by vm.contentUi.collectAsStateSafe()
+        val voiceBadgeLabel = remember(speedState.speed, speedState.selectedVoice) {
+            val spd = String.format(Locale.US, "%.2gx", speedState.speed)
+            val engine = speedState.selectedVoice.substringBefore(":").ifBlank { "AI TTS" }.uppercase(Locale.US)
+            "$engine · $spd"
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(fmtMs(shownPosMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(cs.onSurface.copy(alpha = 0.08f))
+                    .noGrayClick { vm.openSheet("voice") }
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = voiceBadgeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
             Text(fmtMs(durationMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
         }
     }
@@ -1357,15 +1557,24 @@ private fun PlayerTransportRow(
             onClick = vm::prevChapter,
         )
 
+        val playInteraction = remember { MutableInteractionSource() }
+        val playCorner by animateDpAsState(
+            targetValue = if (ui.isPlaying) 22.dp else playSize / 2,
+            animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounceDp else snap(),
+            label = "mainPlayCornerMorph",
+        )
+        val playShape = RoundedCornerShape(playCorner)
         FloatingActionButton(
             onClick = vm::togglePlay,
+            interactionSource = playInteraction,
             containerColor = cs.primary,
             contentColor = cs.onPrimary,
-            shape = CircleShape,
+            shape = playShape,
             elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
             modifier = Modifier
                 .size(playSize)
-                .nbPillButtonSurface(containerColor = cs.primary, shape = CircleShape),
+                .pressScale(playInteraction, down = 0.92f)
+                .nbPillButtonSurface(containerColor = cs.primary, shape = playShape),
         ) {
             if (ui.isBuffering) {
                 CircularProgressIndicator(
@@ -1374,9 +1583,9 @@ private fun PlayerTransportRow(
                     strokeWidth = 3.dp,
                 )
             } else {
-                Crossfade(
+                AnimatedContent(
                     targetState = ui.isPlaying,
-                    animationSpec = tween(styleConfig.durationMs(Motion.StateChangeMs), easing = Motion.EnterEasing),
+                    transitionSpec = { Motion.playPauseIconTransition(styleConfig.smoothAnimations) },
                     label = "mainPlayPause",
                 ) { playing ->
                     Icon(
@@ -1596,9 +1805,18 @@ private fun RowScope.QuickBottomPill(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     val shape = nbControlShape(17.dp)
-    val bg = if (active) cs.primaryContainer else cs.secondaryContainer
-    val fg = if (active) cs.onPrimaryContainer else cs.onSecondaryContainer
+    val bg by animateColorAsState(
+        targetValue = if (active) cs.primaryContainer else cs.secondaryContainer,
+        animationSpec = Motion.effectsColor(smooth),
+        label = "quickPillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) cs.onPrimaryContainer else cs.onSecondaryContainer,
+        animationSpec = Motion.effectsColor(smooth),
+        label = "quickPillFg",
+    )
 
     Column(
         modifier = Modifier
