@@ -105,6 +105,7 @@ import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.setUiStyle
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.hex
 import com.novel.book.app.presentation.theme.nbCardSurface
 import kotlin.math.PI

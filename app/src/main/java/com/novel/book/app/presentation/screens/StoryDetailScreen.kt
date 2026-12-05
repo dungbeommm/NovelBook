@@ -150,6 +150,7 @@ fun StoryDetailScreen(
         }
     }
     val smooth = LocalUiStyleConfig.current.smoothAnimations
+    val uiStyle = LocalUiStyleConfig.current.style
     val topBarBgAlphaState = animateFloatAsState(
         targetValue = if (isScrolled) 0.94f else 0f,
         animationSpec = Motion.effectsFloat(smooth),
@@ -817,7 +818,7 @@ fun StoryDetailScreen(
                 AnimatedContent(
                     targetState = isScrolled,
                     transitionSpec = {
-                        Motion.tabFadeThroughTransform(smooth, LocalUiStyleConfig.current.style)
+                        Motion.tabFadeThroughTransform(smooth, uiStyle)
                     },
                     modifier = Modifier
                         .weight(1f)
