@@ -1,41 +1,28 @@
 package com.novel.book.app.presentation.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -310,129 +297,5 @@ fun M3ExpressiveSlider(
             size = thumbSize,
             cornerRadius = thumbCorner,
         )
-    }
-}
-
-/**
- * Adaptive Mornye 5.4 / Material 3 Expressive switch:
- *  - 52dp x 32dp track, spring thumb sizing & travel, critically-damped color springs
- *  - In Mornye style, holding the switch morphs the thumb into an elongated translucent glass lens.
- */
-@Composable
-fun M3ExpressiveSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    showCheck: Boolean = true,
-) {
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-    val smooth = styleConfig.smoothAnimations
-    val isDark = styleConfig.isDark
-    val haptics = rememberHaptics()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "m3SwitchTrack",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (checked) cs.primary else cs.outline,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "m3SwitchBorder",
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) cs.onPrimary else cs.outline,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "m3SwitchThumbColor",
-    )
-    val thumbDiameter by animateDpAsState(
-        targetValue = when {
-            pressed && enabled -> 28.dp
-            checked -> 24.dp
-            else -> 16.dp
-        },
-        animationSpec = Motion.controlThumbSpringDp(styleConfig.style, smooth),
-        label = "m3SwitchThumbSize",
-    )
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = Motion.controlThumbSpring(styleConfig.style, smooth),
-        label = "m3SwitchPressProgress",
-    )
-    val thumbProgress by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = Motion.controlThumbSpring(styleConfig.style, smooth),
-        label = "m3SwitchThumbProgress",
-    )
-    val checkPath = remember { Path() }
-    val checkColor = cs.primary
-
-    Canvas(
-        modifier = modifier
-            .size(width = 52.dp, height = 32.dp)
-            .alpha(if (enabled) 1f else 0.38f)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                interactionSource = interactionSource,
-                indication = null,
-                onValueChange = { next ->
-                    haptics.tick()
-                    onCheckedChange(next)
-                },
-            ),
-    ) {
-        val w = size.width
-        val h = size.height
-        val corner = CornerRadius(h / 2f)
-        val strokePx = 2.dp.toPx()
-
-        drawRoundRect(
-            color = trackColor,
-            topLeft = Offset.Zero,
-            size = Size(w, h),
-            cornerRadius = corner,
-        )
-        if (borderColor != Color.Transparent) {
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                size = Size(w - strokePx, h - strokePx),
-                cornerRadius = CornerRadius((h - strokePx) / 2f),
-                style = Stroke(width = strokePx),
-            )
-        }
-
-        val thumbCenterX = lerp(16.dp.toPx(), w - 16.dp.toPx(), thumbProgress)
-        val thumbRadiusPx = thumbDiameter.toPx() / 2f
-        val cy = h / 2f
-
-        drawCircle(
-            color = thumbColor,
-            radius = thumbRadiusPx,
-            center = Offset(thumbCenterX, cy),
-        )
-
-        if (showCheck && thumbProgress > 0.45f) {
-            val r = thumbRadiusPx * 0.56f
-            checkPath.rewind()
-            checkPath.moveTo(thumbCenterX - r * 0.72f, cy + r * 0.04f)
-            checkPath.lineTo(thumbCenterX - r * 0.16f, cy + r * 0.58f)
-            checkPath.lineTo(thumbCenterX + r * 0.76f, cy - r * 0.48f)
-            drawPath(
-                path = checkPath,
-                color = checkColor.copy(alpha = ((thumbProgress - 0.45f) / 0.55f).coerceIn(0f, 1f)),
-                style = Stroke(
-                    width = 1.9.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-            )
-        }
     }
 }

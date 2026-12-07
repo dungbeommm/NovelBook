@@ -59,10 +59,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -118,8 +114,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.consumePendingSettingsRoute
-import com.novel.book.app.presentation.components.M3ExpressiveSwitch
-import com.novel.book.app.presentation.components.SectionLabel
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
@@ -128,12 +123,18 @@ import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.cardCornerForStyle
-import com.novel.book.app.presentation.theme.nbAppBackground
 import com.novel.book.app.presentation.theme.nbCardSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val SettingsOuterPadding = 16.dp
 internal val SettingsCardPadding = 16.dp
@@ -383,7 +384,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .nbAppBackground(),
+            .background(MiuixTheme.colorScheme.surface),
     ) {
         pageTransition.AnimatedContent(
             modifier = Modifier
@@ -404,11 +405,11 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
             contentKey = { route -> route ?: "settings_root" },
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
-                val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+                val topBarScrollBehavior = MiuixScrollBehavior()
                 BouncyOverscrollContainer(
                     modifier = Modifier
                         .fillMaxSize()
-                        .nbAppBackground(),
+                        .background(MiuixTheme.colorScheme.surface),
                 ) {
                 Scaffold(
                     modifier = Modifier
@@ -417,16 +418,10 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
-                        LargeTopAppBar(
-                            title = {
-                                Text(
-                                    text = routeTitle(route),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.bouncyTitleHeader(),
-                                )
-                            },
+                        TopAppBar(
+                            title = routeTitle(route),
+                            color = MiuixTheme.colorScheme.surface,
+                            defaultWindowInsetsPadding = false,
                             navigationIcon = {
                                 Box(
                                     modifier = Modifier
@@ -483,14 +478,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                     }
                                 }
                             },
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            colors = TopAppBarDefaults.largeTopAppBarColors(
-                                containerColor = cs.surface.copy(alpha = 0f),
-                                scrolledContainerColor = cs.surface,
-                                titleContentColor = cs.onSurface,
-                                navigationIconContentColor = cs.onSurface,
-                                actionIconContentColor = cs.onSurface,
-                            ),
                             scrollBehavior = topBarScrollBehavior,
                         )
                     },
@@ -1056,7 +1043,11 @@ internal fun SettingsSubHeader(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    SectionLabel(text = title, modifier = modifier)
+    SmallTitle(
+        text = title,
+        modifier = modifier,
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
@@ -1076,76 +1067,64 @@ internal fun SettingsGroupedTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    Box(
+    val lead = leadingContent ?: leadingIcon?.let { image ->
+        @Composable {
+            val smooth = LocalUiStyleConfig.current.smoothAnimations
+            val resolvedIconTint by animateColorAsState(
+                targetValue = iconTint ?: if (active) cs.primary else cs.onSurfaceVariant,
+                animationSpec = Motion.effectsColor(smooth),
+                label = "tileIconTint",
+            )
+            Icon(
+                imageVector = image,
+                contentDescription = null,
+                tint = resolvedIconTint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+    BasicComponent(
         modifier = Modifier
             .fillMaxWidth()
             .nbCardSurface(
                 shape = shape,
                 elevated = elevated,
-                containerColor = containerColor,
+                containerColor = containerColor ?: if (active) null else MiuixTheme.colorScheme.surfaceContainer,
                 active = active,
             )
-            .clip(shape)
-            .noGrayClick {
-                haptics.tap()
-                onClick()
-            },
+            .clip(shape),
+        startAction = lead,
+        endActions = { trailingContent?.invoke() },
+        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (leadingContent != null) {
-                leadingContent()
-            } else if (leadingIcon != null) {
-                val smooth = LocalUiStyleConfig.current.smoothAnimations
-                val resolvedIconTint by animateColorAsState(
-                    targetValue = iconTint ?: if (active) cs.primary else cs.onSurfaceVariant,
-                    animationSpec = Motion.effectsColor(smooth),
-                    label = "tileIconTint",
-                )
-                // Mornye clean M3 Expressive icon treatment: airy, unboxed leading icon.
-                Box(
-                    modifier = Modifier.size(28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = resolvedIconTint,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = when {
-                        titleColor != Color.Unspecified -> titleColor
-                        active -> cs.onSecondaryContainer
-                        else -> cs.onSurface
-                    },
+            MiuixText(
+                text = title,
+                style = MiuixTheme.textStyles.headline1,
+                color = when {
+                    titleColor != Color.Unspecified -> titleColor
+                    active -> cs.onSecondaryContainer
+                    else -> cs.onSurface
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                MiuixText(
+                    text = subtitle,
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (active) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (active) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            trailingContent?.invoke()
         }
     }
 }
@@ -1171,20 +1150,20 @@ internal fun SettingsSwitchRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
+            MiuixText(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                style = MiuixTheme.textStyles.headline2,
                 color = cs.onSurface,
             )
             if (!subtitle.isNullOrBlank()) {
-                Text(
+                MiuixText(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MiuixTheme.textStyles.body2,
                     color = cs.onSurfaceVariant,
                 )
             }
         }
-        M3ExpressiveSwitch(
+        ReaderSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,

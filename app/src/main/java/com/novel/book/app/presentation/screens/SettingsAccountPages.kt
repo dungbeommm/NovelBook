@@ -3,6 +3,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.motion.Motion
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -45,7 +46,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,10 +81,10 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addBrowserAccount
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
-import com.novel.book.app.presentation.components.M3ExpressiveSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.removeBrowserAccount
@@ -1021,7 +1021,7 @@ private fun BrowserAccountRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        M3ExpressiveSwitch(checked = session.signedIn, onCheckedChange = { onToggle() })
+        ReaderSwitch(checked = session.signedIn, onCheckedChange = { onToggle() })
         IconButton(
             onClick = onRemove,
             modifier = Modifier.size(34.dp),

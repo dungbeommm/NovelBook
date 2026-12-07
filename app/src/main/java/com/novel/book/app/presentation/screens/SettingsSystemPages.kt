@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import android.content.Intent
 import android.net.Uri
@@ -72,7 +73,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator

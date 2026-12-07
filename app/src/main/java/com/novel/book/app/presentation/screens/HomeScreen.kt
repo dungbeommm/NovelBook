@@ -77,6 +77,8 @@ import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
@@ -292,13 +294,10 @@ private fun HomeHeader(onSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.width(13.dp))
-        Text(
+        MiuixText(
             stringResource(R.string.app_name),
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style = MiuixTheme.textStyles.title2,
             color = cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

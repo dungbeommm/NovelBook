@@ -7,6 +7,11 @@ import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
@@ -54,7 +59,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -64,8 +68,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -706,97 +708,61 @@ private fun SearchField(
     LaunchedEffect(value) {
         if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     }
-    Box(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .nbCardSurface(shape = CircleShape, elevated = true)
-            .clip(CircleShape),
-    ) {
-        TextField(
-            value = field,
-            onValueChange = { next ->
-                field = next
-                if (next.text != value) onValueChange(next.text)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = CircleShape,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
-                keyboard?.hide()
-                onSearch()
-            }),
-            placeholder = {
-                Text(
-                    "Nhập tên truyện, tác giả hoặc dán link",
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                IconButton(
-                    onClick = {
-                        keyboard?.hide()
-                        onSearch()
-                    },
-                ) {
-                    Icon(Icons.Filled.Search, "Tìm kiếm", tint = cs.primary)
-                }
-            },
-            trailingIcon = {
-                if (value.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 4.dp),
-                    ) {
-                        IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Filled.Close, "Xoá", modifier = Modifier.size(18.dp))
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .noGrayClick {
-                                    keyboard?.hide()
-                                    onSearch()
-                                },
-                        ) {
-                            Text(
-                                text = "Tìm",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
+    TextField(
+        value = field,
+        onValueChange = { next ->
+            field = next
+            if (next.text != value) onValueChange(next.text)
+        },
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        singleLine = true,
+        textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
+        label = "Nhập tên truyện, tác giả hoặc dán link",
+        useLabelAsPlaceholder = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            keyboard?.hide()
+            onSearch()
+        }),
+        leadingIcon = {
+            IconButton(
+                onClick = {
+                    keyboard?.hide()
+                    onSearch()
+                },
+            ) {
+                Icon(Icons.Filled.Search, "Tìm kiếm", tint = cs.primary)
+            }
+        },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Close, "Xoá", modifier = Modifier.size(18.dp))
                     }
+                    MiuixTextButton(
+                        text = "Tìm",
+                        minWidth = 0.dp,
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        onClick = {
+                            keyboard?.hide()
+                            onSearch()
+                        },
+                    )
                 }
-            },
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-            ),
-        )
-    }
+            }
+        },
+    )
 }
 
 @Composable
 private fun SearchHeader() {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
+        MiuixText(
             "Tìm kiếm",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style = MiuixTheme.textStyles.title2,
             color = cs.onSurface,
             modifier = Modifier.weight(1f),
         )

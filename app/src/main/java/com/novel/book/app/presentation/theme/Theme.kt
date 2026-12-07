@@ -16,16 +16,10 @@ import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
-/**
- * Root Material 3 Expressive theme for NovelBook.
- *
- * Avoids running 23 simultaneous `animateColorAsState` animations at the root
- * `MaterialTheme` (which previously caused full-tree recomposition storms on
- * every theme or cover-color switch and fought with `ThemeRevealOverlay`).
- * Theme switches are revealed smoothly by `ThemeRevealOverlay`, while local
- * ambient surfaces (such as the Player backdrop tint) animate independently.
- */
 @Composable
 fun ReaderTheme(
     uiTheme: UiTheme,
@@ -101,12 +95,26 @@ fun ReaderTheme(
         )
     }
 
+    val miuixColors = remember(colorScheme, dark, useAmoled) {
+        val defaults = if (dark) darkColorScheme() else lightColorScheme()
+        defaults.copy(
+            primary = colorScheme.primary,
+            onPrimary = colorScheme.onPrimary,
+            primaryVariant = colorScheme.primary,
+            onPrimaryVariant = colorScheme.onPrimary,
+            background = if (useAmoled) colorScheme.background else defaults.background,
+            surface = if (useAmoled) colorScheme.surface else defaults.surface,
+            surfaceContainer = if (useAmoled) colorScheme.surfaceContainer else defaults.surfaceContainer,
+        )
+    }
+
     CompositionLocalProvider(LocalUiStyleConfig provides styleConfig) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,
             shapes = shapesForStyle(uiStyle),
-            content = content,
-        )
+        ) {
+            MiuixTheme(colors = miuixColors, content = content)
+        }
     }
 }

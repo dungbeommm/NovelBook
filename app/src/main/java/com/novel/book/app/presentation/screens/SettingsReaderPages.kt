@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,7 +51,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,8 +85,8 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.M3ExpressiveSlider
-import com.novel.book.app.presentation.components.M3ExpressiveSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
@@ -623,7 +623,7 @@ internal fun SettingsReaderVoicePage(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            M3ExpressiveSwitch(
+                                            ReaderSwitch(
                                                 checked = checked,
                                                 onCheckedChange = { vm.toggleTtsSource(src.key, it) },
                                             )
@@ -1016,7 +1016,7 @@ internal fun SettingsPronunciationPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        M3ExpressiveSwitch(
+                        ReaderSwitch(
                             checked = storyOnly,
                             onCheckedChange = { storyOnly = it },
                             enabled = ui.activeStory != null || storyOnly,

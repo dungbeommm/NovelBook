@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.motion.Motion
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
@@ -60,7 +61,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator

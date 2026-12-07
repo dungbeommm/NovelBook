@@ -5,6 +5,7 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,7 +60,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -106,8 +106,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.M3ExpressiveSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.importNovelBookZipUri
@@ -1021,7 +1021,7 @@ private fun NovelBookInstalledExtensionCard(
                         )
                     }
                 }
-                M3ExpressiveSwitch(
+                ReaderSwitch(
                     checked = ext.enabled,
                     onCheckedChange = onToggle,
                 )
@@ -1169,7 +1169,7 @@ private fun NovelBookInstalledExtensionCard(
                                             )
                                         }
                                     }
-                                    M3ExpressiveSwitch(
+                                    ReaderSwitch(
                                         checked = checked,
                                         onCheckedChange = { draft[field.key] = if (it) "true" else "false" },
                                     )

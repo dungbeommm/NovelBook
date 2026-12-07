@@ -17,6 +17,8 @@ import android.widget.Toast
 import android.content.Context
 import android.content.ClipboardManager
 import android.content.ClipData
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -1262,17 +1264,17 @@ private fun PlayerHeaderBar(
                 .padding(horizontal = 10.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
+            MiuixText(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.headline1,
                 color = cs.onSurface,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            MiuixText(
                 subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1280,9 +1282,9 @@ private fun PlayerHeaderBar(
             )
             if (trailingStatus != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(
+                MiuixText(
                     text = trailingStatus,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = cs.primary.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

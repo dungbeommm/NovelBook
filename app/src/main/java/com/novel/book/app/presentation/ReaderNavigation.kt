@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
@@ -78,6 +77,7 @@ import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.theme.LocalLiquidBackdrop
 import com.novel.book.app.presentation.theme.nbAppBackground
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 /** Thứ tự tab chính — hằng số ở cấp file, không cấp phát lại mỗi lần recompose. */
 private val MAIN_TABS = listOf(Tab.HOME, Tab.LIBRARY, Tab.SEARCH)
@@ -165,6 +165,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
             .nbAppBackground()
             .globalHapticFeedback(appHaptics),
         containerColor = Color.Transparent,
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
         snackbarHost = {
             ui.errorMessage?.let { message ->
                 Snackbar(

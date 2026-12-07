@@ -60,7 +60,6 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -121,6 +120,7 @@ import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
