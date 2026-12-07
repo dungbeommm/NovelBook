@@ -136,15 +136,6 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         vm.setTab(tab)
     }
 
-    val activeMainIndex = MAIN_TABS.indexOf(activeMainTab).coerceAtLeast(0)
-    val animatedTabIndex = animateFloatAsState(
-        targetValue = activeMainIndex.toFloat(),
-        animationSpec = Motion.tabIndicatorSpring(ui.uiStyle, ui.smoothAnimations),
-        label = "md3TabIndex",
-    )
-    val pagerOffsetProvider = remember(animatedTabIndex) {
-        { animatedTabIndex.value }
-    }
     val visualDockTab = activeMainTab
 
     BackHandler(
@@ -267,7 +258,6 @@ fun ReaderNavigation(vm: PlayerViewModel) {
                     ui = ui,
                     morph = morph,
                     currentTab = visualDockTab,
-                    pagerOffsetProvider = pagerOffsetProvider,
                     isSettingsVisible = settingsOpen,
                     onSelectTab = navigateToMainTab,
                     onOpenEpubPicker = { epubNavLauncher.launch(arrayOf("application/epub+zip")) },

@@ -2,7 +2,7 @@ name: Android
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, ui/miuix]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -34,14 +34,21 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: "16111833"
+          cmdline-tools-version: "17093898"
 
       - name: Install Android SDK
         run: sdkmanager "platform-tools" "platforms;android-${ANDROID_API}" "build-tools;${ANDROID_BUILD_TOOLS}"
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Build Miuix preview APK
+        if: ${{ github.ref == 'refs/heads/ui/miuix' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -PmiuixPreview=true --stacktrace
+
       - name: Verify and build debug APK
+        if: ${{ github.ref != 'refs/heads/ui/miuix' }}
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest standaloneJavaTests lintDebug assembleDebug --stacktrace
@@ -49,7 +56,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NovelBook-debug
+          name: ${{ github.ref == 'refs/heads/ui/miuix' && 'NovelBook-Miuix-debug' || 'NovelBook-debug' }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -79,7 +86,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: "16111833"
+          cmdline-tools-version: "17093898"
 
       - name: Install Android SDK
         run: sdkmanager "platform-tools" "platforms;android-${ANDROID_API}" "build-tools;${ANDROID_BUILD_TOOLS}"

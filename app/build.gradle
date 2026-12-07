@@ -69,7 +69,9 @@ android {
 
     buildTypes {
         debug {
-            // Giữ cùng applicationId com.novel.book.app cho debug và release.
+            if (providers.gradleProperty("miuixPreview").map { it.toBoolean() }.getOrElse(false)) {
+                applicationIdSuffix = ".miuix.ci"
+            }
         }
         release {
             debuggable = false

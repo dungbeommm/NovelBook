@@ -7,11 +7,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawWithContent
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -27,9 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,17 +77,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.TaskbarStyle
@@ -98,7 +94,6 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.PlayerMorphState
-import com.novel.book.app.presentation.motion.WaterDropTabBar
 import com.novel.book.app.presentation.motion.miniPlayerGestures
 import com.novel.book.app.presentation.motion.pressScale
 import com.novel.book.app.presentation.motion.rampF
@@ -108,10 +103,8 @@ import android.os.Build
 import com.novel.book.app.presentation.theme.LocalLiquidBackdrop
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbLiquidGlassBackdrop
-import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import kotlinx.coroutines.isActive
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -220,7 +213,6 @@ fun NbFloatingDock(
     ui: UiState,
     morph: PlayerMorphState,
     currentTab: Tab,
-    pagerOffsetProvider: () -> Float,
     isSettingsVisible: Boolean,
     onSelectTab: (Tab) -> Unit,
     onOpenEpubPicker: () -> Unit,
@@ -252,7 +244,6 @@ fun NbFloatingDock(
                 active = active,
                 hasMini = hasMini,
                 currentTab = currentTab,
-                pagerOffsetProvider = pagerOffsetProvider,
                 isSettingsVisible = isSettingsVisible,
                 uiScale = uiScale,
                 smooth = smooth,
@@ -267,7 +258,6 @@ fun NbFloatingDock(
                 active = active,
                 hasMini = hasMini,
                 currentTab = currentTab,
-                pagerOffsetProvider = pagerOffsetProvider,
                 isSettingsVisible = isSettingsVisible,
                 smooth = smooth,
                 onSelectTab = onSelectTab,
@@ -278,7 +268,7 @@ fun NbFloatingDock(
 }
 
 /* =========================================================================
-   STYLE 1: FLOATING_PILL (Linked MiniPlayer + 3-Tab WaterDropTabBar)
+   STYLE 1: FLOATING_PILL (Linked MiniPlayer + Miuix navigation)
    ========================================================================= */
 @Composable
 private fun FloatingPillDock(
@@ -288,14 +278,12 @@ private fun FloatingPillDock(
     active: Story?,
     hasMini: Boolean,
     currentTab: Tab,
-    pagerOffsetProvider: () -> Float,
     isSettingsVisible: Boolean,
     uiScale: Float,
     smooth: Boolean,
     onSelectTab: (Tab) -> Unit,
     onMiniBounds: (Rect) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val pillShape = RoundedCornerShape(32.dp)
 
     Column(
@@ -327,109 +315,41 @@ private fun FloatingPillDock(
         DockBarVisibility(visible = !isSettingsVisible, smooth = smooth) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (hasMini) Spacer(Modifier.height(8.dp))
-                val dockShape = pillShape
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .widthIn(max = 420.dp)
-                        .dockCapsuleSurface(
-                            shape = dockShape,
-                            containerColor = cs.surfaceContainerHigh,
-                            elevation = 0.dp,
-                        )
-                        .clip(dockShape),
-                ) {
-                    WaterDropTabBar(
-                        itemCount = THREE_MAIN_TABS.size,
-                        selectedIndex = THREE_MAIN_TABS.indexOfFirst { it.tab == currentTab },
-                        positionProvider = pagerOffsetProvider,
-                        blobColor = cs.secondaryContainer,
-                        blobWidth = 64.dp * uiScale,
-                        blobHeight = 34.dp * uiScale,
-                        blobTopOffset = 2.dp,
-                        blobShape = nbControlShape(50.dp),
-                        smoothAnimations = smooth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 7.dp * uiScale),
-                    ) {
-                        THREE_MAIN_TABS.forEach { item ->
-                            WaterDropTabSlot(
-                                item = item,
-                                selected = currentTab == item.tab,
-                                scale = uiScale,
-                                smooth = smooth,
-                                onClick = { onSelectTab(item.tab) },
-                            )
-                        }
-                    }
-                }
+                ReaderNavigationBar(
+                    currentTab = currentTab,
+                    onSelectTab = onSelectTab,
+                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(0.94f),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.WaterDropTabSlot(
-    item: DockTabItem,
-    selected: Boolean,
-    scale: Float,
-    smooth: Boolean,
-    onClick: () -> Unit,
+private fun ReaderNavigationBar(
+    currentTab: Tab,
+    onSelectTab: (Tab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    val fg by animateColorAsState(
-        targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "waterDropTabFg",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) cs.onSurface else cs.onSurfaceVariant,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "waterDropTabLabel",
-    )
-    val interaction = remember { MutableInteractionSource() }
-
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .selectable(
+    NavigationBar(
+        modifier = modifier.clip(RoundedCornerShape(22.dp)),
+        color = MiuixTheme.colorScheme.surfaceContainer,
+        showDivider = false,
+        defaultWindowInsetsPadding = false,
+    ) {
+        THREE_MAIN_TABS.forEach { item ->
+            val selected = currentTab == item.tab
+            NavigationBarItem(
                 selected = selected,
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Tab,
+                icon = if (selected) item.selectedIcon else item.unselectedIcon,
+                label = item.label,
                 onClick = {
                     haptics.tick()
-                    onClick()
+                    onSelectTab(item.tab)
                 },
             )
-            .padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 64.dp * scale, height = 34.dp * scale)
-                .clip(nbControlShape(50.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            DockTabIcon(
-                item = item,
-                selected = selected,
-                tint = fg,
-                iconSize = 22.dp * scale,
-                smooth = smooth,
-            )
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = labelColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -634,7 +554,6 @@ private fun PillCdDock(
     active: Story?,
     hasMini: Boolean,
     currentTab: Tab,
-    pagerOffsetProvider: () -> Float,
     isSettingsVisible: Boolean,
     smooth: Boolean,
     onSelectTab: (Tab) -> Unit,
@@ -645,8 +564,6 @@ private fun PillCdDock(
     val cdGesture = rememberMiniGestureState()
 
     val barHeight = 64.dp
-    val outerShape = CircleShape
-    val pillShape = CircleShape
 
     // Zero-recomposition CD rotation: Animatable read ONLY inside graphicsLayer { rotationZ }.
     val cdRotation = remember { Animatable(0f) }
@@ -687,97 +604,7 @@ private fun PillCdDock(
                 enter = Motion.dockSlideEnter(smooth),
                 exit = Motion.dockSlideExit(smooth),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(barHeight)
-                        .dockCapsuleSurface(
-                            shape = outerShape,
-                            containerColor = cs.surfaceContainerHigh,
-                            elevation = 0.dp,
-                        )
-                        .clip(outerShape)
-                        .padding(5.dp),
-                ) {
-                    var barWidthPx by remember { mutableIntStateOf(0) }
-                    val density = LocalDensity.current
-                    val selectedIdx = THREE_MAIN_TABS.indexOfFirst { it.tab == currentTab }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onSizeChanged { barWidthPx = it.width },
-                    ) {
-                        if (barWidthPx > 0 && selectedIdx >= 0) {
-                            val slotWidthDp = with(density) { (barWidthPx / 3f).toDp() }
-                            Box(
-                                modifier = Modifier
-                                    .width(slotWidthDp)
-                                    .fillMaxHeight()
-                                    .graphicsLayer {
-                                        val continuous = pagerOffsetProvider().coerceIn(0f, 2f)
-                                        translationX = (barWidthPx / 3f) * continuous
-                                        if (smooth) {
-                                            val frac = continuous - floor(continuous)
-                                            val arc = sin(frac * PI).toFloat().coerceIn(0f, 1f)
-                                            scaleX = 1f + 0.08f * arc
-                                            scaleY = 1f - 0.03f * arc
-                                        }
-                                    }
-                                    .background(cs.secondaryContainer, pillShape),
-                            )
-                        }
-
-                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            THREE_MAIN_TABS.forEach { item ->
-                                val selected = currentTab == item.tab
-                                val fg by animateColorAsState(
-                                    targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                                    animationSpec = Motion.effectsColor(smooth),
-                                    label = "pillCdTabFg",
-                                )
-                                val interaction = remember { MutableInteractionSource() }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(pillShape)
-                                        .selectable(
-                                            selected = selected,
-                                            interactionSource = interaction,
-                                            indication = null,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                haptics.tick()
-                                                onSelectTab(item.tab)
-                                            },
-                                        ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    DockTabIcon(
-                                        item = item,
-                                        selected = selected,
-                                        tint = fg,
-                                        iconSize = 21.dp,
-                                        scaleOnSelect = 1.07f,
-                                        smooth = smooth,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = item.label,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        lineHeight = 13.sp,
-                                        color = fg,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                ReaderNavigationBar(currentTab = currentTab, onSelectTab = onSelectTab)
             }
 
             AnimatedVisibility(
@@ -907,54 +734,6 @@ private fun PillCdDock(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DockTabIcon(
-    item: DockTabItem,
-    selected: Boolean,
-    tint: Color,
-    iconSize: Dp = 21.dp,
-    scaleOnSelect: Float = 1.09f,
-    smooth: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) scaleOnSelect else 1f,
-        animationSpec = if (smooth) Motion.TabIconSpring else snap(),
-        label = "dockIconScale",
-    )
-    val blend by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = Motion.effectsFastFloat(smooth),
-        label = "dockIconBlend",
-    )
-    Box(modifier = modifier.size(iconSize), contentAlignment = Alignment.Center) {
-        Icon(
-            imageVector = item.unselectedIcon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = 1f - blend
-                    scaleX = iconScale
-                    scaleY = iconScale
-                },
-        )
-        Icon(
-            imageVector = item.selectedIcon,
-            contentDescription = item.label,
-            tint = tint,
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = blend
-                    scaleX = iconScale
-                    scaleY = iconScale
-                },
-        )
     }
 }
 
