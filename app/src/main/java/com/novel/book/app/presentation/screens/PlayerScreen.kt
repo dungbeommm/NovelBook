@@ -1541,7 +1541,7 @@ private fun PlayerTransportRow(
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerIconPillButton(
@@ -1567,14 +1567,13 @@ private fun PlayerTransportRow(
 
         MiuixIconButton(
             onClick = vm::togglePlay,
-            backgroundColor = cs.primary,
             cornerRadius = playSize / 2,
             modifier = Modifier.size(playSize),
         ) {
             if (ui.isBuffering) {
                 CircularProgressIndicator(
                     Modifier.size(if (oversized) 34.dp else 30.dp),
-                    color = cs.onPrimary,
+                    color = cs.onSurface,
                     strokeWidth = 3.dp,
                 )
             } else {
@@ -1590,8 +1589,8 @@ private fun PlayerTransportRow(
                             playing -> "Tạm dừng"
                             else -> "Phát"
                         },
-                        tint = cs.onPrimary,
-                        modifier = Modifier.size(if (oversized) 38.dp else 34.dp),
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(if (oversized) 46.dp else 40.dp),
                     )
                 }
             }
@@ -1612,9 +1611,9 @@ private fun PlayerTransportRow(
             icon = Icons.Filled.Repeat,
             contentDescription = "Lặp",
             size = sideSize,
-            shape = nbControlShape(16.dp),
-            containerColor = if (ui.loop) cs.primaryContainer else cs.secondaryContainer,
-            contentColor = if (ui.loop) cs.onPrimaryContainer else cs.onSecondaryContainer,
+            shape = CircleShape,
+            containerColor = Color.Transparent,
+            contentColor = if (ui.loop) cs.primary else cs.onSurfaceVariant,
             onClick = vm::toggleLoop,
         )
     }
@@ -1805,13 +1804,8 @@ private fun RowScope.QuickBottomPill(
     val cs = MaterialTheme.colorScheme
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val shape = nbControlShape(17.dp)
-    val bg by animateColorAsState(
-        targetValue = if (active) cs.primaryContainer else cs.secondaryContainer,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "quickPillBg",
-    )
     val fg by animateColorAsState(
-        targetValue = if (active) cs.onPrimaryContainer else cs.onSecondaryContainer,
+        targetValue = if (active) cs.primary else cs.onSurfaceVariant,
         animationSpec = Motion.effectsColor(smooth),
         label = "quickPillFg",
     )
@@ -1820,11 +1814,6 @@ private fun RowScope.QuickBottomPill(
         modifier = Modifier
             .weight(1f)
             .heightIn(min = height)
-            .nbPillButtonSurface(
-                containerColor = bg,
-                borderColor = if (active) cs.primary.copy(alpha = 0.45f) else null,
-                shape = shape,
-            )
             .clip(shape)
             .noGrayClick(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -1833,9 +1822,9 @@ private fun RowScope.QuickBottomPill(
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(19.dp), tint = fg)
         Spacer(Modifier.height(2.dp))
-        Text(
+        MiuixText(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontSize = 11.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = fg,

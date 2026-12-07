@@ -1,8 +1,7 @@
 package com.novel.book.app.presentation.components
 import androidx.compose.ui.geometry.Size
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -12,6 +11,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +27,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,10 +44,12 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -70,9 +77,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.TaskbarStyle
@@ -100,8 +110,8 @@ import kotlin.math.roundToInt
  * so scrollable lists clear the active [TaskbarStyle] and optional mini-player.
  */
 fun dockBottomInsetDp(taskbarStyle: TaskbarStyle, hasMiniPlayer: Boolean): Int = when (taskbarStyle) {
-    TaskbarStyle.FLOATING_PILL -> if (hasMiniPlayer) 192 else 104
-    TaskbarStyle.PILL_CD -> 100
+    TaskbarStyle.FLOATING_PILL -> if (hasMiniPlayer) 156 else 78
+    TaskbarStyle.PILL_CD -> 90
 }
 
 @Immutable
@@ -115,7 +125,9 @@ private data class DockTabItem(
 private val TAB_HOME = DockTabItem(Tab.HOME, "Trang chủ", Icons.Filled.Home, Icons.Outlined.Home)
 private val TAB_LIBRARY = DockTabItem(Tab.LIBRARY, "Thư viện", Icons.Filled.LibraryBooks, Icons.Outlined.LibraryBooks)
 private val TAB_SEARCH = DockTabItem(Tab.SEARCH, "Tìm kiếm", Icons.Filled.Search, Icons.Outlined.Search)
+private val TAB_SETTINGS = DockTabItem(Tab.SETTINGS, "Cài đặt", Icons.Filled.Settings, Icons.Outlined.Settings)
 private val THREE_MAIN_TABS = listOf(TAB_HOME, TAB_LIBRARY, TAB_SEARCH)
+private val FLOATING_TABS = THREE_MAIN_TABS + TAB_SETTINGS
 
 /** Uses the reader backdrop when blur is enabled or a solid surface otherwise. */
 @Composable
@@ -176,7 +188,6 @@ fun NbFloatingDock(
                 active = active,
                 hasMini = hasMini,
                 currentTab = currentTab,
-                isSettingsVisible = isSettingsVisible,
                 uiScale = uiScale,
                 smooth = smooth,
                 onSelectTab = onSelectTab,
@@ -210,7 +221,6 @@ private fun FloatingPillDock(
     active: Story?,
     hasMini: Boolean,
     currentTab: Tab,
-    isSettingsVisible: Boolean,
     uiScale: Float,
     smooth: Boolean,
     onSelectTab: (Tab) -> Unit,
@@ -222,7 +232,7 @@ private fun FloatingPillDock(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(top = 12.dp, bottom = 10.dp),
+            .padding(top = 8.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AnimatedVisibility(
@@ -244,55 +254,93 @@ private fun FloatingPillDock(
             }
         }
 
-        DockBarVisibility(visible = !isSettingsVisible, smooth = smooth) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasMini) Spacer(Modifier.height(6.dp))
-                ReaderNavigationBar(
-                    currentTab = currentTab,
-                    onSelectTab = onSelectTab,
-                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(0.94f),
-                )
-            }
-        }
+        if (hasMini) Spacer(Modifier.height(5.dp))
+        ReaderNavigationBar(
+            currentTab = currentTab,
+            tabs = FLOATING_TABS,
+            smooth = smooth,
+            onSelectTab = onSelectTab,
+            modifier = Modifier.padding(horizontal = 18.dp).widthIn(max = 356.dp).fillMaxWidth(),
+        )
     }
 }
 
 @Composable
 private fun ReaderNavigationBar(
     currentTab: Tab,
+    tabs: List<DockTabItem>,
+    smooth: Boolean,
     onSelectTab: (Tab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     val colors = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
-    NavigationBar(
+    val dark = LocalUiStyleConfig.current.isDark
+    val shape = CircleShape
+    val selectedIndex = tabs.indexOfFirst { it.tab == currentTab }.coerceAtLeast(0)
+    val selectionPosition = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = if (smooth) Motion.SelectionSpring else snap(),
+        label = "navigationSelection",
+    )
+    BoxWithConstraints(
         modifier = modifier
+            .height(54.dp)
+            .shadow(7.dp, shape, clip = false)
             .dockCapsuleSurface(shape, colors.surfaceContainer)
-            .border(1.dp, colors.dividerLine.copy(alpha = 0.38f), shape)
+            .border(1.dp, colors.dividerLine.copy(alpha = if (dark) 0.62f else 0.28f), shape)
             .clip(shape)
-            .padding(horizontal = 5.dp, vertical = 3.dp),
-        color = Color.Transparent,
-        showDivider = false,
-        defaultWindowInsetsPadding = false,
+            .padding(3.dp)
+            .selectableGroup(),
     ) {
-        THREE_MAIN_TABS.forEach { item ->
-            val selected = currentTab == item.tab
-            NavigationBarItem(
-                selected = selected,
-                modifier = Modifier
-                    .padding(horizontal = 2.dp)
-                    .background(
-                        if (selected) colors.primary.copy(alpha = 0.13f) else Color.Transparent,
-                        RoundedCornerShape(24.dp),
-                    ),
-                icon = if (selected) item.selectedIcon else item.unselectedIcon,
-                label = item.label,
-                onClick = {
-                    haptics.tick()
-                    onSelectTab(item.tab)
-                },
-            )
+        val slotWidth = maxWidth / tabs.size
+        Box(
+            Modifier
+                .offset { IntOffset((slotWidth.toPx() * selectionPosition.value).roundToInt(), 0) }
+                .width(slotWidth)
+                .height(48.dp)
+                .padding(horizontal = 2.dp, vertical = 2.dp)
+                .background(colors.onSurfaceContainer.copy(alpha = if (dark) 0.16f else 0.075f), shape),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            tabs.forEach { item ->
+                val selected = currentTab == item.tab
+                val tint = colors.onSurfaceContainer.copy(alpha = if (selected) 1f else 0.65f)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(shape)
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!selected) {
+                                    haptics.tick()
+                                    onSelectTab(item.tab)
+                                }
+                            },
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MiuixIcon(
+                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    MiuixText(
+                        text = item.label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -410,14 +458,14 @@ private fun LinkedFullMiniPlayer(
                 MiuixIconButton(
                     onClick = vm::togglePlay,
                     modifier = Modifier.size(46.dp),
-                    backgroundColor = cs.primary.copy(alpha = 0.13f),
+                    backgroundColor = cs.onSurfaceContainer.copy(alpha = 0.065f),
                     cornerRadius = 17.dp,
                 ) {
                     if (ui.isBuffering) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
-                            color = cs.primary,
+                            color = cs.onSurfaceContainer,
                         )
                     } else {
                         AnimatedContent(
@@ -428,8 +476,8 @@ private fun LinkedFullMiniPlayer(
                             Icon(
                                 if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 if (playing) "Tạm dừng" else "Phát",
-                                tint = cs.primary,
-                                modifier = Modifier.size(26.dp),
+                                tint = cs.onSurfaceContainer,
+                                modifier = Modifier.size(25.dp),
                             )
                         }
                     }
@@ -517,7 +565,12 @@ private fun PillCdDock(
                 enter = Motion.dockSlideEnter(smooth),
                 exit = Motion.dockSlideExit(smooth),
             ) {
-                ReaderNavigationBar(currentTab = currentTab, onSelectTab = onSelectTab)
+                ReaderNavigationBar(
+                    currentTab = currentTab,
+                    tabs = THREE_MAIN_TABS,
+                    smooth = smooth,
+                    onSelectTab = onSelectTab,
+                )
             }
 
             AnimatedVisibility(
@@ -646,21 +699,6 @@ private fun PillCdDock(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DockBarVisibility(
-    visible: Boolean,
-    smooth: Boolean,
-    content: @Composable () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = Motion.dockSlideEnter(smooth),
-        exit = Motion.dockSlideExit(smooth),
-    ) {
-        content()
     }
 }
 

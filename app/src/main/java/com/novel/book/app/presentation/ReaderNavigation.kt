@@ -115,7 +115,11 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     }
     val bottomBarInset = dockBottomInsetDp(ui.taskbarStyle, hasMini).dp
     val settingsOpen = contentUi.currentTab == Tab.SETTINGS
-    val settingsBottomInset = (if (hasMini) 88.dp else 0.dp) * uiScale
+    val settingsBottomInset = if (ui.taskbarStyle == TaskbarStyle.FLOATING_PILL) {
+        bottomBarInset
+    } else {
+        (if (hasMini) 88.dp else 0.dp) * uiScale
+    }
 
     val tabStateHolder = rememberSaveableStateHolder()
     var lastMainTab by remember {
@@ -138,7 +142,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         vm.setTab(tab)
     }
 
-    val visualDockTab = activeMainTab
+    val visualDockTab = if (settingsOpen) Tab.SETTINGS else activeMainTab
 
     BackHandler(
         enabled = ui.isPlayerOpen ||
