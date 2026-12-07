@@ -1,14 +1,9 @@
 package com.novel.book.app.presentation.components
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.draw.drawWithCache
-import kotlin.math.sin
-import kotlin.math.PI
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.draw.drawWithContent
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 import androidx.compose.animation.AnimatedContent
@@ -16,14 +11,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,7 +46,6 @@ import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,12 +53,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -128,17 +116,12 @@ private val TAB_HOME = DockTabItem(Tab.HOME, "Trang chủ", Icons.Filled.Home, I
 private val TAB_LIBRARY = DockTabItem(Tab.LIBRARY, "Thư viện", Icons.Filled.LibraryBooks, Icons.Outlined.LibraryBooks)
 private val TAB_SEARCH = DockTabItem(Tab.SEARCH, "Tìm kiếm", Icons.Filled.Search, Icons.Outlined.Search)
 private val THREE_MAIN_TABS = listOf(TAB_HOME, TAB_LIBRARY, TAB_SEARCH)
-private val MINI_EQ_OFFSETS = floatArrayOf(0f, 1.9f, 3.6f)
 
-/**
- * Clean, opaque M3 Expressive floating dock surface with crisp elevation shadow and
- * subtle hairline border — eliminates muddy text/cover bleed-through behind the bar.
- */
+/** Uses the reader backdrop when blur is enabled or a solid surface otherwise. */
 @Composable
 private fun Modifier.dockCapsuleSurface(
     shape: Shape,
     containerColor: Color,
-    elevation: Dp = 0.dp,
 ): Modifier {
     val config = LocalUiStyleConfig.current
     val backdrop = LocalLiquidBackdrop.current
@@ -155,58 +138,7 @@ private fun Modifier.dockCapsuleSurface(
     }
 }
 
-/**
- * Subtle liquid-glass specular sheen gliding along the top edge above the active tab.
- * Read strictly in draw-phase (`drawWithContent`) for 0 recompositions at 120 Hz.
- */
-@Composable
-private fun Modifier.specularTabTopSheen(
-    itemCount: Int,
-    positionProvider: () -> Float,
-    enabled: Boolean,
-): Modifier {
-    val config = LocalUiStyleConfig.current
-    val backdrop = LocalLiquidBackdrop.current
-    val hasBlur = enabled && backdrop != null && config.appBlurDp > 0 && Build.VERSION.SDK_INT >= 31
-    if (!hasBlur || itemCount <= 0) return this
-    val sheenColor = if (config.isDark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.82f)
-    return this.drawWithCache {
-        val w = size.width
-        val span = if (w > 0f) (w / itemCount) * 0.72f else 1f
-        val yPx = 1.dp.toPx()
-        val strokePx = 1.5.dp.toPx()
-        val sheenBrush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, sheenColor, Color.Transparent),
-            startX = 0f,
-            endX = span,
-        )
-        onDrawWithContent {
-            drawContent()
-            if (w > 0f) {
-                val pos = positionProvider().coerceIn(0f, (itemCount - 1).toFloat())
-                val centerX = w * (pos + 0.5f) / itemCount
-                translate(left = centerX - span / 2f) {
-                    drawLine(
-                        brush = sheenBrush,
-                        start = Offset(0f, yPx),
-                        end = Offset(span, yPx),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Unified adaptive bottom navigation dock & mini-player supporting [TaskbarStyle.FLOATING_PILL]
- * and [TaskbarStyle.PILL_CD] with:
- *  - Soft bottom atmospheric scrim so scrolling content never clashes behind the dock
- *  - Clean opaque M3 Expressive capsule surfaces (zero muddy bleed-through)
- *  - Zero-recomposition 120 Hz indicator & CD rotation
- *  - Direct 1:1 [PlayerMorphState] interactive drag-to-expand gestures
- */
+/** Floating Miuix navigation with mini-player or rotating-cover controls. */
 @Composable
 fun NbFloatingDock(
     vm: PlayerViewModel,
@@ -284,7 +216,7 @@ private fun FloatingPillDock(
     onSelectTab: (Tab) -> Unit,
     onMiniBounds: (Rect) -> Unit,
 ) {
-    val pillShape = RoundedCornerShape(32.dp)
+    val pillShape = RoundedCornerShape(22.dp)
 
     Column(
         modifier = Modifier
@@ -314,11 +246,11 @@ private fun FloatingPillDock(
 
         DockBarVisibility(visible = !isSettingsVisible, smooth = smooth) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasMini) Spacer(Modifier.height(8.dp))
+                if (hasMini) Spacer(Modifier.height(6.dp))
                 ReaderNavigationBar(
                     currentTab = currentTab,
                     onSelectTab = onSelectTab,
-                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(0.94f),
+                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(0.94f),
                 )
             }
         }
@@ -332,9 +264,15 @@ private fun ReaderNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val colors = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
     NavigationBar(
-        modifier = modifier.clip(RoundedCornerShape(22.dp)),
-        color = MiuixTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .dockCapsuleSurface(shape, colors.surfaceContainer)
+            .border(1.dp, colors.dividerLine.copy(alpha = 0.38f), shape)
+            .clip(shape)
+            .padding(horizontal = 5.dp, vertical = 3.dp),
+        color = Color.Transparent,
         showDivider = false,
         defaultWindowInsetsPadding = false,
     ) {
@@ -342,6 +280,12 @@ private fun ReaderNavigationBar(
             val selected = currentTab == item.tab
             NavigationBarItem(
                 selected = selected,
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .background(
+                        if (selected) colors.primary.copy(alpha = 0.13f) else Color.Transparent,
+                        RoundedCornerShape(24.dp),
+                    ),
                 icon = if (selected) item.selectedIcon else item.unselectedIcon,
                 label = item.label,
                 onClick = {
@@ -364,13 +308,13 @@ private fun LinkedFullMiniPlayer(
     smooth: Boolean,
     onMiniBounds: (Rect) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val gesture = rememberMiniGestureState()
 
     Box(
         modifier = Modifier
-            .fillMaxWidth(0.88f)
-            .widthIn(max = 420.dp)
+            .widthIn(max = 440.dp)
+            .fillMaxWidth(0.94f)
             .padding(top = 4.dp)
             .onGloballyPositioned {
                 if (morph.progress < 0.02f &&
@@ -404,55 +348,36 @@ private fun LinkedFullMiniPlayer(
             )
             .dockCapsuleSurface(
                 shape = shape,
-                containerColor = cs.surfaceContainerHigh,
-                elevation = 10.dp,
+                containerColor = cs.surfaceContainer,
             )
+            .border(1.dp, cs.dividerLine.copy(alpha = 0.38f), shape)
             .clip(shape),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .noGrayClick { vm.openPlayer(story) }
-                .padding(horizontal = 10.dp, vertical = 9.dp * scale),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().noGrayClick { vm.openPlayer(story) },
         ) {
-            Box(Modifier.size(56.dp * scale), contentAlignment = Alignment.Center) {
-                LiveCircularProgressRing(vm, cs.surfaceVariant, cs.primary, strokeWidth = 3.5.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 CoverArt(
-                    colorHex = story.color,
-                    imageUrl = story.coverUrl,
-                    modifier = Modifier.size(46.dp * scale),
-                    corner = Radii.xs,
-                    sizeHintPx = 160,
-                    fallbackKey = story.id,
-                    shape = CircleShape,
+                    story = story,
+                    modifier = Modifier.size(44.dp * scale),
+                    corner = 11.dp,
+                    sizeHintPx = 128,
                 )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = story.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val chapterLabel = ui.chapterTitle.ifBlank {
-                    "Chương ${ui.chapterNumber}" + if (story.totalChapters > 0) "/${story.totalChapters}" else ""
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    MiniEqualizerBars(
-                        isPlaying = ui.isPlaying,
-                        color = if (ui.isPlaying) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.45f),
-                        smooth = smooth,
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    MiuixText(
+                        text = story.title,
+                        style = MiuixTheme.textStyles.headline2,
+                        color = cs.onSurfaceContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    val chapterLabel = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }
                     AnimatedContent(
                         targetState = chapterLabel,
-                        modifier = Modifier.weight(1f),
                         transitionSpec = {
                             ContentTransform(
                                 Motion.overlayScaleFadeEnter(smooth),
@@ -461,83 +386,71 @@ private fun LinkedFullMiniPlayer(
                         },
                         label = "linkedMiniChapter",
                     ) { label ->
-                        Text(
+                        MiuixText(
                             text = label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-            }
-            IconButton(
-                onClick = { vm.prevChapter() },
-                enabled = ui.playback.hasPrevious,
-                modifier = Modifier.size(40.dp * scale),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.FastRewind,
-                    contentDescription = "Chương trước",
-                    tint = if (ui.playback.hasPrevious) cs.onSurface else cs.onSurface.copy(alpha = 0.35f),
-                    modifier = Modifier.size(24.dp * scale),
-                )
-            }
-            Spacer(Modifier.width(2.dp))
-            val miniPlayCorner by animateDpAsState(
-                targetValue = if (ui.isPlaying) 16.dp * scale else 25.dp * scale,
-                animationSpec = if (smooth) Motion.ExpressiveBounceDp else snap(),
-                label = "miniPlayCornerMorph",
-            )
-            val playShape = RoundedCornerShape(miniPlayCorner)
-            val playInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .size(50.dp * scale)
-                    .pressScale(playInteraction, down = 0.93f)
-                    .nbPillButtonSurface(containerColor = cs.primary, shape = playShape)
-                    .clip(playShape)
-                    .selectable(
-                        selected = ui.isPlaying,
-                        interactionSource = playInteraction,
-                        indication = null,
-                        onClick = { vm.togglePlay() },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (ui.isBuffering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = cs.onPrimary,
+                MiuixIconButton(
+                    onClick = vm::prevChapter,
+                    enabled = ui.playback.hasPrevious,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.FastRewind,
+                        "Chương trước",
+                        tint = if (ui.playback.hasPrevious) cs.onSurfaceContainer else cs.disabledOnSurface,
+                        modifier = Modifier.size(20.dp),
                     )
-                } else {
-                    AnimatedContent(
-                        targetState = ui.isPlaying,
-                        transitionSpec = { Motion.playPauseIconTransition(smooth) },
-                        label = "linkedMiniPlayIcon",
-                    ) { playing ->
-                        Icon(
-                            imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (playing) "Tạm dừng" else "Phát",
-                            tint = cs.onPrimary,
-                            modifier = Modifier.size(26.dp * scale),
+                }
+                MiuixIconButton(
+                    onClick = vm::togglePlay,
+                    modifier = Modifier.size(46.dp),
+                    backgroundColor = cs.primary.copy(alpha = 0.13f),
+                    cornerRadius = 17.dp,
+                ) {
+                    if (ui.isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = cs.primary,
                         )
+                    } else {
+                        AnimatedContent(
+                            targetState = ui.isPlaying,
+                            transitionSpec = { Motion.playPauseIconTransition(smooth) },
+                            label = "linkedMiniPlayIcon",
+                        ) { playing ->
+                            Icon(
+                                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (playing) "Tạm dừng" else "Phát",
+                                tint = cs.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
                     }
                 }
+                MiuixIconButton(
+                    onClick = vm::nextChapter,
+                    enabled = ui.playback.hasNext,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.FastForward,
+                        "Chương sau",
+                        tint = if (ui.playback.hasNext) cs.onSurfaceContainer else cs.disabledOnSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-            Spacer(Modifier.width(2.dp))
-            IconButton(
-                onClick = { vm.nextChapter() },
-                enabled = ui.playback.hasNext,
-                modifier = Modifier.size(40.dp * scale),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.FastForward,
-                    contentDescription = "Chương sau",
-                    tint = if (ui.playback.hasNext) cs.onSurface else cs.onSurface.copy(alpha = 0.35f),
-                    modifier = Modifier.size(24.dp * scale),
-                )
+            val progress by vm.progressUi.collectAsStateSafe()
+            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+                drawRect(cs.primary.copy(alpha = 0.14f))
+                drawRect(cs.primary, size = Size(size.width * progress.progress.coerceIn(0f, 1f), size.height))
             }
         }
     }
@@ -652,7 +565,6 @@ private fun PillCdDock(
                         .dockCapsuleSurface(
                             shape = cdShape,
                             containerColor = cs.surfaceContainerHigh,
-                            elevation = 10.dp,
                         )
                         .clip(cdShape)
                         .noGrayClick {
@@ -781,70 +693,6 @@ private fun LiveCircularProgressRing(
                 sweepAngle = 360f * progress,
                 useCenter = false,
                 style = stroke,
-            )
-        }
-    }
-}
-
-/**
- * Ultra-compact 3-bar live equalizer drawn strictly in draw-phase (0 recompositions/frame).
- * Smoothly settles into 3 resting dots when paused or reduced-motion is enabled.
- */
-@Composable
-private fun MiniEqualizerBars(
-    isPlaying: Boolean,
-    color: Color,
-    smooth: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val phase = remember { Animatable(0f) }
-    val energy by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = Motion.effectsFloat(smooth),
-        label = "miniEqEnergy",
-    )
-    LaunchedEffect(isPlaying, smooth) {
-        if (!isPlaying || !smooth) {
-            phase.stop()
-            return@LaunchedEffect
-        }
-        val twoPi = (2.0 * PI).toFloat()
-        while (isActive) {
-            val current = phase.value % twoPi
-            phase.snapTo(current)
-            val remaining = ((twoPi - current) / twoPi).coerceIn(0.01f, 1f)
-            val durationMs = (1_100f * remaining).roundToInt().coerceAtLeast(24)
-            phase.animateTo(
-                targetValue = twoPi,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            phase.snapTo(0f)
-        }
-    }
-
-    Canvas(modifier.size(width = 13.dp, height = 11.dp)) {
-        val barCount = 3
-        val gap = 2.dp.toPx()
-        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(1.5f)
-        val radius = CornerRadius(barW / 2f)
-        val minH = barW
-        val maxH = size.height
-        val t = phase.value
-        val offsets = MINI_EQ_OFFSETS
-
-        for (i in 0 until barCount) {
-            val wave = if (smooth) {
-                (0.5f + 0.5f * sin(t + offsets[i]))
-            } else {
-                if (i == 1) 0.9f else 0.55f
-            }
-            val barH = minH + (maxH - minH) * (0.22f + 0.78f * wave) * energy
-            val x = i * (barW + gap)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, size.height - barH),
-                size = Size(barW, barH),
-                cornerRadius = radius,
             )
         }
     }

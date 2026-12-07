@@ -1,7 +1,10 @@
 package com.novel.book.app.presentation.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,11 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
@@ -33,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,7 +67,6 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -80,6 +84,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             ?: vm.allStories().firstOrNull()
             ?: placeholderStory
     }
+    val hasStory = continuation.id != placeholderStory.id
     val explore = remember(ui.historyItems, ui.libraryItems) { vm.allStories() }
     val trending = remember(explore) { vm.trendingStories().take(3) }
     @Suppress("DEPRECATION")
@@ -122,24 +127,20 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 }
             }
 
-            item(key = "add_story", contentType = "action") {
-                Spacer(Modifier.height(if (clipboardLink == null) 24.dp else 12.dp))
-                AddStoryCard(onClick = vm::openPaste)
+            if (hasStory) {
+                item(key = "continue_listening", contentType = "hero") {
+                    SectionHeader("Tiếp tục nghe")
+                    ContinueListeningCard(
+                        story = continuation,
+                        onOpenDetail = { vm.openStoryDetail(continuation) },
+                        onClick = { vm.openPlayer(continuation) },
+                    )
+                }
             }
 
-            item(key = "continue_listening", contentType = "hero") {
-                SectionHeader("Tiếp tục nghe")
-                ContinueListeningCard(
-                    story = continuation,
-                    onOpenDetail = {
-                        if (continuation.id == placeholderStory.id) vm.openPaste()
-                        else vm.openStoryDetail(continuation)
-                    },
-                    onClick = {
-                        if (continuation.id == placeholderStory.id) vm.openPaste()
-                        else vm.openPlayer(continuation)
-                    },
-                )
+            item(key = "add_story", contentType = "action") {
+                Spacer(Modifier.height(if (hasStory || clipboardLink != null) 12.dp else 24.dp))
+                AddStoryCard(onClick = vm::openPaste)
             }
 
             if (explore.isNotEmpty()) {
@@ -156,7 +157,10 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
+                    val shelfState = rememberLazyListState()
                     LazyRow(
+                        state = shelfState,
+                        flingBehavior = rememberSnapFlingBehavior(shelfState, SnapPosition.Start),
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(end = 4.dp),
@@ -258,11 +262,11 @@ private fun HomeHeader(onSettings: () -> Unit) {
                 tint = cs.onPrimaryContainer,
             )
         }
-        Spacer(Modifier.width(13.dp))
         Text(
             stringResource(R.string.app_name),
             modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.title2,
+            style = MiuixTheme.textStyles.headline1,
+            textAlign = TextAlign.Center,
             color = cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -281,11 +285,10 @@ private fun HomeHeader(onSettings: () -> Unit) {
 @Composable
 private fun AddStoryCard(onClick: () -> Unit) {
     val cs = MiuixTheme.colorScheme
-    val contentColor = cs.onPrimary
+    val contentColor = cs.onSurfaceContainer
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(18.dp),
-        colors = CardDefaults.defaultColors(color = cs.primary, contentColor = contentColor),
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +296,7 @@ private fun AddStoryCard(onClick: () -> Unit) {
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(contentColor.copy(alpha = 0.10f)),
+                    .background(cs.primary.copy(alpha = 0.11f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -325,94 +328,82 @@ private fun AddStoryCard(onClick: () -> Unit) {
 @Composable
 private fun ContinueListeningCard(
     story: Story,
-    onOpenDetail: () -> Unit = {},
+    onOpenDetail: () -> Unit,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val isEmpty = story.id == placeholderStory.id
-    val coverCorner = rememberCoverCornerDp().coerceAtMost(20.dp)
-    val progress = if (isEmpty) 0f else story.progress.coerceIn(0f, 1f)
-
-    val smoothAnim = LocalUiStyleConfig.current.smoothAnimations
+    val chapter = "Chương ${story.currentChapter}" +
+        if (story.totalChapters > 0) "/${story.totalChapters}" else ""
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    val coverShape = RoundedCornerShape(15.dp)
     Card(
-        modifier = Modifier.fillMaxWidth()
-            .animateContentSize(animationSpec = Motion.spatialSize(smoothAnim)),
-        insideMargin = PaddingValues(14.dp),
-        onClick = if (isEmpty) onClick else onOpenDetail,
+        modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = Motion.spatialSize(smooth)),
+        insideMargin = PaddingValues(10.dp),
+        onClick = onOpenDetail,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(1.78f).clip(coverShape),
+            contentAlignment = Alignment.BottomStart,
+        ) {
             CoverArt(
                 story = story,
-                corner = coverCorner,
-                modifier = Modifier.width(96.dp).height(122.dp),
-                showProgressBar = false,
-                sizeHintPx = 256,
+                modifier = Modifier.matchParentSize(),
+                shape = coverShape,
+                sizeHintPx = 480,
             )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.Headphones,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = cs.primary,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (isEmpty) "BẮT ĐẦU" else "ĐANG NGHE",
-                        style = MiuixTheme.textStyles.footnote1.copy(letterSpacing = 0.8.sp),
-                        color = cs.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.36f to Color.Black.copy(alpha = 0.12f),
+                        0.72f to Color.Black.copy(alpha = 0.74f),
+                        1f to Color.Black.copy(alpha = 0.90f),
+                    ),
+                ),
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text(
                     story.title,
-                    style = MiuixTheme.textStyles.title4.copy(
-                        fontSize = 20.sp,
-                        lineHeight = 25.sp,
-                    ),
-                    color = cs.onSurface,
+                    style = MiuixTheme.textStyles.title4,
+                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (isEmpty) {
-                        "Dán liên kết truyện đầu tiên"
-                    } else {
-                        "Chương ${story.currentChapter}${story.totalChapters.takeIf { it > 0 }?.let { "/$it" }.orEmpty()}"
-                    },
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(14.dp))
-                if (!isEmpty) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        progress = progress,
-                        height = 5.dp,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onClick,
-                    minWidth = 0.dp,
-                    minHeight = 40.dp,
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = cs.onPrimary)
-                    Spacer(Modifier.width(5.dp))
+                if (story.author.isNotBlank()) {
                     Text(
-                        if (isEmpty) "Thêm truyện" else "Nghe tiếp",
-                        style = MiuixTheme.textStyles.button,
-                        color = cs.onPrimary,
+                        story.author,
+                        style = MiuixTheme.textStyles.body2,
+                        color = Color.White.copy(alpha = 0.90f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 10.dp, end = 2.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(chapter, color = cs.onSurfaceContainer, style = MiuixTheme.textStyles.body2)
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    progress = story.progress.coerceIn(0f, 1f),
+                    height = 4.dp,
+                )
+            }
+            Button(
+                onClick = onClick,
+                minWidth = 0.dp,
+                minHeight = 44.dp,
+                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = cs.onPrimary)
+                Spacer(Modifier.width(5.dp))
+                Text("Nghe tiếp", style = MiuixTheme.textStyles.button, color = cs.onPrimary)
             }
         }
     }
@@ -426,30 +417,35 @@ private fun ExploreCard(
 ) {
     val cs = MiuixTheme.colorScheme
     val coverCorner = rememberCoverCornerDp()
-    Column(
-        modifier = Modifier
-            .width(144.dp)
-            .noGrayClick(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Card(
+        modifier = Modifier.width(148.dp),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(6.dp),
+        onClick = onClick,
     ) {
         CoverArt(
             story = story,
-            corner = coverCorner,
-            modifier = Modifier.width(144.dp).height(184.dp),
+            corner = coverCorner.coerceAtMost(12.dp),
+            modifier = Modifier.fillMaxWidth().height(174.dp),
             showProgressBar = showProgressBar,
             sizeHintPx = 320,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            story.title,
-            style = MiuixTheme.textStyles.headline2,
-            color = cs.onSurface,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
+            Text(
+                story.title,
+                style = MiuixTheme.textStyles.headline2,
+                color = cs.onSurfaceContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                recentMetaLabel(story),
+                style = MiuixTheme.textStyles.footnote2,
+                color = cs.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

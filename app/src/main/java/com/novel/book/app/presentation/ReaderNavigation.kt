@@ -56,6 +56,7 @@ import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.novel.book.app.model.Tab
+import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
@@ -78,6 +79,7 @@ import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.theme.LocalLiquidBackdrop
 import com.novel.book.app.presentation.theme.nbAppBackground
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Thứ tự tab chính — hằng số ở cấp file, không cấp phát lại mỗi lần recompose. */
 private val MAIN_TABS = listOf(Tab.HOME, Tab.LIBRARY, Tab.SEARCH)
@@ -291,11 +293,12 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         derivedStateOf { ui.isPlayerOpen || morph.dragging || morph.progress > 0.002f }
     }
     if (ui.activeStory != null) {
+        val isMiniPlayer = ui.taskbarStyle == TaskbarStyle.FLOATING_PILL
         PlayerMorphHost(
             state = morph,
             surfaceColor = cs.surface,
-            collapsedColor = cs.surfaceContainerHigh,
-            collapsedCorner = 34f,
+            collapsedColor = if (isMiniPlayer) MiuixTheme.colorScheme.surfaceContainer else cs.surfaceContainerHigh,
+            collapsedCorner = if (isMiniPlayer) 22f else 34f,
             collapsedShadow = 0f,
             onCollapse = { vm.closePlayer() },
         ) {

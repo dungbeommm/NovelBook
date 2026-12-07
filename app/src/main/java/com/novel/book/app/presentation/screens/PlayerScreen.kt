@@ -19,6 +19,7 @@ import android.content.ClipboardManager
 import android.content.ClipData
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -78,8 +79,6 @@ import androidx.compose.material.icons.outlined.Subject
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -134,7 +133,6 @@ import com.novel.book.app.presentation.components.WaveSeekBar
 import com.novel.book.app.presentation.components.noGrayClick
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import com.novel.book.app.presentation.motion.pressScale
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -375,6 +373,14 @@ private fun CoverLayoutPlayerView(
 
         PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
 
+        TitleAndQuickVoicesRow(
+            chapterName = chapterName,
+            supporting = supporting,
+            prefetchStatus = if (isClassicMinimal) "" else ui.prefetchStatus,
+            onOpenVoice = { vm.openSheet("voice") },
+            onOpenAudio = { vm.openSheet("audio") },
+        )
+
         if (isTightViewport) {
             Box(
                 modifier = Modifier
@@ -415,14 +421,6 @@ private fun CoverLayoutPlayerView(
                 )
             }
         }
-
-        TitleAndQuickVoicesRow(
-            chapterName = chapterName,
-            supporting = supporting,
-            prefetchStatus = if (isClassicMinimal) "" else ui.prefetchStatus,
-            onOpenVoice = { vm.openSheet("voice") },
-            onOpenAudio = { vm.openSheet("audio") },
-        )
 
         if (isNight && (ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF)) {
             NightSleepActiveBanner(
@@ -1356,25 +1354,25 @@ private fun TitleAndQuickVoicesRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
+            MiuixText(
                 chapterName,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            MiuixText(
                 supporting,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.body2,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!prefetchStatus.isNullOrBlank()) {
-                Text(
+                MiuixText(
                     text = prefetchStatus,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = cs.onSurfaceVariant.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1536,9 +1534,9 @@ private fun PlayerTransportRow(
         else -> 56.dp
     }
     val playSize = when {
-        oversized -> 92.dp
-        compact -> 72.dp
-        else -> 84.dp
+        oversized -> 84.dp
+        compact -> 68.dp
+        else -> 74.dp
     }
 
     Row(
@@ -1550,7 +1548,9 @@ private fun PlayerTransportRow(
             icon = Icons.Filled.Replay,
             contentDescription = "Nghe lại",
             size = sideSize,
-            shape = nbControlShape(16.dp),
+            shape = CircleShape,
+            containerColor = Color.Transparent,
+            contentColor = cs.onSurface,
             onClick = vm::replay,
         )
         PlayerIconPillButton(
@@ -1558,29 +1558,18 @@ private fun PlayerTransportRow(
             contentDescription = "Chương trước",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
-            shape = nbControlShape(16.dp),
+            shape = CircleShape,
+            containerColor = Color.Transparent,
+            contentColor = cs.onSurface,
             enabled = ui.playback.hasPrevious,
             onClick = vm::prevChapter,
         )
 
-        val playInteraction = remember { MutableInteractionSource() }
-        val playCorner by animateDpAsState(
-            targetValue = if (ui.isPlaying) 22.dp else playSize / 2,
-            animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounceDp else snap(),
-            label = "mainPlayCornerMorph",
-        )
-        val playShape = RoundedCornerShape(playCorner)
-        FloatingActionButton(
+        MiuixIconButton(
             onClick = vm::togglePlay,
-            interactionSource = playInteraction,
-            containerColor = cs.primary,
-            contentColor = cs.onPrimary,
-            shape = playShape,
-            elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-            modifier = Modifier
-                .size(playSize)
-                .pressScale(playInteraction, down = 0.92f)
-                .nbPillButtonSurface(containerColor = cs.primary, shape = playShape),
+            backgroundColor = cs.primary,
+            cornerRadius = playSize / 2,
+            modifier = Modifier.size(playSize),
         ) {
             if (ui.isBuffering) {
                 CircularProgressIndicator(
@@ -1601,6 +1590,7 @@ private fun PlayerTransportRow(
                             playing -> "Tạm dừng"
                             else -> "Phát"
                         },
+                        tint = cs.onPrimary,
                         modifier = Modifier.size(if (oversized) 38.dp else 34.dp),
                     )
                 }
@@ -1612,7 +1602,9 @@ private fun PlayerTransportRow(
             contentDescription = "Chương sau",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
-            shape = nbControlShape(16.dp),
+            shape = CircleShape,
+            containerColor = Color.Transparent,
+            contentColor = cs.onSurface,
             enabled = ui.playback.hasNext,
             onClick = vm::nextChapter,
         )
