@@ -32,47 +32,34 @@ internal object NovelBookDexProfileResolver {
     private val KNOWN_ENGINE_NAMES = setOf("PIPER", "VIFAST", "VIENEU", "VIENEU_NANO", "SUPERTONIC", "KORVA")
     private val REQUIRED_GENDER_NAMES = setOf("MALE", "FEMALE", "MULTI")
 
-    private val PROFILE_VBOOK_127 = DexProfile(
-        label = "vBook 1.2.7",
-        engineEnum = "ap",
-        genderEnum = "em",
-        metadataClass = "km",
-        pathFactoryClass = "dv0",
-        pathFactoryMethod = "h",
-        engineFactoryClass = "use",
-        engineFactoryMethod = "h",
-        emptyContextClass = "g36",
+    private val PROFILE_VBOOK_134 = DexProfile(
+        label = "vBook 1.3.4",
+        engineEnum = "yp",
+        genderEnum = "bn",
+        metadataClass = "hn",
+        pathFactoryClass = "ly0",
+        pathFactoryMethod = "e",
+        engineFactoryClass = "hmd",
+        engineFactoryMethod = "m",
+        emptyContextClass = "ec6",
         emptyContextField = "a",
-        suspendedClass = "oz3",
+        suspendedClass = "m44",
         suspendedField = "a",
-        baseContinuation = "Lev3;",
-        contextHolders = listOf("q21" to "m"),
-        failureClass = "wre",
-        failureField = "a",
-    )
-
-    private val PROFILE_VBOOK_132 = DexProfile(
-        label = "vBook 1.3.2",
-        engineEnum = "cp",
-        genderEnum = "fm",
-        metadataClass = "lm",
-        pathFactoryClass = "gv0",
-        pathFactoryMethod = "h",
-        engineFactoryClass = "amd",
-        engineFactoryMethod = "z",
-        emptyContextClass = "o46",
-        emptyContextField = "a",
-        suspendedClass = "qz3",
-        suspendedField = "a",
-        baseContinuation = "Lhv3;",
-        contextHolders = listOf("qh1" to "p", "qcm" to "e"),
-        failureClass = "oue",
+        baseContinuation = "La04;",
+        contextHolders = listOf(
+            "xy4" to "k",
+            "l4n" to "e",
+            "jd9" to "a",
+            "x6" to "a",
+            "qdm" to "b",
+            "org.jetbrains.compose.resources.AndroidContextProvider" to "a",
+        ),
+        failureClass = "vff",
         failureField = "a",
     )
 
     fun resolve(loader: ClassLoader, dexArchives: List<File>): DexProfile {
-        if (isProfileCompatible(loader, PROFILE_VBOOK_127)) return PROFILE_VBOOK_127
-        if (isProfileCompatible(loader, PROFILE_VBOOK_132)) return PROFILE_VBOOK_132
+        if (isProfileCompatible(loader, PROFILE_VBOOK_134)) return PROFILE_VBOOK_134
         return discoverProfile(loader, dexArchives)
     }
 
@@ -128,39 +115,179 @@ internal object NovelBookDexProfileResolver {
         }
     }
 
+    private fun allInstanceMethods(cls: Class<*>): List<Method> {
+        val out = LinkedHashMap<String, Method>()
+        fun collect(c: Class<*>?) {
+            if (c == null || c == Any::class.java) return
+            for (m in c.methods) {
+                val key = "${m.name}(${m.parameterTypes.joinToString(",") { it.name }})"
+                out.putIfAbsent(key, m)
+            }
+            for (m in c.declaredMethods) {
+                val key = "${m.name}(${m.parameterTypes.joinToString(",") { it.name }})"
+                out.putIfAbsent(key, m)
+            }
+            c.interfaces.forEach(::collect)
+            collect(c.superclass)
+        }
+        collect(cls)
+        return out.values.filterNot { Modifier.isStatic(it.modifiers) }
+    }
+
+    fun invokeEngineFactory(
+        loader: ClassLoader,
+        profile: DexProfile,
+        engineType: Enum<*>,
+        appContext: Context?,
+    ): Any? {
+        val enumClass = engineType.declaringJavaClass
+        val factoryClass = loader.loadClass(profile.engineFactoryClass)
+        val allMethods = (factoryClass.methods.asSequence() + factoryClass.declaredMethods.asSequence())
+            .filter { it.name == profile.engineFactoryMethod }
+            .distinctBy { it.parameterTypes.joinToString(",") { p -> p.name } }
+            .toList()
+        val oneArg = allMethods.firstOrNull { it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(enumClass) }
+        val twoArgCtxFirst = allMethods.firstOrNull {
+            it.parameterTypes.size == 2 &&
+                appContext != null &&
+                it.parameterTypes[0].isAssignableFrom(appContext.javaClass) &&
+                it.parameterTypes[1].isAssignableFrom(enumClass)
+        }
+        val twoArgCtxSecond = allMethods.firstOrNull {
+            it.parameterTypes.size == 2 &&
+                appContext != null &&
+                it.parameterTypes[0].isAssignableFrom(enumClass) &&
+                it.parameterTypes[1].isAssignableFrom(appContext.javaClass)
+        }
+        val twoArgBool = allMethods.firstOrNull {
+            it.parameterTypes.size == 2 &&
+                it.parameterTypes[0].isAssignableFrom(enumClass) &&
+                it.parameterTypes[1] == Boolean::class.javaPrimitiveType
+        }
+        val method = oneArg ?: twoArgCtxFirst ?: twoArgCtxSecond ?: twoArgBool
+            ?: findMethod(factoryClass, profile.engineFactoryMethod, enumClass)
+        method.isAccessible = true
+        val receiver = if (Modifier.isStatic(method.modifiers)) null else findSingletonInstance(factoryClass, loader, appContext)
+        return when (method) {
+            twoArgCtxFirst -> method.invoke(receiver, appContext, engineType)
+            twoArgCtxSecond -> method.invoke(receiver, engineType, appContext)
+            twoArgBool -> method.invoke(receiver, engineType, false)
+            else -> method.invoke(receiver, engineType)
+        }
+    }
+
     fun findLoadMethod(
         engineClass: Class<*>,
         metadataClass: Class<*>,
         pathClass: Class<*>,
         continuationClass: Class<*>,
     ): Method? {
-        val candidates = engineClass.methods.filter { m ->
+        val methods = allInstanceMethods(engineClass)
+        val exact3 = methods.filter { m ->
             val p = m.parameterTypes
             p.size == 3 &&
                 p[0].isAssignableFrom(metadataClass) &&
                 p[1].isAssignableFrom(pathClass) &&
-                p[2] == continuationClass
+                continuationClass.isAssignableFrom(p[2])
         }
-        return candidates.firstOrNull { it.name == "c" }
-            ?: candidates.firstOrNull()
-            ?: engineClass.methods.firstOrNull { it.name == "c" && it.parameterTypes.size == 3 }
+        exact3.firstOrNull { it.name == "c" }?.let { return it }
+        exact3.firstOrNull()?.let { return it }
+
+        // Flexible match for newer vBook versions (e.g. swapped params or extra optional/Context arg)
+        val flexible = methods.filter { m ->
+            val p = m.parameterTypes
+            p.size in 3..5 &&
+                continuationClass.isAssignableFrom(p.last()) &&
+                p.any { it.isAssignableFrom(metadataClass) } &&
+                p.any { it.isAssignableFrom(pathClass) && it != metadataClass }
+        }
+        return flexible.firstOrNull { it.name == "c" || it.name == "g" }
+            ?: flexible.firstOrNull()
+            ?: methods.firstOrNull { (it.name == "c" || it.name == "g") && it.parameterTypes.size in 3..4 && continuationClass.isAssignableFrom(it.parameterTypes.last()) }
+    }
+
+    fun buildLoadArgs(
+        method: Method,
+        metadata: Any,
+        path: Any,
+        appContext: Context?,
+    ): Array<Any?> {
+        val params = method.parameterTypes
+        return Array(params.size) { idx ->
+            val pt = params[idx]
+            when {
+                idx == params.lastIndex -> null // Continuation slot filled by invokeSuspend
+                pt.isAssignableFrom(metadata.javaClass) -> metadata
+                pt.isAssignableFrom(path.javaClass) -> path
+                appContext != null && pt.isAssignableFrom(appContext.javaClass) -> appContext
+                pt == Boolean::class.javaPrimitiveType || pt == Boolean::class.javaObjectType -> false
+                pt == Int::class.javaPrimitiveType || pt == Int::class.javaObjectType -> 0
+                else -> null
+            }
+        }
     }
 
     fun findSynthesizeMethod(engineClass: Class<*>, continuationClass: Class<*>): Method? {
-        val candidates = engineClass.methods.filter { m ->
+        val methods = allInstanceMethods(engineClass)
+        val exact7 = methods.filter { m ->
             val p = m.parameterTypes
             p.size == 7 &&
                 p[0] == String::class.java &&
                 p[1] == Int::class.javaPrimitiveType &&
-                p[2] == Double::class.javaPrimitiveType &&
+                (p[2] == Double::class.javaPrimitiveType || p[2] == Float::class.javaPrimitiveType) &&
                 p[3] == Boolean::class.javaPrimitiveType &&
                 p[4] == Boolean::class.javaPrimitiveType &&
                 p[5] == String::class.java &&
-                p[6] == continuationClass
+                continuationClass.isAssignableFrom(p[6])
         }
-        return candidates.firstOrNull { it.name == "d" }
-            ?: candidates.firstOrNull()
-            ?: engineClass.methods.firstOrNull { it.name == "d" && it.parameterTypes.size == 7 }
+        exact7.firstOrNull { it.name == "d" }?.let { return it }
+        exact7.firstOrNull()?.let { return it }
+
+        // Flexible match for newer vBook versions (5..10 params: String text, Int speaker, Double/Float speed, ..., Continuation)
+        val flexible = methods.filter { m ->
+            val p = m.parameterTypes
+            p.size in 5..10 &&
+                p[0] == String::class.java &&
+                continuationClass.isAssignableFrom(p.last()) &&
+                p.any { it == Int::class.javaPrimitiveType || it == Int::class.javaObjectType } &&
+                p.any {
+                    it == Double::class.javaPrimitiveType || it == Float::class.javaPrimitiveType ||
+                        it == Double::class.javaObjectType || it == Float::class.javaObjectType
+                }
+        }
+        return flexible.firstOrNull { it.name == "d" || it.name == "c" }
+            ?: flexible.minByOrNull { kotlin.math.abs(it.parameterTypes.size - 7) }
+            ?: methods.firstOrNull { (it.name == "d" || it.name == "c") && it.parameterTypes.size in 5..10 && continuationClass.isAssignableFrom(it.parameterTypes.last()) }
+    }
+
+    fun buildSynthesizeArgs(
+        method: Method,
+        text: String,
+        speaker: Int,
+        speed: Double,
+        language: String,
+    ): Array<Any?> {
+        val params = method.parameterTypes
+        var usedText = false
+        var usedSpeaker = false
+        var usedSpeed = false
+        var usedLang = false
+        return Array(params.size) { idx ->
+            val pt = params[idx]
+            when {
+                idx == params.lastIndex -> null // Continuation slot
+                pt == String::class.java && !usedText -> { usedText = true; text }
+                (pt == Int::class.javaPrimitiveType || pt == Int::class.javaObjectType) && !usedSpeaker -> { usedSpeaker = true; speaker }
+                (pt == Double::class.javaPrimitiveType || pt == Double::class.javaObjectType) && !usedSpeed -> { usedSpeed = true; speed }
+                (pt == Float::class.javaPrimitiveType || pt == Float::class.javaObjectType) && !usedSpeed -> { usedSpeed = true; speed.toFloat() }
+                pt == Double::class.javaPrimitiveType || pt == Double::class.javaObjectType -> 1.0
+                pt == Float::class.javaPrimitiveType || pt == Float::class.javaObjectType -> 1.0f
+                pt == Boolean::class.javaPrimitiveType || pt == Boolean::class.javaObjectType -> false
+                pt == Int::class.javaPrimitiveType || pt == Int::class.javaObjectType -> 0
+                pt == String::class.java && !usedLang -> { usedLang = true; language }
+                else -> null
+            }
+        }
     }
 
     fun findSampleRateMethod(engineClass: Class<*>): Method? {
@@ -281,38 +408,51 @@ internal object NovelBookDexProfileResolver {
                 m.classDesc in index.definedClasses &&
                     m.name != "<init>" &&
                     m.name != "<clinit>" &&
-                    m.paramDescs.size == 1 &&
-                    m.paramDescs[0] == engineEnumDesc &&
+                    m.paramDescs.size in 1..2 &&
+                    engineEnumDesc in m.paramDescs &&
                     m.returnDesc.startsWith("L") &&
                     m.returnDesc != engineEnumDesc &&
                     !m.returnDesc.startsWith("Ljava/") &&
                     !m.returnDesc.startsWith("Lkotlin/")
             }
-            .distinctBy { it.classDesc to it.name }
-            .sortedBy { if ('/' in it.classDesc) 1 else 0 }
+            .distinctBy { Triple(it.classDesc, it.name, it.paramDescs) }
+            .sortedWith(compareBy<DexMethodDef> { it.paramDescs.size }.thenBy { if ('/' in it.classDesc) 1 else 0 })
             .toList()
 
         for (candidate in factoryCandidates) {
             val factoryClass = runCatching { loader.loadClass(descriptorToClassName(candidate.classDesc)) }.getOrNull()
                 ?: continue
-            val m = runCatching { findMethod(factoryClass, candidate.name, engineEnumClass) }.getOrNull()
+            val paramClasses = candidate.paramDescs.map { desc ->
+                when (desc) {
+                    "Z" -> Boolean::class.javaPrimitiveType!!
+                    "I" -> Int::class.javaPrimitiveType!!
+                    else -> runCatching { loader.loadClass(descriptorToClassName(desc)) }.getOrNull() ?: return@map null
+                }
+            }
+            if (paramClasses.any { it == null }) continue
+            val resolvedParams = paramClasses.filterNotNull().toTypedArray()
+            val m = runCatching { findMethod(factoryClass, candidate.name, *resolvedParams) }.getOrNull()
                 ?: continue
             val invocable = Modifier.isStatic(m.modifiers) ||
                 runCatching { findSingletonInstance(factoryClass, loader) != null }.getOrDefault(false)
             if (!invocable) continue
             val retType = m.returnType
             val synthMethod = findSynthesizeMethod(retType, continuationClass) ?: continue
-            val loadMethod = retType.methods.firstOrNull { lm ->
+            val retMethods = allInstanceMethods(retType)
+            val loadMethod = retMethods.firstOrNull { lm ->
                 val lp = lm.parameterTypes
-                lp.size == 3 &&
-                    lp[0].isAssignableFrom(metadataClass) &&
-                    !lp[1].isPrimitive &&
-                    lp[2] == continuationClass
+                lp.size in 3..5 &&
+                    continuationClass.isAssignableFrom(lp.last()) &&
+                    lp.any { it.isAssignableFrom(metadataClass) } &&
+                    lp.any { !it.isPrimitive && !continuationClass.isAssignableFrom(it) && !it.isAssignableFrom(metadataClass) && it != String::class.java }
             } ?: continue
-            if (synthMethod.parameterTypes.size == 7) {
+            val resolvedPath = loadMethod.parameterTypes.firstOrNull {
+                !it.isPrimitive && !continuationClass.isAssignableFrom(it) && !it.isAssignableFrom(metadataClass) && it != String::class.java
+            } ?: continue
+            if (synthMethod.parameterTypes.size in 5..10) {
                 engineFactoryClassName = factoryClass.name
                 engineFactoryMethodName = m.name
-                pathClass = loadMethod.parameterTypes[1]
+                pathClass = resolvedPath
                 break
             }
         }
@@ -388,7 +528,9 @@ internal object NovelBookDexProfileResolver {
         val coroutineContextClass = continuationClass.getMethod("getContext").returnType
         val coroutineContextDesc = classNameToDescriptor(coroutineContextClass.name)
         val emptyContextCandidates = LinkedHashSet<String>().apply {
-            add("kotlin.coroutines.EmptyCoroutineContext")
+            if ("Lkotlin/coroutines/EmptyCoroutineContext;" in index.definedClasses) {
+                add("kotlin.coroutines.EmptyCoroutineContext")
+            }
             index.classDefs
                 .filter { coroutineContextDesc in it.interfaceDescs }
                 .forEach { add(descriptorToClassName(it.classDesc)) }
@@ -426,7 +568,12 @@ internal object NovelBookDexProfileResolver {
         // 7. CoroutineSingletons (COROUTINE_SUSPENDED)
         var suspendedClassName: String? = null
         var suspendedFieldName: String? = null
-        val suspendedCandidates = listOf("kotlin.coroutines.intrinsics.CoroutineSingletons") + enumClassNames
+        val suspendedCandidates = buildList {
+            if ("Lkotlin/coroutines/intrinsics/CoroutineSingletons;" in index.definedClasses) {
+                add("kotlin.coroutines.intrinsics.CoroutineSingletons")
+            }
+            addAll(enumClassNames)
+        }
         for (name in suspendedCandidates) {
             val match = runCatching {
                 val cls = loader.loadClass(name)
@@ -453,7 +600,9 @@ internal object NovelBookDexProfileResolver {
         var failureClassName: String? = null
         var failureFieldName: String? = null
         val failureCandidates = LinkedHashSet<String>().apply {
-            add("kotlin.Result\$Failure")
+            if ("Lkotlin/Result\$Failure;" in index.definedClasses) {
+                add("kotlin.Result\$Failure")
+            }
             index.fields
                 .filter { it.classDesc in index.definedClasses && it.typeDesc == "Ljava/lang/Throwable;" }
                 .sortedBy { if ('/' in it.classDesc) 1 else 0 }
@@ -536,7 +685,7 @@ internal object NovelBookDexProfileResolver {
             cls.getDeclaredMethod(name, *params)
         }
 
-    private fun findSingletonInstance(cls: Class<*>, loader: ClassLoader): Any? {
+    private fun findSingletonInstance(cls: Class<*>, loader: ClassLoader, appContext: Context? = null): Any? {
         cls.declaredFields.firstOrNull { f ->
             Modifier.isStatic(f.modifiers) && cls.isAssignableFrom(f.type)
         }?.let { f ->
@@ -554,7 +703,13 @@ internal object NovelBookDexProfileResolver {
         }
         return runCatching {
             cls.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
-        }.getOrNull()
+        }.getOrNull() ?: appContext?.let { ctx ->
+            runCatching {
+                cls.declaredConstructors.firstOrNull { ctor ->
+                    ctor.parameterTypes.size == 1 && ctor.parameterTypes[0].isAssignableFrom(ctx.javaClass)
+                }?.apply { isAccessible = true }?.newInstance(ctx)
+            }.getOrNull()
+        }
     }
 
     private fun descriptorToClassName(desc: String): String =

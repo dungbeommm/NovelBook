@@ -17,6 +17,7 @@ import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.model.StoryIds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -418,7 +419,14 @@ object ReadingEngine {
             if (pending == null) tocInFlight[inFlightKey] = mine
             pending
         }
-        if (existing != null) return existing.await()
+        if (existing != null) {
+            try {
+                return existing.await()
+            } catch (e: CancellationException) {
+                if (!kotlin.coroutines.coroutineContext.isActive) throw e
+                return resolveTocCached(rawUrl, adapter, forceRefresh, extensionId)
+            }
+        }
 
         try {
             val targetUrl = persisted?.storyUrl?.ifBlank { resolvedStoryUrl } ?: resolvedStoryUrl.ifBlank { rawUrl }
@@ -524,7 +532,12 @@ object ReadingEngine {
         }
         var adapterForToc: AutonomousSiteAdapter? = null
         val rawChapter = if (existing != null) {
-            existing.await()
+            try {
+                existing.await()
+            } catch (e: CancellationException) {
+                if (!kotlin.coroutines.coroutineContext.isActive) throw e
+                return loadChapter(url, storyUrlHint, extensionId)
+            }
         } else {
             try {
                 val adapter = SiteRegistry.getAdapterForUrl(safeUrl, extensionId)

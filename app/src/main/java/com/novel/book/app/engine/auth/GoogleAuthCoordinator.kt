@@ -280,7 +280,11 @@ object GoogleAuthCoordinator {
                 val customTabs = CustomTabsIntent.Builder()
                     .setShowTitle(true)
                     .build()
-                customTabs.launchUrl(context.findActivity() ?: context, authUri)
+                val activity = context.findActivity()
+                if (activity == null) {
+                    customTabs.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                customTabs.launchUrl(activity ?: context, authUri)
             }.isSuccess
 
             if (!launchOk) {
@@ -349,6 +353,7 @@ object GoogleAuthCoordinator {
                 JSONObject(body)
             }
         }.getOrElse { err ->
+            if (err is CancellationException) throw err
             return@withContext GoogleSignInOutcome.Unavailable(
                 "Đổi token Google thất bại: ${err.message ?: "lỗi mạng"}",
             )
@@ -380,7 +385,7 @@ object GoogleAuthCoordinator {
                 }
                 JSONObject(body)
             }
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
         val email = userInfo?.optString("email").orEmpty().trim()
         if (email.isBlank()) {

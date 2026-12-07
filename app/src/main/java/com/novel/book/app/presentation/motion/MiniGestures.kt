@@ -95,6 +95,8 @@ fun Modifier.miniPlayerGestures(
         var tickedY = false
         var totX = 0f
         var totY = 0f
+        var rawX = 0f
+        var rawY = 0f
         var lockSlop = 0f
         var swipeX = 0f
         var minDist = 0f
@@ -109,6 +111,8 @@ fun Modifier.miniPlayerGestures(
                 dyAcc = 0f
                 totX = 0f
                 totY = 0f
+                rawX = 0f
+                rawY = 0f
                 tickedY = false
                 lockSlop = LOCK_DP.toPx()
                 swipeX = SWIPE_DP.toPx()
@@ -167,7 +171,9 @@ fun Modifier.miniPlayerGestures(
             },
         ) { change, amount ->
             change.consume()
-            tracker.addPosition(change.uptimeMillis, change.position)
+            rawX += amount.x
+            rawY += amount.y
+            tracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(rawX, rawY))
 
             totX += amount.x
             totY += amount.y

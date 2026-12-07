@@ -71,10 +71,16 @@ class ReaderActivity : ComponentActivity() {
                 com.novel.book.app.model.UiTheme.LIGHT -> false
                 com.novel.book.app.model.UiTheme.SYSTEM -> systemDark
             }
-            LaunchedEffect(isDarkTheme) {
+            LaunchedEffect(isDarkTheme, ui.amoledDark) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDarkTheme
                 controller.isAppearanceLightNavigationBars = !isDarkTheme
+                val bgColor = when {
+                    isDarkTheme && ui.amoledDark -> android.graphics.Color.BLACK
+                    isDarkTheme -> android.graphics.Color.parseColor("#121216")
+                    else -> android.graphics.Color.parseColor("#FAF9FF")
+                }
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
             }
             val activeStory = ui.activeStory?.takeIf { story ->
                 story.id != com.novel.book.app.model.placeholderStory.id
@@ -206,7 +212,11 @@ class ReaderActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             lp.preferredRefreshRate = best.refreshRate
             window.attributes = lp
-            applyHighFrameRateCategory()
+            if (mode == FrameRateMode.FPS_60) {
+                applyNormalFrameRateCategory()
+            } else {
+                applyHighFrameRateCategory()
+            }
         } catch (_: Exception) {}
     }
 
@@ -216,6 +226,15 @@ class ReaderActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 35) return
         try {
             window.decorView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+        } catch (_: Throwable) {}
+    }
+
+    /** Android 15+: giu cua so o nhom tan so quet tieu chuan (60Hz). */
+    @Suppress("NewApi")
+    private fun applyNormalFrameRateCategory() {
+        if (Build.VERSION.SDK_INT < 35) return
+        try {
+            window.decorView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
         } catch (_: Throwable) {}
     }
 

@@ -5,11 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Image
@@ -62,8 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -105,8 +99,8 @@ import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.setUiStyle
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.hex
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardSurface
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -598,60 +592,6 @@ private fun UiStylePreviewCard(style: UiStyle) {
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
-            UiStyle.MORNYE -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    cs.surfaceContainerLow,
-                                    cs.primaryContainer.copy(alpha = 0.45f),
-                                ),
-                            ),
-                        )
-                        .padding(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(cs.surface)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(cs.primary))
-                        Box(Modifier.fillMaxWidth(0.55f).height(7.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.78f)))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(0.86f)
-                            .height(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.32f))
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .height(16.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.78f))
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Mornye", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = cs.primary)
-                        }
-                        Box(Modifier.size(12.dp, 6.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.35f)))
-                        Box(Modifier.size(12.dp, 6.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.35f)))
-                    }
-                }
-            }
             UiStyle.MD3 -> {
                 Row(
                     modifier = Modifier
@@ -1052,13 +992,12 @@ private fun ThemeModeSelector(
         label = "themeModeIndicator",
     )
     var innerWidthPx by remember { mutableIntStateOf(0) }
-    val selectorHeight = maxOf(76.dp, (54f + 18f * LocalDensity.current.fontScale).dp)
+    val selectorHeight = maxOf(50.dp, (36f + 14f * LocalDensity.current.fontScale).dp)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = cs.surfaceContainerLowest,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = CircleShape,
+        color = cs.surfaceContainer,
     ) {
         Box(Modifier.fillMaxWidth().height(selectorHeight).padding(4.dp)) {
             Box(Modifier.fillMaxSize().onSizeChanged { innerWidthPx = it.width }) {
@@ -1069,7 +1008,7 @@ private fun ThemeModeSelector(
                         .graphicsLayer {
                             translationX = innerWidthPx * indicatorPosition / options.size
                         }
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(CircleShape)
                         .background(cs.primaryContainer),
                 )
                 Row(Modifier.fillMaxSize()) {
@@ -1100,39 +1039,39 @@ private fun ThemeModeItem(
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var centerInWindow by remember { mutableStateOf(Offset.Zero) }
     val contentColor by animateColorAsState(
-        targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
         animationSpec = Motion.effectsColor(smooth),
         label = "themeModeContent",
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.10f else 1f,
-        animationSpec = Motion.spatialFloat(smooth),
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = Motion.spatialFastFloat(smooth),
         label = "themeModeIcon",
     )
-    Column(
+    Row(
         modifier
             .fillMaxHeight()
             .onGloballyPositioned { centerInWindow = it.boundsInWindow().center }
-            .clip(RoundedCornerShape(18.dp))
+            .clip(CircleShape)
             .noGrayClick { onClick(centerInWindow) }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             null,
             tint = contentColor,
-            modifier = Modifier.size(22.dp).graphicsLayer {
+            modifier = Modifier.size(18.dp).graphicsLayer {
                 scaleX = iconScale
                 scaleY = iconScale
             },
         )
-        Spacer(Modifier.height(4.dp))
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) cs.primary else cs.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1217,7 +1156,8 @@ private fun ColorSeedDot(
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
-            Icon(Icons.Filled.Check, "Đã chọn", tint = Color.White, modifier = Modifier.size(18.dp))
+            val checkTint = if (color.luminance() > 0.55f) Color.Black else Color.White
+            Icon(Icons.Filled.Check, "Đã chọn", tint = checkTint, modifier = Modifier.size(18.dp))
         }
     }
 }

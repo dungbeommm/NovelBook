@@ -167,7 +167,6 @@ import kotlin.math.roundToInt
 @Composable
 private fun sheetContainerColor(config: UiStyleConfig, cs: ColorScheme): Color = when {
     config.amoledDark && config.isDark -> Color(0xFF0A0A0D)
-    config.style == UiStyle.MORNYE -> if (config.isDark) Color(0xFF15171E) else Color(0xFFF8F9FC)
     config.style == UiStyle.MINIMALIST -> if (config.isDark) Color(0xFF141613) else Color(0xFFFFFFFF)
     else -> cs.surfaceContainerLow
 }
@@ -628,24 +627,15 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
         Spacer(Modifier.height(6.dp))
 
-        val customTabKey = "__custom__"
-        val engineTabs = remember(ui.voiceGroups, ui.customVoices) {
-            buildList {
-                if (ui.customVoices.isNotEmpty()) {
-                    add(customTabKey to "Nhân bản (${ui.customVoices.size})")
-                }
-                ui.voiceGroups.forEach { group ->
-                    add(group.name to "${group.name} (${group.voices.size})")
-                }
+        val engineTabs = remember(ui.voiceGroups) {
+            ui.voiceGroups.map { group ->
+                group.name to "${group.name} (${group.voices.size})"
             }
         }
-        val activeEngineKey = remember(ui.selectedVoice, ui.voiceGroups, ui.customVoices) {
-            when {
-                ui.customVoices.any { it.id == ui.selectedVoice } -> customTabKey
-                else -> ui.voiceGroups.firstOrNull { group ->
-                    group.voices.any { it.id == ui.selectedVoice }
-                }?.name
-            }
+        val activeEngineKey = remember(ui.selectedVoice, ui.voiceGroups) {
+            ui.voiceGroups.firstOrNull { group ->
+                group.voices.any { it.id == ui.selectedVoice }
+            }?.name
         }
         var selectedEngineKey by remember(engineTabs) {
             mutableStateOf(
@@ -703,133 +693,53 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
             Spacer(Modifier.height(12.dp))
 
-            if (selectedEngineKey == customTabKey) {
+            val activeGroup = ui.voiceGroups.firstOrNull { it.name == selectedEngineKey }
+                ?: ui.voiceGroups.firstOrNull()
+            if (activeGroup != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ui.customVoices.forEach { custom ->
-                        val canSelectDirectly = custom.id.contains(':')
-                        val selected = custom.id == ui.selectedVoice
-                        val audioPath = custom.audioPath?.takeIf { it.isNotBlank() }
-                        val localAudioFile by produceState<java.io.File?>(initialValue = null, key1 = audioPath) {
-                            value = if (audioPath == null) {
-                                null
-                            } else {
-                                withContext(Dispatchers.IO) {
-                                    java.io.File(audioPath).takeIf { it.isFile }
-                                }
-                            }
-                        }
-                        val resolvedFile = localAudioFile
+                    activeGroup.voices.forEach { voice ->
+                        val selected = voice.id == ui.selectedVoice
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .nbCardSurface(
                                     shape = nbControlShape(16.dp),
-                                    containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.4f) else null,
+                                    containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.42f) else null,
                                     active = selected,
                                 )
                                 .clip(nbControlShape(16.dp))
-                                .clickable {
-                                    if (canSelectDirectly) {
-                                        vm.setVoice(custom.id)
-                                    } else if (resolvedFile != null) {
-                                        vm.previewVoiceModel(resolvedFile.absolutePath)
-                                    } else if (!custom.audioPath.isNullOrBlank()) {
-                                        vm.showVoiceActionStatus("Không tìm thấy tệp âm thanh cục bộ cho giọng \"${custom.name}\".")
-                                    } else {
-                                        vm.closeSheet()
-                                        vm.closePlayer()
-                                        vm.openSettingsRoute(com.novel.book.app.presentation.screens.SettingsRoute.VOICE_MODELS)
-                                    }
-                                }
+                                .clickable { vm.setVoice(voice.id) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SpeakerAvatar(name = custom.name, gender = custom.gender, size = 38.dp)
+                            SpeakerAvatar(name = voice.label, gender = voice.gender, size = 38.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    custom.name,
+                                    voice.label,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    "${custom.language.uppercase()} · ${custom.gender} · ${custom.durationSec}s",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                if (voice.sub.isNotBlank()) {
+                                    Text(
+                                        voice.sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             if (selected) {
                                 Icon(Icons.Filled.Check, null, tint = cs.primary)
-                            } else {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = cs.secondaryContainer,
-                                    contentColor = cs.onSecondaryContainer,
-                                ) {
-                                    Text(
-                                        if (resolvedFile != null && !canSelectDirectly) "Nghe thử" else "Tuỳ chỉnh",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val activeGroup = ui.voiceGroups.firstOrNull { it.name == selectedEngineKey }
-                    ?: ui.voiceGroups.firstOrNull()
-                if (activeGroup != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        activeGroup.voices.forEach { voice ->
-                            val selected = voice.id == ui.selectedVoice
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .nbCardSurface(
-                                        shape = nbControlShape(16.dp),
-                                        containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.42f) else null,
-                                        active = selected,
-                                    )
-                                    .clip(nbControlShape(16.dp))
-                                    .clickable { vm.setVoice(voice.id) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SpeakerAvatar(name = voice.label, gender = voice.gender, size = 38.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        voice.label,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (voice.sub.isNotBlank()) {
-                                        Text(
-                                            voice.sub,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, null, tint = cs.primary)
-                                }
                             }
                         }
                     }
                 }
             }
+        
             Spacer(Modifier.height(10.dp))
         }
     }

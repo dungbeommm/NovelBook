@@ -78,5 +78,9 @@ object AppDns {
         selected.value = preset
     }
 
-    fun clientBuilder(): OkHttpClient.Builder = OkHttpClient.Builder().dns(dns)
+    private val baseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder().dns(dns).build()
+    }
+
+    fun clientBuilder(): OkHttpClient.Builder = baseClient.newBuilder()
 }

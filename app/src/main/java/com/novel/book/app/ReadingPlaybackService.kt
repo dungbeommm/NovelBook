@@ -332,24 +332,54 @@ class ReadingPlaybackService : Service() {
         coverTask = runCatching {
             coverExecutor.submit {
                 if (destroyed || Thread.currentThread().isInterrupted) return@submit
-                val bmp = if (url.startsWith("http")) {
-                    runCatching {
-                        val req = okhttp3.Request.Builder().url(url).build()
-                        com.novel.book.app.engine.HttpClient.sharedClient.newCall(req).execute().use { resp ->
-                            if (destroyed || Thread.currentThread().isInterrupted) return@use null
-                            val body = resp.body ?: return@use null
-                            if (body.contentLength() > 12L * 1024L * 1024L) return@use null
-                            val data = body.bytes()
+                val bmp = when {
+                    url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> {
+                        runCatching {
+                            val reqBuilder = okhttp3.Request.Builder()
+                                .url(url)
+                                .header(
+                                    "User-Agent",
+                                    "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                                        "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                                        "Chrome/122.0.0.0 Mobile Safari/537.36",
+                                )
+                            if (runCatching {
+                                    java.net.URI(url).host.orEmpty()
+                                        .endsWith("truyennet.org", ignoreCase = true)
+                                }.getOrDefault(false)
+                            ) {
+                                reqBuilder.header("Referer", "https://truyennet.org/")
+                            }
+                            com.novel.book.app.engine.HttpClient.sharedClient.newCall(reqBuilder.build()).execute().use { resp ->
+                                if (!resp.isSuccessful || destroyed || Thread.currentThread().isInterrupted) return@use null
+                                val body = resp.body ?: return@use null
+                                if (body.contentLength() > 12L * 1024L * 1024L) return@use null
+                                val data = body.bytes()
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                                var sample = 1
+                                while (bounds.outWidth / sample > COVER_MAX_SIZE * 2 || bounds.outHeight / sample > COVER_MAX_SIZE * 2) sample *= 2
+                                BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                            }
+                        }.getOrNull()
+                    }
+                    url.isNotBlank() -> {
+                        runCatching {
+                            val file = if (url.startsWith("file:", ignoreCase = true)) {
+                                java.io.File(java.net.URI(url))
+                            } else {
+                                java.io.File(url)
+                            }
+                            if (!file.isFile) return@runCatching null
                             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                            BitmapFactory.decodeFile(file.absolutePath, bounds)
                             var sample = 1
                             while (bounds.outWidth / sample > COVER_MAX_SIZE * 2 || bounds.outHeight / sample > COVER_MAX_SIZE * 2) sample *= 2
-                            BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                        }
-                    }.getOrNull()
-                } else {
-                    runCatching { BitmapFactory.decodeResource(resources, CoverDefaults.forKey(sid)) }.getOrNull()
-                }
+                            BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                        }.getOrNull()
+                    }
+                    else -> null
+                } ?: runCatching { BitmapFactory.decodeResource(resources, CoverDefaults.forKey(sid)) }.getOrNull()
                 if (bmp == null || destroyed || Thread.currentThread().isInterrupted) return@submit
                 val w = bmp.width
                 val h = bmp.height

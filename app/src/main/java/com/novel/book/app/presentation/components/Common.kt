@@ -96,18 +96,22 @@ fun CoverArt(
             ImageRequest.Builder(context)
                 .data(url)
                 .apply {
-                    if (runCatching {
-                            java.net.URI(url).host.orEmpty()
-                                .endsWith("truyennet.org", ignoreCase = true)
-                        }.getOrDefault(false)
+                    if (url.startsWith("http://", ignoreCase = true) ||
+                        url.startsWith("https://", ignoreCase = true)
                     ) {
-                        addHeader("Referer", "https://truyennet.org/")
                         addHeader(
                             "User-Agent",
                             "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
                                 "AppleWebKit/537.36 (KHTML, like Gecko) " +
                                 "Chrome/122.0.0.0 Mobile Safari/537.36"
                         )
+                        if (runCatching {
+                                java.net.URI(url).host.orEmpty()
+                                    .endsWith("truyennet.org", ignoreCase = true)
+                            }.getOrDefault(false)
+                        ) {
+                            addHeader("Referer", "https://truyennet.org/")
+                        }
                         // Cookie is attached by NovelBookApplication's OkHttp interceptor on
                         // an I/O thread, never while this list cell composes.
                     }

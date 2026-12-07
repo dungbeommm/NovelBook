@@ -66,11 +66,10 @@ import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.SectionHeader
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateContentSize
+import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.motion.bouncyTitleHeader
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
@@ -97,6 +96,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         clipboardLink = clipboard.getText()?.text?.trim()?.takeIf { vm.isLinkQuery(it) }
     }
 
+    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -223,17 +223,19 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     ),
                 ) {
                     if (index > 0) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(2.5.dp))
                     }
                     RecentListenedCard(
                         rank = index + 1,
                         story = story,
+                        shape = nbGroupedTileShape(index, trending.size),
                         onClick = { vm.openStoryDetail(story) },
                         onPlayClick = { vm.openPlayer(story) },
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -271,18 +273,12 @@ private fun ClipboardLinkCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun HomeHeader(onSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val isMornye = LocalUiStyleConfig.current.isMornye
-    val logoShape = RoundedCornerShape(if (isMornye) 16.dp else 17.dp)
-    val settingsShape = if (isMornye) CircleShape else RoundedCornerShape(16.dp)
-    val greeting = remember {
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        when (hour) {
-            in 5..11 -> "Chào buổi sáng"
-            in 12..17 -> "Chào buổi chiều"
-            else -> "Chào buổi tối"
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val logoShape = RoundedCornerShape(18.dp)
+    val settingsShape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier.bouncyTitleHeader(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             modifier = Modifier
                 .size(50.dp)
@@ -296,25 +292,17 @@ private fun HomeHeader(onSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.width(13.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            stringResource(R.string.app_name),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -403,9 +391,11 @@ private fun ContinueListeningCard(
     val progress = if (isEmpty) 0f else story.progress.coerceIn(0f, 1f)
     val pillShape = nbControlShape(50.dp)
 
+    val smoothAnim = LocalUiStyleConfig.current.smoothAnimations
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(animationSpec = Motion.spatialSize(smoothAnim))
             .nbCardSurface(
                 shape = cardShape,
                 containerColor = null,
@@ -549,12 +539,13 @@ private fun ExploreCard(
 private fun RecentListenedCard(
     rank: Int,
     story: Story,
+    shape: androidx.compose.ui.graphics.Shape = nbCardShape(20.dp),
     onClick: () -> Unit,
     onPlayClick: () -> Unit = onClick,
 ) {
     val cs = MaterialTheme.colorScheme
     val isTop = rank == 1
-    val cardShape = nbCardShape(20.dp)
+    val cardShape = shape
     val badgeShape = RoundedCornerShape(10.dp)
     val playBg = if (isTop) cs.primary else cs.primaryContainer
     val playFg = if (isTop) cs.onPrimary else cs.onPrimaryContainer

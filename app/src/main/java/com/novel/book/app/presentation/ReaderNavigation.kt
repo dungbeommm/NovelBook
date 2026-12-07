@@ -9,8 +9,9 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -31,8 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -41,10 +44,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.novel.book.app.model.Tab
@@ -82,7 +91,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     val contentUi = ui
     val appHaptics = rememberHaptics()
 
-    // Navigation-only fields must not invalidate precomposed tab trees on every tab change.
+    // Navigation-only fields must not invalidate kept-alive tab trees on every tab change.
     val pageUi = remember(contentUi) {
         contentUi.copy(currentTab = Tab.HOME, tabHistory = emptyList())
     }
@@ -107,29 +116,36 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     val settingsBottomInset = (if (hasMini) 88.dp else 0.dp) * uiScale
 
     val tabStateHolder = rememberSaveableStateHolder()
-    // Remember last active main tab so Settings overlays cleanly without losing the tab underneath.
     var lastMainTab by remember {
         mutableStateOf(contentUi.currentTab.takeIf { it in MAIN_TABS } ?: Tab.HOME)
     }
-    if (contentUi.currentTab in MAIN_TABS && contentUi.currentTab != lastMainTab) {
-        lastMainTab = contentUi.currentTab
+    val activeMainTab = contentUi.currentTab.takeIf { it in MAIN_TABS } ?: lastMainTab
+
+    // Keep visited tabs mounted so switching tabs runs purely on GPU graphicsLayer (0 recompose hitch).
+    val mountedTabs = remember { mutableStateListOf(activeMainTab) }
+    LaunchedEffect(activeMainTab) {
+        if (activeMainTab != lastMainTab) {
+            lastMainTab = activeMainTab
+        }
+        if (activeMainTab !in mountedTabs) {
+            mountedTabs.add(activeMainTab)
+        }
     }
 
     val navigateToMainTab: (Tab) -> Unit = { tab ->
         vm.setTab(tab)
     }
 
-    // Animated style-aware spring index for crisp Mornye Liquid Glass / M3 Expressive indicator glide.
-    val activeMainIndex = MAIN_TABS.indexOf(lastMainTab).coerceAtLeast(0)
-    val animatedTabIndex = androidx.compose.animation.core.animateFloatAsState(
+    val activeMainIndex = MAIN_TABS.indexOf(activeMainTab).coerceAtLeast(0)
+    val animatedTabIndex = animateFloatAsState(
         targetValue = activeMainIndex.toFloat(),
         animationSpec = Motion.tabIndicatorSpring(ui.uiStyle, ui.smoothAnimations),
-        label = "mornyeTabIndex",
+        label = "md3TabIndex",
     )
     val pagerOffsetProvider = remember(animatedTabIndex) {
         { animatedTabIndex.value }
     }
-    val visualDockTab = if (settingsOpen) Tab.SETTINGS else lastMainTab
+    val visualDockTab = activeMainTab
 
     BackHandler(
         enabled = ui.isPlayerOpen ||
@@ -172,32 +188,58 @@ fun ReaderNavigation(vm: PlayerViewModel) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            val p = morph.progress.coerceIn(0f, 1f)
-                            if (p > 0.001f) {
-                                val s = 1f - 0.032f * p
-                                scaleX = s
-                                scaleY = s
-                                shape = backdropCornerShape
-                                clip = true
-                            }
-                        }
-                        .nbAppBackground()
-                        .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier),
+                        .then(if (liquidBackdrop != null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+                        .nbAppBackground(),
                 ) {
-                    AnimatedContent(
-                        targetState = lastMainTab,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = { Motion.tabFadeThroughTransform(ui.smoothAnimations, ui.uiStyle) },
-                        contentKey = { it.name },
-                        label = "mornyeTabFadeThrough",
-                    ) { targetTab ->
-                        tabStateHolder.SaveableStateProvider(targetTab.name) {
-                            when (targetTab) {
-                                Tab.HOME -> HomeScreen(vm, pageUi)
-                                Tab.LIBRARY -> LibraryScreen(vm, pageUi)
-                                Tab.SEARCH -> SearchScreen(vm, pageUi)
-                                Tab.SETTINGS -> Unit
+                    // Keep-Alive GPU Fade-Through host: 0 LazyList rebuild on tab switches!
+                    Box(Modifier.fillMaxSize()) {
+                        MAIN_TABS.forEach { tab ->
+                            if (tab == activeMainTab || tab in mountedTabs) {
+                                val isActive = tab == activeMainTab
+                                val tabProgress = animateFloatAsState(
+                                    targetValue = if (isActive) 1f else 0f,
+                                    animationSpec = if (ui.smoothAnimations) Motion.TabSwitchSpring else snap(),
+                                    label = "tabProgress_${tab.name}",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (isActive) 1f else 0f)
+                                        .drawWithContent {
+                                            if (tabProgress.value > 0.002f) drawContent()
+                                        }
+                                        .graphicsLayer {
+                                            val p = tabProgress.value
+                                            alpha = p
+                                            translationY = (1f - p) * 10f
+                                        }
+                                        .then(
+                                            if (!isActive) {
+                                                Modifier
+                                                    .focusProperties { canFocus = false }
+                                                    .clearAndSetSemantics {}
+                                                    .pointerInput(Unit) {
+                                                        awaitPointerEventScope {
+                                                            while (true) {
+                                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                                event.changes.forEach { it.consume() }
+                                                            }
+                                                        }
+                                                    }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    tabStateHolder.SaveableStateProvider(tab.name) {
+                                        when (tab) {
+                                            Tab.HOME -> HomeScreen(vm, pageUi)
+                                            Tab.LIBRARY -> LibraryScreen(vm, pageUi)
+                                            Tab.SEARCH -> SearchScreen(vm, pageUi)
+                                            Tab.SETTINGS -> Unit
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -275,8 +317,15 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 
     if (ui.sheet != null && ui.isPlayerOpen) PlayerSheetModal(vm, ui)
     if (ui.pasteOpen) PasteSheetModal(vm, ui)
-    if (ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen) {
-        NovelBookExploreModal(vm, ui)
+    val exploreVisible = ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen
+    AnimatedVisibility(
+        visible = exploreVisible,
+        enter = Motion.pageFadeThroughEnter(ui.smoothAnimations, ui.uiStyle),
+        exit = Motion.pageFadeThroughExit(ui.smoothAnimations, ui.uiStyle),
+    ) {
+        if (ui.novelbook.exploreExt != null) {
+            NovelBookExploreModal(vm, ui)
+        }
     }
     if (ui.epubImport.importing || ui.epubImport.result != null || ui.epubImport.error != null) {
         EpubImportModal(vm, ui)

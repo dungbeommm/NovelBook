@@ -243,8 +243,8 @@ object EpubParser {
     }
 
     private fun copyCover(archive: Archive, pkg: Package, id: String) {
-        val image = pkg.manifest.values.firstOrNull { "cover-image" in it.properties }
-            ?: pkg.manifest[pkg.coverId]
+        val image = pkg.manifest.values.firstOrNull { "cover-image" in it.properties && it.type.startsWith("image/", ignoreCase = true) }
+            ?: pkg.manifest[pkg.coverId]?.takeIf { it.type.startsWith("image/", ignoreCase = true) }
             ?: pkg.manifest.values.firstOrNull {
                 it.type.startsWith("image/") && (it.href.contains("cover", true) || it.id.contains("cover", true))
             }

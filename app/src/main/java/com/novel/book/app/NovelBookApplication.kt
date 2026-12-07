@@ -12,6 +12,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
+import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HttpClient
 import com.novel.book.app.engine.network.ProxyManager
@@ -40,25 +41,9 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
+        AppLogger.init(applicationContext)
         AppDns.init(applicationContext)
-        AdBlockManager.init(applicationContext)
-        BrowserHistoryManager.init(applicationContext)
         thread(isDaemon = true, name = "reader-core-init") { initCore() }
-    }
-
-    /** Remove Piper/Sherpa files left in app-private storage by older releases. */
-    private fun removeLegacyOfflineVoiceModels() {
-        val migration = getSharedPreferences("voice_migrations", Context.MODE_PRIVATE)
-        if (migration.getBoolean("sherpa_models_removed_v1", false)) return
-        val modelDirectory = File(filesDir, "offline_tts")
-        val expectedParent = filesDir.canonicalFile
-        if (modelDirectory.canonicalFile.parentFile != expectedParent) {
-            Log.e(TAG, "Skipped legacy voice cleanup: unexpected model directory")
-            return
-        }
-        val removed = !modelDirectory.exists() || modelDirectory.deleteRecursively()
-        if (removed) migration.edit().putBoolean("sherpa_models_removed_v1", true).apply()
-        else Log.e(TAG, "Could not remove legacy offline voice models; will retry next launch")
     }
 
     override fun newImageLoader(): ImageLoader {
@@ -107,7 +92,8 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
 
     private fun initCore() {
         try {
-            runCatching { removeLegacyOfflineVoiceModels() }
+            runCatching { AdBlockManager.init(applicationContext) }
+            runCatching { BrowserHistoryManager.init(applicationContext) }
             val dataDir = File(filesDir, "data").apply { mkdirs() }
             Config.init(dataDir)
             Config.appContext = applicationContext
@@ -131,9 +117,6 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
                     }
                 }
             } catch (e: Exception) { Log.e(TAG, "novelbook ext init: ${e.message}") }
-            // Clean obsolete legacy parser directories once on background thread.
-            runCatching { File(filesDir, "web_parser").deleteRecursively() }
-            runCatching { File(filesDir, "parser_repo").deleteRecursively() }
 
             try { ProxyManager.load() } catch (e: Exception) { Log.e(TAG, "proxy.json: ${e.message}") }
             loadTtsKeys()

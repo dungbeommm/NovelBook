@@ -5,7 +5,6 @@ import org.json.JSONObject
 import com.novel.book.app.model.BrowserAccountSession
 import com.novel.book.app.model.DriveBackupEntry
 import com.novel.book.app.model.GoogleProfile
-import com.novel.book.app.model.VoiceCloneRecording
 
 internal fun encodeGoogleProfile(p: GoogleProfile): String = JSONObject()
     .put("signedIn", p.signedIn)
@@ -102,39 +101,4 @@ internal fun decodeDriveBackups(raw: String): List<DriveBackupEntry> {
     }.getOrDefault(emptyList())
 }
 
-internal fun encodeCustomVoices(items: List<VoiceCloneRecording>): String {
-    val arr = JSONArray()
-    items.forEach { v ->
-        arr.put(
-            JSONObject()
-                .put("id", v.id)
-                .put("name", v.name)
-                .put("language", v.language)
-                .put("gender", v.gender)
-                .put("durationSec", v.durationSec)
-                .put("createdAt", v.createdAt)
-                .put("audioPath", v.audioPath ?: ""),
-        )
-    }
-    return arr.toString()
-}
 
-internal fun decodeCustomVoices(raw: String): List<VoiceCloneRecording> {
-    if (raw.isBlank()) return emptyList()
-    return runCatching {
-        val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { idx ->
-            val o = arr.optJSONObject(idx) ?: return@mapNotNull null
-            val id = o.optString("id", "").ifBlank { return@mapNotNull null }
-            VoiceCloneRecording(
-                id = id,
-                name = o.optString("name", "Giọng của tôi"),
-                language = o.optString("language", "vi"),
-                gender = o.optString("gender", "Nữ"),
-                durationSec = o.optInt("durationSec", 18),
-                createdAt = o.optLong("createdAt", 0L),
-                audioPath = o.optString("audioPath", "").takeIf { it.isNotBlank() },
-            )
-        }
-    }.getOrDefault(emptyList())
-}

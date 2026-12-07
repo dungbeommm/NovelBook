@@ -86,7 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import com.novel.book.app.presentation.collectAsStateSafe
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -110,7 +110,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.AppLogger
-import com.novel.book.app.engine.WarpIntegration
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.model.placeholderStory
@@ -470,6 +469,7 @@ internal fun SettingsStoragePage(
 
     val totalLocal = st.totalLocalBytes.coerceAtLeast(1L)
 
+    SettingsStatusToastEffect(message = storageMsg)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -480,11 +480,6 @@ internal fun SettingsStoragePage(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!storageMsg.isNullOrBlank()) {
-            item("storage_msg") {
-                SettingsStatusBanner(message = storageMsg!!)
-            }
-        }
 
         item("storage_summary") {
             Column(
@@ -752,6 +747,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
+    SettingsStatusToastEffect(message = localMsg ?: ui.backupStatus)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -762,12 +758,6 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        val statusToShow = localMsg ?: ui.backupStatus
-        if (!statusToShow.isNullOrBlank()) {
-            item("backup_status") {
-                SettingsStatusBanner(message = statusToShow)
-            }
-        }
 
         // Section 1: Đồng bộ tự động
         item("backup_auto") {
@@ -1164,25 +1154,11 @@ private fun BackupCheckboxRow(
 internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val adBlock by AdBlockManager.state.collectAsState()
-    val dnsProvider by AppDns.provider.collectAsState()
+    val adBlock by AdBlockManager.state.collectAsStateSafe()
+    val dnsProvider by AppDns.provider.collectAsStateSafe()
 
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var privacyMsg by remember { mutableStateOf<String?>(null) }
-
-    var warpInstalled by remember { mutableStateOf(WarpIntegration.installed(context)) }
-    var warpVpnActive by remember { mutableStateOf(WarpIntegration.systemVpnActive(context)) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                warpInstalled = WarpIntegration.installed(context)
-                warpVpnActive = WarpIntegration.systemVpnActive(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     val searchEngineLabel = when (ui.browserSearchEngine.lowercase()) {
         "duckduckgo" -> "DuckDuckGo"
@@ -1191,6 +1167,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         else -> "Google"
     }
 
+    SettingsStatusToastEffect(message = privacyMsg)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -1201,9 +1178,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (!privacyMsg.isNullOrBlank()) {
-            item("br_msg") { SettingsStatusBanner(message = privacyMsg!!) }
-        }
 
         item("br_open") {
             SettingsGroupedTile(
@@ -1315,44 +1289,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Kết nối & DNS")
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val warpShape = nbGroupedTileShape(0, 2)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = warpShape)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Cloudflare WARP (1.1.1.1)", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-                                Text(
-                                    text = when {
-                                        warpVpnActive -> "VPN hệ thống đang bật · Đã cài 1.1.1.1"
-                                        warpInstalled -> "Đã cài 1.1.1.1 · Chạm để bật WARP"
-                                        else -> "Chưa cài ứng dụng 1.1.1.1 / WARP"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { WarpIntegration.open(context) },
-                                shape = CircleShape,
-                            ) {
-                                Text(if (warpInstalled) "Mở WARP" else "Cài WARP")
-                            }
-                        }
-                    }
-
                     SettingsGroupedTile(
                         title = "DNS tích hợp (Private DNS)",
                         subtitle = dnsProvider.label,
-                        shape = nbGroupedTileShape(1, 2),
+                        shape = nbGroupedTileShape(0, 1),
                         trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
                         onClick = { activeSheet = "dns" },
                     )
@@ -1564,6 +1504,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
+    SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
+    SettingsStatusToastEffect(message = ui.backupStatus)
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -1749,18 +1691,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                 }
             }
 
-            actionFeedback?.takeIf { it.isNotBlank() }?.let { msg ->
-                item("ext_action_feedback") {
-                    SettingsStatusBanner(
-                        message = msg,
-                        modifier = Modifier.noGrayClick { actionFeedback = null },
-                    )
-                }
-            }
-
-            if (!ui.backupStatus.isNullOrBlank()) {
-                item("ext_status") { SettingsStatusBanner(message = ui.backupStatus) }
-            }
+            // Thông báo trạng thái được hiển thị bằng Toast ở đầu trang để không tạo khoảng trống thừa.
 
             // Installed Extensions (filtered by searchQuery)
             novelbookInstalledExtensionsItems(
@@ -1861,6 +1792,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
     var feedbackSent by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
 
+    SettingsStatusToastEffect(message = feedbackSent ?: ui.backupStatus)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -1871,10 +1803,6 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val statusMsg = feedbackSent ?: ui.backupStatus
-        if (!statusMsg.isNullOrBlank()) {
-            item("about_status") { SettingsStatusBanner(message = statusMsg) }
-        }
 
         item("about_brand") {
             Row(

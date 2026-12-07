@@ -145,6 +145,22 @@ object VietNormalizer {
     private val reSingleLetter = Regex("(?<![\\p{L}\\d])([A-ZĐ])(?![\\p{L}\\d])")
     private val reHorizontalSpace = Regex("[ \\t\\u00A0]{2,}")
     private val reManyBlankLines = Regex("\\n{3,}")
+    private val reRomanValid = Regex("M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})")
+    private val reUrlHttp = Regex("(?i)\\bhttps?://(?:www\\.)?")
+    private val reUrlWww = Regex("(?i)\\bwww\\.")
+    private val reEllipsis = Regex("…+|\\.{3,}")
+    private val reLeadingDash = Regex("(?m)^[ \\t]*[-–—]+[ \\t]*")
+    private val reSpacedDash = Regex("[ \\t]+[-–—]+[ \\t]+")
+    private val reDashRun = Regex("[–—]+")
+    private val reInterLetterHyphen = Regex("(?<=\\p{L})-(?=\\p{L})")
+    private val reBrackets = Regex("[\\[\\]{}<>]")
+    private val reQuotes = Regex("[\"']")
+    private val reRepeatedPunct = Regex("[!?]{2,}")
+    private val reDoubleComma = Regex(",\\s*,+")
+    private val reTrailingTabNewline = Regex("[ \\t]+\\n")
+    private val reLeadingTabNewline = Regex("\\n[ \\t]+")
+    private val reSpaceBeforePunct = Regex("\\s+([,.;:!?])")
+    private val rePunctBeforeWord = Regex("([,;:!?])(?=[\\p{L}\\d])")
 
     private val currencyPrefixNames = linkedMapOf(
         "US\$" to "đô la Mỹ", "\$" to "đô la Mỹ", "USD" to "đô la Mỹ",
@@ -268,9 +284,11 @@ object VietNormalizer {
                         foreignWords[k.lowercase(Locale.ROOT)] = v
                     }
                 }
+                rebuildAcronymPatterns()
+                loaded = true
+            } else if (acronymPatterns.isEmpty()) {
+                rebuildAcronymPatterns()
             }
-            rebuildAcronymPatterns()
-            loaded = true
         }
     }
 
@@ -502,7 +520,7 @@ object VietNormalizer {
 
     private fun romanToInt(raw: String): Int? {
         val roman = raw.uppercase(Locale.ROOT)
-        if (!Regex("M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})").matches(roman) || roman.isEmpty()) {
+        if (roman.isEmpty() || !reRomanValid.matches(roman)) {
             return null
         }
         val values = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
@@ -531,8 +549,8 @@ object VietNormalizer {
         text = removeEmojiAndControls(text)
 
         // URL thường chỉ là nhiễu đối với truyện; bỏ phần giao thức nhưng giữ tên miền.
-        text = Regex("(?i)\\bhttps?://(?:www\\.)?").replace(text, "")
-        text = Regex("(?i)\\bwww\\.").replace(text, "")
+        text = reUrlHttp.replace(text, "")
+        text = reUrlWww.replace(text, "")
 
         // Ngày tháng: phải đứng trước khoảng số và số thường.
         text = reDateIso.replace(text) { m ->
@@ -705,25 +723,25 @@ object VietNormalizer {
             .replace('“', '"').replace('”', '"').replace('„', '"')
             .replace('‘', '\u0027').replace('’', '\u0027')
 
-        text = Regex("…+|\\.{3,}").replace(text, ". ")
-        text = Regex("(?m)^[ \\t]*[-–—]+[ \\t]*").replace(text, "")
-        text = Regex("[ \\t]+[-–—]+[ \\t]+").replace(text, ", ")
-        text = Regex("[–—]+").replace(text, ", ")
-        text = Regex("(?<=\\p{L})-(?=\\p{L})").replace(text, " ")
-        text = Regex("[\\[\\]{}<>]").replace(text, " ")
-        text = Regex("[\"']").replace(text, "")
-        text = Regex("[!?]{2,}").replace(text) { it.value.take(1) }
-        text = Regex(",\\s*,+").replace(text, ", ")
+        text = reEllipsis.replace(text, ". ")
+        text = reLeadingDash.replace(text, "")
+        text = reSpacedDash.replace(text, ", ")
+        text = reDashRun.replace(text, ", ")
+        text = reInterLetterHyphen.replace(text, " ")
+        text = reBrackets.replace(text, " ")
+        text = reQuotes.replace(text, "")
+        text = reRepeatedPunct.replace(text) { it.value.take(1) }
+        text = reDoubleComma.replace(text, ", ")
         return text
     }
 
     private fun tidyWhitespace(source: String): String {
         var text = reHorizontalSpace.replace(source, " ")
-        text = Regex("[ \\t]+\\n").replace(text, "\n")
-        text = Regex("\\n[ \\t]+").replace(text, "\n")
+        text = reTrailingTabNewline.replace(text, "\n")
+        text = reLeadingTabNewline.replace(text, "\n")
         text = reManyBlankLines.replace(text, "\n\n")
-        text = Regex("\\s+([,.;:!?])").replace(text) { it.groupValues[1] }
-        text = Regex("([,;:!?])(?=[\\p{L}\\d])").replace(text) { "${it.groupValues[1]} " }
+        text = reSpaceBeforePunct.replace(text) { it.groupValues[1] }
+        text = rePunctBeforeWord.replace(text) { "${it.groupValues[1]} " }
         return text.trim()
     }
 

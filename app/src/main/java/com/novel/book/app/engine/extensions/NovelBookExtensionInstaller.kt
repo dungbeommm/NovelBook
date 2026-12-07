@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Dns
 import okhttp3.Request
 import com.novel.book.app.engine.HttpClient
@@ -673,8 +672,11 @@ object NovelBookExtensionInstaller {
                 source = websiteUrl,
                 icon = "",
                 description = entry.optStr("website").trim(),
-                locale = "vi_VN",
-                type = "novel",
+                locale = entry.optStr("locale").trim().ifBlank { "vi_VN" },
+                type = entry.optStr("type").trim()
+                    .ifBlank { entry.optStr("category").trim() }
+                    .ifBlank { entry.optStr("tag").trim() }
+                    .ifBlank { "novel" },
                 repoUrl = repoUrl,
                 mahoaMethod = method,
                 mahoaPadBits = padBits,

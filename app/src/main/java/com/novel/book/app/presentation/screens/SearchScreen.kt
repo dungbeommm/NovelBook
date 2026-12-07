@@ -3,6 +3,7 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -75,6 +77,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -157,11 +174,57 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
         else if (explore.homeTabs.isNotEmpty()) explore.homeTabs
         else explore.genreTabs
     }
+    val smoothAnimations = LocalUiStyleConfig.current.smoothAnimations
 
     LaunchedEffect(Unit) { vm.prepareWebSearchSources() }
 
-    Column(Modifier.fillMaxSize()) {
-        // Pinned top controls + inline Khám phá tabs stay fixed while results scroll.
+    val collapseScope = rememberCoroutineScope()
+    val collapsibleHeightRef = remember { floatArrayOf(0f) }
+    var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
+    var snapJob by remember { mutableStateOf<Job?>(null) }
+
+    val filterCollapseConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val maxH = collapsibleHeightRef[0]
+                if (maxH <= 1f || available.y == 0f) return Offset.Zero
+                snapJob?.cancel()
+                snapJob = null
+                // Scrolling up (available.y < 0) hides source/genre rows; scrolling down (available.y > 0) reveals them.
+                val prev = collapseOffsetPx.coerceIn(0f, maxH)
+                val next = (prev - available.y).coerceIn(0f, maxH)
+                val consumedDelta = prev - next
+                collapseOffsetPx = next
+                return Offset(0f, consumedDelta)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                val maxH = collapsibleHeightRef[0]
+                if (maxH <= 1f) return Velocity.Zero
+                val current = collapseOffsetPx.coerceIn(0f, maxH)
+                val frac = (current / maxH).coerceIn(0f, 1f)
+                if (frac in 0.01f..0.99f) {
+                    val target = if (frac >= 0.45f) maxH else 0f
+                    snapJob?.cancel()
+                    snapJob = collapseScope.launch {
+                        val anim = Animatable(current)
+                        anim.animateTo(target, tween(durationMillis = 190, easing = FastOutSlowInEasing)) {
+                            collapseOffsetPx = value
+                        }
+                    }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(filterCollapseConnection),
+    ) {
+        // Stationary title + SearchField; only source & genre rows below collapse on scroll.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,6 +239,34 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                 onSearch = submitSearch,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val fullH = placeable.height.toFloat()
+                        if (fullH > 0f) {
+                            collapsibleHeightRef[0] = fullH
+                        }
+                        val clampedOffset = collapseOffsetPx.coerceIn(0f, fullH)
+                        val visibleH = (placeable.height - clampedOffset).roundToInt().coerceIn(0, placeable.height)
+                        layout(placeable.width, visibleH) {
+                            if (visibleH > 0) {
+                                placeable.placeRelative(0, visibleH - placeable.height)
+                            }
+                        }
+                    }
+                    .graphicsLayer {
+                        val maxH = collapsibleHeightRef[0]
+                        val expandFraction = if (maxH > 1f) {
+                            (1f - collapseOffsetPx.coerceIn(0f, maxH) / maxH).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        alpha = ((expandFraction - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    },
+            ) {
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -259,23 +350,36 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                             enabled = !busy,
                             modifier = Modifier.size(34.dp),
                         ) {
-                            if (busy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Filled.Refresh,
-                                    "Tải lại danh sách",
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(19.dp),
-                                )
+                            androidx.compose.animation.AnimatedContent(
+                                targetState = busy,
+                                transitionSpec = { Motion.playPauseIconTransition(smoothAnimations) },
+                                label = "searchRefreshBusy",
+                            ) { isBusy ->
+                                if (isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Filled.Refresh,
+                                        "Tải lại danh sách",
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            } else if (!isLink) {
+            }
+            }
+            val smoothAnim = LocalUiStyleConfig.current.smoothAnimations
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !isLink && q.isNotBlank(),
+                enter = Motion.expandFadeEnter(smoothAnim),
+                exit = Motion.shrinkFadeExit(smoothAnim),
+            ) {
                 WebSectionHeader(
                     searching = ui.webSearching,
                     sites = ui.webSitesSearched,
@@ -413,6 +517,8 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
+}
+
 }
 
 @Composable

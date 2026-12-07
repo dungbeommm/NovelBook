@@ -8,7 +8,11 @@ import java.net.URI
 /** Shared constants and immutable models for NovelBook-compatible text novel extensions. */
 object NovelBookExtensionPolicy {
     const val SEARCH_KEY_PREFIX = "ext:"
-    private val ALLOWED_TYPES = setOf("", "novel", "chinese_novel", "text")
+    private val ALLOWED_TYPES = setOf(
+        "", "novel", "chinese_novel", "text",
+        "addon", "add-on", "extra", "utility", "tool", "plugin",
+        "bridge", "link-bridge", "translate", "bosung", "bo_sung", "bổ sung",
+    )
 
     /** Returns true only for text-novel extension types compatible with NovelBook TTS reading. */
     fun isTextNovelType(type: String?): Boolean =

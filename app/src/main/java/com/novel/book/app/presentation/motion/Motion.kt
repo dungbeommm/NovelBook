@@ -73,94 +73,111 @@ object Motion {
 
     // ---- M3 Expressive Spatial Springs (vị trí, kích thước, scale, morph) ----
 
+    // Tuned Google Material 3 Expressive Spatial tokens: silky eye-and-hand curve, zero jittery wobble
     val SpatialFast: SpringSpec<Float> = spring(
         dampingRatio = 0.78f,
-        stiffness = 1100f,
+        stiffness = 700f,
     )
 
     val SpatialDefault: SpringSpec<Float> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
+        dampingRatio = 0.88f,
+        stiffness = 420f,
     )
 
     val SpatialSlow: SpringSpec<Float> = spring(
-        dampingRatio = 0.85f,
-        stiffness = 280f,
+        dampingRatio = 0.90f,
+        stiffness = 240f,
     )
 
     val SpatialFastDp: SpringSpec<Dp> = spring(
         dampingRatio = 0.78f,
-        stiffness = 1100f,
+        stiffness = 700f,
     )
 
     val SpatialDefaultDp: SpringSpec<Dp> = spring(
-        dampingRatio = 0.82f,
-        stiffness = 460f,
+        dampingRatio = 0.88f,
+        stiffness = 420f,
     )
 
     val SpatialDefaultIntOffset: SpringSpec<IntOffset> = spring(
-        dampingRatio = 0.86f,
-        stiffness = 460f,
+        dampingRatio = 0.88f,
+        stiffness = 420f,
     )
 
     val SpatialDefaultIntSize: SpringSpec<IntSize> = spring(
-        dampingRatio = 0.84f,
-        stiffness = 440f,
+        dampingRatio = 0.88f,
+        stiffness = 420f,
     )
 
     val ListPlacementSpring: SpringSpec<IntOffset> = spring(
-        dampingRatio = 0.84f,
+        dampingRatio = 0.86f,
         stiffness = 420f,
     )
 
     val ExpressiveBounce: SpringSpec<Float> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 540f,
+        dampingRatio = 0.72f,
+        stiffness = 620f,
     )
 
     val ExpressiveBounceDp: SpringSpec<Dp> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 540f,
+        dampingRatio = 0.72f,
+        stiffness = 620f,
     )
 
-    // ---- M3 Expressive Effects Springs (alpha, màu sắc — không overshoot) ----
+    // ---- Critically-damped Effects tokens (dampingRatio = 1.0, không overshoot, mịn mắt) ----
 
     val EffectsFast: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 2600f,
+        stiffness = 3200f,
     )
 
     val EffectsDefault: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 1300f,
+        stiffness = 1400f,
     )
 
     val EffectsSlow: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 480f,
+        stiffness = 600f,
     )
 
     val EffectsColorFast: SpringSpec<Color> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 1800f,
+        stiffness = 3200f,
     )
 
     val EffectsColorDefault: SpringSpec<Color> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 1050f,
+        stiffness = 1400f,
     )
 
     val EffectsColorSlow: SpringSpec<Color> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 340f,
+        stiffness = 600f,
     )
 
-    // ---- Semantic aliases dùng thống nhất toàn ứng dụng ----
+    // ---- Semantic aliases tối ưu độ mượt cho mắt và tay ----
 
-    /** Tấm player lớn: mượt, có trọng lượng tự nhiên, bảo toàn vận tốc khi vuốt thả. */
+    /** Tấm player lớn: mượt bám tay, hạ cánh êm không giật ngược. */
     val MorphSpring: AnimationSpec<Float> = spring(
-        dampingRatio = 0.86f,
-        stiffness = 340f,
+        dampingRatio = 0.90f,
+        stiffness = 460f,
+    )
+
+    /** Lò xo chuyển trang/tab 120 Hz: bảo toàn vận tốc khi ngắt giữa chừng, không overshoot. */
+    val TabSwitchSpring: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 900f,
+    )
+
+    val PageSlideSpring: SpringSpec<IntOffset> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 560f,
+    )
+
+    val PageFadeSpring: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 820f,
     )
 
     val SwipeSettle: SpringSpec<Float> = spring(
@@ -188,9 +205,10 @@ object Motion {
     val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
     val ExitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
+    /** Viên chọn tab lướt êm không rung lắc (0.88 / 480). */
     val TabIndicatorSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.80f,
-        stiffness = 640f,
+        dampingRatio = 0.88f,
+        stiffness = 480f,
     )
 
     val TabIndicatorSpringDp: SpringSpec<Dp> = spring(
@@ -207,19 +225,19 @@ object Motion {
     )
 
     val TabIconSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 560f,
+        dampingRatio = 0.76f,
+        stiffness = 680f,
     )
 
     val TabIconSpringDp: SpringSpec<Dp> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 560f,
+        dampingRatio = 0.76f,
+        stiffness = 680f,
     )
 
-    /** Phản hồi chạm thống nhất cho mọi thẻ, nút, hàng danh sách. */
+    /** Phản hồi chạm êm tay, đàn hồi vừa phải không rung (0.78 / 700). */
     val PressSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.74f,
-        stiffness = 820f,
+        dampingRatio = 0.78f,
+        stiffness = 700f,
     )
 
     val GestureSettle: SpringSpec<Float> = spring(
@@ -234,42 +252,19 @@ object Motion {
 
     // ---- Style-aware & Reduced-motion spec selectors ----
 
-    fun morphSpring(style: UiStyle = UiStyle.MORNYE): AnimationSpec<Float> = when (style) {
-        UiStyle.MORNYE -> MornyeSpatial
-        UiStyle.MD3, UiStyle.MINIMALIST -> MorphSpring
-    }
+    fun morphSpring(style: UiStyle = UiStyle.MD3): AnimationSpec<Float> = MorphSpring
 
-    fun tabIndicatorSpring(style: UiStyle = UiStyle.MORNYE, smooth: Boolean = true): FiniteAnimationSpec<Float> {
-        if (!smooth) return snap()
-        return when (style) {
-            UiStyle.MORNYE -> MornyeGlassSpring
-            UiStyle.MD3, UiStyle.MINIMALIST -> TabIndicatorSpring
-        }
-    }
+    fun tabIndicatorSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+        if (smooth) TabIndicatorSpring else snap()
 
-    fun pressSpring(style: UiStyle = UiStyle.MORNYE, smooth: Boolean = true): FiniteAnimationSpec<Float> {
-        if (!smooth) return snap()
-        return when (style) {
-            UiStyle.MORNYE -> MornyePressSpring
-            UiStyle.MD3, UiStyle.MINIMALIST -> PressSpring
-        }
-    }
+    fun pressSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+        if (smooth) PressSpring else snap()
 
-    fun controlThumbSpring(style: UiStyle = UiStyle.MORNYE, smooth: Boolean = true): FiniteAnimationSpec<Float> {
-        if (!smooth) return snap()
-        return when (style) {
-            UiStyle.MORNYE -> MornyeGlassSpring
-            UiStyle.MD3, UiStyle.MINIMALIST -> ExpressiveBounce
-        }
-    }
+    fun controlThumbSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+        if (smooth) ExpressiveBounce else snap()
 
-    fun controlThumbSpringDp(style: UiStyle = UiStyle.MORNYE, smooth: Boolean = true): FiniteAnimationSpec<Dp> {
-        if (!smooth) return snap()
-        return when (style) {
-            UiStyle.MORNYE -> MornyeGlassSpringDp
-            UiStyle.MD3, UiStyle.MINIMALIST -> ExpressiveBounceDp
-        }
-    }
+    fun controlThumbSpringDp(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Dp> =
+        if (smooth) ExpressiveBounceDp else snap()
 
     fun spatialFloat(smooth: Boolean): FiniteAnimationSpec<Float> =
         if (smooth) SpatialDefault else snap()
@@ -316,19 +311,17 @@ object Motion {
      */
     fun sharedAxisXTransform(forward: Boolean = true, smooth: Boolean = true): ContentTransform {
         if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
-        val enter = slideInHorizontally(animationSpec = SpatialDefaultIntOffset) { width ->
-            if (forward) (width * 0.14f).toInt() else -(width * 0.08f).toInt()
-        } + scaleIn(
-            initialScale = 0.975f,
-            animationSpec = SpatialDefault,
-        ) + fadeIn(animationSpec = EffectsDefault)
+        val enter = slideInHorizontally(
+            animationSpec = PageSlideSpring,
+        ) { width ->
+            if (forward) (width * 0.14f).toInt() else -(width * 0.07f).toInt()
+        } + fadeIn(animationSpec = PageFadeSpring)
 
-        val exit = slideOutHorizontally(animationSpec = SpatialDefaultIntOffset) { width ->
-            if (forward) -(width * 0.06f).toInt() else (width * 0.14f).toInt()
-        } + scaleOut(
-            targetScale = 0.98f,
-            animationSpec = SpatialFast,
-        ) + fadeOut(animationSpec = EffectsFast)
+        val exit = slideOutHorizontally(
+            animationSpec = PageSlideSpring,
+        ) { width ->
+            if (forward) -(width * 0.07f).toInt() else (width * 0.14f).toInt()
+        } + fadeOut(animationSpec = EffectsDefault)
 
         return ContentTransform(
             targetContentEnter = enter,
@@ -345,25 +338,8 @@ object Motion {
     fun pageTransition(
         forward: Boolean = true,
         smooth: Boolean = true,
-        style: UiStyle = UiStyle.MORNYE,
-    ): ContentTransform {
-        if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
-        if (style != UiStyle.MORNYE) return sharedAxisXTransform(forward = forward, smooth = true)
-
-        val enter = slideInHorizontally(animationSpec = MornyeSpatialIntOffset) { width ->
-            if (forward) (width * 0.28f).toInt() else -(width * 0.14f).toInt()
-        } + fadeIn(animationSpec = EffectsDefault)
-
-        val exit = slideOutHorizontally(animationSpec = MornyeSpatialIntOffset) { width ->
-            if (forward) -(width * 0.12f).toInt() else (width * 0.28f).toInt()
-        } + fadeOut(animationSpec = EffectsFast)
-
-        return ContentTransform(
-            targetContentEnter = enter,
-            initialContentExit = exit,
-            targetContentZIndex = if (forward) 1f else 0f,
-        )
-    }
+        style: UiStyle = UiStyle.MD3,
+    ): ContentTransform = sharedAxisXTransform(forward = forward, smooth = smooth)
 
     fun overlayScaleFadeEnter(smooth: Boolean = true): EnterTransition {
         if (!smooth) return fadeIn(snap())
@@ -401,15 +377,13 @@ object Motion {
 
     fun dockSlideEnter(smooth: Boolean = true): EnterTransition {
         if (!smooth) return fadeIn(snap())
-        return slideInVertically(animationSpec = SpatialDefaultIntOffset) { it } +
-            expandVertically(animationSpec = SpatialDefaultIntSize, expandFrom = Alignment.Bottom) +
+        return slideInVertically(animationSpec = SpatialDefaultIntOffset) { (it * 0.65f).toInt() } +
             fadeIn(animationSpec = EffectsDefault)
     }
 
     fun dockSlideExit(smooth: Boolean = true): ExitTransition {
         if (!smooth) return fadeOut(snap())
-        return slideOutVertically(animationSpec = SpatialDefaultIntOffset) { it } +
-            shrinkVertically(animationSpec = SpatialDefaultIntSize, shrinkTowards = Alignment.Bottom) +
+        return slideOutVertically(animationSpec = SpatialDefaultIntOffset) { (it * 0.65f).toInt() } +
             fadeOut(animationSpec = EffectsFast)
     }
 
@@ -422,13 +396,8 @@ object Motion {
         style: UiStyle = UiStyle.MD3,
     ): EnterTransition {
         if (!smooth) return fadeIn(snap())
-        return if (style == UiStyle.MORNYE) {
-            fadeIn(animationSpec = EffectsDefault) +
-                scaleIn(initialScale = 0.986f, animationSpec = MornyeSpatial)
-        } else {
-            fadeIn(animationSpec = EffectsDefault) +
-                scaleIn(initialScale = 0.962f, animationSpec = SpatialDefault)
-        }
+        return fadeIn(animationSpec = PageFadeSpring) +
+            slideInVertically(animationSpec = PageSlideSpring) { 10 }
     }
 
     fun pageFadeThroughExit(
@@ -436,13 +405,7 @@ object Motion {
         style: UiStyle = UiStyle.MD3,
     ): ExitTransition {
         if (!smooth) return fadeOut(snap())
-        return if (style == UiStyle.MORNYE) {
-            fadeOut(animationSpec = EffectsFast) +
-                scaleOut(targetScale = 0.992f, animationSpec = MornyeSpatial)
-        } else {
-            fadeOut(animationSpec = EffectsFast) +
-                scaleOut(targetScale = 0.985f, animationSpec = SpatialFast)
-        }
+        return fadeOut(animationSpec = EffectsDefault)
     }
 
     fun tabFadeThroughTransform(
@@ -456,28 +419,12 @@ object Motion {
         )
     }
 
-    /** Chuyển cảnh mở/đóng màn Chi tiết truyện theo phong cách đang chọn. */
-    fun storyDetailEnter(smooth: Boolean = true, style: UiStyle = UiStyle.MORNYE): EnterTransition {
-        if (!smooth) return fadeIn(snap())
-        return if (style == UiStyle.MORNYE) {
-            slideInHorizontally(animationSpec = MornyeSpatialIntOffset) { (it * 0.22f).toInt() } +
-                scaleIn(initialScale = 0.98f, animationSpec = MornyeSpatial) +
-                fadeIn(animationSpec = EffectsDefault)
-        } else {
-            pageFadeThroughEnter(smooth = true, style = style)
-        }
-    }
+    /** Chuyển cảnh mở/đóng màn Chi tiết truyện chuẩn M3 Expressive Fade-Through. */
+    fun storyDetailEnter(smooth: Boolean = true, style: UiStyle = UiStyle.MD3): EnterTransition =
+        pageFadeThroughEnter(smooth = smooth, style = style)
 
-    fun storyDetailExit(smooth: Boolean = true, style: UiStyle = UiStyle.MORNYE): ExitTransition {
-        if (!smooth) return fadeOut(snap())
-        return if (style == UiStyle.MORNYE) {
-            slideOutHorizontally(animationSpec = MornyeSpatialIntOffset) { (it * 0.22f).toInt() } +
-                scaleOut(targetScale = 0.98f, animationSpec = MornyeSpatial) +
-                fadeOut(animationSpec = EffectsFast)
-        } else {
-            pageFadeThroughExit(smooth = true, style = style)
-        }
-    }
+    fun storyDetailExit(smooth: Boolean = true, style: UiStyle = UiStyle.MD3): ExitTransition =
+        pageFadeThroughExit(smooth = smooth, style = style)
 
     /** Chuyển đổi biểu tượng Play/Pause đồng nhất giữa MiniPlayer, PlayerScreen và KaraokeView. */
     fun playPauseIconTransition(smooth: Boolean = true): ContentTransform {

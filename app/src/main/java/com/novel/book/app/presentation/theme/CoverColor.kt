@@ -47,6 +47,25 @@ fun rememberCoverSeedColor(imageUrl: String?, fallback: Color): Color {
                 coverSeedCache[imageUrl] ?: runCatching {
                     val request = ImageRequest.Builder(context)
                         .data(imageUrl)
+                        .apply {
+                            if (imageUrl.startsWith("http://", ignoreCase = true) ||
+                                imageUrl.startsWith("https://", ignoreCase = true)
+                            ) {
+                                addHeader(
+                                    "User-Agent",
+                                    "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                                        "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                                        "Chrome/122.0.0.0 Mobile Safari/537.36",
+                                )
+                                if (runCatching {
+                                        java.net.URI(imageUrl).host.orEmpty()
+                                            .endsWith("truyennet.org", ignoreCase = true)
+                                    }.getOrDefault(false)
+                                ) {
+                                    addHeader("Referer", "https://truyennet.org/")
+                                }
+                            }
+                        }
                         .size(64, 64)
                         .allowHardware(false)
                         .build()

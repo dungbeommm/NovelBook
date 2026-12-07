@@ -100,7 +100,6 @@ fun M3ExpressiveSlider(
     val cs = MaterialTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val smooth = styleConfig.smoothAnimations
-    val isMornye = styleConfig.isMornye
     val isDark = styleConfig.isDark
     val haptics = rememberHaptics()
     val currentOnValueChange by rememberUpdatedState(onValueChange)
@@ -126,11 +125,7 @@ fun M3ExpressiveSlider(
     )
 
     val activeTrackColor = cs.primary
-    val inactiveTrackColor = if (isMornye) {
-        cs.onSurface.copy(alpha = if (isDark) 0.14f else 0.10f)
-    } else {
-        cs.secondaryContainer
-    }
+    val inactiveTrackColor = cs.secondaryContainer
     val activeDotColor = cs.onPrimary.copy(alpha = 0.8f)
     val inactiveDotColor = cs.primary.copy(alpha = 0.6f)
     val trackPath = remember { Path() }
@@ -225,24 +220,16 @@ fun M3ExpressiveSlider(
     ) {
         val w = size.width
         val cy = size.height / 2f
-        val trackHeightPx = if (isMornye) 10.dp.toPx() else 12.dp.toPx()
+        val trackHeightPx = 12.dp.toPx()
         val trackTop = cy - trackHeightPx / 2f
         val trackBottom = cy + trackHeightPx / 2f
         val outerRadiusPx = trackHeightPx / 2f
         val innerCornerPx = 4.dp.toPx()
-        val gapPx = if (isMornye) lerp(6.dp.toPx(), 10.dp.toPx(), dragProgress) else 7.dp.toPx()
+        val gapPx = 7.dp.toPx()
 
-        val handleWidthPx = if (isMornye) {
-            lerp(5.dp.toPx(), 18.dp.toPx(), dragProgress)
-        } else {
-            lerp(4.dp.toPx(), 5.5.dp.toPx(), dragProgress)
-        }
-        val handleHeightPx = if (isMornye) {
-            lerp(28.dp.toPx(), 34.dp.toPx(), dragProgress)
-        } else {
-            lerp(32.dp.toPx(), 36.dp.toPx(), dragProgress)
-        }
-        val maxHandleHalfPx = 9.dp.toPx()
+        val handleWidthPx = lerp(4.dp.toPx(), 5.5.dp.toPx(), dragProgress)
+        val handleHeightPx = lerp(32.dp.toPx(), 36.dp.toPx(), dragProgress)
+        val maxHandleHalfPx = 2.75.dp.toPx()
         val handleCenterX = lerp(maxHandleHalfPx, (w - maxHandleHalfPx).coerceAtLeast(maxHandleHalfPx), animatedFraction)
 
         val activeRight = (handleCenterX - gapPx).coerceAtLeast(0f)
@@ -317,43 +304,12 @@ fun M3ExpressiveSlider(
         val thumbSize = Size(handleWidthPx, handleHeightPx)
         val thumbCorner = CornerRadius(handleWidthPx / 2f)
 
-        if (isMornye && dragProgress > 0.05f) {
-            // Mornye 5.4 signature: thumb turns to translucent Liquid Glass while held/dragged.
-            val glassFill = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = (if (isDark) 0.34f else 0.78f) * dragProgress),
-                    activeTrackColor.copy(alpha = 0.24f * dragProgress),
-                ),
-                startY = thumbTopLeft.y,
-                endY = thumbTopLeft.y + handleHeightPx,
-            )
-            drawRoundRect(
-                color = activeTrackColor.copy(alpha = (1f - dragProgress * 0.72f).coerceIn(0.18f, 1f)),
-                topLeft = thumbTopLeft,
-                size = thumbSize,
-                cornerRadius = thumbCorner,
-            )
-            drawRoundRect(
-                brush = glassFill,
-                topLeft = thumbTopLeft,
-                size = thumbSize,
-                cornerRadius = thumbCorner,
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = (if (isDark) 0.55f else 0.90f) * dragProgress),
-                topLeft = thumbTopLeft,
-                size = thumbSize,
-                cornerRadius = thumbCorner,
-                style = Stroke(width = 1.25.dp.toPx()),
-            )
-        } else {
-            drawRoundRect(
-                color = activeTrackColor,
-                topLeft = thumbTopLeft,
-                size = thumbSize,
-                cornerRadius = thumbCorner,
-            )
-        }
+        drawRoundRect(
+            color = activeTrackColor,
+            topLeft = thumbTopLeft,
+            size = thumbSize,
+            cornerRadius = thumbCorner,
+        )
     }
 }
 
@@ -373,39 +329,28 @@ fun M3ExpressiveSwitch(
     val cs = MaterialTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val smooth = styleConfig.smoothAnimations
-    val isMornye = styleConfig.isMornye
     val isDark = styleConfig.isDark
     val haptics = rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val trackColor by animateColorAsState(
-        targetValue = if (checked) cs.primary else if (isMornye) cs.onSurface.copy(alpha = if (isDark) 0.16f else 0.12f) else cs.surfaceContainerHighest,
+        targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
         animationSpec = Motion.effectsColor(smooth),
         label = "m3SwitchTrack",
     )
     val borderColor by animateColorAsState(
-        targetValue = when {
-            isMornye -> Color.Transparent
-            checked -> cs.primary
-            else -> cs.outline
-        },
+        targetValue = if (checked) cs.primary else cs.outline,
         animationSpec = Motion.effectsColor(smooth),
         label = "m3SwitchBorder",
     )
     val thumbColor by animateColorAsState(
-        targetValue = when {
-            isMornye -> Color.White
-            checked -> cs.onPrimary
-            else -> cs.outline
-        },
+        targetValue = if (checked) cs.onPrimary else cs.outline,
         animationSpec = Motion.effectsColor(smooth),
         label = "m3SwitchThumbColor",
     )
     val thumbDiameter by animateDpAsState(
         targetValue = when {
-            isMornye && pressed && enabled -> 28.dp
-            isMornye -> 26.dp
             pressed && enabled -> 28.dp
             checked -> 24.dp
             else -> 16.dp
@@ -467,35 +412,13 @@ fun M3ExpressiveSwitch(
         val thumbRadiusPx = thumbDiameter.toPx() / 2f
         val cy = h / 2f
 
-        if (isMornye && pressProgress > 0.05f) {
-            // Mornye 5.4 glass-lens thumb expansion while held
-            val pillW = thumbDiameter.toPx() + 8.dp.toPx() * pressProgress
-            val pillH = thumbDiameter.toPx()
-            val clampedCx = thumbCenterX.coerceIn(pillW / 2f + 2.dp.toPx(), w - pillW / 2f - 2.dp.toPx())
-            val tl = Offset(clampedCx - pillW / 2f, cy - pillH / 2f)
-            val cr = CornerRadius(pillH / 2f)
-            drawRoundRect(
-                color = thumbColor.copy(alpha = lerp(1f, 0.34f, pressProgress)),
-                topLeft = tl,
-                size = Size(pillW, pillH),
-                cornerRadius = cr,
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.85f * pressProgress),
-                topLeft = tl,
-                size = Size(pillW, pillH),
-                cornerRadius = cr,
-                style = Stroke(width = 1.25.dp.toPx()),
-            )
-        } else {
-            drawCircle(
-                color = thumbColor,
-                radius = thumbRadiusPx,
-                center = Offset(thumbCenterX, cy),
-            )
-        }
+        drawCircle(
+            color = thumbColor,
+            radius = thumbRadiusPx,
+            center = Offset(thumbCenterX, cy),
+        )
 
-        if (!isMornye && showCheck && thumbProgress > 0.45f) {
+        if (showCheck && thumbProgress > 0.45f) {
             val r = thumbRadiusPx * 0.56f
             checkPath.rewind()
             checkPath.moveTo(thumbCenterX - r * 0.72f, cy + r * 0.04f)

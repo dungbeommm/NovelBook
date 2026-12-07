@@ -58,7 +58,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,7 +111,6 @@ import com.novel.book.app.presentation.theme.nbLiquidGlassBackdrop
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import kotlinx.coroutines.isActive
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -298,12 +296,7 @@ private fun FloatingPillDock(
     onMiniBounds: (Rect) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val bigCorner = if (hasMini) 32.dp else 30.dp
-    val linkCorner by animateDpAsState(
-        targetValue = if (hasMini && !isSettingsVisible) 16.dp else bigCorner,
-        animationSpec = Motion.spatialDp(smooth),
-        label = "floatingDockLinkCorner",
-    )
+    val pillShape = RoundedCornerShape(32.dp)
 
     Column(
         modifier = Modifier
@@ -324,12 +317,7 @@ private fun FloatingPillDock(
                     morph = morph,
                     story = active,
                     scale = uiScale,
-                    shape = RoundedCornerShape(
-                        topStart = bigCorner,
-                        topEnd = bigCorner,
-                        bottomStart = linkCorner,
-                        bottomEnd = linkCorner,
-                    ),
+                    shape = pillShape,
                     smooth = smooth,
                     onMiniBounds = onMiniBounds,
                 )
@@ -338,17 +326,8 @@ private fun FloatingPillDock(
 
         DockBarVisibility(visible = !isSettingsVisible, smooth = smooth) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (hasMini) Spacer(Modifier.height(6.dp))
-                val dockShape = if (hasMini) {
-                    RoundedCornerShape(
-                        topStart = linkCorner,
-                        topEnd = linkCorner,
-                        bottomStart = bigCorner,
-                        bottomEnd = bigCorner,
-                    )
-                } else {
-                    RoundedCornerShape(bigCorner)
-                }
+                if (hasMini) Spacer(Modifier.height(8.dp))
+                val dockShape = pillShape
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.88f)
@@ -358,24 +337,13 @@ private fun FloatingPillDock(
                             containerColor = cs.surfaceContainerHigh,
                             elevation = 0.dp,
                         )
-                        .clip(dockShape)
-                        .specularTabTopSheen(
-                            itemCount = THREE_MAIN_TABS.size,
-                            positionProvider = pagerOffsetProvider,
-                            enabled = smooth,
-                        ),
+                        .clip(dockShape),
                 ) {
-                    val styleConfig = LocalUiStyleConfig.current
-                    val mornyePillColor = if (styleConfig.isDark) {
-                        Color.White.copy(alpha = 0.16f)
-                    } else {
-                        Color.White.copy(alpha = 0.78f)
-                    }
                     WaterDropTabBar(
                         itemCount = THREE_MAIN_TABS.size,
                         selectedIndex = THREE_MAIN_TABS.indexOfFirst { it.tab == currentTab },
                         positionProvider = pagerOffsetProvider,
-                        blobColor = if (styleConfig.isMornye) mornyePillColor else cs.secondaryContainer,
+                        blobColor = cs.secondaryContainer,
                         blobWidth = 64.dp * uiScale,
                         blobHeight = 34.dp * uiScale,
                         blobTopOffset = 2.dp,
@@ -410,23 +378,14 @@ private fun RowScope.WaterDropTabSlot(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
     val haptics = rememberHaptics()
     val fg by animateColorAsState(
-        targetValue = when {
-            !selected -> cs.onSurfaceVariant
-            styleConfig.isMornye -> cs.primary
-            else -> cs.onSecondaryContainer
-        },
+        targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
         animationSpec = Motion.effectsColor(smooth),
         label = "waterDropTabFg",
     )
     val labelColor by animateColorAsState(
-        targetValue = when {
-            !selected -> cs.onSurfaceVariant
-            styleConfig.isMornye -> cs.primary
-            else -> cs.onSurface
-        },
+        targetValue = if (selected) cs.onSurface else cs.onSurfaceVariant,
         animationSpec = Motion.effectsColor(smooth),
         label = "waterDropTabLabel",
     )
@@ -451,8 +410,7 @@ private fun RowScope.WaterDropTabSlot(
         Box(
             modifier = Modifier
                 .size(width = 64.dp * scale, height = 34.dp * scale)
-                .clip(nbControlShape(50.dp))
-                .indication(interaction, ripple()),
+                .clip(nbControlShape(50.dp)),
             contentAlignment = Alignment.Center,
         ) {
             DockTabIcon(
@@ -528,7 +486,8 @@ private fun LinkedFullMiniPlayer(
                 shape = shape,
                 containerColor = cs.surfaceContainerHigh,
                 elevation = 10.dp,
-            ),
+            )
+            .clip(shape),
     ) {
         Row(
             modifier = Modifier
@@ -605,7 +564,12 @@ private fun LinkedFullMiniPlayer(
                 )
             }
             Spacer(Modifier.width(2.dp))
-            val playShape = nbControlShape(50.dp)
+            val miniPlayCorner by animateDpAsState(
+                targetValue = if (ui.isPlaying) 16.dp * scale else 25.dp * scale,
+                animationSpec = if (smooth) Motion.ExpressiveBounceDp else snap(),
+                label = "miniPlayCornerMorph",
+            )
+            val playShape = RoundedCornerShape(miniPlayCorner)
             val playInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
@@ -616,7 +580,7 @@ private fun LinkedFullMiniPlayer(
                     .selectable(
                         selected = ui.isPlaying,
                         interactionSource = playInteraction,
-                        indication = ripple(color = cs.onPrimary),
+                        indication = null,
                         onClick = { vm.togglePlay() },
                     ),
                 contentAlignment = Alignment.Center,
@@ -755,33 +719,20 @@ private fun PillCdDock(
                                         translationX = (barWidthPx / 3f) * continuous
                                         if (smooth) {
                                             val frac = continuous - floor(continuous)
-                                            val midDist = (1f - abs(frac - 0.5f) * 2f).coerceIn(0f, 1f)
-                                            scaleX = 1f + 0.12f * midDist
-                                            scaleY = 1f - 0.04f * midDist
+                                            val arc = sin(frac * PI).toFloat().coerceIn(0f, 1f)
+                                            scaleX = 1f + 0.08f * arc
+                                            scaleY = 1f - 0.03f * arc
                                         }
                                     }
-                                    .background(
-                                        color = if (LocalUiStyleConfig.current.isMornye) {
-                                            if (LocalUiStyleConfig.current.isDark) Color.White.copy(alpha = 0.16f)
-                                            else Color.White.copy(alpha = 0.78f)
-                                        } else {
-                                            cs.secondaryContainer
-                                        },
-                                        shape = pillShape,
-                                    ),
+                                    .background(cs.secondaryContainer, pillShape),
                             )
                         }
 
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                             THREE_MAIN_TABS.forEach { item ->
                                 val selected = currentTab == item.tab
-                                val isMornye = LocalUiStyleConfig.current.isMornye
                                 val fg by animateColorAsState(
-                                    targetValue = when {
-                                        !selected -> cs.onSurfaceVariant
-                                        isMornye -> cs.primary
-                                        else -> cs.onSecondaryContainer
-                                    },
+                                    targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
                                     animationSpec = Motion.effectsColor(smooth),
                                     label = "pillCdTabFg",
                                 )
@@ -794,7 +745,7 @@ private fun PillCdDock(
                                         .selectable(
                                             selected = selected,
                                             interactionSource = interaction,
-                                            indication = ripple(),
+                                            indication = null,
                                             role = Role.Tab,
                                             onClick = {
                                                 haptics.tick()

@@ -9,13 +9,47 @@ import java.util.UUID
 class SmartFeaturesStore(context: Context) {
     private val prefs = context.getSharedPreferences("smart_features_v1", Context.MODE_PRIVATE)
 
-    fun rules(): List<PronunciationRule> = runCatching {
-        val a = JSONArray(prefs.getString("pronunciation", "[]"))
-        (0 until a.length()).map { i -> a.getJSONObject(i) }.map {
-            PronunciationRule(it.getString("id"), it.getString("from"), it.getString("to"),
-                it.optString("storyId").takeIf(String::isNotBlank))
-        }
-    }.getOrDefault(emptyList())
+    private data class CompiledRule(
+        val rule: PronunciationRule,
+        val regex: Regex,
+        val replacement: String,
+    )
+
+    @Volatile private var cachedRules: List<PronunciationRule>? = null
+    @Volatile private var cachedCompiled: List<CompiledRule>? = null
+
+    private fun invalidateCache() {
+        cachedRules = null
+        cachedCompiled = null
+    }
+
+    private fun compiledRules(): List<CompiledRule> {
+        cachedCompiled?.let { return it }
+        val compiled = rules()
+            .sortedByDescending { it.from.length }
+            .map { r ->
+                CompiledRule(
+                    rule = r,
+                    regex = Regex(Regex.escape(r.from), RegexOption.IGNORE_CASE),
+                    replacement = Regex.escapeReplacement(r.to),
+                )
+            }
+        cachedCompiled = compiled
+        return compiled
+    }
+
+    fun rules(): List<PronunciationRule> {
+        cachedRules?.let { return it }
+        val loaded = runCatching {
+            val a = JSONArray(prefs.getString("pronunciation", "[]"))
+            (0 until a.length()).map { i -> a.getJSONObject(i) }.map {
+                PronunciationRule(it.getString("id"), it.getString("from"), it.getString("to"),
+                    it.optString("storyId").takeIf(String::isNotBlank))
+            }
+        }.getOrDefault(emptyList())
+        cachedRules = loaded
+        return loaded
+    }
 
     fun addRule(from: String, to: String, storyId: String?): List<PronunciationRule> {
         val cleanFrom = from.trim(); val cleanTo = to.trim()
@@ -33,18 +67,25 @@ class SmartFeaturesStore(context: Context) {
             .put("to", rule.to).put("storyId", rule.storyId ?: "")) }
         check(prefs.edit().putString("profiles", profiles.toString())
             .putString("pronunciation", array.toString()).commit()) { "Không lưu được dữ liệu sau khi xoá" }
+        invalidateCache()
         return keep
     }
     fun removeRule(id: String): List<PronunciationRule> = rules().filterNot { it.id == id }.also(::saveRules)
     private fun saveRules(items: List<PronunciationRule>) {
         val a=JSONArray(); items.forEach { r -> a.put(JSONObject().put("id",r.id).put("from",r.from).put("to",r.to).put("storyId",r.storyId ?: "")) }
         prefs.edit().putString("pronunciation",a.toString()).apply()
+        invalidateCache()
     }
     fun applyPronunciation(text: String, storyId: String?): String {
-        var out=text
-        rules().filter { it.storyId == null || it.storyId == storyId }
-            .sortedByDescending { it.from.length }
-            .forEach { out=out.replace(Regex(Regex.escape(it.from),RegexOption.IGNORE_CASE),Regex.escapeReplacement(it.to)) }
+        val all = compiledRules()
+        if (all.isEmpty()) return text
+        var out = text
+        for (entry in all) {
+            val sid = entry.rule.storyId
+            if (sid == null || sid == storyId) {
+                out = out.replace(entry.regex, entry.replacement)
+            }
+        }
         return out
     }
     fun saveProfile(storyId:String, voice:String, speed:Float) {
@@ -60,6 +101,9 @@ class SmartFeaturesStore(context: Context) {
     fun exportJson(): JSONObject = JSONObject()
         .put("pronunciation", runCatching { JSONArray(prefs.getString("pronunciation", "[]")) }.getOrElse { JSONArray() })
         .put("profiles", runCatching { JSONObject(prefs.getString("profiles", "{}")) }.getOrElse { JSONObject() })
-    fun importJson(o:JSONObject) { prefs.edit().putString("pronunciation",o.optJSONArray("pronunciation")?.toString() ?: "[]")
-        .putString("profiles",o.optJSONObject("profiles")?.toString() ?: "{}").apply() }
+    fun importJson(o:JSONObject) {
+        prefs.edit().putString("pronunciation",o.optJSONArray("pronunciation")?.toString() ?: "[]")
+            .putString("profiles",o.optJSONObject("profiles")?.toString() ?: "{}").apply()
+        invalidateCache()
+    }
 }

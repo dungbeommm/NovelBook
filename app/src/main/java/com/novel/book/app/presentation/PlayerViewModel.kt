@@ -61,6 +61,9 @@ import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
 
+private val RE_CHAPTER_KEYED = Regex("(?:chuong|chapter|chap|ch|c)[-_.]?(\\d{1,6})")
+private val RE_CHAPTER_DIGITS = Regex("(\\d{1,6})(?!.*\\d)")
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(UiState())
@@ -255,8 +258,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- persistence ----------
+    internal fun syncApplicationNightMode(theme: UiTheme) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            runCatching {
+                val uiMode = getApplication<Application>()
+                    .getSystemService(android.app.UiModeManager::class.java)
+                val target = when (theme) {
+                    UiTheme.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+                    UiTheme.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                    UiTheme.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                }
+                uiMode?.setApplicationNightMode(target)
+            }
+        }
+    }
+
     private fun loadPersisted() = viewModelScope.launch {
         val p = store.load()
+        syncApplicationNightMode(p.uiTheme)
         _ui.update {
             it.copy(
                 uiTheme = p.uiTheme,
@@ -307,7 +326,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 browserAllowJs = p.browserAllowJs,
                 browserAllowCookies = p.browserAllowCookies,
                 browserAllowPopups = p.browserAllowPopups,
-                customVoices = decodeCustomVoices(p.customVoicesJson),
             )
         }
         ReadingPreferences.update(p.contentLanguage, p.contentExtractionMode)
@@ -443,6 +461,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val voiceModelOperations = mutableSetOf<String>()
+
+    fun refreshVoicesAfterExternalChange() {
+        refreshVoiceCatalog()
+    }
 
     fun updateVoiceModel(modelId: String, install: Boolean) {
         if (!install && s.selectedVoice.startsWith("novelbook:$modelId:")) {
@@ -704,7 +726,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             id = storyId,
             title = title.ifBlank { "Truyện từ trình duyệt" },
             author = chapter.optString("author").ifBlank { source },
-            coverUrl = chapter.optString("cover_url"),
+            coverUrl = findStory(storyId)?.coverUrl?.takeIf { it.isNotBlank() }
+                ?: chapter.optString("cover_url"),
             totalChapters = totalChaps,
             tags = listOf("Trình duyệt"),
             color = DEFAULT_ACCENT,
@@ -899,7 +922,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     id = sid,
                     title = if (isEpub && base != null) base.title else storyTitle.ifBlank { base?.title ?: "Truyện" },
                     author = author.ifBlank { base?.author ?: "" },
-                    coverUrl = if (coverUrl.isNotBlank()) coverUrl else (base?.coverUrl ?: ""),
+                    coverUrl = base?.coverUrl?.takeIf { it.isNotBlank() } ?: coverUrl,
                     storyUrl=stableStoryUrl,sourceType=if(isEpub)StorySourceType.EPUB else(base?.sourceType?:StorySourceType.ONLINE),localBookId=if(isEpub)(base?.localBookId?:epubRef?.first)else base?.localBookId,source=if(isEpub)"EPUB ngoại tuyến" else base?.source,totalChapters=res.optInt("total_chapters",base?.totalChapters?:0),currentChapter=resolvedChapterNo,
                     chapterUrl = chapterUrl,
                     nextUrl = nextUrl,
@@ -1079,8 +1102,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val clean = rawUrl?.substringBefore('#')?.substringBefore('?')?.trimEnd('/') ?: return null
         val tail = clean.substringAfterLast('/').lowercase()
         if (tail.isBlank()) return null
-        val keyed = Regex("(?:chuong|chapter|chap|ch|c)[-_.]?(\\d{1,6})").find(tail)?.groupValues?.getOrNull(1)
-        val digits = keyed ?: Regex("(\\d{1,6})(?!.*\\d)").find(tail)?.groupValues?.getOrNull(1)
+        val keyed = RE_CHAPTER_KEYED.find(tail)?.groupValues?.getOrNull(1)
+        val digits = keyed ?: RE_CHAPTER_DIGITS.find(tail)?.groupValues?.getOrNull(1)
         return digits?.toIntOrNull()?.takeIf { value -> value in 1..999_999 }
     }
 
@@ -1722,7 +1745,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun resume() {
         mediaSessionDismissed = false
-        requestAudioFocus()
+        if (!requestAudioFocus()) {
+            _ui.update { it.copy(isPlaying = false, isBuffering = false) }
+            publishPlayback()
+            return
+        }
         if (restartOnResume) {
             restartOnResume = false
             speakFrom(s.activeSentenceIndex)
@@ -1978,7 +2005,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun speakFrom(index: Int, reuseToken: Int? = null) {
         mediaSessionDismissed = false
-        requestAudioFocus()
+        if (!requestAudioFocus()) {
+            _ui.update { it.copy(isPlaying = false, isBuffering = false) }
+            publishPlayback()
+            return
+        }
         pcmSpeakFrom(index, reuseToken)
     }
 
@@ -2845,7 +2876,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- settings ----------
-    fun setUiTheme(t: UiTheme) { _ui.update { it.copy(uiTheme = t) }; persist() }
+    fun setUiTheme(t: UiTheme) {
+        _ui.update { it.copy(uiTheme = t) }
+        syncApplicationNightMode(t)
+        persist()
+    }
     fun setColorMode(mode: ColorMode) {
         _ui.update { it.copy(colorMode = mode, monetTheme = true) }
         persist()

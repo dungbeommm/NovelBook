@@ -93,6 +93,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.os.Build
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -188,11 +190,13 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
         Box(rootBackdropModifier) {
             if (ui.playerBlur > 0 && story.coverUrl.isNotBlank()) {
                 val backgroundAlpha = (0.08f + ui.playerBlur * 0.0032f).coerceIn(0.08f, 0.30f)
+                val blurDp = (ui.playerBlur * 0.45f).coerceIn(8f, 28f).dp
                 CoverArt(
                     colorHex = story.color,
                     imageUrl = story.coverUrl,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(blurDp) else Modifier)
                         .graphicsLayer {
                             alpha = backgroundAlpha
                             scaleX = 1.14f
@@ -200,7 +204,7 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                         },
                     corner = 0.dp,
                     label = null,
-                    sizeHintPx = 72,
+                    sizeHintPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 128 else 72,
                     fallbackKey = story.id,
                     shape = RoundedCornerShape(0.dp),
                 )
@@ -823,12 +827,12 @@ private fun KaraokeLyricsList(
                 label = "karaokeLineColor",
             )
             val rowBg by animateColorAsState(
-                targetValue = if (active) cs.primaryContainer.copy(alpha = 0.26f) else Color.Transparent,
+                targetValue = if (active) cs.primaryContainer.copy(alpha = 0.26f) else cs.primaryContainer.copy(alpha = 0f),
                 animationSpec = Motion.effectsColor(smooth),
                 label = "karaokeRowBg",
             )
             val indicatorColor by animateColorAsState(
-                targetValue = if (active) cs.primary else Color.Transparent,
+                targetValue = if (active) cs.primary else cs.primary.copy(alpha = 0f),
                 animationSpec = Motion.effectsColor(smooth),
                 label = "karaokeIndicatorColor",
             )

@@ -8,17 +8,11 @@ enum class UiStyle(
     val subtitle: String,
     val badge: String,
 ) {
-    MORNYE(
-        id = "mornye",
-        title = "Mornye · Liquid Glass",
-        subtitle = "Kính lỏng cho thanh nổi & nút điều khiển, thẻ nội dung sắc nét và lò xo mượt kiểu Apple HIG",
-        badge = "Mặc định",
-    ),
     MD3(
         id = "md3",
         title = "Material 3 Expressive",
-        subtitle = "Màu động Monet theo bìa & hình nền, chuyển cảnh Fade-Through và bo tròn mềm mại",
-        badge = "Expressive",
+        subtitle = "Màu động Monet thuần bậc sáng, hàng nối liền, kéo tiêu đề nảy và chuyển cảnh Fade-Through",
+        badge = "Mặc định",
     ),
     MINIMALIST(
         id = "minimalist",
@@ -30,7 +24,7 @@ enum class UiStyle(
 
     companion object {
         fun fromId(raw: String?): UiStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: MORNYE
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: MD3
     }
 }
 
@@ -151,17 +145,6 @@ data class DriveBackupEntry(
 )
 
 @Immutable
-data class VoiceCloneRecording(
-    val id: String,
-    val name: String,
-    val language: String = "vi",
-    val gender: String = "Nữ",
-    val durationSec: Int = 18,
-    val createdAt: Long = System.currentTimeMillis(),
-    val audioPath: String? = null,
-)
-
-@Immutable
 data class ReadingStatsSummary(
     val totalStories: Int = 0,
     val listeningStories: Int = 0,
@@ -194,8 +177,6 @@ data class ExtensionStatusSummary(
     val adBlockInstalled: Boolean = false,
     val adBlockVersion: String? = null,
     val adBlockRuleCount: Int = 0,
-    val warpInstalled: Boolean = false,
-    val warpVpnActive: Boolean = false,
     val dnsLabel: String = "Cloudflare · 1.1.1.1",
     val novelbookInstalledCount: Int = 0,
     val novelbookEnabledCount: Int = 0,

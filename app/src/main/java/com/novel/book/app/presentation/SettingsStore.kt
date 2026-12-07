@@ -45,7 +45,7 @@ data class PersistedSettings(
     val contentLanguage: String,
     val contentExtractionMode: String,
     val disabledTtsSources: Set<String> = emptySet(),
-    val uiStyle: UiStyle = UiStyle.MORNYE,
+    val uiStyle: UiStyle = UiStyle.MD3,
     val taskbarStyle: TaskbarStyle = TaskbarStyle.FLOATING_PILL,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
@@ -74,7 +74,6 @@ data class PersistedSettings(
     val browserAllowJs: Boolean = true,
     val browserAllowCookies: Boolean = true,
     val browserAllowPopups: Boolean = false,
-    val customVoicesJson: String = "[]",
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -134,7 +133,6 @@ class SettingsStore(private val context: Context) {
         val browserAllowJs = booleanPreferencesKey("browserAllowJs")
         val browserAllowCookies = booleanPreferencesKey("browserAllowCookies")
         val browserAllowPopups = booleanPreferencesKey("browserAllowPopups")
-        val customVoicesJson = stringPreferencesKey("customVoicesJson")
     }
 
     suspend fun load(): PersistedSettings {
@@ -195,7 +193,6 @@ class SettingsStore(private val context: Context) {
             browserAllowJs = p[Keys.browserAllowJs] ?: true,
             browserAllowCookies = p[Keys.browserAllowCookies] ?: true,
             browserAllowPopups = p[Keys.browserAllowPopups] ?: false,
-            customVoicesJson = p[Keys.customVoicesJson] ?: "[]",
         )
     }
 
@@ -254,7 +251,6 @@ class SettingsStore(private val context: Context) {
             e[Keys.browserAllowJs] = s.browserAllowJs
             e[Keys.browserAllowCookies] = s.browserAllowCookies
             e[Keys.browserAllowPopups] = s.browserAllowPopups
-            e[Keys.customVoicesJson] = encodeCustomVoices(s.customVoices)
         }
     }
 

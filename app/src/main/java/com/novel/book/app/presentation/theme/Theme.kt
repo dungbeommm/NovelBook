@@ -34,7 +34,7 @@ fun ReaderTheme(
     /** Chỉ bật khi người dùng chọn chế độ “Màu ảnh bìa”. */
     followActiveCover: Boolean = false,
     coverImageUrl: String? = null,
-    uiStyle: UiStyle = UiStyle.MORNYE,
+    uiStyle: UiStyle = UiStyle.MD3,
     amoledDark: Boolean = false,
     coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
     smoothAnimations: Boolean = true,

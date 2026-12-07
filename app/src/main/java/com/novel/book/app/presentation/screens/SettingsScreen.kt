@@ -1,18 +1,15 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.novel.book.app.presentation.screens
 
-import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -25,6 +22,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,23 +37,43 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.novel.book.app.model.GoogleProfile
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.novel.book.app.presentation.updateLocalProfile
+import java.io.File
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -86,6 +106,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,7 +121,9 @@ import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.components.M3ExpressiveSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.motion.bouncyTitleHeader
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -124,7 +147,6 @@ internal object SettingsRoute {
     const val APPEARANCE_LAYOUT_PLAYER = "appearance_layout_player"
     const val READER_VOICE = "reader_voice"
     const val VOICE_MODELS = "voice_models"
-    const val VOICE_CLONE = "voice_clone"
     const val VOICE_API = "voice_api"
     const val PRONUNCIATION = "pronunciation"
     const val STATS = "stats"
@@ -148,17 +170,6 @@ private data class SettingsCategoryGroup(
 )
 
 private val SETTINGS_CATEGORY_GROUPS = listOf(
-    SettingsCategoryGroup(
-        title = "Cá nhân",
-        items = listOf(
-            SettingsCategory(
-                SettingsRoute.ACCOUNT,
-                "Tài khoản",
-                "Đăng nhập Google, hồ sơ, bảo mật",
-                Icons.Outlined.Person,
-            ),
-        ),
-    ),
     SettingsCategoryGroup(
         title = "Đọc & nghe",
         items = listOf(
@@ -237,13 +248,11 @@ private fun routeDepth(route: String?): Int = when (route) {
     SettingsRoute.PRONUNCIATION -> 2
     SettingsRoute.APPEARANCE_LAYOUT_UI,
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
-    SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
-    SettingsRoute.VOICE_CLONE -> 3
+    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> 3
     else -> 1
 }
 
 private fun parentRoute(route: String?): String? = when (route) {
-    SettingsRoute.VOICE_CLONE -> SettingsRoute.VOICE_MODELS
     SettingsRoute.APPEARANCE_LAYOUT_UI,
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
@@ -264,7 +273,6 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
-    SettingsRoute.VOICE_CLONE -> "Nhân bản giọng nói"
     SettingsRoute.VOICE_API -> "Giọng API"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
     SettingsRoute.STATS -> "Thống kê"
@@ -287,6 +295,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var profilePopupOpen by remember { mutableStateOf(false) }
     var rootResetStatus by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(ui.pendingSettingsRoute) {
@@ -395,63 +404,111 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
             contentKey = { route -> route ?: "settings_root" },
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
-                Column(
-                    Modifier
+                val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+                BouncyOverscrollContainer(
+                    modifier = Modifier
                         .fillMaxSize()
                         .nbAppBackground(),
                 ) {
-                    SettingsTopBar(
-                        title = routeTitle(route),
-                        isRoot = route == null,
-                        onBack = navigateBack,
-                        backEnabled = navigationActive,
-                        trailing = if (route == SettingsRoute.PRONUNCIATION) {
-                            {
-                                Box {
-                                    IconButton(onClick = { pronMenuOpen = true }) {
-                                        Icon(
-                                            Icons.Outlined.MoreVert,
-                                            contentDescription = "Tuỳ chọn quy tắc phát âm",
-                                            tint = cs.onSurface,
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = pronMenuOpen,
-                                        onDismissRequest = { pronMenuOpen = false },
-                                    ) {
-                                        DropdownMenuItem(
-                                            leadingIcon = {
-                                                Icon(Icons.Outlined.Download, null, tint = cs.primary)
-                                            },
-                                            text = { Text("Nhập JSON") },
-                                            onClick = {
-                                                pronMenuOpen = false
-                                                pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            leadingIcon = {
-                                                Icon(Icons.Outlined.Upload, null, tint = cs.primary)
-                                            },
-                                            text = { Text("Xuất JSON") },
-                                            onClick = {
-                                                pronMenuOpen = false
-                                                pronExportLauncher.launch("novelbook-pronunciation.json")
-                                            },
-                                        )
+                Scaffold(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    topBar = {
+                        LargeTopAppBar(
+                            title = {
+                                Text(
+                                    text = routeTitle(route),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.bouncyTitleHeader(),
+                                )
+                            },
+                            navigationIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 12.dp, end = 6.dp)
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(cs.surfaceContainerHigh)
+                                        .noGrayClick(enabled = navigationActive, onClick = navigateBack),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                        contentDescription = "Quay lại",
+                                        tint = cs.onSurface,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            },
+                            actions = {
+                                if (route == SettingsRoute.PRONUNCIATION) {
+                                    Box {
+                                        IconButton(onClick = { pronMenuOpen = true }) {
+                                            Icon(
+                                                Icons.Outlined.MoreVert,
+                                                contentDescription = "Tuỳ chọn quy tắc phát âm",
+                                                tint = cs.onSurface,
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = pronMenuOpen,
+                                            onDismissRequest = { pronMenuOpen = false },
+                                        ) {
+                                            DropdownMenuItem(
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Download, null, tint = cs.primary)
+                                                },
+                                                text = { Text("Nhập JSON") },
+                                                onClick = {
+                                                    pronMenuOpen = false
+                                                    pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Upload, null, tint = cs.primary)
+                                                },
+                                                text = { Text("Xuất JSON") },
+                                                onClick = {
+                                                    pronMenuOpen = false
+                                                    pronExportLauncher.launch("novelbook-pronunciation.json")
+                                                },
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        } else null,
-                    )
-
+                            },
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            colors = TopAppBarDefaults.largeTopAppBarColors(
+                                containerColor = cs.surface.copy(alpha = 0f),
+                                scrolledContainerColor = cs.surface,
+                                titleContentColor = cs.onSurface,
+                                navigationIconContentColor = cs.onSurface,
+                                actionIconContentColor = cs.onSurface,
+                            ),
+                            scrollBehavior = topBarScrollBehavior,
+                        )
+                    },
+                ) { innerPad ->
+                    Box(Modifier.fillMaxSize().padding(innerPad)) {
                     when (route) {
                         null -> SettingsRootPage(
+                            profile = ui.googleProfile,
+                            onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
                             onNavigate = navigateTo,
                             statusMsg = rootResetStatus,
                             onAskResetAll = { confirmResetAll = true },
                         )
-                        SettingsRoute.ACCOUNT -> SettingsAccountPage(vm, ui)
+                        SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                            vm = vm,
+                            ui = ui,
+                            onEditProfile = { profilePopupOpen = true },
+                        )
                         SettingsRoute.APPEARANCE -> SettingsAppearancePage(
                             vm = vm,
                             ui = ui,
@@ -470,10 +527,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                             ui = ui,
                             onNavigate = navigateTo,
                         )
-                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui) {
-                            navigateTo(SettingsRoute.VOICE_CLONE)
-                        }
-                        SettingsRoute.VOICE_CLONE -> VoiceClonePage(vm, ui)
+                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
                         SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
                         SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
                             vm = vm,
@@ -490,9 +544,30 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                         SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
                         SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
                     }
+                    }
+                }
                 }
             }
         }
+    }
+
+    if (profilePopupOpen) {
+        ProfileEditPopup(
+            profile = ui.googleProfile,
+            onDismiss = { profilePopupOpen = false },
+            onSave = { newName, newPhoto ->
+                vm.updateLocalProfile(newName, newPhoto)
+                profilePopupOpen = false
+            },
+            onOpenGoogleAccount = if (selectedId == SettingsRoute.ACCOUNT) {
+                null
+            } else {
+                {
+                    profilePopupOpen = false
+                    navigateTo(SettingsRoute.ACCOUNT)
+                }
+            },
+        )
     }
 
     if (confirmResetAll) {
@@ -537,6 +612,7 @@ private fun SettingsTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .bouncyTitleHeader()
             .padding(horizontal = SettingsOuterPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -571,11 +647,14 @@ private fun SettingsTopBar(
 
 @Composable
 private fun SettingsRootPage(
+    profile: GoogleProfile,
+    onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
     statusMsg: String?,
     onAskResetAll: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    SettingsStatusToastEffect(message = statusMsg)
     LazyColumn(
         state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
@@ -587,10 +666,11 @@ private fun SettingsRootPage(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!statusMsg.isNullOrBlank()) {
-            item("root_status") {
-                SettingsStatusBanner(message = statusMsg)
-            }
+        item(key = "root_profile_hero") {
+            SettingsProfileHeroCard(
+                profile = profile,
+                onClick = onEditProfile,
+            )
         }
         SETTINGS_CATEGORY_GROUPS.forEach { group ->
             item(key = "group_${group.title}") {
@@ -639,6 +719,317 @@ private fun SettingsRootPage(
 }
 
 // =============================================================================
+@Composable
+private fun SettingsProfileHeroCard(
+    profile: GoogleProfile,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val haptics = rememberHaptics()
+    val cardShape = RoundedCornerShape(24.dp)
+    val title = profile.name.ifBlank {
+        if (profile.signedIn) "Tài khoản Google" else "Thiết lập hồ sơ của bạn"
+    }
+    val subtitle = "Hồ sơ và quản lý tài khoản"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .nbCardSurface(shape = cardShape)
+            .clip(cardShape)
+            .noGrayClick {
+                haptics.tap()
+                onClick()
+            }
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(cs.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (profile.photoUrl.isNotBlank()) {
+                AsyncImage(
+                    model = profile.photoUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = cs.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineBreak = LineBreak.Heading,
+                ),
+                color = cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    lineBreak = LineBreak.Heading,
+                ),
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProfileEditPopup(
+    profile: GoogleProfile,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+    onOpenGoogleAccount: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    var nameDraft by remember(profile.name) { mutableStateOf(profile.name) }
+    var photoDraft by remember(profile.photoUrl) { mutableStateOf(profile.photoUrl) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dst = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dst.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        dst.takeIf { it.exists() && it.length() > 0L }?.absolutePath
+                    }.getOrNull()
+                }
+                if (!savedPath.isNullOrBlank()) {
+                    photoDraft = savedPath
+                }
+            }
+        }
+    }
+
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    val enterScale = remember { Animatable(if (smooth) 0.90f else 1f) }
+    val enterAlpha = remember { Animatable(if (smooth) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (smooth) {
+            launch { enterScale.animateTo(1f, Motion.SpatialFast) }
+            launch { enterAlpha.animateTo(1f, Motion.EffectsDefault) }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .graphicsLayer {
+                    scaleX = enterScale.value
+                    scaleY = enterScale.value
+                    alpha = enterAlpha.value
+                },
+            shape = RoundedCornerShape(28.dp),
+            color = cs.surface,
+            tonalElevation = 2.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cs.surfaceContainerHigh)
+                            .noGrayClick {
+                                haptics.back()
+                                onDismiss()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Đóng",
+                            tint = cs.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "Hồ sơ",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = cs.onSurface,
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(116.dp)
+                        .clip(CircleShape)
+                        .background(cs.primaryContainer)
+                        .noGrayClick {
+                            haptics.tap()
+                            imagePicker.launch("image/*")
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (photoDraft.isNotBlank()) {
+                        AsyncImage(
+                            model = photoDraft,
+                            contentDescription = "Ảnh đại diện",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(56.dp),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        haptics.tap()
+                        imagePicker.launch("image/*")
+                    },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoLibrary,
+                        contentDescription = null,
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Chọn ảnh",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurface,
+                    )
+                }
+
+                Spacer(Modifier.height(22.dp))
+
+                TextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    placeholder = {
+                        Text(
+                            text = "Tên",
+                            color = cs.onSurfaceVariant,
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = cs.surfaceContainerHigh,
+                        unfocusedContainerColor = cs.surfaceContainerHigh,
+                        disabledContainerColor = cs.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                        focusedTextColor = cs.onSurface,
+                        unfocusedTextColor = cs.onSurface,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp),
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Button(
+                    onClick = {
+                        haptics.snap()
+                        onSave(nameDraft, photoDraft)
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.primary,
+                        contentColor = cs.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Lưu",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                }
+
+                if (onOpenGoogleAccount != null) {
+                    Spacer(Modifier.height(8.dp))
+
+                    TextButton(onClick = onOpenGoogleAccount) {
+                        Text(
+                            text = "Quản lý tài khoản Google & đồng bộ",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.primary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Shared Settings Building Blocks (used across all 4 subpage files)
 // =============================================================================
 
@@ -649,15 +1040,9 @@ internal fun nbGroupedTileShape(
     outerCorner: Dp = 22.dp,
     innerCorner: Dp = 6.dp,
 ): RoundedCornerShape {
-    val style = LocalUiStyleConfig.current.style
-    val resolvedOuter = if (style == com.novel.book.app.model.UiStyle.MORNYE) {
-        minOf(outerCorner, 18.dp)
-    } else {
-        cardCornerForStyle(style, outerCorner)
-    }
-    val resolvedInner = if (style == com.novel.book.app.model.UiStyle.MORNYE) 3.dp else innerCorner
-    val top = if (index == 0) resolvedOuter else resolvedInner
-    val bottom = if (index == count - 1) resolvedOuter else resolvedInner
+    val resolvedOuter = cardCornerForStyle(LocalUiStyleConfig.current.style, outerCorner)
+    val top = if (index == 0) resolvedOuter else innerCorner
+    val bottom = if (index == count - 1) resolvedOuter else innerCorner
     return RoundedCornerShape(
         topStart = top,
         topEnd = top,
@@ -875,35 +1260,22 @@ internal fun SettingsRadioTile(
 }
 
 @Composable
-internal fun SettingsStatusBanner(
-    message: String,
+internal fun SettingsStatusToastEffect(
+    message: String?,
     isError: Boolean = false,
-    modifier: Modifier = Modifier,
+    onShown: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val bg = if (isError) cs.errorContainer else cs.primaryContainer
-    val fg = if (isError) cs.onErrorContainer else cs.onPrimaryContainer
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .nbCardSurface(shape = shape, containerColor = bg)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = fg,
-            modifier = Modifier.weight(1f),
-        )
+    val context = LocalContext.current
+    LaunchedEffect(message, isError) {
+        val text = message?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            Toast.makeText(
+                context,
+                text,
+                if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+            ).show()
+            onShown?.invoke()
+        }
     }
 }
 

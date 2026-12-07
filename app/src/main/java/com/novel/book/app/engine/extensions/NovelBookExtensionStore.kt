@@ -202,15 +202,18 @@ object NovelBookExtensionStore {
         }
     }
 
-    fun hasLinkBridgeSeeded(): Boolean = synchronized(lock) {
+    fun hasLinkBridgeSeeded(minVersion: Int = 3): Boolean = synchronized(lock) {
         val dir = rootDir ?: return true
-        File(dir, "link_bridge_seeded.flag").isFile
+        val flag = File(dir, "link_bridge_seeded.flag")
+        if (!flag.isFile) return false
+        val current = runCatching { flag.readText().trim().toIntOrNull() ?: 1 }.getOrDefault(1)
+        current >= minVersion
     }
 
-    fun markLinkBridgeSeeded() {
+    fun markLinkBridgeSeeded(version: Int = 3) {
         synchronized(lock) {
             val dir = rootDir ?: return
-            runCatching { File(dir, "link_bridge_seeded.flag").writeText("1") }
+            runCatching { File(dir, "link_bridge_seeded.flag").writeText(version.toString()) }
         }
     }
 

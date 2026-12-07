@@ -19,18 +19,6 @@ val PlayfulShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-/**
- * Mornye 5.4 / Apple HIG continuous-feel shape scale: sleek, disciplined radii
- * keeping content cards crisp while floating chrome uses full-pill geometry.
- */
-private val MornyeShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
-
 private val MinimalistShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -41,21 +29,19 @@ private val MinimalistShapes = Shapes(
 
 /** Returns the Material [Shapes] scale aligned with [style]. */
 fun shapesForStyle(style: UiStyle): Shapes = when (style) {
-    UiStyle.MORNYE -> MornyeShapes
     UiStyle.MD3 -> PlayfulShapes
     UiStyle.MINIMALIST -> MinimalistShapes
 }
 
 /** Maps a requested card corner radius onto [style]'s geometry language. */
 fun cardCornerForStyle(style: UiStyle, defaultCorner: Dp = 20.dp): Dp = when (style) {
-    UiStyle.MORNYE -> minOf(defaultCorner, 22.dp)
     UiStyle.MINIMALIST -> minOf(defaultCorner, 18.dp)
     UiStyle.MD3 -> defaultCorner
 }
 
 /** Maps a requested pill/chip/button corner radius onto [style]'s geometry language. */
 fun controlCornerForStyle(style: UiStyle, defaultCorner: Dp = 50.dp): Dp = when (style) {
-    UiStyle.MORNYE, UiStyle.MD3, UiStyle.MINIMALIST -> defaultCorner
+    UiStyle.MD3, UiStyle.MINIMALIST -> defaultCorner
 }
 
 /**

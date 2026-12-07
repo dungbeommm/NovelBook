@@ -25,7 +25,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.core.view.WindowCompat
+import com.novel.book.app.model.UiStyle
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -127,6 +131,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
     private var seedColor by mutableStateOf(hex(MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
+    private var uiStyle by mutableStateOf(UiStyle.MD3)
+    private var amoledDark by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -140,6 +146,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 uiTheme = settings.uiTheme
                 colorMode = settings.colorMode
                 seedColor = hex(MONET[settings.monetSeed] ?: settings.accentColor)
+                uiStyle = settings.uiStyle
+                amoledDark = settings.amoledDark
                 BrowserSession.applyBrowserPreferences(
                     allowJs = settings.browserAllowJs,
                     allowCookies = settings.browserAllowCookies,
@@ -180,10 +188,29 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         })
 
         setContent {
+            val systemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (uiTheme) {
+                UiTheme.DARK -> true
+                UiTheme.LIGHT -> false
+                UiTheme.SYSTEM -> systemDark
+            }
+            LaunchedEffect(isDarkTheme, amoledDark) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !isDarkTheme
+                controller.isAppearanceLightNavigationBars = !isDarkTheme
+                val bgColor = when {
+                    isDarkTheme && amoledDark -> android.graphics.Color.BLACK
+                    isDarkTheme -> android.graphics.Color.parseColor("#121216")
+                    else -> android.graphics.Color.parseColor("#FAF9FF")
+                }
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
+            }
             ReaderTheme(
                 uiTheme = uiTheme,
                 colorMode = colorMode,
                 seedColor = seedColor,
+                uiStyle = uiStyle,
+                amoledDark = amoledDark,
             ) {
                 BrowserScreen()
             }
@@ -228,7 +255,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     tonalElevation = 2.dp,
                     shadowElevation = 0.dp,
                 ) {
-                    Column(Modifier.statusBarsPadding()) {
+                    Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .height(64.dp)

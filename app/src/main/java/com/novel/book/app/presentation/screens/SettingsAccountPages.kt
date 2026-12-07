@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowOutward
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -72,7 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import com.novel.book.app.model.BrowserAccountSession
@@ -110,7 +108,11 @@ private val QUICK_WEB_DOMAINS = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
+internal fun SettingsAccountPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onEditProfile: () -> Unit = {},
+) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -144,6 +146,17 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
 
     val cardShape = RoundedCornerShape(26.dp)
 
+    val feedbackIsError = feedback?.let { msg ->
+        msg.startsWith("Không", ignoreCase = true) ||
+            msg.startsWith("Lỗi", ignoreCase = true) ||
+            msg.contains("thất bại", ignoreCase = true) ||
+            msg.contains("huỷ", ignoreCase = true)
+    } == true
+    SettingsStatusToastEffect(
+        message = feedback,
+        isError = feedbackIsError,
+        onShown = { feedback = null },
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -154,36 +167,6 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Status banner (dismissible, auto-detects error tone)
-        feedback?.takeIf { it.isNotBlank() }?.let { msg ->
-            item("acc_feedback") {
-                val isError = msg.startsWith("Không", ignoreCase = true) ||
-                    msg.startsWith("Lỗi", ignoreCase = true) ||
-                    msg.contains("thất bại", ignoreCase = true) ||
-                    msg.contains("huỷ", ignoreCase = true)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    SettingsStatusBanner(
-                        message = msg,
-                        isError = isError,
-                        modifier = Modifier.noGrayClick { feedback = null },
-                    )
-                    IconButton(
-                        onClick = { feedback = null },
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 4.dp)
-                            .size(32.dp),
-                    ) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            contentDescription = "Đóng thông báo",
-                            tint = if (isError) cs.onErrorContainer else cs.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
 
         // 1. Google Account Card
         item("acc_profile") {
@@ -203,20 +186,25 @@ internal fun SettingsAccountPage(vm: PlayerViewModel, ui: UiState) {
                         profile.email.substringBefore('@').ifBlank { "Tài khoản Google" }
                     }
                     if (signedIn) {
-                        GoogleAvatar(
-                            name = displayName,
-                            email = profile.email,
-                            photoUrl = profile.photoUrl,
-                            size = 52.dp,
-                            showGoogleBadge = true,
-                            badgeBorderColor = cs.surfaceContainerLow,
-                        )
+                        Box(
+                            modifier = Modifier.noGrayClick { onEditProfile() },
+                        ) {
+                            GoogleAvatar(
+                                name = displayName,
+                                email = profile.email,
+                                photoUrl = profile.photoUrl,
+                                size = 52.dp,
+                                showGoogleBadge = true,
+                                badgeBorderColor = cs.surfaceContainerLow,
+                            )
+                        }
                     } else {
                         Box(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(cs.surfaceContainerHigh),
+                                .background(cs.surfaceContainerHigh)
+                                .noGrayClick { onEditProfile() },
                             contentAlignment = Alignment.Center,
                         ) {
                             GoogleGLogo(size = 24.dp)

@@ -2,8 +2,7 @@
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
-    android:viewportHeight="108"
-    android:tint="#FFFFFFFF">
+    android:viewportHeight="108">
     <!-- Lop monochrome: he thong se to lai theo bang mau Monet (themed icons, API 33+) -->
     <group
         android:pivotX="54"

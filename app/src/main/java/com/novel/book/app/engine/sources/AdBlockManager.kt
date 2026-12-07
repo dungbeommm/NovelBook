@@ -13,6 +13,9 @@ import org.json.JSONObject
 
 /** Applies the app's host, URL, and query-name rules to browser requests. */
 object AdBlockManager {
+    private val reValidHost = Regex("[a-z0-9.-]{3,253}")
+    private val reValidQueryKey = Regex("[a-z0-9_-]{2,80}")
+
     data class State(
         val installed: Boolean = false,
         val enabled: Boolean = true,
@@ -134,14 +137,14 @@ object AdBlockManager {
         }
 
         val hosts = strings("blocked_hosts").filter { host ->
-            host.contains('.') && host.matches(Regex("[a-z0-9.-]{3,253}")) &&
+            host.contains('.') && host.matches(reValidHost) &&
                 !host.startsWith('.') && !host.endsWith('.') && ".." !in host
         }.toSet()
         val fragments = strings("url_fragments").filter { fragment ->
             fragment.length >= 3 && fragment.all { it.code >= 0x20 }
         }.distinct()
         val queryKeys = strings("query_keys").filter { key ->
-            key.matches(Regex("[a-z0-9_-]{2,80}"))
+            key.matches(reValidQueryKey)
         }.toSet()
 
         val rules = Rules(hosts, fragments, queryKeys)

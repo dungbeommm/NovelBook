@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * 120 Hz fluid Liquid Glass / water-drop tab indicator. Position and liquid stretch
@@ -91,13 +92,11 @@ fun WaterDropTabBar(
                             val clamped = continuous.coerceIn(0f, (itemCount - 1).toFloat())
                             translationX = width * (clamped + 0.5f) / itemCount - blobWidthPx / 2f
                             if (smoothAnimations) {
-                                // Fluid liquid stretch peaking smoothly at the midpoint between tabs.
+                                // Smooth sine-arc glide stretch without sharp mid-point kink or edge clipping.
                                 val frac = clamped - kotlin.math.floor(clamped)
-                                val midDist = (1f - abs(frac - 0.5f) * 2f).coerceIn(0f, 1f)
-                                val stretchX = if (styleConfig.isMornye) 0.26f else 0.22f
-                                val squeezeY = if (styleConfig.isMornye) 0.08f else 0.06f
-                                scaleX = 1f + stretchX * midDist
-                                scaleY = 1f - squeezeY * midDist
+                                val arc = sin(frac * PI).toFloat().coerceIn(0f, 1f)
+                                scaleX = 1f + 0.12f * arc
+                                scaleY = 1f - 0.03f * arc
                             }
                             alpha = if (selectedIndex < 0) 0f else 1f
                         } else {

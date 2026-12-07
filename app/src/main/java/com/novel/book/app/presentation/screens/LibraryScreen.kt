@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.novel.book.app.presentation.screens
 import androidx.compose.animation.AnimatedContent
 
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.layout.ContentScale
@@ -85,7 +87,9 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.motion.bouncyTitleHeader
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
@@ -116,45 +120,57 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.chapterTitle.isNotBlank() }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Tủ sách",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "$totalCount truyện · $readingCount đang nghe",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, top = 14.dp),
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HeaderCircleAction(
-                        icon = Icons.Outlined.UploadFile,
-                        label = "Nhập EPUB",
-                        containerColor = cs.secondaryContainer,
-                        contentColor = cs.onSecondaryContainer,
-                        onClick = openEpubPicker,
+                    Text(
+                        text = "Thư viện",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .bouncyTitleHeader(),
                     )
-                    HeaderCircleAction(
-                        icon = Icons.Outlined.ContentPaste,
-                        label = "Dán liên kết",
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
-                        onClick = vm::openPaste,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HeaderCircleAction(
+                            icon = Icons.Outlined.UploadFile,
+                            label = "Nhập EPUB",
+                            containerColor = cs.secondaryContainer,
+                            contentColor = cs.onSecondaryContainer,
+                            onClick = openEpubPicker,
+                        )
+                        HeaderCircleAction(
+                            icon = Icons.Outlined.ContentPaste,
+                            label = "Dán liên kết",
+                            containerColor = cs.primaryContainer,
+                            contentColor = cs.onPrimaryContainer,
+                            onClick = vm::openPaste,
+                        )
+                    }
                 }
-            }
-
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$totalCount truyện · $readingCount đang nghe",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,11 +191,11 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
         val smooth = LocalUiStyleConfig.current.smoothAnimations
         AnimatedContent(
-            targetState = stories.isEmpty(),
+            targetState = Pair(stories.isEmpty(), ui.libFilter),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = { Motion.tabFadeThroughTransform(smooth) },
             label = "libraryContentFadeThrough",
-        ) { isEmpty ->
+        ) { (isEmpty, _) ->
             if (isEmpty) {
                 EmptyLibrary(
                     modifier = Modifier.fillMaxSize(),
@@ -220,6 +236,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -259,7 +276,7 @@ private fun LibraryFilterPill(
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val pillShape = nbControlShape(50.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) cs.secondaryContainer else Color.Transparent,
+        targetValue = if (selected) cs.secondaryContainer else cs.secondaryContainer.copy(alpha = 0f),
         animationSpec = Motion.effectsColor(smooth),
         label = "libPillBg",
     )
@@ -269,7 +286,7 @@ private fun LibraryFilterPill(
         label = "libPillFg",
     )
     val border by animateColorAsState(
-        targetValue = if (selected) Color.Transparent else cs.outlineVariant,
+        targetValue = if (selected) cs.outlineVariant.copy(alpha = 0f) else cs.outlineVariant,
         animationSpec = Motion.effectsColor(smooth),
         label = "libPillBorder",
     )

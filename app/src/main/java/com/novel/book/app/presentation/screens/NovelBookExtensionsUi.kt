@@ -6,7 +6,6 @@ package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 
-import android.content.Intent
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,16 +42,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AddLink
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
@@ -71,7 +67,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,9 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookBookItem
-import com.novel.book.app.engine.extensions.NovelBookConfigField
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -367,7 +360,26 @@ internal fun NovelBookImportExtensionSheet(
     }
 }
 
-private enum class CatalogFilterTab { ALL, NOT_INSTALLED, INSTALLED, UPDATABLE }
+private enum class CatalogFilterTab { ALL, ADDON, WEB_NOVEL, UPDATABLE }
+
+private val ADDON_ITEM_TYPES = setOf(
+    "addon", "add-on", "extra", "utility", "tool", "plugin",
+    "bridge", "link-bridge", "translate", "adblock",
+    "bosung", "bo_sung", "bổ sung",
+)
+
+private fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
+    val t = item.type.trim().lowercase()
+    if (t in ADDON_ITEM_TYPES) return true
+    val text = "${item.name} ${item.description}".lowercase()
+    return text.contains("link bridge") ||
+        text.contains("bổ sung") ||
+        text.contains("adblock") ||
+        text.contains("chặn quảng cáo") ||
+        text.contains("dịch thuật") ||
+        text.contains("cầu nối") ||
+        NovelBookExtensionPolicy.normalizeHost(item.source).isBlank()
+}
 
 private fun isBuiltInNovelBookRepo(repo: NovelBookRepo): Boolean =
     repo.url.equals(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL, ignoreCase = true) ||
@@ -422,7 +434,8 @@ internal fun NovelBookCatalogDownloadSheet(
             inst != null && item.version > inst.metadata.version
         }
     }
-    val notInstalledCount = (rawItems.size - installedCount).coerceAtLeast(0)
+    val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
+    val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
     LaunchedEffect(updatableCount) {
         if (selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) {
@@ -728,7 +741,7 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
 
-                // Bộ lọc nhanh theo trạng thái cài đặt
+                // Bộ lọc nhanh: Tất cả, Bổ sung, Web truyện
                 if (rawItems.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item("filter_all") {
@@ -739,23 +752,21 @@ internal fun NovelBookCatalogDownloadSheet(
                                 label = { Text("Tất cả (${rawItems.size})") },
                             )
                         }
-                        item("filter_not_installed") {
+                        item("filter_addon") {
                             FilterChip(
-                                selected = selectedTab == CatalogFilterTab.NOT_INSTALLED,
-                                onClick = { selectedTab = CatalogFilterTab.NOT_INSTALLED },
+                                selected = selectedTab == CatalogFilterTab.ADDON,
+                                onClick = { selectedTab = CatalogFilterTab.ADDON },
                                 shape = CircleShape,
-                                label = { Text("Chưa cài ($notInstalledCount)") },
+                                label = { Text("Bổ sung ($addonCount)") },
                             )
                         }
-                        if (installedCount > 0) {
-                            item("filter_installed") {
-                                FilterChip(
-                                    selected = selectedTab == CatalogFilterTab.INSTALLED,
-                                    onClick = { selectedTab = CatalogFilterTab.INSTALLED },
-                                    shape = CircleShape,
-                                    label = { Text("Đã cài ($installedCount)") },
-                                )
-                            }
+                        item("filter_web_novel") {
+                            FilterChip(
+                                selected = selectedTab == CatalogFilterTab.WEB_NOVEL,
+                                onClick = { selectedTab = CatalogFilterTab.WEB_NOVEL },
+                                shape = CircleShape,
+                                label = { Text("Web truyện ($webNovelCount)") },
+                            )
                         }
                         if (updatableCount > 0) {
                             item("filter_updatable") {
@@ -1271,8 +1282,8 @@ private fun LazyListScope.novelbookReposCatalogItems(
         val installed = installedByPath[item.path]
         val tabMatch = when (selectedTab) {
             CatalogFilterTab.ALL -> true
-            CatalogFilterTab.NOT_INSTALLED -> installed == null
-            CatalogFilterTab.INSTALLED -> installed != null
+            CatalogFilterTab.ADDON -> isAddonCatalogItem(item)
+            CatalogFilterTab.WEB_NOVEL -> !isAddonCatalogItem(item)
             CatalogFilterTab.UPDATABLE -> installed != null && item.version > installed.metadata.version
         }
         if (!tabMatch) return@filter false
@@ -1295,7 +1306,8 @@ private fun LazyListScope.novelbookReposCatalogItems(
                     text = when {
                         rawItems.isEmpty() -> "Kho chưa có nguồn truyện nào."
                         filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp \"$filterQuery\"."
-                        selectedTab == CatalogFilterTab.NOT_INSTALLED -> "Bạn đã cài tất cả tiện ích trong kho."
+                        selectedTab == CatalogFilterTab.ADDON -> "Chưa có tiện ích bổ sung nào trong kho."
+                        selectedTab == CatalogFilterTab.WEB_NOVEL -> "Chưa có nguồn web truyện nào trong kho."
                         selectedTab == CatalogFilterTab.UPDATABLE -> "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         else -> "Không có tiện ích phù hợp bộ lọc hiện tại."
                     },

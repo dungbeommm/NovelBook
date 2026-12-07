@@ -6,6 +6,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -38,7 +39,7 @@ import com.novel.book.app.model.UiStyle
  */
 @Immutable
 data class UiStyleConfig(
-    val style: UiStyle = UiStyle.MORNYE,
+    val style: UiStyle = UiStyle.MD3,
     val isDark: Boolean = false,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
@@ -48,10 +49,6 @@ data class UiStyleConfig(
     /** Corner radius in [Dp] for story cover artwork across Home, Library, Search, and Player. */
     val coverCornerDp: Dp
         get() = coverRadius.cornerDp.dp
-
-    /** True when the Mornye Apple HIG Liquid Glass language is active. */
-    val isMornye: Boolean
-        get() = style == UiStyle.MORNYE
 
     /** Scales a transition duration to 0 when smooth animations are disabled. */
     fun durationMs(ms: Int): Int = if (smoothAnimations) ms else 0
@@ -84,20 +81,18 @@ fun Modifier.nbLiquidGlassBackdrop(
 ): Modifier {
     val config = LocalUiStyleConfig.current
     val backdrop = LocalLiquidBackdrop.current
-    val activeBlurDp = blurRadius ?: config.appBlurDp.dp
-    if (backdrop == null || activeBlurDp <= 0.dp || Build.VERSION.SDK_INT < 31) return this
-    val resolvedTint = tint ?: if (config.isDark) {
-        if (config.isMornye) Color(0xFF15171E).copy(alpha = 0.56f)
-        else Color(0xFF141821).copy(alpha = 0.62f)
-    } else {
-        if (config.isMornye) Color.White.copy(alpha = 0.64f)
-        else Color.White.copy(alpha = 0.68f)
-    }
+    val rawBlurDp = blurRadius ?: config.appBlurDp.dp
+    if (backdrop == null || rawBlurDp <= 0.dp || Build.VERSION.SDK_INT < 31) return this
+    // Cap live backdrop blur at 12.dp and omit extra vibrancy shader pass to keep 120 Hz GPU budget low.
+    val activeBlurDp = minOf(rawBlurDp, 12.dp)
+    val cs = MaterialTheme.colorScheme
+    val resolvedTint = tint ?: cs.surfaceContainerHigh.copy(
+        alpha = if (config.isDark) 0.80f else 0.86f,
+    )
     return this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            vibrancy()
             blur(activeBlurDp.toPx())
         },
         highlight = null,
@@ -116,14 +111,18 @@ fun rememberCoverCornerDp(): Dp = LocalUiStyleConfig.current.coverCornerDp
 @Composable
 fun nbCardShape(defaultCorner: Dp = 20.dp): Shape {
     val style = LocalUiStyleConfig.current.style
-    return RoundedCornerShape(cardCornerForStyle(style, defaultCorner))
+    return remember(style, defaultCorner) {
+        RoundedCornerShape(cardCornerForStyle(style, defaultCorner))
+    }
 }
 
 /** Returns a button, pill, or chip [Shape] adapted to the active [UiStyle]. */
 @Composable
 fun nbControlShape(defaultCorner: Dp = 50.dp): Shape {
     val style = LocalUiStyleConfig.current.style
-    return RoundedCornerShape(controlCornerForStyle(style, defaultCorner))
+    return remember(style, defaultCorner) {
+        RoundedCornerShape(controlCornerForStyle(style, defaultCorner))
+    }
 }
 
 /**
@@ -134,7 +133,7 @@ fun nbControlShape(defaultCorner: Dp = 50.dp): Shape {
 fun Modifier.nbAppBackground(): Modifier {
     val config = LocalUiStyleConfig.current
     val cs = MaterialTheme.colorScheme
-    val spec = resolveBackgroundSpec(config, cs)
+    val spec = remember(config, cs) { resolveBackgroundSpec(config, cs) }
     return drawWithCache {
         val linearBrush = if (spec.linearColors.size >= 2 && size.width > 0f && size.height > 0f) {
             Brush.linearGradient(
@@ -245,17 +244,6 @@ private data class SurfaceRenderSpec(
 private fun resolveBackgroundSpec(config: UiStyleConfig, cs: ColorScheme): BackgroundSpec {
     val amoled = config.amoledDark && config.isDark
     return when (config.style) {
-        UiStyle.MORNYE -> {
-            // Mornye 5.4 clean Apple HIG grouped canvas with subtle Monet tint so NovelBook's
-            // dynamic cover/wallpaper palette still breathes softly into the surface.
-            val canvas = when {
-                amoled -> Color.Black
-                config.isDark -> lerp(Color(0xFF0B0C10), cs.surface, 0.42f)
-                else -> lerp(Color(0xFFF3F4F8), cs.surface, 0.45f)
-            }
-            BackgroundSpec(solidColor = canvas)
-        }
-
         UiStyle.MD3 -> BackgroundSpec(
             solidColor = if (amoled) Color.Black else cs.surface,
         )
@@ -281,31 +269,9 @@ private fun resolveCardSpec(
     val amoled = config.amoledDark && isDark
 
     return when (config.style) {
-        UiStyle.MORNYE -> {
-            val baseSolid = when {
-                amoled -> if (elevated) AmoledSurfacePalette.SurfaceContainerHigh else AmoledSurfacePalette.SurfaceContainerLow
-                isDark -> if (elevated) lerp(Color(0xFF1C1E26), cs.surfaceContainerHigh, 0.48f) else lerp(Color(0xFF15171E), cs.surfaceContainerLow, 0.50f)
-                else -> if (elevated) Color.White else lerp(Color.White, cs.surfaceContainerLowest, 0.35f)
-            }
-            val fill = when {
-                containerColor == Color.Transparent -> Color.Transparent
-                containerColor != null && active -> lerp(containerColor, cs.secondaryContainer, 0.30f)
-                containerColor != null -> containerColor
-                active -> lerp(baseSolid, cs.primaryContainer, if (isDark) 0.36f else 0.42f)
-                else -> baseSolid
-            }
-            val border = if (active) cs.primary.copy(alpha = 0.45f) else Color.Transparent
-            SurfaceRenderSpec(
-                fillColor = fill,
-                borderTopColor = border,
-                borderBottomColor = border,
-                borderWidth = if (active) 1.dp else 0.dp,
-            )
-        }
-
         UiStyle.MD3 -> {
             val fill = when {
-                containerColor == Color.Transparent -> Color.Transparent
+                containerColor != null && containerColor.alpha == 0f -> Color.Transparent
                 containerColor != null && active -> lerp(containerColor, cs.secondaryContainer, 0.35f)
                 containerColor != null -> containerColor
                 active -> cs.secondaryContainer
@@ -328,7 +294,7 @@ private fun resolveCardSpec(
                 else -> UiStyleColors.Minimalist.DarkCard
             }
             val fill = when {
-                containerColor == Color.Transparent -> Color.Transparent
+                containerColor != null && containerColor.alpha == 0f -> Color.Transparent
                 active && containerColor != null -> containerColor
                 active -> cs.secondaryContainer
                 containerColor != null -> lerp(containerColor, baseCard, 0.72f)
@@ -356,20 +322,13 @@ private fun resolvePillSpec(
     borderColor: Color?,
 ): SurfaceRenderSpec {
     val isDark = config.isDark
-    val transparent = containerColor == Color.Transparent
+    val transparent = containerColor.alpha == 0f
     val isVividAction = !transparent && (
         (!isDark && containerColor.luminance() < 0.45f) ||
             (isDark && containerColor.luminance() > 0.45f)
         )
 
     return when (config.style) {
-        UiStyle.MORNYE -> SurfaceRenderSpec(
-            fillColor = containerColor,
-            borderTopColor = borderColor ?: Color.Transparent,
-            borderBottomColor = borderColor ?: Color.Transparent,
-            borderWidth = if (borderColor != null) 0.75.dp else 0.dp,
-        )
-
         UiStyle.MD3 -> SurfaceRenderSpec(
             fillColor = containerColor,
             borderTopColor = borderColor ?: Color.Transparent,
@@ -387,7 +346,7 @@ private fun resolvePillSpec(
                 fillColor = containerColor,
                 borderTopColor = inkBorder,
                 borderBottomColor = inkBorder,
-                borderWidth = if (inkBorder == Color.Transparent) 0.dp else 1.dp,
+                borderWidth = if (inkBorder.alpha == 0f) 0.dp else 1.dp,
             )
         }
     }
@@ -404,7 +363,7 @@ private fun Modifier.nbStyledSurface(
     val outlinePath = shape.createOutline(size, layoutDirection, this).toPath()
     val borderWidthPx = spec.borderWidth.toPx()
     val hasBorder = borderWidthPx > 0f &&
-        (spec.borderTopColor != Color.Transparent || spec.borderBottomColor != Color.Transparent)
+        (spec.borderTopColor.alpha > 0f || spec.borderBottomColor.alpha > 0f)
     val borderBrush = if (hasBorder) {
         Brush.verticalGradient(listOf(spec.borderTopColor, spec.borderBottomColor))
     } else null
@@ -458,7 +417,7 @@ private fun Modifier.nbStyledSurface(
             }
         }
 
-        if (spec.fillColor != Color.Transparent) {
+        if (spec.fillColor.alpha > 0f) {
             drawPath(outlinePath, spec.fillColor)
         }
         if (surfaceShadingBrush != null) {

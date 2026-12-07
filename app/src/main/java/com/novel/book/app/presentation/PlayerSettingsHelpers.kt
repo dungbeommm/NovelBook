@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation
 
-import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import java.io.File
@@ -12,7 +11,6 @@ import org.json.JSONObject
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.ReadingPreferences
 import com.novel.book.app.engine.Store
-import com.novel.book.app.engine.WarpIntegration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -40,7 +38,6 @@ import com.novel.book.app.model.ReadingStatsSummary
 import com.novel.book.app.model.StorageStatsSummary
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
-import com.novel.book.app.model.VoiceCloneRecording
 
 fun PlayerViewModel.setUiStyle(style: UiStyle) {
     updateUiState { it.copy(uiStyle = style) }
@@ -130,6 +127,21 @@ fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome)
             outcome.message
         }
     }
+}
+
+fun PlayerViewModel.updateLocalProfile(name: String, photoUrl: String) {
+    val cleanName = name.trim()
+    val cleanPhoto = photoUrl.trim()
+    updateUiState { st ->
+        st.copy(
+            googleProfile = st.googleProfile.copy(
+                name = cleanName,
+                photoUrl = cleanPhoto,
+                avatarColor = st.googleProfile.avatarColor.ifBlank { "#1A73E8" },
+            ),
+        )
+    }
+    persist()
 }
 
 fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): String? {
@@ -604,32 +616,8 @@ fun PlayerViewModel.clearBrowserPrivacyData(
     refreshStatsAndStorage()
 }
 
-fun PlayerViewModel.addCustomVoice(recording: VoiceCloneRecording) {
-    updateUiState { st ->
-        st.copy(
-            customVoices = listOf(recording) + st.customVoices,
-            voiceActionStatus = "Đã thêm giọng \"${recording.name}\"",
-        )
-    }
-    persist()
-}
-
 fun PlayerViewModel.showVoiceActionStatus(message: String) {
     updateUiState { it.copy(voiceActionStatus = message) }
-}
-
-fun PlayerViewModel.deleteCustomVoice(id: String) {
-    val removed = ui.value.customVoices.firstOrNull { it.id == id }
-    removed?.audioPath?.takeIf { it.isNotBlank() }?.let { path ->
-        runCatching {
-            val f = File(path)
-            if (f.isFile && f.canonicalPath.startsWith(File(appCtx().filesDir, "voice_clones").canonicalPath)) {
-                f.delete()
-            }
-        }
-    }
-    updateUiState { st -> st.copy(customVoices = st.customVoices.filterNot { it.id == id }) }
-    persist()
 }
 
 fun PlayerViewModel.selectDnsPreset(preset: AppDns.Provider) {
@@ -643,16 +631,12 @@ fun PlayerViewModel.refreshExtensionStatus() {
         com.novel.book.app.engine.extensions.NovelBookExtensionStore.init(ctx)
         val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
         val adblock = AdBlockExtensionInstaller.installedInfo(ctx)
-        val warpInstalled = WarpIntegration.installed(ctx)
-        val warpVpn = WarpIntegration.systemVpnActive(ctx)
         updateUiState {
             it.copy(
                 extensionStatus = ExtensionStatusSummary(
                     adBlockInstalled = adblock != null,
                     adBlockVersion = adblock?.version,
                     adBlockRuleCount = adblock?.ruleCount ?: AdBlockManager.state.value.ruleCount,
-                    warpInstalled = warpInstalled,
-                    warpVpnActive = warpVpn,
                     dnsLabel = AppDns.provider.value.label,
                     novelbookInstalledCount = novelbookSnap.installed.size,
                     novelbookEnabledCount = novelbookSnap.installed.count { ext -> ext.enabled },
@@ -752,7 +736,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
         it.copy(
             uiTheme = com.novel.book.app.model.UiTheme.SYSTEM,
             colorMode = com.novel.book.app.model.ColorMode.SYSTEM_WALLPAPER,
-            uiStyle = UiStyle.MORNYE,
+            uiStyle = UiStyle.MD3,
             taskbarStyle = TaskbarStyle.FLOATING_PILL,
             amoledDark = false,
             coverRadius = CoverRadiusStyle.SOFT,
@@ -770,6 +754,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backupStatus = "Đã khôi phục mặc định giao diện",
         )
     }
+    syncApplicationNightMode(com.novel.book.app.model.UiTheme.SYSTEM)
     ReadingPreferences.update("AUTO", "SMART")
     persist()
 }

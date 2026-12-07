@@ -27,8 +27,8 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 153
-        versionName = "0.15"
+        versionCode = 111
+        versionName = "0.16"
         resValue "string", "adblock_extension_download_url",
             providers.gradleProperty("adblockExtensionUrl").getOrElse(
                 "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/extensions/adblock/AdBlockExtension.json"
@@ -115,7 +115,6 @@ dependencies {
     implementation project(":tts:Supertonic")
     implementation project(":tts:Korva")
     implementation "com.linkedin.dexmaker:dexmaker:2.28.6"
-    implementation "com.google.guava:guava:33.3.1-android"
     // ---- Backend (Kotlin: HTTP, QuickJS NovelBook, TTS cloud, WebView, MediaSession) ----
     implementation "androidx.core:core-ktx:1.18.0"
     implementation "androidx.activity:activity-ktx:1.13.0"
@@ -212,4 +211,4 @@ tasks.register("standaloneJavaTests") {
 }
 tasks.named("check").configure { dependsOn "standaloneJavaTests" }
 
-apply from: "voice-runtime.gradle"
+// Voice runtime (.so + engine-1..4.jar) is embedded directly in app/src/main/jniLibs & assets.

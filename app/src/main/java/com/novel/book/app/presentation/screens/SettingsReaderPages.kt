@@ -90,6 +90,7 @@ import com.novel.book.app.presentation.components.M3ExpressiveSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardSurface
 import kotlin.math.roundToInt
 
@@ -421,10 +422,21 @@ internal fun SettingsReaderVoicePage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                val isDark = LocalUiStyleConfig.current.isDark
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (apiConnected) Color(0xFFDCFCE7) else Color(0xFFFEF3C7),
-                                    contentColor = if (apiConnected) Color(0xFF15803D) else Color(0xFFB45309),
+                                    color = when {
+                                        apiConnected && isDark -> Color(0xFF14432E)
+                                        apiConnected -> Color(0xFFDCFCE7)
+                                        isDark -> Color(0xFF4A3512)
+                                        else -> Color(0xFFFEF3C7)
+                                    },
+                                    contentColor = when {
+                                        apiConnected && isDark -> Color(0xFF86EFAC)
+                                        apiConnected -> Color(0xFF15803D)
+                                        isDark -> Color(0xFFFCD34D)
+                                        else -> Color(0xFFB45309)
+                                    },
                                 ) {
                                     Text(
                                         text = if (apiConnected) "Đã kết nối" else "Chưa cấu hình",
@@ -931,6 +943,11 @@ internal fun SettingsPronunciationPage(
     var editingId by remember { mutableStateOf<String?>(null) }
     var localMsg by remember { mutableStateOf<String?>(null) }
 
+    SettingsStatusToastEffect(
+        message = externalFeedback?.first,
+        isError = externalFeedback?.second == true,
+    )
+    SettingsStatusToastEffect(message = localMsg)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -941,16 +958,6 @@ internal fun SettingsPronunciationPage(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        externalFeedback?.let { (msg, isErr) ->
-            item("pron_ext_feedback") {
-                SettingsStatusBanner(message = msg, isError = isErr)
-            }
-        }
-        if (!localMsg.isNullOrBlank()) {
-            item("pron_local_feedback") {
-                SettingsStatusBanner(message = localMsg!!)
-            }
-        }
 
         item("pron_form") {
             Column(

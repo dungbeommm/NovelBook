@@ -79,7 +79,7 @@ class PlayerMorphState internal constructor(
     internal var smoothAnimations: Boolean = true
 
     /** Phong cách giao diện đang hoạt động để chọn lò xo tương ứng. */
-    internal var uiStyle: UiStyle = UiStyle.MORNYE
+    internal var uiStyle: UiStyle = UiStyle.MD3
 
     /** Gọi đúng một lần khi tấm vừa khớp trọn vào full màn hình (để rung nhẹ). */
     internal var onSnapFull: (() -> Unit)? = null
@@ -120,7 +120,10 @@ fun rememberPlayerMorphState(open: Boolean): PlayerMorphState {
         state.uiStyle = styleConfig.style
     }
     LaunchedEffect(open) {
-        if (!state.dragging) state.settle(if (open) 1f else 0f)
+        val desired = if (open) 1f else 0f
+        if (!state.dragging && kotlin.math.abs(state.anim.targetValue - desired) > 0.001f) {
+            state.settle(desired)
+        }
     }
     return state
 }
@@ -162,7 +165,18 @@ fun PlayerMorphHost(
             var atTop = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f) atTop = false
+                if (available.y < 0f) {
+                    if (state.dragging && state.progress < 0.999f) {
+                        val next = (state.progress - available.y / state.hostHeightPx).coerceIn(0f, 1f)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { state.snapTo(next) }
+                        if (next >= 0.999f) {
+                            atTop = false
+                            state.dragging = false
+                        }
+                        return Offset(0f, available.y)
+                    }
+                    atTop = false
+                }
                 return Offset.Zero
             }
 
@@ -207,12 +221,6 @@ fun PlayerMorphHost(
     Box(
         Modifier
             .fillMaxSize()
-            .drawBehind {
-                val p = state.progress.coerceIn(0f, 1f)
-                if (p > 0.001f) {
-                    drawRect(Color.Black.copy(alpha = 0.42f * p))
-                }
-            }
             .onGloballyPositioned {
                 state.hostOrigin = it.positionInWindow()
                 state.hostSize = it.size
@@ -225,12 +233,9 @@ fun PlayerMorphHost(
         Box(
             Modifier
                 .fillMaxSize()
-                .offset {
-                    val p = state.progress.coerceIn(0f, 1f)
-                    IntOffset(0, ((1f - p) * state.hostHeightPx).roundToInt())
-                }
                 .graphicsLayer {
                     val p = state.progress.coerceIn(0f, 1f)
+                    translationY = (1f - p) * state.hostHeightPx
                     alpha = if (p <= 0.001f) 0f else 1f
                     val cornerFactor = 1f - rampF(p, 0.72f, 1f)
                     val step = (cornerFactor * 16f).roundToInt().coerceIn(0, 16)
@@ -246,7 +251,7 @@ fun PlayerMorphHost(
                     } else {
                         0f
                     }
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    compositingStrategy = CompositingStrategy.Auto
                 }
                 .drawBehind {
                     val p = state.progress.coerceIn(0f, 1f)
