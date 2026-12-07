@@ -536,7 +536,10 @@ object ReadingEngine {
                 existing.await()
             } catch (e: CancellationException) {
                 if (!kotlin.coroutines.coroutineContext.isActive) throw e
-                return loadChapter(url, storyUrlHint, extensionId)
+                synchronized(chapterInFlight) {
+                    if (chapterInFlight[inFlightKey] === existing) chapterInFlight.remove(inFlightKey)
+                }
+                return chapter(url, extensionId)
             }
         } else {
             try {
