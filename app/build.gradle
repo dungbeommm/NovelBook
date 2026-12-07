@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.novel.book.app"
-    compileSdk = 36
+    compileSdk = 37
 
     // Release signing is supplied only by local/GitHub environment variables.
     // No key or password is committed to the repository.
