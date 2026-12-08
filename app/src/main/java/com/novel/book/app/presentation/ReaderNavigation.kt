@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.DeleteDialogModal
@@ -36,7 +35,6 @@ import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
@@ -71,17 +69,14 @@ fun ReaderNavigation(vm: PlayerViewModel) {
                     }
                 }
             }
+        }
 
-            OverlayBottomSheet(
-                show = ui.isPlayerOpen && ui.activeStory != null,
-                onDismissRequest = vm::closePlayer,
-                insideMargin = DpSize.Zero,
-                outsideMargin = DpSize.Zero,
-            ) {
-                Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) {
-                    PlayerScreen(vm, ui)
-                }
-            }
+        AnimatedVisibility(
+            visible = ui.isPlayerOpen && ui.activeStory != null,
+            enter = Motion.dockSlideEnter(ui.smoothAnimations),
+            exit = Motion.dockSlideExit(ui.smoothAnimations),
+        ) {
+            PlayerScreen(vm, ui)
         }
 
         val detailTopInset = WindowInsets.statusBars.union(WindowInsets.displayCutout)

@@ -74,7 +74,7 @@ enum class PlayerLayoutStyle(
 ) {
     FULL("full", "Bìa lớn", "Ảnh bìa trung tâm lớn & các nút điều khiển nổi bật"),
     KARAOKE("karaoke", "Karaoke", "Thu gọn bìa, mở rộng danh sách câu lời đọc trực tiếp"),
-    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm cân đối, cụm 5 nút phát và 3 nút chức năng gọn gàng"),
+    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm gọn hơn, giữ đầy đủ các nút điều khiển"),
     ;
 
     companion object {

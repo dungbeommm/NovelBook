@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -119,25 +120,37 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     },
                     bottomContent = {
-                        InputField(
-                            query = query,
-                            onQueryChange = vm::setSearchQuery,
-                            onSearch = ::submitSearch,
-                            expanded = fieldExpanded,
-                            onExpandedChange = { fieldExpanded = it },
-                            label = "Tên truyện, tác giả hoặc liên kết",
+                        Row(
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                            trailingIcon = {
-                                if (query.isNotBlank()) {
-                                    SearchClearButton(
-                                        onClick = { vm.setSearchQuery("") },
-                                        contentDescription = "Xoá tìm kiếm",
-                                    )
-                                    TextButton(text = "Tìm", onClick = { submitSearch(query) })
-                                }
-                            },
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InputField(
+                                query = query,
+                                onQueryChange = vm::setSearchQuery,
+                                onSearch = ::submitSearch,
+                                expanded = fieldExpanded,
+                                onExpandedChange = { fieldExpanded = it },
+                                label = "Tên truyện, tác giả hoặc liên kết",
+                                modifier = Modifier.weight(1f),
+                                trailingIcon = {
+                                    if (query.isNotBlank()) {
+                                        SearchClearButton(
+                                            onClick = { vm.setSearchQuery("") },
+                                            modifier = Modifier.padding(
+                                                start = SearchBarDefaults.TrailingIconStartPadding,
+                                                end = SearchBarDefaults.TrailingIconEndPadding,
+                                            ),
+                                            contentDescription = "Xoá tìm kiếm",
+                                        )
+                                    }
+                                },
+                            )
+                            if (query.isNotBlank()) {
+                                TextButton(text = "Tìm", onClick = { submitSearch(query) })
+                            }
+                        }
                     },
                 )
             },

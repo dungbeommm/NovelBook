@@ -106,6 +106,7 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
@@ -1574,6 +1575,10 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                                 if (searchQuery.isNotEmpty()) {
                                     SearchClearButton(
                                         onClick = { searchQuery = "" },
+                                        modifier = Modifier.padding(
+                                            start = SearchBarDefaults.TrailingIconStartPadding,
+                                            end = SearchBarDefaults.TrailingIconEndPadding,
+                                        ),
                                         contentDescription = "Xoá tìm kiếm",
                                     )
                                 }
