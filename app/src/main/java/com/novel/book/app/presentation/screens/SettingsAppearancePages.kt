@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -57,7 +56,6 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
-import com.novel.book.app.presentation.MiuixTransition
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -66,7 +64,6 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
-import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setAmoledDark
 import com.novel.book.app.presentation.setKeepScreenAwake
@@ -218,6 +215,9 @@ internal fun SettingsAppearancePage(
             var draftScale by remember(appearance.scalePercent) {
                 mutableFloatStateOf(appearance.scalePercent.toFloat())
             }
+            var intensityDraft by remember(ui.hapticIntensity) {
+                mutableFloatStateOf(ui.hapticIntensity.toFloat())
+            }
             Column {
                 SettingsSubHeader("Giao diện & tương tác")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -230,12 +230,6 @@ internal fun SettingsAppearancePage(
                         title = "Hiệu ứng làm mờ",
                         checked = ui.appBlur > 0,
                         onCheckedChange = { vm.setAppBlur(if (it) 16 else 0) },
-                    )
-                    SwitchPreference(
-                        title = "Rung khi cuộn đến cuối",
-                        checked = appearance.scrollEndHaptic,
-                        enabled = ui.hapticEnabled,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
                     )
                     SwitchPreference(
                         title = "Vuốt để đổi trang",
@@ -261,6 +255,46 @@ internal fun SettingsAppearancePage(
                         showKeyPoints = true,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     )
+                    ReaderDivider()
+                    SwitchPreference(
+                        title = "Chuyển động giao diện",
+                        summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
+                        checked = ui.smoothAnimations,
+                        onCheckedChange = vm::setSmoothAnimations,
+                    )
+                    SwitchPreference(
+                        title = "Phản hồi rung",
+                        checked = ui.hapticEnabled,
+                        onCheckedChange = { enabled ->
+                            vm.setHapticEnabled(enabled)
+                            if (enabled) haptics.preview(ui.hapticIntensity, force = true)
+                        },
+                    )
+                    if (ui.hapticEnabled) {
+                        SwitchPreference(
+                            title = "Rung khi cuộn đến cuối",
+                            checked = appearance.scrollEndHaptic,
+                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
+                        )
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text(
+                                "Cường độ rung · ${intensityDraft.roundToInt()}%",
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onSurfaceVariantSummary,
+                            )
+                            Slider(
+                                value = intensityDraft,
+                                onValueChange = { intensityDraft = it },
+                                onValueChangeFinished = {
+                                    val level = intensityDraft.roundToInt().coerceIn(1, 100)
+                                    vm.setHapticIntensity(level)
+                                    haptics.preview(level)
+                                },
+                                valueRange = 1f..100f,
+                                steps = 9,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -271,45 +305,34 @@ internal fun SettingsAppearancePage(
                 SettingsSubHeader("Điều hướng")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ReaderDropdownPreference(
-                        title = "Kiểu chuyển trang",
-                        summary = if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
-                            "Xem trước đang dùng chung hiệu ứng Miuix trên mọi trang"
-                        } else "Áp dụng cho các trang con trong Cài đặt",
-                        enabled = ui.backPreviewStyle == BackPreviewStyle.OFF,
-                        items = MiuixTransition.entries.map { it.label },
-                        selectedIndex = appearance.transition.ordinal,
-                        onSelectedIndexChange = { index ->
-                            vm.updateMiuixAppearance { it.copy(transition = MiuixTransition.entries[index]) }
-                        },
+                        title = "Chuyển trang và xem trước khi quay lại",
+                        summary = "Dùng chung trong Cài đặt và các màn hình khác",
+                        items = BackPreviewStyle.entries.map { it.label },
+                        selectedIndex = ui.backPreviewStyle.ordinal,
+                        onSelectedIndexChange = { index -> vm.setBackPreviewStyle(BackPreviewStyle.entries[index]) },
                     )
-                    SwitchPreference(
-                        title = "Bo góc khi chuyển trang",
-                        checked = appearance.cornerClip,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(cornerClip = value) } },
-                    )
-                    SwitchPreference(
-                        title = "Làm tối trang phía sau",
-                        checked = appearance.dim,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(dim = value) } },
-                    )
-                    SwitchPreference(
-                        title = "Chặn chạm khi chuyển trang",
-                        checked = appearance.blockInput,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(blockInput = value) } },
-                    )
+                    if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                        SwitchPreference(
+                            title = "Bo góc khi chuyển trang",
+                            checked = appearance.cornerClip,
+                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(cornerClip = value) } },
+                        )
+                        SwitchPreference(
+                            title = "Làm tối trang phía sau",
+                            checked = appearance.dim,
+                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(dim = value) } },
+                        )
+                        SwitchPreference(
+                            title = "Chặn chạm khi chuyển trang",
+                            checked = appearance.blockInput,
+                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(blockInput = value) } },
+                        )
+                    }
                     SwitchPreference(
                         title = "Vuốt để quay lại",
                         summary = "Vuốt ngang trên trang con theo hướng quay lại",
                         checked = appearance.swipeBack,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipeBack = value) } },
-                    )
-                    SwitchPreference(
-                        title = "Quay lại có xem trước",
-                        summary = "Xem trước trang đích khi vuốt từ mép màn hình",
-                        checked = ui.backPreviewStyle != BackPreviewStyle.OFF,
-                        onCheckedChange = { enabled ->
-                            vm.setBackPreviewStyle(if (enabled) BackPreviewStyle.MIUIX else BackPreviewStyle.OFF)
-                        },
                     )
                 }
             }
@@ -336,15 +359,8 @@ internal fun SettingsAppearancePage(
                 FrameRateMode.FPS_120 to "120 Hz",
             )
             Column {
-                SettingsSubHeader("Trình phát & hiệu ứng")
+                SettingsSubHeader("Trình phát & màn hình")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SwitchPreference(
-                        title = "Hiệu ứng chuyển cảnh mượt",
-                        summary = "Bật chuyển động ở những màn hình có hiệu ứng tùy chọn",
-                        checked = ui.smoothAnimations,
-                        onCheckedChange = vm::setSmoothAnimations,
-                    )
-                    ReaderDivider()
                     SwitchPreference(
                         title = "Giữ màn hình luôn sáng",
                         summary = "Giữ màn hình sáng khi đang mở lời truyện",
@@ -362,61 +378,7 @@ internal fun SettingsAppearancePage(
             }
         }
 
-        // 4. Phản hồi rung
-        item("appearance_haptics") {
-            var intensityDraft by remember(ui.hapticIntensity) {
-                mutableFloatStateOf(ui.hapticIntensity.toFloat())
-            }
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Phản hồi rung")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(nbGroupedTileShape(0, 1)).background(cs.surfaceContainer)
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SettingsSwitchRow(
-                        title = "Rung khi thao tác",
-                        subtitle = "Nút, vuốt, cuộn, đổi tab và thao tác quay lại",
-                        checked = ui.hapticEnabled,
-                        onCheckedChange = { enabled ->
-                            vm.setHapticEnabled(enabled)
-                            if (enabled) haptics.preview(ui.hapticIntensity, force = true)
-                        },
-                    )
-                    AnimatedVisibility(
-                        visible = ui.hapticEnabled,
-                        enter = Motion.expandFadeEnter(ui.smoothAnimations),
-                        exit = Motion.shrinkFadeExit(ui.smoothAnimations),
-                    ) {
-                        Column {
-                            val label = when {
-                                intensityDraft < 34f -> "Nhẹ"
-                                intensityDraft < 68f -> "Vừa"
-                                else -> "Mạnh"
-                            }
-                            Text(
-                                "Cường độ: $label · ${intensityDraft.roundToInt()}%",
-                                style = MiuixTheme.textStyles.body2,
-                                color = cs.onSurfaceVariantSummary,
-                            )
-                            Slider(
-                                value = intensityDraft,
-                                onValueChange = { intensityDraft = it },
-                                onValueChangeFinished = {
-                                    val level = intensityDraft.roundToInt().coerceIn(1, 100)
-                                    vm.setHapticIntensity(level)
-                                    haptics.preview(level)
-                                },
-                                valueRange = 1f..100f,
-                                steps = 9,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+
     }
 }
 

@@ -16,24 +16,51 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.presentation.MiuixAppearance
-import com.novel.book.app.presentation.MiuixTransition
-import com.novel.book.app.presentation.motion.applyMiuixBackSlide
+import com.novel.book.app.presentation.motion.applyReaderBackPose
+import com.novel.book.app.presentation.motion.readerPageOffsetFraction
+import com.novel.book.app.presentation.motion.readerSwipeBack
 import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
 private data class SettingsPageKey(val route: String?) : NavKey
 
-private val ReaderMiuixBackTransition = navGraphicsTransition(
+private fun readerPageTransition(style: BackPreviewStyle, cornerClip: Boolean) = navGraphicsTransition(
     motion = NavTransitions.MiuixDefault.motion,
 ) { scope ->
-    applyMiuixBackSlide(scope.relativeDepth, scope.layoutDirection == LayoutDirection.Rtl)
+    val gesture = scope.gesture
+    val depth = scope.relativeDepth
+    val rtl = scope.layoutDirection == LayoutDirection.Rtl
+    if (gesture == null) {
+        translationX = size.width * readerPageOffsetFraction(style, depth, rtl)
+    } else {
+        val committing = scope.settle?.phase == NavSettlePhase.Commit
+        if (committing && depth == 0f) return@navGraphicsTransition
+        val covered = depth > 0f
+        val travel = (if (covered) 1f - depth else -depth).coerceIn(0f, 1f)
+        val aospCommit = style == BackPreviewStyle.AOSP && committing
+        val settled = if (aospCommit) {
+            ((travel - gesture.progress) / (1f - gesture.progress).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+        } else 0f
+        applyReaderBackPose(
+            style = style,
+            progress = if (aospCommit) gesture.progress else travel,
+            rtl = rtl,
+            fromRight = gesture.swipeEdge == NavSwipeEdge.Right,
+            touchDeltaY = gesture.touchY - gesture.initialTouchY,
+            covered = covered,
+            settled = settled,
+            cornerClip = cornerClip,
+        )
+    }
 }
 
 @Composable
@@ -42,7 +69,6 @@ internal fun SettingsNavigationHost(
     previewStyle: BackPreviewStyle,
     appearance: MiuixAppearance,
     backEnabled: Boolean,
-    smooth: Boolean,
     background: Color,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,17 +102,19 @@ internal fun SettingsNavigationHost(
         onDispose { navDispatcher.dispose() }
     }
     val currentContent = rememberUpdatedState(content)
-    val transition = if (previewStyle == BackPreviewStyle.MIUIX) ReaderMiuixBackTransition else when {
-        !smooth || appearance.transition == MiuixTransition.NONE -> NavTransitions.None
-        appearance.transition == MiuixTransition.EXPANSION -> NavTransitions.Expansion
-        else -> NavTransitions.MiuixDefault
+    val transition = remember(previewStyle, appearance.cornerClip) {
+        if (previewStyle == BackPreviewStyle.OFF) NavTransitions.None
+        else readerPageTransition(previewStyle, appearance.cornerClip)
     }
     CompositionLocalProvider(
         LocalNavigationEventDispatcherOwner provides navOwner,
     ) {
         NavDisplay(
             backStack = stack,
-            modifier = modifier,
+            modifier = modifier.readerSwipeBack(
+                enabled = backEnabled && appearance.swipeBack,
+                onBack = { if (stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) onBack() },
+            ),
             onBack = {
                 if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
                     stack.removeAt(stack.lastIndex)
@@ -97,13 +125,13 @@ internal fun SettingsNavigationHost(
             effects = NavDisplayEffects(
                 backdropColor = background,
                 cornerClipRadius = if (appearance.cornerClip) rememberNavSystemCornerRadius() else 0.dp,
-                cornerClipMode = NavCornerClipMode.Leading,
+                cornerClipMode = if (previewStyle == BackPreviewStyle.AOSP) NavCornerClipMode.All else NavCornerClipMode.Leading,
                 dimAmount = if (appearance.dim) 0.5f else 0f,
                 blockInputDuringTransition = appearance.blockInput,
             ),
         ) {
             entry<SettingsPageKey>(
-                swipeDismiss = if (appearance.swipeBack && backEnabled) null else NavSwipeDirection.None,
+                swipeDismiss = NavSwipeDirection.None,
             ) { page ->
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides (owner ?: navOwner)) {
                     currentContent.value(page.route)

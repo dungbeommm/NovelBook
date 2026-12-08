@@ -190,6 +190,7 @@ data class ExtensionStatusSummary(
 
 enum class BackPreviewStyle(val label: String) {
     MIUIX("Miuix"),
+    AOSP("AOSP"),
     OFF("Tắt");
 
     companion object {

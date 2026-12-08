@@ -1,8 +1,13 @@
 package com.novel.book.app.presentation
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -64,8 +69,8 @@ import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
 import com.novel.book.app.presentation.components.PlayerSheetModal
-import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.applyMiuixBackSlide
+import com.novel.book.app.presentation.motion.applyReaderBackPose
+import com.novel.book.app.presentation.motion.readerPageOffsetFraction
 import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
@@ -138,6 +143,10 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     }
     val predictiveBack = previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
     val backPreview = remember { Animatable(0f) }
+    val backSettle = remember { Animatable(0f) }
+    var localPreviewProgress by remember { mutableStateOf<Float?>(null) }
+    var previewFromRight by remember { mutableStateOf(false) }
+    var previewDeltaY by remember { mutableFloatStateOf(0f) }
     val backScope = rememberCoroutineScope()
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
     var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
@@ -151,31 +160,41 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
             vm.goBack()
         },
     )
+    suspend fun commitPreview(target: BackPreviewTarget) {
+        if (target == BackPreviewTarget.PLAYER) {
+            reveal.fromDock = reveal.dockBounds != null
+            vm.closePlayer()
+            backPreview.animateTo(0f, tween(140))
+            previewLayer = null
+            return
+        }
+        if (previewLayer == target && backPreview.value > 0f) {
+            if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
+                backSettle.animateTo(0.25f, tween(90))
+            } else {
+                backPreview.animateTo(1f, tween(110))
+            }
+            completedPreview = target
+            previewLayer = null
+        }
+        if (target == BackPreviewTarget.DETAIL) vm.closeStoryDetail() else vm.goBack()
+    }
+
     PredictiveBackHandler(enabled = predictiveBack) { events ->
         val target = previewTarget ?: return@PredictiveBackHandler
+        var initialY: Float? = null
+        localPreviewProgress = null
+        backSettle.snapTo(0f)
         backPreview.snapTo(0f)
         try {
             events.collect { event ->
                 previewLayer = target
+                previewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                val startY = initialY ?: event.touchY.also { initialY = it }
+                previewDeltaY = event.touchY - startY
                 backPreview.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            if (target == BackPreviewTarget.PLAYER) {
-                reveal.fromDock = reveal.dockBounds != null
-                vm.closePlayer()
-                backPreview.animateTo(0f, tween(140))
-                previewLayer = null
-            } else {
-                if (previewLayer == target && backPreview.value > 0f) {
-                    backPreview.animateTo(1f, tween(110))
-                    completedPreview = target
-                    previewLayer = null
-                }
-                when (target) {
-                    BackPreviewTarget.DETAIL -> vm.closeStoryDetail()
-                    BackPreviewTarget.SEARCH -> vm.goBack()
-                    BackPreviewTarget.PLAYER -> Unit
-                }
-            }
+            commitPreview(target)
         } catch (cancelled: CancellationException) {
             backScope.launch {
                 backPreview.animateTo(0f, readerTravelSpring)
@@ -184,12 +203,53 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
             throw cancelled
         }
     }
+
+    @Composable
+    fun Modifier.swipeBackFrom(target: BackPreviewTarget): Modifier = readerSwipeBack(
+        enabled = ui.miuixAppearance.swipeBack && previewTarget == target,
+        onProgress = { fraction ->
+            if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                previewLayer = target
+                previewFromRight = previewRtl
+                previewDeltaY = 0f
+                localPreviewProgress = fraction
+            }
+        },
+        onBack = {
+            backScope.launch {
+                backSettle.snapTo(0f)
+                backPreview.snapTo(localPreviewProgress ?: 0f)
+                localPreviewProgress = null
+                commitPreview(target)
+            }
+        },
+        onCancel = {
+            if (previewLayer == target && localPreviewProgress != null) {
+                backScope.launch {
+                    backSettle.snapTo(0f)
+                    backPreview.snapTo(localPreviewProgress ?: 0f)
+                    localPreviewProgress = null
+                    backPreview.animateTo(0f, readerTravelSpring)
+                    if (previewLayer == target && localPreviewProgress == null) previewLayer = null
+                }
+            }
+        },
+    )
+
     LaunchedEffect(previewTarget) {
         if (previewTarget != null && previewTarget == completedPreview) completedPreview = null
     }
     fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
         if (previewLayer == layer) {
-            applyMiuixBackSlide(-backPreview.value, previewRtl)
+            applyReaderBackPose(
+                style = ui.backPreviewStyle,
+                progress = localPreviewProgress ?: backPreview.value,
+                rtl = previewRtl,
+                fromRight = previewFromRight,
+                touchDeltaY = previewDeltaY,
+                settled = if (localPreviewProgress == null) backSettle.value else 0f,
+                cornerClip = ui.miuixAppearance.cornerClip,
+            )
         }
         if (completedPreview == layer) alpha = 0f
     }
@@ -200,35 +260,31 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     ) {
         ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                ReaderTabs(vm, ui, previewModifier(BackPreviewTarget.SEARCH))
+                ReaderTabs(vm, ui, Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)))
             }
         }
 
         AnimatedVisibility(
             visible = ui.storyDetail.isOpen,
-            enter = Motion.storyDetailEnter(ui.smoothAnimations, ui.uiStyle),
-            exit = Motion.storyDetailExit(ui.smoothAnimations, ui.uiStyle),
+            enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                else slideInHorizontally(tween(pageEnterDuration(ui.backPreviewStyle))) { width ->
+                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                },
+            exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                else slideOutHorizontally(tween(pageExitDuration(ui.backPreviewStyle))) { width ->
+                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                },
         ) {
             Box(
-                Modifier.fillMaxSize().then(previewModifier(BackPreviewTarget.DETAIL))
-                    .readerSwipeBack(
-                        enabled = ui.storyDetail.isOpen && ui.miuixAppearance.swipeBack && !ui.pasteOpen,
-                        onBack = vm::closeStoryDetail,
-                    ),
+                Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
+                    .then(previewModifier(BackPreviewTarget.DETAIL)),
             ) {
                 StoryDetailScreen(vm, ui)
             }
         }
 
         ReaderPlayerLayer(
-            vm, ui, reveal, previewModifier(BackPreviewTarget.PLAYER)
-                .readerSwipeBack(
-                    enabled = ui.isPlayerOpen && ui.sheet == null && !ui.pasteOpen && ui.miuixAppearance.swipeBack,
-                    onBack = {
-                        reveal.fromDock = reveal.dockBounds != null
-                        vm.closePlayer()
-                    },
-                ),
+            vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER).then(previewModifier(BackPreviewTarget.PLAYER)),
         )
     }
 
@@ -247,13 +303,16 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
 
 private enum class BackPreviewTarget { SEARCH, DETAIL, PLAYER }
 
+private fun pageEnterDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 300 else 240
+private fun pageExitDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 220 else 200
+
 @Composable
 private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier) {
     val holder = rememberSaveableStateHolder()
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
-    val searchDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var settingsSubpage by remember { mutableStateOf(false) }
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
@@ -261,10 +320,16 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
     val selectedIndex by rememberUpdatedState(tabIndex)
     val dragging by pager.interactionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(tabIndex) {
+    LaunchedEffect(tabIndex, ui.backPreviewStyle) {
         if (tabIndex >= 0 && pager.settledPage != tabIndex) {
-            withContext(ReaderGestureDurationScale) {
-                pager.animateScrollToPage(tabIndex, animationSpec = readerTravelSpring)
+            when (ui.backPreviewStyle) {
+                BackPreviewStyle.OFF -> pager.scrollToPage(tabIndex)
+                BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
+                    pager.animateScrollToPage(tabIndex, animationSpec = readerTravelSpring)
+                }
+                BackPreviewStyle.AOSP -> withContext(ReaderGestureDurationScale) {
+                    pager.animateScrollToPage(tabIndex, animationSpec = tween(300))
+                }
             }
         }
     }
@@ -283,9 +348,12 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
     }
 
     val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
-    LaunchedEffect(searchOpen) {
-        withContext(ReaderGestureDurationScale) {
-            searchSlide.animateTo(if (searchOpen) 1f else 0f, readerTravelSpring)
+    LaunchedEffect(searchOpen, ui.backPreviewStyle) {
+        val destination = if (searchOpen) 1f else 0f
+        if (ui.backPreviewStyle == BackPreviewStyle.OFF) searchSlide.snapTo(destination)
+        else withContext(ReaderGestureDurationScale) {
+            val duration = if (searchOpen) pageEnterDuration(ui.backPreviewStyle) else pageExitDuration(ui.backPreviewStyle)
+            searchSlide.animateTo(destination, tween(duration))
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -313,7 +381,10 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
                 Modifier.fillMaxSize()
                     .then(if (searchOpen) Modifier else Modifier.clearAndSetSemantics {})
                     .graphicsLayer {
-                        translationX = searchDirection * size.width * (1f - searchSlide.value.coerceIn(0f, 1f))
+                        translationX = size.width * readerPageOffsetFraction(
+                            ui.backPreviewStyle, searchSlide.value.coerceIn(0f, 1f) - 1f, rtl,
+                        )
+                        if (ui.backPreviewStyle == BackPreviewStyle.OFF && !searchOpen) alpha = 0f
                         clip = true
                     }
                     .then(searchPreview)
@@ -363,7 +434,7 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
     val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
     val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
     val fraction = remember { Animatable(if (open) 1f else 0f) }
-    LaunchedEffect(open, dragging, reveal.released) {
+    LaunchedEffect(open, dragging, reveal.released, ui.backPreviewStyle) {
         if (dragging) {
             fraction.stop()
         } else {
@@ -371,8 +442,15 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                 fraction.snapTo(dragFraction)
                 reveal.released = false
             }
-            withContext(ReaderGestureDurationScale) {
-                fraction.animateTo(if (open) 1f else 0f, playerSettleSpring)
+            val destination = if (open) 1f else 0f
+            when (ui.backPreviewStyle) {
+                BackPreviewStyle.OFF -> fraction.snapTo(destination)
+                BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
+                    fraction.animateTo(destination, playerSettleSpring)
+                }
+                BackPreviewStyle.AOSP -> withContext(ReaderGestureDurationScale) {
+                    fraction.animateTo(destination, tween(if (open) 300 else 220))
+                }
             }
         }
     }

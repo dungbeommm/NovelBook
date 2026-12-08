@@ -2936,11 +2936,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(playerBlur = v) }
         persist()
     }
-    fun setAppBlurLive(value: Int) {
-        val v = value.coerceIn(0, 32)
-        if (s.appBlur == v) return
-        _ui.update { it.copy(appBlur = v) }
-    }
     fun setAppBlur(value: Int) {
         val v = value.coerceIn(0, 32)
         _ui.update { it.copy(appBlur = v) }

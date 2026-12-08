@@ -27,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -39,9 +38,6 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -135,13 +131,6 @@ internal fun ReaderBottomSheet(
     defaultWindowInsetsPadding: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val surface = readerSheetBackground()
-    val baseMaterial = GlassMaterials.dialogGlass(surface.luminance() < 0.5f)
-    val material = remember(baseMaterial, surface) {
-        baseMaterial.copy(
-            third = GlassColorLayer(surface.copy(alpha = 0.94f), GlassColorBlendMode.SrcOver),
-        )
-    }
     GlassBottomSheet(
         show = show,
         title = title,
@@ -150,8 +139,8 @@ internal fun ReaderBottomSheet(
         backdrop = LocalOverlayBackdrop.current,
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-        containerColor = surface,
-        material = material,
+        containerColor = readerSheetBackground(),
+        renderInRootScaffold = true,
     ) { content() }
 }
 

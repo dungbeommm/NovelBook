@@ -384,13 +384,6 @@ object Motion {
         )
     }
 
-    /** Chuyển cảnh mở/đóng màn Chi tiết truyện chuẩn M3 Expressive Fade-Through. */
-    fun storyDetailEnter(smooth: Boolean = true, style: UiStyle = UiStyle.MIUIX): EnterTransition =
-        pageFadeThroughEnter(smooth = smooth, style = style)
-
-    fun storyDetailExit(smooth: Boolean = true, style: UiStyle = UiStyle.MIUIX): ExitTransition =
-        pageFadeThroughExit(smooth = smooth, style = style)
-
     /** Chuyển đổi biểu tượng Play/Pause đồng nhất giữa MiniPlayer, PlayerScreen và KaraokeView. */
     fun playPauseIconTransition(smooth: Boolean = true): ContentTransform {
         if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())

@@ -243,7 +243,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
-    val styleConfig = LocalUiStyleConfig.current
 
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedId) { onSubpageChanged(selectedId != null) }
@@ -350,7 +349,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
             previewStyle = ui.backPreviewStyle,
             appearance = ui.miuixAppearance,
             backEnabled = pageCanGoBack,
-            smooth = styleConfig.smoothAnimations,
             background = cs.surface,
             modifier = Modifier.fillMaxSize().clipToBounds(),
             onBack = navigateBack,
