@@ -58,7 +58,6 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -79,9 +78,10 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
@@ -125,7 +125,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         }
                     },
                     bottomContent = {
-                        ReaderFilterTabs(
+                        TabRow(
                             tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
                             selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                             onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
@@ -419,8 +419,12 @@ private fun BookCard(
                     onDismissRequest = { menuExpanded = false },
                     show = menuExpanded,
                     enableWindowDim = false,
+                    alignment = PopupPositionProvider.Align.End,
+                    maxHeight = 200.dp,
                 ) {
-                    ListPopupColumn {
+                    Column(
+                        Modifier.width(216.dp).verticalScroll(rememberScrollState()),
+                    ) {
                         BasicComponent(
                             title = "Thông tin truyện",
                             onClick = {

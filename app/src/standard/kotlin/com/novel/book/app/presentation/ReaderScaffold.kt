@@ -61,8 +61,9 @@ internal fun ReaderScaffold(
                         backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
                     ) {
                         Icon(
-                            if (ui.currentTab == Tab.SEARCH) ReaderIcons.Close1 else ReaderIcons.Search,
+                            if (ui.currentTab == Tab.SEARCH) ReaderIcons.Back else ReaderIcons.Search,
                             if (ui.currentTab == Tab.SEARCH) "Thoát tìm kiếm" else "Tìm kiếm",
+                            tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 }

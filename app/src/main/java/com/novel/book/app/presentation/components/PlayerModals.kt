@@ -67,7 +67,6 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.StoryIds
 import com.novel.book.app.model.StorySourceType
-import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.chapTitle
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -77,8 +76,6 @@ import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setReaderFontFamily
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.UiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
@@ -105,34 +102,16 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
-import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
-
-@Composable
-private fun sheetContainerColor(config: UiStyleConfig, cs: Colors): Color = when {
-    config.amoledDark && config.isDark -> Color(0xFF0A0A0D)
-    config.style == UiStyle.MINIMALIST -> if (config.isDark) Color(0xFF141613) else Color(0xFFFFFFFF)
-    else -> cs.surfaceVariant
-}
-
-@Composable
-private fun SheetDragHandle(cs: Colors) {
-    Box(
-        Modifier
-            .padding(top = 10.dp, bottom = 4.dp)
-            .size(width = 36.dp, height = 4.dp)
-            .clip(CircleShape)
-            .background(cs.dividerLine),
-    )
-}
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
@@ -307,7 +286,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 }
             },
         )
-        ReaderFilterTabs(
+        TabRow(
             tabs = listOf("Tất cả", "Đang nghe", "Đã nghe"),
             selectedTabIndex = filters.indexOf(ui.chapterFilter),
             onTabSelected = { vm.setChapterFilter(filters[it]) },
@@ -342,7 +321,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
                     val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
                     val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
-                    val rowBg = if (item.isCurrent) cs.primaryContainer.copy(alpha = 0.36f) else Color.Transparent
+                    val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -381,7 +360,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 style = MiuixTheme.textStyles.body1,
                                 fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                 color = when {
-                                    item.isCurrent -> cs.primary
+                                    item.isCurrent -> cs.onSurfaceContainer
                                     isHeard -> cs.onSurfaceVariantSummary
                                     else -> cs.onSurface
                                 },
@@ -1174,14 +1153,12 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
     if (!e.importing && e.result == null && e.error == null) return
 
     val cs = MiuixTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
 
     WindowBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = { if (!e.importing) vm.clearEpubImport() },
-        backgroundColor = sheetContainerColor(styleConfig, cs),
     ) {
         Column(
             Modifier

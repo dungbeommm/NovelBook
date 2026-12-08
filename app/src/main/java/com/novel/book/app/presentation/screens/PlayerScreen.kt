@@ -583,6 +583,7 @@ private fun KaraokeLyricsList(
                     onDismissRequest = { menuSentenceIndex = null },
                     show = menuSentenceIndex == i,
                     enableWindowDim = false,
+                    maxHeight = 200.dp,
                 ) {
                     ListPopupColumn {
                         BasicComponent(

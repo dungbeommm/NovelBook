@@ -1495,6 +1495,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     onDismissRequest = { showMoreMenu = false },
                     show = showMoreMenu,
                     enableWindowDim = false,
+                    maxHeight = 200.dp,
                 ) {
                     ListPopupColumn {
                         BasicComponent(

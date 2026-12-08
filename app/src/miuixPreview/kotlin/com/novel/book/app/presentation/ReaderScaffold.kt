@@ -90,9 +90,9 @@ internal fun ReaderScaffold(
                             material = dockMaterial,
                         ) {
                             Icon(
-                                if (searchOpen) ReaderIcons.Close1 else ReaderIcons.Search,
+                                if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
                                 contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                                tint = if (searchOpen) colors.primary else colors.onSurface,
+                                tint = colors.onSurface,
                             )
                         }
                     },

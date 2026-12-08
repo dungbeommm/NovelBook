@@ -472,6 +472,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             popupModifier = Modifier.widthIn(min = 290.dp),
             show = expanded,
             enableWindowDim = false,
+            maxHeight = 432.dp,
         ) {
             ListPopupColumn {
                 Row(
@@ -617,7 +618,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = onDismiss,
-            backgroundColor = cs.surface,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp),

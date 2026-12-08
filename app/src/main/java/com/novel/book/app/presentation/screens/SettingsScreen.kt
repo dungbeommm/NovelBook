@@ -409,6 +409,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                     onDismissRequest = { pronMenuOpen = false },
                                     show = pronMenuOpen,
                                     enableWindowDim = false,
+                                    maxHeight = 144.dp,
                                 ) {
                                     ListPopupColumn {
                                         BasicComponent(

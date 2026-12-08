@@ -39,7 +39,6 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -55,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
@@ -279,7 +279,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
         if (showExplore) {
             HorizontalDivider()
             if (showGroups) {
-                ReaderFilterTabs(
+                TabRowWithContour(
                     tabs = listOf("Khám phá", "Thể loại"),
                     selectedTabIndex = if (explore.showGenres) 1 else 0,
                     onTabSelected = { vm.switchSearchExploreSection(it == 1) },
