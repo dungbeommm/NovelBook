@@ -86,7 +86,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,6 +142,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     val backSettle = remember { Animatable(0f) }
     val backScope = rememberCoroutineScope()
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
+    var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
     val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var previewFromRight by remember { mutableStateOf(false) }
     var previewDeltaY by remember { mutableFloatStateOf(0f) }
@@ -156,6 +156,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         val target = previewTarget ?: return@PredictiveBackHandler
         var initialTouchY: Float? = null
         backSettle.snapTo(0f)
+        backPreview.snapTo(0f)
         try {
             events.collect { event ->
                 previewLayer = target
@@ -170,6 +171,9 @@ fun ReaderNavigation(vm: PlayerViewModel) {
                 } else {
                     backPreview.animateTo(1f, tween(110))
                 }
+                // Keep the outgoing composition hidden until its normal disposal.
+                completedPreview = target
+                previewLayer = null
             }
             vm.goBack()
         } catch (cancelled: CancellationException) {
@@ -181,13 +185,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         }
     }
     LaunchedEffect(previewTarget) {
-        if (previewTarget != previewLayer && backPreview.value > 0f) {
-            // Keep the outgoing layer in its completed pose during the normal closing transition.
-            delay(420L)
-            backPreview.snapTo(0f)
-            backSettle.snapTo(0f)
-            previewLayer = null
-        }
+        if (previewTarget != null && previewTarget == completedPreview) completedPreview = null
     }
     fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
         if (previewLayer == layer) {
@@ -196,8 +194,8 @@ fun ReaderNavigation(vm: PlayerViewModel) {
                 ui.backPreviewStyle, fraction, previewRtl, previewFromRight, previewDeltaY,
                 settled = backSettle.value,
             )
-            if (previewTarget != layer) alpha = 0f
         }
+        if (completedPreview == layer) alpha = 0f
     }
 
     CompositionLocalProvider(

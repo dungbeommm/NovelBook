@@ -563,7 +563,7 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
     ) {
         item("mini_player_hint") {
             Text(
-                "Nhấn giữ Mini Player rồi kéo đến vị trí bạn muốn.",
+                "Nhấn giữ Mini Player ở kiểu nổi rồi kéo đến vị trí bạn muốn.",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MiuixTheme.textStyles.body2,
                 color = colors.onSurfaceVariantSummary,
@@ -610,7 +610,11 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 private fun MiniPlayerPreview(style: TaskbarStyle) {
     val colors = MiuixTheme.colorScheme
     val compact = style == TaskbarStyle.PILL_CD
-    val widthModifier = if (compact) Modifier.width(94.dp) else Modifier.widthIn(max = 248.dp).fillMaxWidth()
+    val widthModifier = when (style) {
+        TaskbarStyle.FIXED -> Modifier.fillMaxWidth()
+        TaskbarStyle.FLOATING_PILL -> Modifier.widthIn(max = 248.dp).fillMaxWidth()
+        TaskbarStyle.PILL_CD -> Modifier.width(148.dp)
+    }
     Card(
         modifier = widthModifier.shadow(3.dp, RoundedCornerShape(24.dp)),
         cornerRadius = 24.dp,
@@ -635,8 +639,11 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
                     Text("Chương 1", style = MiuixTheme.textStyles.footnote2, maxLines = 1, color = colors.onSurfaceVariantSummary)
                 }
             }
+            if (compact) Icon(ReaderIcons.PreviousPlayback, null, Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
             Icon(ReaderIcons.Play, null, Modifier.size(18.dp), tint = colors.onSurface)
-            if (!compact) {
+            if (compact) {
+                Icon(ReaderIcons.NextPlayback, null, Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
+            } else {
                 Icon(ReaderIcons.Playlist, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
             }
         }

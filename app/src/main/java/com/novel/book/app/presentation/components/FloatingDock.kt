@@ -65,6 +65,8 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -87,6 +89,8 @@ internal val readerNavigationItems = listOf(
 fun NbFloatingDock(
     vm: PlayerViewModel,
     ui: UiState,
+    fixedPlayerModifier: Modifier = Modifier,
+    fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     navigation: @Composable () -> Unit,
 ) {
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
@@ -100,6 +104,18 @@ fun NbFloatingDock(
             modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (ui.taskbarStyle == TaskbarStyle.FIXED) {
+                ui.miniPlayerStory()?.let { story ->
+                    val openPlayer = rememberOpenMiniPlayer(vm, story)
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).then(fixedPlayerModifier),
+                        cornerRadius = ReaderMiniPlayerCorner,
+                        colors = CardDefaults.defaultColors(color = fixedPlayerColor),
+                    ) {
+                        ReaderMiniPlayer(vm, ui, story, openPlayer)
+                    }
+                }
+            }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
             var swipe by remember { mutableFloatStateOf(0f) }
@@ -129,7 +145,17 @@ private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
     it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
 }
 
-internal fun UiState.miniPlayerInset(): Dp = if (miniPlayerStory() == null) 0.dp else MiniPlayerInset
+internal fun UiState.miniPlayerInset(): Dp =
+    if (taskbarStyle == TaskbarStyle.FIXED || miniPlayerStory() == null) 0.dp else MiniPlayerInset
+
+@Composable
+private fun rememberOpenMiniPlayer(vm: PlayerViewModel, story: Story): () -> Unit {
+    val reveal = LocalPlayerReveal.current
+    return {
+        reveal?.fromDock = story.chapterUrl != null || story.storyUrl != null
+        vm.openPlayer(story)
+    }
+}
 
 @Composable
 internal fun ReaderFloatingMiniPlayer(
@@ -142,16 +168,14 @@ internal fun ReaderFloatingMiniPlayer(
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var yFraction by rememberSaveable { mutableFloatStateOf(1f) }
+    if (ui.taskbarStyle == TaskbarStyle.FIXED) return
     val story = ui.miniPlayerStory() ?: return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
     val reveal = LocalPlayerReveal.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val hapticEnabled by rememberUpdatedState(ui.hapticEnabled)
-    val openPlayer = {
-        reveal?.fromDock = story.chapterUrl != null || story.storyUrl != null
-        vm.openPlayer(story)
-    }
+    val openPlayer = rememberOpenMiniPlayer(vm, story)
     val safeInsets = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -159,7 +183,7 @@ internal fun ReaderFloatingMiniPlayer(
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomInset + 8.dp),
     ) {
         val density = LocalDensity.current
-        val width = if (compact) maxWidth.coerceAtMost(104.dp) else (maxWidth * 0.88f).coerceAtMost(324.dp)
+        val width = if (compact) maxWidth.coerceAtMost(192.dp) else (maxWidth * 0.88f).coerceAtMost(324.dp)
         var toolbarHeight by remember(compact, density) { mutableIntStateOf(with(density) { 52.dp.roundToPx() }) }
         val maxX = with(density) { (maxWidth - width).toPx() }.coerceAtLeast(0f)
         val maxY = (with(density) { maxHeight.toPx() } - toolbarHeight).coerceAtLeast(0f)
@@ -231,6 +255,14 @@ internal fun ReaderFloatingMiniPlayer(
                             sizeHintPx = 128,
                         )
                     }
+                    IconButton(
+                        onClick = vm::prevChapter,
+                        enabled = ui.playback.hasPrevious,
+                        minWidth = 44.dp,
+                        minHeight = 44.dp,
+                    ) {
+                        Icon(ReaderIcons.PreviousPlayback, "Chương trước", Modifier.size(20.dp))
+                    }
                     ReaderPlayPauseButton(
                         playing = ui.isPlaying,
                         buffering = ui.isBuffering,
@@ -240,6 +272,14 @@ internal fun ReaderFloatingMiniPlayer(
                         tint = MiuixTheme.colorScheme.onSurfaceContainer,
                         onClick = vm::togglePlay,
                     )
+                    IconButton(
+                        onClick = vm::nextChapter,
+                        enabled = ui.playback.hasNext,
+                        minWidth = 44.dp,
+                        minHeight = 44.dp,
+                    ) {
+                        Icon(ReaderIcons.NextPlayback, "Chương sau", Modifier.size(20.dp))
+                    }
                 }
             } else {
                 ReaderMiniPlayer(vm, ui, story, openPlayer)

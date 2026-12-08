@@ -33,21 +33,26 @@ enum class TaskbarStyle(
     val title: String,
     val subtitle: String,
 ) {
+    FIXED(
+        id = "fixed",
+        title = "Cố định (Mặc định)",
+        subtitle = "Mini Player nằm ngay phía trên thanh điều hướng",
+    ),
     FLOATING_PILL(
         id = "floating_pill",
-        title = "Thanh nổi",
-        subtitle = "Bìa truyện, tên chương và nút danh sách chương",
+        title = "Nổi đầy đủ",
+        subtitle = "Kéo thanh điều khiển có bìa, tên truyện và danh sách chương",
     ),
     PILL_CD(
         id = "pill_cd",
-        title = "Thu gọn",
-        subtitle = "Bìa truyện và nút phát hoặc tạm dừng",
+        title = "Nổi thu gọn",
+        subtitle = "Kéo thanh gọn với nút phát, chương trước và chương sau",
     ),
     ;
 
     companion object {
         fun fromId(raw: String?): TaskbarStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: FLOATING_PILL
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: FIXED
     }
 }
 

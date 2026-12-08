@@ -9,7 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -302,18 +303,12 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     var backPreviewRoute by remember { mutableStateOf<String?>(null) }
     var backPreviewFromRight by remember { mutableStateOf(false) }
     var backPreviewDeltaY by remember { mutableStateOf(0f) }
-    var backReleaseFraction by remember { mutableStateOf(0f) }
+    val backTravel = remember { Animatable(0f) }
+    val backSettle = remember { Animatable(0f) }
     var restorePreview by remember { mutableStateOf(false) }
     LaunchedEffect(selectedId, restorePreview) {
         if (restorePreview && backPreviewRoute == selectedId) {
-            val initialFraction = pageState.fraction
-            val start = withFrameNanos { it }
-            var remaining = initialFraction
-            while (remaining > 0f) {
-                val elapsed = withFrameNanos { it } - start
-                remaining = initialFraction * (1f - elapsed / 170_000_000f).coerceAtLeast(0f)
-                pageState.seekTo(remaining)
-            }
+            backTravel.animateTo(0f, tween(170))
             pageState.snapTo(selectedId)
         } else if (!styleConfig.smoothAnimations) {
             pageState.snapTo(selectedId)
@@ -325,7 +320,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val navigateTo: (String) -> Unit = { nextId ->
-        if (navigationActive && selectedId != nextId) {
+        if (navigationActive && backPreviewRoute == null && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
             selectedId = nextId
@@ -333,7 +328,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val navigateBack: () -> Unit = {
-        if (navigationActive) {
+        if (navigationActive && backPreviewRoute == null) {
             haptics.back()
             pronMenuOpen = false
             if (selectedId == null) {
@@ -349,19 +344,34 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     BackHandler(enabled = pageCanGoBack && !predictiveBack, onBack = navigateBack)
     PredictiveBackHandler(enabled = pageCanGoBack && predictiveBack) { events ->
         val route = selectedId ?: return@PredictiveBackHandler
+        if (backPreviewRoute != null) return@PredictiveBackHandler
         val parent = parentRoute(route)
+        backTravel.snapTo(0f)
+        backSettle.snapTo(0f)
         var initialTouchY: Float? = null
         try {
             events.collect { event ->
                 if (selectedId != route || pageState.currentState != route) return@collect
-                backPreviewRoute = route
+                if (backPreviewRoute == null) {
+                    backPreviewRoute = route
+                    // Mount the parent once. Only the layer pose follows the input after this.
+                    pageState.seekTo(0.001f, parent)
+                }
                 backPreviewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                 val startY = initialTouchY ?: event.touchY.also { initialTouchY = it }
                 backPreviewDeltaY = event.touchY - startY
-                pageState.seekTo(event.progress.coerceIn(0f, 0.999f), parent)
+                backTravel.snapTo(event.progress.coerceIn(0f, 1f))
             }
             if (selectedId == route) {
-                backReleaseFraction = pageState.fraction
+                if (backPreviewRoute == route) {
+                    if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
+                        backSettle.animateTo(1f, tween(260))
+                    } else {
+                        backTravel.animateTo(1f, tween(160))
+                    }
+                    pageState.snapTo(parent)
+                    backPreviewRoute = null
+                }
                 navigateBack()
             }
         } catch (cancelled: CancellationException) {
@@ -438,25 +448,16 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         ) { route ->
             val outgoing = backPreviewRoute == route && backPreviewRoute != null
             val incoming = backPreviewRoute != null && parentRoute(backPreviewRoute) == route
-            val committing = backPreviewRoute != null && selectedId != backPreviewRoute
             Box(Modifier.fillMaxSize().graphicsLayer {
                 if (outgoing || incoming) {
-                    val fraction = pageState.fraction
-                    val aospCommit = committing && ui.backPreviewStyle == BackPreviewStyle.AOSP
-                    val settled = if (aospCommit) {
-                        ((fraction - backReleaseFraction) / (1f - backReleaseFraction).coerceAtLeast(0.001f))
-                            .coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
                     applyReaderBackPose(
                         style = ui.backPreviewStyle,
-                        progress = if (aospCommit) backReleaseFraction else fraction,
+                        progress = backTravel.value,
                         rtl = settingsRtl,
                         fromRight = backPreviewFromRight,
                         touchDeltaY = backPreviewDeltaY,
                         covered = incoming,
-                        settled = settled,
+                        settled = backSettle.value,
                     )
                 }
             }) {

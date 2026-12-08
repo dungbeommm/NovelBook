@@ -743,7 +743,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             uiTheme = com.novel.book.app.model.UiTheme.SYSTEM,
             colorMode = com.novel.book.app.model.ColorMode.SYSTEM_WALLPAPER,
             uiStyle = UiStyle.MIUIX,
-            taskbarStyle = TaskbarStyle.FLOATING_PILL,
+            taskbarStyle = TaskbarStyle.FIXED,
             amoledDark = false,
             coverRadius = CoverRadiusStyle.SOFT,
             showCoverProgress = true,

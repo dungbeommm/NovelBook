@@ -50,10 +50,25 @@ internal fun ReaderScaffold(
     val searchOpen = ui.currentTab == Tab.SEARCH
     val navTab = if (searchOpen) ui.tabHistory.lastOrNull { it != Tab.SEARCH } else ui.currentTab
     val dockMaterial = GlassNavigationBarDefaults.material()
+    val miniPlayerGlass = if (glass) {
+        Modifier.glassPanel(
+            backdrop = backdrop,
+            shape = GlassShape(ReaderMiniPlayerCorner),
+            material = dockMaterial,
+            shading = false,
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+        )
+    } else Modifier
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            NbFloatingDock(vm, ui) {
+            NbFloatingDock(
+                vm = vm,
+                ui = ui,
+                fixedPlayerColor = if (glass) Color.Transparent else colors.surfaceContainer,
+                fixedPlayerModifier = miniPlayerGlass,
+            ) {
                 GlassNavigationBar(
                     items = glassNavigationItems,
                     material = dockMaterial,
@@ -109,16 +124,7 @@ internal fun ReaderScaffold(
                 ui = ui,
                 bottomInset = bottomInset,
                 color = if (glass) Color.Transparent else colors.surfaceContainer,
-                surfaceModifier = if (glass) {
-                    Modifier.glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(ReaderMiniPlayerCorner),
-                        material = dockMaterial,
-                        shading = false,
-                        stroke = GlassNavigationBarDefaults.stroke(),
-                        shadow = GlassShadows.Float,
-                    )
-                } else Modifier,
+                surfaceModifier = miniPlayerGlass,
             )
         }
     }
