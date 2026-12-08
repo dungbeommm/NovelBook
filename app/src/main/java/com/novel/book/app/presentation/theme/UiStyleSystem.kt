@@ -30,6 +30,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -109,25 +110,23 @@ fun rememberCoverCornerDp(): Dp = LocalUiStyleConfig.current.coverCornerDp
 
 /** Returns a card [Shape] adapted to the active [UiStyle]. */
 @Composable
-fun nbCardShape(defaultCorner: Dp = 20.dp): Shape {
+fun nbCardShape(defaultCorner: Dp = CardDefaults.CornerRadius): Shape {
     val style = LocalUiStyleConfig.current.style
     return remember(style, defaultCorner) {
         RoundedCornerShape(cardCornerForStyle(style, defaultCorner))
     }
 }
 
-/** Returns a button, pill, or chip [Shape] adapted to the active [UiStyle]. */
-@Composable
-fun nbControlShape(defaultCorner: Dp = 50.dp): Shape {
-    val style = LocalUiStyleConfig.current.style
-    return remember(style, defaultCorner) {
-        RoundedCornerShape(controlCornerForStyle(style, defaultCorner))
-    }
+/** Returns a rounded shape for cover badges and compact actions. */
+fun nbControlShape(defaultCorner: Dp = 50.dp): Shape = RoundedCornerShape(defaultCorner)
+
+private fun cardCornerForStyle(style: UiStyle, corner: Dp): Dp = when (style) {
+    UiStyle.MD3 -> corner
+    UiStyle.MINIMALIST -> minOf(corner, 18.dp)
 }
 
 /**
- * Applies the global atmospheric backdrop for the active [UiStyle] (Mornye Liquid Glass,
- * Material 3 Expressive, or Minimalist), honoring pure black OLED mode when enabled.
+ * Applies the page backdrop for the active [UiStyle], including pure-black OLED mode.
  */
 @Composable
 fun Modifier.nbAppBackground(): Modifier {
@@ -175,7 +174,7 @@ fun Modifier.nbAppBackground(): Modifier {
  */
 @Composable
 fun Modifier.nbCardSurface(
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = DefaultNbCardShape,
     elevated: Boolean = false,
     containerColor: Color? = null,
     active: Boolean = false,
@@ -183,7 +182,7 @@ fun Modifier.nbCardSurface(
     val config = LocalUiStyleConfig.current
     val cs = MiuixTheme.colorScheme
     val resolvedShape = if (shape == DefaultNbCardShape) {
-        RoundedCornerShape(cardCornerForStyle(config.style, 20.dp))
+        RoundedCornerShape(cardCornerForStyle(config.style, CardDefaults.CornerRadius))
     } else {
         shape
     }
@@ -207,7 +206,7 @@ fun Modifier.nbPillButtonSurface(
     return nbStyledSurface(shape, spec)
 }
 
-private val DefaultNbCardShape = RoundedCornerShape(20.dp)
+private val DefaultNbCardShape = RoundedCornerShape(CardDefaults.CornerRadius)
 
 @Immutable
 private data class RadialGlowSpec(
