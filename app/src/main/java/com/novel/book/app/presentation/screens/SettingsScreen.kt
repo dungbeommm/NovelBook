@@ -29,25 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +62,8 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.motion.Motion
@@ -120,7 +103,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
-internal val SettingsOuterPadding = 16.dp
+internal val SettingsOuterPadding = ReaderPageGutter
 internal val SettingsCardPadding = 16.dp
 
 internal object SettingsRoute {
@@ -162,19 +145,19 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.APPEARANCE,
                 "Giao diện",
                 "Chủ đề, màu sắc, hiệu ứng",
-                Icons.Outlined.Palette,
+                ReaderIcons.Theme,
             ),
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
                 "Trình đọc & giọng AI",
                 "Phông chữ, trích xuất chương, giọng & phát âm",
-                Icons.Outlined.MenuBook,
+                ReaderIcons.Read,
             ),
             SettingsCategory(
                 SettingsRoute.STATS,
                 "Thống kê",
                 "Thời gian đọc, tiến độ, chuỗi ngày",
-                Icons.Outlined.BarChart,
+                ReaderIcons.DigitalStatistics,
             ),
         ),
     ),
@@ -185,13 +168,13 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.STORAGE,
                 "Lưu trữ",
                 "Ngoại tuyến, bộ nhớ đệm, Google Drive",
-                Icons.Outlined.Storage,
+                ReaderIcons.AllSdCardData,
             ),
             SettingsCategory(
                 SettingsRoute.BACKUP,
                 "Đồng bộ & sao lưu",
                 "Sao lưu & khôi phục Google Drive",
-                Icons.Outlined.Backup,
+                ReaderIcons.Backup,
             ),
         ),
     ),
@@ -202,13 +185,13 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.BROWSER,
                 "Trình duyệt & kết nối",
                 "Chặn quảng cáo, DNS, WARP",
-                Icons.Outlined.Public,
+                ReaderIcons.HtmlViewer,
             ),
             SettingsCategory(
                 SettingsRoute.EXTENSIONS,
                 "Tiện ích mở rộng",
                 "Kho extension truyện chữ NovelBook",
-                Icons.Outlined.Extension,
+                ReaderIcons.ThirdPartyAppsData,
             ),
         ),
     ),
@@ -219,7 +202,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.ABOUT,
                 "Giới thiệu & hỗ trợ",
                 "Phiên bản, hướng dẫn, báo lỗi",
-                Icons.Outlined.Info,
+                ReaderIcons.Info,
             ),
         ),
     ),
@@ -400,19 +383,18 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                     topBar = {
                         TopAppBar(
                             title = routeTitle(route),
+                            titlePadding = ReaderPageGutter,
+                            expandable = route == null,
                             color = cs.surface,
                             defaultWindowInsetsPadding = false,
                             navigationIcon = {
-                                IconButton(
-                                    onClick = navigateBack,
-                                    enabled = navigationActive,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                        contentDescription = "Quay lại",
-                                        tint = cs.onSurface,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                if (route != null) {
+                                    IconButton(
+                                        onClick = navigateBack,
+                                        enabled = navigationActive,
+                                    ) {
+                                        Icon(ReaderIcons.Back, contentDescription = "Quay lại")
+                                    }
                                 }
                             },
                             actions = {
@@ -420,7 +402,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                     Box {
                                         IconButton(onClick = { pronMenuOpen = true }) {
                                             Icon(
-                                                Icons.Outlined.MoreVert,
+                                                ReaderIcons.More,
                                                 contentDescription = "Tuỳ chọn quy tắc phát âm",
                                                 tint = cs.onSurface,
                                             )
@@ -437,7 +419,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                                     pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
                                                 },
                                                 startAction = {
-                                                    Icon(Icons.Outlined.Download, null, tint = cs.primary)
+                                                    Icon(ReaderIcons.Download, null, tint = cs.primary)
                                                 },
                                             )
                                             BasicComponent(
@@ -447,7 +429,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                                     pronExportLauncher.launch("novelbook-pronunciation.json")
                                                 },
                                                 startAction = {
-                                                    Icon(Icons.Outlined.Upload, null, tint = cs.primary)
+                                                    Icon(ReaderIcons.Import, null, tint = cs.primary)
                                                 },
                                             )
                                         }
@@ -632,7 +614,7 @@ private fun SettingsRootPage(
                     summary = "Dọn cache âm thanh, trình duyệt và khôi phục giao diện gốc",
                     titleColor = BasicComponentDefaults.titleColor(cs.error),
                     startAction = {
-                        Icon(Icons.Outlined.Restore, null, Modifier.size(24.dp), tint = cs.error)
+                        Icon(ReaderIcons.Reset, null, Modifier.size(24.dp), tint = cs.error)
                     },
                     onClick = onAskResetAll,
                 )
@@ -670,7 +652,7 @@ private fun SettingsProfileHeroCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Filled.Person,
+                            imageVector = ReaderIcons.Profile,
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(28.dp),
@@ -747,7 +729,7 @@ private fun ProfileEditPopup(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Filled.Person,
+                        imageVector = ReaderIcons.Profile,
                         contentDescription = null,
                         tint = cs.onPrimaryContainer,
                         modifier = Modifier.size(56.dp),
@@ -765,7 +747,7 @@ private fun ProfileEditPopup(
                 insideMargin = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.PhotoLibrary,
+                    imageVector = ReaderIcons.Photos,
                     contentDescription = null,
                     tint = cs.onSurface,
                     modifier = Modifier.size(18.dp),
@@ -807,7 +789,7 @@ private fun ProfileEditPopup(
                     .height(54.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = ReaderIcons.Ok,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1009,7 +991,7 @@ internal fun SettingsStatusToastEffect(
 @Composable
 internal fun SettingsSheetCloseButton(onClose: () -> Unit) {
     IconButton(onClick = onClose) {
-        Icon(Icons.Outlined.Close, contentDescription = "Đóng")
+        Icon(ReaderIcons.Close1, contentDescription = "Đóng")
     }
 }
 

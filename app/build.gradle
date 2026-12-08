@@ -150,7 +150,7 @@ dependencies {
         implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
         implementation "top.yukonga.miuix.kmp:miuix-glass:${miuixVersion}"
     }
-    implementation "androidx.compose.material:material-icons-extended"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol:${miuixVersion}"
     implementation "androidx.activity:activity-compose:1.13.0"
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"

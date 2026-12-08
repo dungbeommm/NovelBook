@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,20 +42,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -90,6 +75,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
@@ -116,11 +103,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
@@ -156,7 +145,6 @@ fun StoryDetailScreen(
         }
     }
     val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val uiStyle = LocalUiStyleConfig.current.style
     val topBarBgAlphaState = animateFloatAsState(
         targetValue = if (isScrolled) 0.96f else 0f,
         animationSpec = Motion.effectsFloat(smooth),
@@ -301,12 +289,12 @@ fun StoryDetailScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = resolvedTopInset + 64.dp),
+                            .padding(top = resolvedTopInset + TopAppBarDefaults.SmallTopAppBarCenterHeight + 12.dp),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
+                                .padding(horizontal = ReaderPageGutter)
                                 .bouncyTitleHeader(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +434,7 @@ fun StoryDetailScreen(
                                         insideMargin = PaddingValues(horizontal = 14.dp),
                                         colors = ButtonDefaults.buttonColorsPrimary(),
                                     ) {
-                                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
+                                        Icon(ReaderIcons.Play, null, Modifier.size(20.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = playLabel,
@@ -466,7 +454,7 @@ fun StoryDetailScreen(
                                         insideMargin = PaddingValues(horizontal = 12.dp),
                                     ) {
                                         Icon(
-                                            if (savedInLibrary) Icons.Filled.Check else Icons.Outlined.BookmarkAdd,
+                                            if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
                                             null,
                                             Modifier.size(18.dp),
                                         )
@@ -677,7 +665,7 @@ fun StoryDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Info, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                    Icon(ReaderIcons.Info, null, tint = cs.primary, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "Thông tin liên kết",
@@ -753,7 +741,7 @@ fun StoryDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
-                                            Icons.Outlined.SwapVert,
+                                            ReaderIcons.Sort1,
                                             contentDescription = null,
                                             tint = cs.onSecondaryContainer,
                                             modifier = Modifier.size(16.dp),
@@ -775,11 +763,11 @@ fun StoryDetailScreen(
                                 TextField(
                                     value = detail.chapterSearchQuery,
                                     onValueChange = vm::setDetailChapterSearch,
-                                    leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
+                                    leadingIcon = { Icon(ReaderIcons.Search, null, Modifier.size(18.dp)) },
                                     trailingIcon = {
                                         if (detail.chapterSearchQuery.isNotEmpty()) {
                                             IconButton(onClick = { vm.setDetailChapterSearch("") }) {
-                                                Icon(Icons.Filled.Close, "Xoá tìm kiếm", Modifier.size(18.dp))
+                                                Icon(ReaderIcons.Close1, "Xoá tìm kiếm", Modifier.size(18.dp))
                                             }
                                         }
                                     },
@@ -827,7 +815,7 @@ fun StoryDetailScreen(
                                 Button(
                                     onClick = { vm.refreshStoryDetail() },
                                 ) {
-                                    Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp))
+                                    Icon(ReaderIcons.Refresh, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Thử tải lại mục lục")
                                 }
@@ -924,74 +912,54 @@ fun StoryDetailScreen(
                 },
         ) {
             Spacer(Modifier.height(resolvedTopInset))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DetailRoundIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Quay lại",
-                    overHero = !isScrolled,
-                    onClick = {
-                        haptics.back()
-                        vm.closeStoryDetail()
-                    },
-                )
-                AnimatedContent(
-                    targetState = isScrolled,
-                    transitionSpec = {
-                        Motion.tabFadeThroughTransform(smooth, uiStyle)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    label = "detailTopBarTitle",
-                ) { scrolled ->
-                    Text(
-                        text = if (scrolled) story.title.ifBlank { "Thông tin truyện" } else "",
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (story.sourceType == StorySourceType.ONLINE) {
+            SmallTopAppBar(
+                title = if (isScrolled) story.title.ifBlank { "Thông tin truyện" } else "",
+                titlePadding = ReaderPageGutter,
+                color = Color.Transparent,
+                defaultWindowInsetsPadding = false,
+                navigationIcon = {
                     DetailRoundIconButton(
-                        icon = Icons.Outlined.Refresh,
-                        contentDescription = "Cập nhật chương mới",
-                        loading = detail.refreshingChapters,
+                        icon = ReaderIcons.Back,
+                        contentDescription = "Quay lại",
                         overHero = !isScrolled,
                         onClick = {
-                            haptics.tick()
-                            vm.refreshStoryDetail()
+                            haptics.back()
+                            vm.closeStoryDetail()
                         },
                     )
-                    Spacer(Modifier.width(6.dp))
-                    if (detail.storyUrl.isNotBlank()) {
+                },
+                actions = {
+                    if (story.sourceType == StorySourceType.ONLINE) {
                         DetailRoundIconButton(
-                            icon = Icons.Outlined.Public,
-                            contentDescription = "Mở trang nguồn",
+                            icon = ReaderIcons.Refresh,
+                            contentDescription = "Cập nhật chương mới",
+                            loading = detail.refreshingChapters,
                             overHero = !isScrolled,
-                            onClick = { openInBrowser(detail.storyUrl) },
+                            onClick = {
+                                haptics.tick()
+                                vm.refreshStoryDetail()
+                            },
                         )
-                        Spacer(Modifier.width(6.dp))
+                        if (detail.storyUrl.isNotBlank()) {
+                            DetailRoundIconButton(
+                                icon = ReaderIcons.HtmlViewer,
+                                contentDescription = "Mở trang nguồn",
+                                overHero = !isScrolled,
+                                onClick = { openInBrowser(detail.storyUrl) },
+                            )
+                        }
                     }
-                }
-                val copyTarget = detail.readingChapterUrl.ifBlank { detail.storyUrl }
-                if (copyTarget.isNotBlank()) {
-                    DetailRoundIconButton(
-                        icon = Icons.Outlined.Link,
-                        contentDescription = "Sao chép liên kết",
-                        overHero = !isScrolled,
-                        onClick = { copyUrlToClipboard(copyTarget, "liên kết") },
-                    )
-                }
-            }
+                    val copyTarget = detail.readingChapterUrl.ifBlank { detail.storyUrl }
+                    if (copyTarget.isNotBlank()) {
+                        DetailRoundIconButton(
+                            icon = ReaderIcons.Link,
+                            contentDescription = "Sao chép liên kết",
+                            overHero = !isScrolled,
+                            onClick = { copyUrlToClipboard(copyTarget, "liên kết") },
+                        )
+                    }
+                },
+            )
             AnimatedVisibility(
                 visible = isScrolled,
                 enter = fadeIn(Motion.effectsFloat(smooth)),
@@ -1045,24 +1013,21 @@ private fun DetailRoundIconButton(
     val cs = MiuixTheme.colorScheme
     val container = if (overHero) Color.Black.copy(alpha = 0.36f) else cs.surfaceContainerHigh.copy(alpha = 0.90f)
     val tint = if (overHero) Color.White else cs.onSurface
-    Surface(
-        shape = CircleShape,
-        color = container,
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(enabled = !loading, onClick = onClick),
+    IconButton(
+        onClick = onClick,
+        enabled = !loading,
+        backgroundColor = container,
+        minWidth = 40.dp,
+        minHeight = 40.dp,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = tint),
-                )
-            } else {
-                Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
-            }
+        if (loading) {
+            CircularProgressIndicator(
+                size = 18.dp,
+                strokeWidth = 2.dp,
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = tint),
+            )
+        } else {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1094,11 +1059,11 @@ private fun DetailLinkRow(
             )
         }
         IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.ContentCopy, "Sao chép $label", modifier = Modifier.size(17.dp))
+            Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(17.dp))
         }
         if (onOpen != null) {
             IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Public, "Mở trình duyệt", modifier = Modifier.size(17.dp))
+                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -1195,7 +1160,7 @@ private fun DetailChapterRow(
         }
         if (chapter.locked) {
             Icon(
-                Icons.Outlined.Lock,
+                ReaderIcons.Lock,
                 contentDescription = "Chương có khoá",
                 tint = cs.primary,
                 modifier = Modifier.size(16.dp),
@@ -1203,7 +1168,7 @@ private fun DetailChapterRow(
             Spacer(Modifier.width(6.dp))
         }
         Icon(
-            Icons.Filled.PlayArrow,
+            ReaderIcons.Play,
             contentDescription = "Nghe chương",
             tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.7f),
             modifier = Modifier.size(18.dp),

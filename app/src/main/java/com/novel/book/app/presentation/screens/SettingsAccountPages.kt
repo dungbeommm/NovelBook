@@ -20,19 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowOutward
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Save
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +50,7 @@ import com.novel.book.app.presentation.addBrowserAccount
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
@@ -259,7 +247,7 @@ internal fun SettingsAccountPage(
                             onClick = { googleFlow.pickAccount() },
                             modifier = Modifier.weight(1f).height(42.dp),
                         ) {
-                            Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đổi tài khoản", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -268,7 +256,7 @@ internal fun SettingsAccountPage(
                             modifier = Modifier.weight(1f).height(42.dp),
                             colors = ButtonDefaults.buttonColors(contentColor = cs.error),
                         ) {
-                            Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đăng xuất", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -347,7 +335,7 @@ internal fun SettingsAccountPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.CloudUpload,
+                            ReaderIcons.UploadCloud,
                             contentDescription = null,
                             tint = cs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),
@@ -401,7 +389,7 @@ internal fun SettingsAccountPage(
                                     colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
                                 )
                             } else {
-                                Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(17.dp))
+                                Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(17.dp))
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -411,7 +399,7 @@ internal fun SettingsAccountPage(
                             enabled = !googleFlow.isBusy,
                             modifier = Modifier.weight(1f).height(44.dp),
                         ) {
-                            Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(17.dp))
+                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Khôi phục", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -501,7 +489,7 @@ internal fun SettingsAccountPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.InsertDriveFile,
+                            ReaderIcons.Document,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -522,7 +510,7 @@ internal fun SettingsAccountPage(
                         )
                     }
                     Icon(
-                        imageVector = if (localBackupsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        imageVector = if (localBackupsExpanded) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
                         contentDescription = if (localBackupsExpanded) "Thu gọn" else "Mở rộng",
                         tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp),
@@ -561,7 +549,7 @@ internal fun SettingsAccountPage(
                                 modifier = Modifier.height(48.dp),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
-                                Icon(Icons.Outlined.Save, null, modifier = Modifier.size(17.dp))
+                                Icon(ReaderIcons.Save, null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text("Lưu", maxLines = 1)
                             }
@@ -643,7 +631,7 @@ internal fun SettingsAccountPage(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Icon(
-                                            Icons.Outlined.InsertDriveFile,
+                                            ReaderIcons.Document,
                                             contentDescription = null,
                                             tint = cs.primary,
                                             modifier = Modifier.size(18.dp),
@@ -681,7 +669,7 @@ internal fun SettingsAccountPage(
                                             modifier = Modifier.size(34.dp),
                                         ) {
                                             Icon(
-                                                Icons.Outlined.DeleteOutline,
+                                                ReaderIcons.Delete,
                                                 contentDescription = "Xoá",
                                                 tint = cs.error,
                                                 modifier = Modifier.size(18.dp),
@@ -720,7 +708,7 @@ internal fun SettingsAccountPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.Public,
+                            ReaderIcons.HtmlViewer,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -742,7 +730,7 @@ internal fun SettingsAccountPage(
                         )
                     }
                     Icon(
-                        imageVector = if (browserExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        imageVector = if (browserExpanded) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
                         contentDescription = if (browserExpanded) "Thu gọn" else "Mở rộng",
                         tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp),
@@ -784,7 +772,7 @@ internal fun SettingsAccountPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
+                                    Icon(ReaderIcons.Add, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Thêm web", style = MiuixTheme.textStyles.footnote1)
                                 }
@@ -806,7 +794,7 @@ internal fun SettingsAccountPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(Icons.Outlined.ArrowOutward, null, modifier = Modifier.size(16.dp))
+                                    Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Mở trình duyệt", style = MiuixTheme.textStyles.footnote1)
                                 }
@@ -1028,7 +1016,7 @@ private fun BrowserAccountRow(
             modifier = Modifier.size(34.dp),
         ) {
             Icon(
-                Icons.Outlined.DeleteOutline,
+                ReaderIcons.Delete,
                 contentDescription = "Xoá ${session.domain}",
                 tint = cs.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),

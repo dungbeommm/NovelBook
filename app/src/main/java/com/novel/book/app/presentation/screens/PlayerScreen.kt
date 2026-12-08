@@ -40,25 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Subject
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -94,6 +75,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.Radii
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
@@ -119,6 +102,7 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -176,7 +160,7 @@ private fun CoverLayoutPlayerView(
                 .then(if (isTightViewport) Modifier.verticalScroll(scrollState) else Modifier)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ReaderPageGutter)
                 .padding(bottom = 16.dp),
         ) {
         PlayerHeaderBar(
@@ -275,7 +259,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = ReaderPageGutter)
             .padding(bottom = 16.dp),
     ) {
         // Compact header strip with mini cover & title + Voice / Audio quick buttons
@@ -286,7 +270,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerIconPillButton(
-                icon = Icons.Filled.KeyboardArrowDown,
+                icon = ReaderIcons.ArrowDown,
                 contentDescription = "Đóng",
                 size = 42.dp,
                 containerColor = cs.primaryContainer,
@@ -344,14 +328,14 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
             }
             Spacer(Modifier.width(6.dp))
             PlayerIconPillButton(
-                icon = Icons.Outlined.Mic,
+                icon = ReaderIcons.Mic,
                 contentDescription = "Chọn giọng đọc",
                 size = 38.dp,
                 onClick = { vm.openSheet("voice") },
             )
             Spacer(Modifier.width(6.dp))
             PlayerIconPillButton(
-                icon = Icons.Outlined.MoreVert,
+                icon = ReaderIcons.More,
                 contentDescription = "Thêm",
                 size = 38.dp,
                 onClick = { vm.openSheet("audio") },
@@ -409,7 +393,7 @@ private fun KaraokeView(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = ReaderPageGutter)
             .padding(bottom = 16.dp),
     ) {
         Row(
@@ -420,7 +404,7 @@ private fun KaraokeView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerIconPillButton(
-                icon = Icons.Filled.KeyboardArrowDown,
+                icon = ReaderIcons.ArrowDown,
                 contentDescription = "Đóng lời truyện",
                 size = 44.dp,
                 containerColor = cs.primaryContainer,
@@ -444,7 +428,7 @@ private fun KaraokeView(
                 )
             }
             PlayerIconPillButton(
-                icon = Icons.Outlined.Tune,
+                icon = ReaderIcons.Tune,
                 contentDescription = "Tuỳ chỉnh chữ & phát",
                 size = 40.dp,
                 onClick = { if (chromeVisible) vm.openSheet("audio") else chromeVisible = true },
@@ -509,7 +493,7 @@ private fun KaraokeView(
                     )
                 }
                 PlayerIconPillButton(
-                    icon = Icons.Filled.FastRewind,
+                    icon = ReaderIcons.JumpPrevious,
                     contentDescription = "Chương trước",
                     size = 42.dp,
                     containerColor = Color.Transparent,
@@ -539,7 +523,7 @@ private fun KaraokeView(
                             label = "karaokePlayPause",
                         ) { playing ->
                             Icon(
-                                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (playing) ReaderIcons.Pause else ReaderIcons.Play,
                                 contentDescription = if (playing) "Tạm dừng" else "Phát",
                                 tint = cs.onPrimary,
                                 modifier = Modifier.size(28.dp),
@@ -549,7 +533,7 @@ private fun KaraokeView(
                 }
                 Spacer(Modifier.width(4.dp))
                 PlayerIconPillButton(
-                    icon = Icons.Filled.FastForward,
+                    icon = ReaderIcons.JumpNext,
                     contentDescription = "Chương sau",
                     size = 42.dp,
                     containerColor = Color.Transparent,
@@ -694,7 +678,7 @@ private fun KaraokeLyricsList(
                             menuSentenceIndex = null
                             vm.seekToSentence(i)
                         },
-                        startAction = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) },
+                        startAction = { Icon(ReaderIcons.Play, null, Modifier.size(18.dp)) },
                     )
                     BasicComponent(
                         title = "Sao chép câu",
@@ -704,7 +688,7 @@ private fun KaraokeLyricsList(
                             cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
                             Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
                         },
-                        startAction = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) },
+                        startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
                     )
                     BasicComponent(
                         title = "Sửa phát âm",
@@ -716,7 +700,7 @@ private fun KaraokeLyricsList(
                             vm.closePlayer()
                             vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
                         },
-                        startAction = { Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.size(18.dp)) },
+                        startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },
                     )
                 }
             }
@@ -953,58 +937,39 @@ private fun PlayerHeaderBar(
     trailingStatus: String?,
     onOpenDetail: (() -> Unit)? = null,
 ) {
-    val cs = MiuixTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerIconPillButton(
-            icon = Icons.Filled.KeyboardArrowDown,
-            contentDescription = "Đóng",
-            size = 44.dp,
-            containerColor = cs.primaryContainer,
-            contentColor = cs.onPrimaryContainer,
-            onClick = onCollapse,
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .then(if (onOpenDetail != null) Modifier.noGrayClick(onClick = onOpenDetail) else Modifier)
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            MiuixText(
-                title,
-                style = MiuixTheme.textStyles.headline1,
-                color = cs.onSurface,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            MiuixText(
-                subtitle,
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+    SmallTopAppBar(
+        title = title,
+        subtitle = subtitle,
+        color = Color.Transparent,
+        defaultWindowInsetsPadding = false,
+        titlePadding = 0.dp,
+        navigationIconPadding = 0.dp,
+        actionIconPadding = 0.dp,
+        navigationIcon = {
+            MiuixIconButton(onClick = onCollapse) {
+                MiuixIcon(ReaderIcons.ArrowDown, contentDescription = "Thu nhỏ trình phát")
+            }
+        },
+        actions = {
+            if (onOpenDetail != null) {
+                MiuixIconButton(onClick = onOpenDetail) {
+                    MiuixIcon(ReaderIcons.Info, contentDescription = "Thông tin truyện")
+                }
+            }
+        },
+        bottomContent = {
             if (trailingStatus != null) {
-                Spacer(Modifier.height(2.dp))
                 MiuixText(
                     text = trailingStatus,
                     style = MiuixTheme.textStyles.footnote2,
-                    color = cs.primary.copy(alpha = 0.88f),
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        Spacer(Modifier.width(44.dp))
-    }
+        },
+    )
 }
 
 @Composable
@@ -1095,14 +1060,14 @@ private fun TitleAndQuickVoicesRow(
         }
         Spacer(Modifier.width(8.dp))
         PlayerIconPillButton(
-            icon = Icons.Outlined.Mic,
+            icon = ReaderIcons.Mic,
             contentDescription = "Chọn giọng đọc",
             size = 42.dp,
             onClick = onOpenVoice,
         )
         Spacer(Modifier.width(6.dp))
         PlayerIconPillButton(
-            icon = Icons.Outlined.MoreVert,
+            icon = ReaderIcons.More,
             contentDescription = "Điều khiển phát",
             size = 42.dp,
             onClick = onOpenAudio,
@@ -1137,7 +1102,7 @@ private fun NightSleepActiveBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Filled.Bedtime, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
+        Icon(ReaderIcons.Sleep, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
         Spacer(Modifier.width(6.dp))
         Text(
             label,
@@ -1243,7 +1208,7 @@ private fun PlayerTransportRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerIconPillButton(
-            icon = Icons.Filled.Replay,
+            icon = ReaderIcons.RotateLeft,
             contentDescription = "Nghe lại",
             size = sideSize,
             containerColor = Color.Transparent,
@@ -1251,7 +1216,7 @@ private fun PlayerTransportRow(
             onClick = vm::replay,
         )
         PlayerIconPillButton(
-            icon = Icons.Filled.FastRewind,
+            icon = ReaderIcons.JumpPrevious,
             contentDescription = "Chương trước",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
@@ -1279,7 +1244,7 @@ private fun PlayerTransportRow(
                     label = "mainPlayPause",
                 ) { playing ->
                     Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        if (playing) ReaderIcons.Pause else ReaderIcons.Play,
                         contentDescription = when {
                             ui.chapterLoadError != null -> "Thử tải lại chương"
                             playing -> "Tạm dừng"
@@ -1293,7 +1258,7 @@ private fun PlayerTransportRow(
         }
 
         PlayerIconPillButton(
-            icon = Icons.Filled.FastForward,
+            icon = ReaderIcons.JumpNext,
             contentDescription = "Chương sau",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
@@ -1303,7 +1268,7 @@ private fun PlayerTransportRow(
             onClick = vm::nextChapter,
         )
         PlayerIconPillButton(
-            icon = Icons.Filled.Repeat,
+            icon = ReaderIcons.Cycle,
             contentDescription = "Lặp",
             size = sideSize,
             containerColor = Color.Transparent,
@@ -1336,35 +1301,35 @@ private fun PlayerQuickPillsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuickBottomPill(
-            icon = Icons.Outlined.Subject,
+            icon = ReaderIcons.Notes,
             label = "Karaoke",
             active = ui.isKaraoke,
             height = pillHeight,
             onClick = vm::toggleKaraoke,
         )
         QuickBottomPill(
-            icon = Icons.Outlined.Speed,
+            icon = ReaderIcons.PlaybackSpeed,
             label = speedLabel,
             active = abs(ui.speed - 1.0f) > 0.02f,
             height = pillHeight,
             onClick = { vm.openSheet("speed") },
         )
         QuickBottomPill(
-            icon = if (sleepActive) Icons.Filled.Bedtime else Icons.Outlined.Bedtime,
+            icon = if (sleepActive) ReaderIcons.Sleep else ReaderIcons.Sleep,
             label = sleepLabel,
             active = sleepActive,
             height = pillHeight,
             onClick = { vm.openSheet("sleep") },
         )
         QuickBottomPill(
-            icon = Icons.AutoMirrored.Filled.List,
+            icon = ReaderIcons.ListView,
             label = "Chương",
             active = false,
             height = pillHeight,
             onClick = { vm.openSheet("chapters") },
         )
         QuickBottomPill(
-            icon = Icons.Outlined.Tune,
+            icon = ReaderIcons.Tune,
             label = "Thêm",
             active = false,
             height = pillHeight,
@@ -1403,7 +1368,7 @@ private fun ThreePillBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.List,
+                ReaderIcons.ListView,
                 contentDescription = null,
                 tint = cs.onSecondaryContainer,
                 modifier = Modifier.size(19.dp),
@@ -1436,7 +1401,7 @@ private fun ThreePillBottomBar(
         ) {
             val fg = if (speedActive) cs.onPrimaryContainer else cs.onSecondaryContainer
             Icon(
-                Icons.Outlined.Speed,
+                ReaderIcons.PlaybackSpeed,
                 contentDescription = "Tốc độ đọc",
                 tint = fg,
                 modifier = Modifier.size(18.dp),
@@ -1469,7 +1434,7 @@ private fun ThreePillBottomBar(
         ) {
             val fg = if (ui.isKaraoke) cs.onPrimaryContainer else cs.onSecondaryContainer
             Icon(
-                Icons.Outlined.Subject,
+                ReaderIcons.Notes,
                 contentDescription = null,
                 tint = fg,
                 modifier = Modifier.size(19.dp),

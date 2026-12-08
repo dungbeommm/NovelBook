@@ -31,17 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,6 +85,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.Radii
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.SourceBadge
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
@@ -121,11 +112,12 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowListPopup
@@ -211,23 +203,26 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
+    val scrollBehavior = MiuixScrollBehavior()
     BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
             .nestedScroll(filterCollapseConnection),
     ) {
-        // Stationary title + SearchField; only source & genre rows below collapse on scroll.
+        TopAppBar(
+            title = "Tìm kiếm",
+            titlePadding = ReaderPageGutter,
+            defaultWindowInsetsPadding = false,
+            scrollBehavior = scrollBehavior,
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp),
+                .padding(horizontal = ReaderPageGutter)
+                .padding(top = 4.dp, bottom = 6.dp),
         ) {
-            SmallTopAppBar(
-                title = "Tìm kiếm",
-                defaultWindowInsetsPadding = false,
-                titlePadding = 0.dp,
-            )
             SearchField(
                 value = q,
                 onValueChange = vm::setSearchQuery,
@@ -305,7 +300,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Outlined.Public,
+                        ReaderIcons.HtmlViewer,
                         contentDescription = null,
                         tint = cs.onPrimaryContainer,
                         modifier = Modifier.size(26.dp),
@@ -358,7 +353,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                                     )
                                 } else {
                                     Icon(
-                                        Icons.Filled.Refresh,
+                                        ReaderIcons.Refresh,
                                         "Tải lại danh sách",
                                         tint = cs.onSurfaceVariantSummary,
                                         modifier = Modifier.size(19.dp),
@@ -389,8 +384,8 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(
-                start = 18.dp,
-                end = 18.dp,
+                start = ReaderPageGutter,
+                end = ReaderPageGutter,
                 top = 4.dp,
                 bottom = 24.dp + LocalBottomBarInset.current,
             ),
@@ -560,7 +555,7 @@ private fun ExploreTabPopupSelector(
                 )
                 if (canOpen) {
                     Icon(
-                        Icons.Filled.KeyboardArrowDown,
+                        ReaderIcons.ArrowDown,
                         contentDescription = "Chọn mục",
                         tint = cs.onSecondaryContainer,
                         modifier = Modifier.size(18.dp),
@@ -588,7 +583,7 @@ private fun ExploreTabPopupSelector(
                     endActions = if (isSelected) {
                         {
                             Icon(
-                                Icons.Filled.Check,
+                                ReaderIcons.Ok,
                                 contentDescription = "Đang chọn",
                                 tint = cs.primary,
                                 modifier = Modifier.size(16.dp),
@@ -719,14 +714,14 @@ private fun SearchField(
                     onSearch()
                 },
             ) {
-                Icon(Icons.Filled.Search, "Tìm kiếm", tint = cs.primary)
+                Icon(ReaderIcons.Search, "Tìm kiếm", tint = cs.primary)
             }
         },
         trailingIcon = {
             if (value.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.Close, "Xoá", modifier = Modifier.size(18.dp))
+                        Icon(ReaderIcons.Close1, "Xoá", modifier = Modifier.size(18.dp))
                     }
                     MiuixTextButton(
                         text = "Tìm",
@@ -790,7 +785,7 @@ private fun SearchSourcePicker(
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
-            Icons.Filled.KeyboardArrowDown,
+            ReaderIcons.ArrowDown,
             contentDescription = "Chọn nguồn tìm kiếm",
             tint = cs.onSecondaryContainer,
             modifier = Modifier.size(20.dp),
@@ -852,7 +847,7 @@ private fun SearchSourceSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxHeight)
-                .padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
+                .padding(start = ReaderPageGutter, end = ReaderPageGutter, bottom = 20.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -870,7 +865,7 @@ private fun SearchSourceSheet(
                     )
                 }
                 IconButton(onClick = { keyboard?.hide(); onDismiss() }) {
-                    Icon(Icons.Filled.Close, "Đóng chọn nguồn")
+                    Icon(ReaderIcons.Close1, "Đóng chọn nguồn")
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -949,7 +944,7 @@ private fun SearchSourceSheet(
                             }
                             if (isSelected) {
                                 Icon(
-                                    Icons.Filled.Check,
+                                    ReaderIcons.Ok,
                                     contentDescription = "Đang chọn",
                                     tint = cs.primary,
                                     modifier = Modifier.size(16.dp),
@@ -971,7 +966,7 @@ private fun SearchSourceSheet(
                     contentColor = cs.onSurface,
                 ),
             ) {
-                Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                Icon(ReaderIcons.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Quản lý & tải Extension NovelBook", fontWeight = FontWeight.Medium)
             }
@@ -986,7 +981,7 @@ private fun SearchSourceSheet(
                     contentColor = cs.onSurface,
                 ),
             ) {
-                Icon(Icons.Outlined.Public, null, Modifier.size(18.dp))
+                Icon(ReaderIcons.HtmlViewer, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Mở trình duyệt web", fontWeight = FontWeight.Medium)
             }
@@ -1005,7 +1000,7 @@ private fun WebSectionHeader(
     val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Public, null, tint = cs.primary, modifier = Modifier.size(18.dp))
+            Icon(ReaderIcons.HtmlViewer, null, tint = cs.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 "Kết quả từ web",
@@ -1022,7 +1017,7 @@ private fun WebSectionHeader(
             } else {
                 IconButton(onClick = onRetry, modifier = Modifier.size(44.dp)) {
                     Icon(
-                        Icons.Filled.Refresh,
+                        ReaderIcons.Refresh,
                         "Tìm lại",
                         tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(18.dp),
@@ -1168,7 +1163,7 @@ private fun WebHitCard(
         Spacer(Modifier.width(4.dp))
         IconButton(onClick = onOpenLink, modifier = Modifier.size(40.dp)) {
             Icon(
-                Icons.Outlined.Link,
+                ReaderIcons.Link,
                 "Xem liên kết",
                 tint = cs.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),
@@ -1199,7 +1194,7 @@ private fun WebHitCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    ReaderIcons.Play,
                     contentDescription = null,
                     tint = cs.onPrimary,
                     modifier = Modifier.size(22.dp),
@@ -1261,7 +1256,7 @@ private fun LinkCard(url: String, onAnalyze: () -> Unit) {
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Link, null, tint = cs.primary)
+            Icon(ReaderIcons.Link, null, tint = cs.primary)
             Spacer(Modifier.width(10.dp))
             Text(
                 "Đây là một liên kết",
@@ -1284,7 +1279,7 @@ private fun LinkCard(url: String, onAnalyze: () -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
-            Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+            Icon(ReaderIcons.Play, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Phân tích và nghe ngay")
         }
@@ -1307,7 +1302,7 @@ private fun EmptyState(
             color = cs.primary.copy(alpha = 0.10f),
         ) {
             Icon(
-                Icons.Outlined.Info,
+                ReaderIcons.Info,
                 null,
                 tint = cs.primary,
                 modifier = Modifier.padding(12.dp).size(22.dp),
@@ -1326,7 +1321,7 @@ private fun EmptyState(
             Button(
                 onClick = onRetry,
             ) {
-                Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp))
+                Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(actionLabel)
             }

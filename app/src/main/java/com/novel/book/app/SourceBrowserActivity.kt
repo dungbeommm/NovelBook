@@ -36,22 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +73,8 @@ import com.novel.book.app.model.MONET
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.ReaderTheme
@@ -263,30 +249,30 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
                         Row(
                             Modifier.fillMaxWidth()
-                                .height(64.dp)
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             BrowserIconButton(
-                                icon = Icons.Rounded.Home,
+                                icon = ReaderIcons.HomeScreen,
                                 description = "Trang chủ",
                                 enabled = true,
-                                size = 48,
-                                iconSize = 26,
+                                size = 44,
+                                iconSize = 23,
                             ) { openBrowserHome() }
 
                             Surface(
-                                modifier = Modifier.weight(1f).height(48.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                                 shape = RoundedCornerShape(24.dp),
                                 color = cs.surfaceContainerHigh,
                             ) {
                                 Row(
-                                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                                    Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     BrowserIcon(
-                                        icon = Icons.Rounded.Tune,
+                                        icon = ReaderIcons.Tune,
                                         description = "Điều khiển trang",
                                         tint = cs.onSurface,
                                         size = 24,
@@ -333,7 +319,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
                             Box {
                                 BrowserIconButton(
-                                    icon = Icons.Rounded.MoreVert,
+                                    icon = ReaderIcons.More,
                                     description = "Menu trình duyệt",
                                     enabled = true,
                                     size = 48,
@@ -418,7 +404,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 strokeWidth = 2.dp,
                             )
                         } else BrowserIcon(
-                            Icons.Rounded.GraphicEq,
+                            ReaderIcons.SoundWave,
                             "Nghe chương này",
                             cs.onPrimaryContainer,
                             22,
@@ -491,42 +477,42 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrowserIconButton(Icons.Rounded.ArrowBack, "Quay lại", canGoBack) {
+                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
                     onDismiss()
                     goBackPage()
                 }
-                BrowserIconButton(Icons.Rounded.ArrowForward, "Tiến tới", canGoForward) {
+                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
                     onDismiss()
                     goForwardPage()
                 }
-                BrowserIconButton(Icons.Rounded.Refresh, "Tải lại", true) {
+                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
                     onDismiss()
                     reloadPage()
                 }
-                BrowserIconButton(Icons.Rounded.Home, "Trang chủ", true) {
+                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
                     onDismiss()
                     openBrowserHome()
                 }
             }
             HorizontalDivider()
-            BrowserMenuItem(Icons.Rounded.GraphicEq, "Nghe chương này") {
+            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
                 onDismiss()
                 listenCurrentChapter()
             }
-            BrowserMenuItem(Icons.Rounded.FindInPage, "Tìm trong trang", onFindInPage)
-            BrowserMenuItem(Icons.Rounded.History, "Lịch sử", onHistory)
-            BrowserMenuItem(Icons.Rounded.ContentCopy, "Sao chép liên kết") {
+            BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
+            BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
+            BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
                 onDismiss()
                 copyUrl()
             }
-            BrowserMenuItem(Icons.Rounded.Share, "Chia sẻ") {
+            BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
                 onDismiss()
                 shareUrl()
             }
             BasicComponent(
                 title = "Trang web cho máy tính",
                 onClick = { onDesktopMode(!desktopMode) },
-                startAction = { Icon(Icons.Rounded.DesktopWindows, null) },
+                startAction = { Icon(ReaderIcons.Computer, null) },
                 endActions = {
                     Switch(
                         checked = desktopMode,
@@ -534,7 +520,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     )
                 },
             )
-            BrowserMenuItem(Icons.Rounded.OpenInBrowser, "Mở bằng trình duyệt khác") {
+            BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
                 onDismiss()
                 openExternal()
             }
@@ -544,7 +530,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 onClick = onCloseBrowser,
                 titleColor = BasicComponentDefaults.titleColor(cs.error),
                 startAction = {
-                    Icon(Icons.Rounded.Close, null, tint = cs.error)
+                    Icon(ReaderIcons.Close1, null, tint = cs.error)
                 },
             )
         }
@@ -661,7 +647,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            Icons.Rounded.History,
+                            ReaderIcons.Recent,
                             null,
                             Modifier.size(36.dp),
                             tint = cs.onSurfaceVariantSummary,
@@ -693,7 +679,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 ) {
                                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                                         Icon(
-                                            Icons.Rounded.History,
+                                            ReaderIcons.Recent,
                                             null,
                                             tint = cs.onSecondaryContainer,
                                         )
@@ -702,7 +688,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             },
                             endActions = {
                                 IconButton(onClick = { onRemove(entry) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Xóa mục này")
+                                    Icon(ReaderIcons.Delete, "Xóa mục này")
                                 }
                             },
                             onClick = { onOpen(entry) },

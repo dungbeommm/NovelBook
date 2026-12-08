@@ -1,9 +1,14 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -21,7 +26,10 @@ internal fun ReaderScaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             NbFloatingDock(vm, ui) {
-                FloatingNavigationBar {
+                FloatingNavigationBar(
+                    defaultWindowInsetsPadding = false,
+                    horizontalOutSidePadding = 0.dp,
+                ) {
                     readerNavigationItems.forEach { (tab, item) ->
                         FloatingNavigationBarItem(
                             selected = ui.currentTab == tab,
@@ -34,6 +42,13 @@ internal fun ReaderScaffold(
             }
         },
         snackbarHost = snackbarHost,
-        content = content,
-    )
+    ) { padding ->
+        CompositionLocalProvider(LocalBottomBarInset provides padding.calculateBottomPadding()) {
+            content(PaddingValues(
+                start = padding.calculateStartPadding(LocalLayoutDirection.current),
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(LocalLayoutDirection.current),
+            ))
+        }
+    }
 }

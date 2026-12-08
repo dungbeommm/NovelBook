@@ -27,31 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AddLink
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material.icons.outlined.Upload
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +61,7 @@ import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -167,13 +143,13 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatGridCard(
-                        icon = Icons.Outlined.VolumeUp,
+                        icon = ReaderIcons.VolumeUp,
                         value = "${stats.estimatedMinutes} phút",
                         label = "Thời gian nghe",
                         modifier = Modifier.weight(1f),
                     )
                     StatGridCard(
-                        icon = Icons.Outlined.BarChart,
+                        icon = ReaderIcons.DigitalStatistics,
                         value = "$avgProgress%",
                         label = "Tiến độ trung bình",
                         modifier = Modifier.weight(1f),
@@ -181,13 +157,13 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatGridCard(
-                        icon = Icons.Outlined.MenuBook,
+                        icon = ReaderIcons.Read,
                         value = "${stats.completedChapters} chương",
                         label = "Chương đã nghe",
                         modifier = Modifier.weight(1f),
                     )
                     StatGridCard(
-                        icon = Icons.Outlined.LocalFireDepartment,
+                        icon = ReaderIcons.Activity,
                         value = "${stats.streakDays} ngày",
                         label = "Chuỗi ngày liên tiếp",
                         modifier = Modifier.weight(1f),
@@ -394,14 +370,14 @@ internal fun SettingsStoragePage(
             subtitle = "${ui.readingStats.epubCount} EPUB ngoại tuyến",
             bytes = st.epubBytes,
             color = cs.primary,
-            icon = Icons.Outlined.MenuBook,
+            icon = ReaderIcons.Read,
         ),
         StorageItemSpec(
             title = "Mô hình giọng AI",
             subtitle = "Gói giọng đọc ngoại tuyến",
             bytes = st.voiceModelBytes,
             color = Color(0xFF8B5CF6),
-            icon = Icons.Outlined.Mic,
+            icon = ReaderIcons.Mic,
             actionLabel = "Quản lý",
             onAction = onOpenVoiceModels,
         ),
@@ -410,7 +386,7 @@ internal fun SettingsStoragePage(
             subtitle = "Đệm TTS & âm thanh đã tổng hợp",
             bytes = st.audioCacheBytes,
             color = Color(0xFF0EA5E9),
-            icon = Icons.Outlined.VolumeUp,
+            icon = ReaderIcons.VolumeUp,
             actionLabel = "Xoá",
             onAction = {
                 vm.clearAudioAndCoverCache()
@@ -422,7 +398,7 @@ internal fun SettingsStoragePage(
             subtitle = "Ảnh bìa đã tải trên máy",
             bytes = st.coverCacheBytes,
             color = Color(0xFF10B981),
-            icon = Icons.Outlined.Storage,
+            icon = ReaderIcons.AllSdCardData,
             actionLabel = "Xoá",
             onAction = {
                 vm.clearAudioAndCoverCache()
@@ -434,7 +410,7 @@ internal fun SettingsStoragePage(
             subtitle = "Lịch sử, cookie & WebView cache",
             bytes = st.browserDataBytes,
             color = Color(0xFFF59E0B),
-            icon = Icons.Outlined.Public,
+            icon = ReaderIcons.HtmlViewer,
             actionLabel = "Xoá",
             onAction = {
                 vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
@@ -446,7 +422,7 @@ internal fun SettingsStoragePage(
             subtitle = "Tiến độ chương, tủ sách & quy tắc",
             bytes = st.databaseBytes,
             color = cs.primary,
-            icon = Icons.Outlined.Cloud,
+            icon = ReaderIcons.CloudFill,
         ),
     )
 
@@ -558,7 +534,7 @@ internal fun SettingsStoragePage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (isClear) Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(14.dp))
+                                    if (isClear) Icon(ReaderIcons.Delete, null, modifier = Modifier.size(14.dp))
                                     Text(spec.actionLabel, style = MiuixTheme.textStyles.footnote2)
                                 }
                             }
@@ -584,7 +560,7 @@ internal fun SettingsStoragePage(
                         contentColor = cs.onErrorContainer,
                     ),
                 ) {
-                    Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(16.dp))
+                    Icon(ReaderIcons.Delete, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Xoá cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -595,7 +571,7 @@ internal fun SettingsStoragePage(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                    Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Làm mới", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -621,7 +597,7 @@ internal fun SettingsStoragePage(
                             .background(cs.surfaceContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Cloud, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                        Icon(ReaderIcons.CloudFill, null, tint = cs.primary, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Tài khoản Google & Bản sao lưu", style = MiuixTheme.textStyles.title3)
@@ -648,7 +624,7 @@ internal fun SettingsStoragePage(
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Đổi tài khoản Google")
                     }
@@ -778,7 +754,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             modifier = Modifier.weight(1f).height(46.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
-                            Icon(Icons.Outlined.Upload, null, modifier = Modifier.size(18.dp))
+                            Icon(ReaderIcons.Import, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Xuất dữ liệu", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -786,7 +762,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
                             modifier = Modifier.weight(1f).height(46.dp),
                         ) {
-                            Icon(Icons.Outlined.Download, null, modifier = Modifier.size(18.dp))
+                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Nhập dữ liệu", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -829,7 +805,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.Cloud, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                            Icon(ReaderIcons.CloudFill, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Tài khoản Google trên máy", style = MiuixTheme.textStyles.title3)
@@ -852,7 +828,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             modifier = Modifier.weight(1f).height(42.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
-                            Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (signedIn) "Đổi tài khoản" else "Tiếp tục với Google",
@@ -920,7 +896,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 modifier = Modifier.weight(1f).height(42.dp),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
-                                Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Đồng bộ Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -928,7 +904,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 onClick = { googleFlow.restoreFromDrive() },
                                 modifier = Modifier.weight(1f).height(42.dp),
                             ) {
-                                Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Khôi phục Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -950,7 +926,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             modifier = Modifier.weight(1f).height(42.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
-                            Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Lưu bản chụp", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -959,7 +935,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             enabled = ui.driveBackups.isNotEmpty(),
                             modifier = Modifier.weight(1f).height(42.dp),
                         ) {
-                            Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Khôi phục (${ui.driveBackups.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -1094,7 +1070,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 IconButton(
                                     onClick = { vm.deleteLocalBackup(entry.id) },
                                 ) {
-                                    Icon(Icons.Outlined.DeleteOutline, "Xoá", tint = cs.error)
+                                    Icon(ReaderIcons.Delete, "Xoá", tint = cs.error)
                                 }
                             }
                         }
@@ -1158,7 +1134,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 subtitle = "Dùng chung trang và phiên đăng nhập với bộ tải truyện",
                 shape = RoundedCornerShape(20.dp),
                 trailingContent = {
-                    Icon(Icons.Outlined.OpenInNew, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.OpenWithOtherApp, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     context.startActivity(
@@ -1178,14 +1154,14 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "Công cụ tìm kiếm",
                         subtitle = searchEngineLabel,
                         shape = nbGroupedTileShape(0, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "search" },
                     )
                     SettingsGroupedTile(
                         title = "Kích thước chữ",
                         subtitle = "${ui.browserTextZoom}%",
                         shape = nbGroupedTileShape(1, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "zoom" },
                     )
                     SettingsToggleTile(
@@ -1215,7 +1191,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "Bộ lọc quảng cáo",
                         subtitle = "Thêm và quản lý danh sách lọc (${ui.browserAdFilters.size} đang bật)",
                         shape = nbGroupedTileShape(1, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "filters" },
                     )
                     SettingsToggleTile(
@@ -1242,7 +1218,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             if (ui.browserAllowPopups) add("Popups")
                         }.joinToString(" · ").ifBlank { "Đang tắt toàn bộ" },
                         shape = nbGroupedTileShape(0, 2),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "permissions" },
                     )
                     SettingsGroupedTile(
@@ -1250,7 +1226,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         subtitle = "Lịch sử duyệt, cookie phiên và bộ nhớ đệm",
                         titleColor = cs.error,
                         shape = nbGroupedTileShape(1, 2),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.error) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.error) },
                         onClick = { activeSheet = "clear_privacy" },
                     )
                 }
@@ -1266,7 +1242,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "DNS tích hợp (Private DNS)",
                         subtitle = dnsProvider.label,
                         shape = nbGroupedTileShape(0, 1),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
+                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "dns" },
                     )
                 }
@@ -1509,7 +1485,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                             .clip(CircleShape),
                         leadingIcon = {
                             Icon(
-                                Icons.Outlined.Search,
+                                ReaderIcons.Search,
                                 contentDescription = null,
                                 tint = cs.onSurfaceVariantSummary,
                                 modifier = Modifier.size(20.dp),
@@ -1522,7 +1498,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                     modifier = Modifier.size(32.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.Close,
+                                        ReaderIcons.Close1,
                                         contentDescription = "Xoá tìm kiếm",
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -1545,7 +1521,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Outlined.Download,
+                                    ReaderIcons.Download,
                                     contentDescription = "Tải tiện ích mở rộng",
                                     tint = cs.onSurface,
                                     modifier = Modifier.size(21.dp),
@@ -1583,7 +1559,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Outlined.MoreVert,
+                                    ReaderIcons.More,
                                     contentDescription = "Tùy chọn tiện ích",
                                     tint = cs.onSurface,
                                     modifier = Modifier.size(21.dp),
@@ -1603,7 +1579,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                     showImportSheet = true
                                 },
                                 startAction = {
-                                    Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(19.dp))
+                                    Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
                                 },
                             )
                             BasicComponent(
@@ -1621,7 +1597,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                     }
                                 },
                                 startAction = {
-                                    Icon(Icons.Outlined.Update, null, modifier = Modifier.size(19.dp))
+                                    Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
                                 },
                             )
                             BasicComponent(
@@ -1635,7 +1611,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                     }
                                 },
                                 startAction = {
-                                    Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(19.dp))
+                                    Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
                                 },
                             ) {
                                     val label = if (updatableItems.isNotEmpty()) {
@@ -1701,7 +1677,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
-                        Icons.Outlined.ErrorOutline,
+                        ReaderIcons.Error1,
                         contentDescription = null,
                         tint = cs.onErrorContainer,
                         modifier = Modifier.size(20.dp),
@@ -1719,7 +1695,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
-                            Icons.Filled.Close,
+                            ReaderIcons.Close1,
                             contentDescription = "Đóng",
                             tint = cs.onErrorContainer,
                             modifier = Modifier.size(16.dp),
@@ -1908,7 +1884,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
                     contentColor = cs.onErrorContainer,
                 ),
             ) {
-                Icon(Icons.Outlined.Restore, null, modifier = Modifier.size(18.dp))
+                Icon(ReaderIcons.Reset, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Khôi phục cài đặt giao diện mặc định")
             }

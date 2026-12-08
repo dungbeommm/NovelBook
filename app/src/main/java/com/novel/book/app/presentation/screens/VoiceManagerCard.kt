@@ -19,16 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +40,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -184,9 +175,9 @@ fun VoiceManagerPage(
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp)) },
+                        leadingIcon = { Icon(ReaderIcons.Search, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp)) },
                         trailingIcon = if (query.isEmpty()) null else {
-                            { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Xóa tìm kiếm", modifier = Modifier.size(18.dp)) } }
+                            { IconButton(onClick = { query = "" }) { Icon(ReaderIcons.Close1, "Xóa tìm kiếm", modifier = Modifier.size(18.dp)) } }
                         },
                         label = if (groups.isEmpty()) "Tìm giọng đọc" else "Tìm trong ${groups.size} giọng đọc",
                         useLabelAsPlaceholder = true,
@@ -426,7 +417,7 @@ private fun NamedVoiceCard(
                         )
                     }
                     Icon(
-                        if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        if (open) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
                         contentDescription = if (open) "Thu gọn" else "Mở phiên bản",
                         tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(18.dp),
@@ -476,7 +467,7 @@ private fun VoiceActionCluster(
     ) {
         if (preview != null) {
             IconButton(onClick = preview, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.PlayArrow, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                Icon(ReaderIcons.Play, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
             }
         }
         if (voice != null) {
@@ -485,7 +476,7 @@ private fun VoiceActionCluster(
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(
-                    Icons.Filled.Check,
+                    ReaderIcons.Ok,
                     contentDescription = "Dùng ${variant.name}",
                     tint = if (current) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.35f),
                     modifier = Modifier.size(18.dp),
@@ -503,7 +494,7 @@ private fun VoiceActionCluster(
                     onClick = { onDelete(row.model.id) },
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(Icons.Outlined.DeleteOutline, "Xóa gói ${row.model.name}", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Delete, "Xóa gói ${row.model.name}", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
                 else -> IconButton(
                     onClick = { if (runtimeReady) vm.updateVoiceModel(row.model.id, install = true) },
@@ -511,7 +502,7 @@ private fun VoiceActionCluster(
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        Icons.Outlined.Download,
+                        ReaderIcons.Download,
                         "Tải gói ${row.model.name}",
                         tint = if (runtimeReady) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.35f),
                         modifier = Modifier.size(18.dp),
@@ -594,7 +585,7 @@ private fun VoiceFilterMenu(
                     style = MiuixTheme.textStyles.footnote1,
                 )
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Outlined.KeyboardArrowDown, null, modifier = Modifier.size(16.dp))
+            Icon(ReaderIcons.ArrowDown, null, modifier = Modifier.size(16.dp))
         }
         WindowListPopup(
             onDismissRequest = { expanded = false },
@@ -609,7 +600,7 @@ private fun VoiceFilterMenu(
                         expanded = false
                     },
                     startAction = null,
-                    endActions = { if (option == selected) Icon(Icons.Filled.Check, null) },
+                    endActions = { if (option == selected) Icon(ReaderIcons.Ok, null) },
                 )
             }
         }

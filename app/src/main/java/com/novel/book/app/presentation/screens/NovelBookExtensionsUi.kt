@@ -31,22 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.AddLink
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +66,7 @@ import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
@@ -243,7 +228,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
-                    Icons.Outlined.Extension,
+                    ReaderIcons.ThirdPartyAppsData,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(32.dp),
@@ -267,7 +252,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Tải tiện ích", maxLines = 1)
                     }
@@ -275,7 +260,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                         onClick = onOpenImport,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Nhập tiện ích", maxLines = 1)
                     }
@@ -489,7 +474,7 @@ internal fun NovelBookCatalogDownloadSheet(
                                 )
                             } else {
                                 Icon(
-                                    Icons.Outlined.Refresh,
+                                    ReaderIcons.Refresh,
                                     contentDescription = "Làm mới danh sách",
                                     tint = cs.onSurface,
                                     modifier = Modifier.size(19.dp),
@@ -510,7 +495,7 @@ internal fun NovelBookCatalogDownloadSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Outlined.AddLink,
+                            ReaderIcons.Link,
                             contentDescription = "Nhập tiện ích thủ công",
                             tint = cs.onSurface,
                             modifier = Modifier.size(19.dp),
@@ -526,7 +511,7 @@ internal fun NovelBookCatalogDownloadSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Filled.Close,
+                            ReaderIcons.Close1,
                             contentDescription = "Đóng",
                             tint = cs.onSurface,
                             modifier = Modifier.size(18.dp),
@@ -560,7 +545,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Outlined.Extension,
+                                ReaderIcons.ThirdPartyAppsData,
                                 contentDescription = null,
                                 tint = cs.onPrimaryContainer,
                                 modifier = Modifier.size(24.dp),
@@ -585,7 +570,7 @@ internal fun NovelBookCatalogDownloadSheet(
                                 },
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
-                                Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Tải kho mặc định")
                             }
@@ -595,7 +580,7 @@ internal fun NovelBookCatalogDownloadSheet(
                                     onOpenImport()
                                 },
                             ) {
-                                Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Nhập thủ công")
                             }
@@ -616,7 +601,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             .clip(CircleShape),
                         leadingIcon = {
                             Icon(
-                                Icons.Outlined.Search,
+                                ReaderIcons.Search,
                                 contentDescription = null,
                                 tint = cs.onSurfaceVariantSummary,
                                 modifier = Modifier.size(19.dp),
@@ -628,7 +613,7 @@ internal fun NovelBookCatalogDownloadSheet(
                                     onClick = { vm.setNovelBookCatalogFilter("") },
                                     modifier = Modifier.size(44.dp),
                                 ) {
-                                    Icon(Icons.Filled.Close, "Xoá lọc", modifier = Modifier.size(16.dp))
+                                    Icon(ReaderIcons.Close1, "Xoá lọc", modifier = Modifier.size(16.dp))
                                 }
                             }
                         } else {
@@ -658,7 +643,7 @@ internal fun NovelBookCatalogDownloadSheet(
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 if (selected) {
-                                    Icon(Icons.Filled.Check, null, Modifier.size(15.dp))
+                                    Icon(ReaderIcons.Ok, null, Modifier.size(15.dp))
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Text(
@@ -701,7 +686,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
-                                Icons.Outlined.DeleteOutline,
+                                ReaderIcons.Delete,
                                 contentDescription = "Xoá kho",
                                 tint = cs.error,
                                 modifier = Modifier.size(18.dp),
@@ -815,7 +800,7 @@ private fun NovelBookBannerCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                if (isError) ReaderIcons.Error1 else ReaderIcons.AuthenticityCheck,
                 contentDescription = null,
                 tint = content,
                 modifier = Modifier.size(18.dp),
@@ -827,7 +812,7 @@ private fun NovelBookBannerCard(
                 color = content,
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.Close, "Đóng", tint = content, modifier = Modifier.size(16.dp))
+                Icon(ReaderIcons.Close1, "Đóng", tint = content, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -876,7 +861,7 @@ private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
                 trailingIcon = if (urlInput.isNotBlank()) {
                     {
                         IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Filled.Close, "Xoá link", modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Close1, "Xoá link", modifier = Modifier.size(16.dp))
                         }
                     }
                 } else {
@@ -924,7 +909,7 @@ private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
                     enabled = !busy,
                     modifier = Modifier.height(40.dp),
                 ) {
-                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
+                    Icon(ReaderIcons.Folder, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Chọn ZIP", maxLines = 1)
                 }
@@ -1016,7 +1001,7 @@ private fun NovelBookInstalledExtensionCard(
                         enabled = ext.enabled && !isBusy,
                         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Icon(Icons.Outlined.Explore, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Compass, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Khám phá", maxLines = 1)
                     }
@@ -1030,7 +1015,7 @@ private fun NovelBookInstalledExtensionCard(
                         if (isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Outlined.Update, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Update, null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(5.dp))
                         Text("Cập nhật v${repoUpdateItem.version}", maxLines = 1)
@@ -1038,10 +1023,10 @@ private fun NovelBookInstalledExtensionCard(
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showConfigDialog = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Tune, "Cấu hình", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Tune, "Cấu hình", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.DeleteOutline, "Xoá extension", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Delete, "Xoá extension", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1448,7 +1433,7 @@ private fun NovelBookRepoCatalogItemRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Filled.Check, null, modifier = Modifier.size(14.dp))
+                        Icon(ReaderIcons.Ok, null, modifier = Modifier.size(14.dp))
                         Text(
                             "Đã cài",
                             style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
@@ -1472,7 +1457,7 @@ private fun NovelBookRepoCatalogItemRow(
                     modifier = Modifier.height(34.dp),
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Outlined.ErrorOutline, null, modifier = Modifier.size(15.dp))
+                    Icon(ReaderIcons.Error1, null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(errLabel, style = MiuixTheme.textStyles.footnote1, maxLines = 1, softWrap = false)
                 }
@@ -1498,7 +1483,7 @@ private fun NovelBookRepoCatalogItemRow(
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
-                            if (needsUpdate) Icons.Outlined.Update else Icons.Outlined.Download,
+                            if (needsUpdate) ReaderIcons.Update else ReaderIcons.Download,
                             null,
                             modifier = Modifier.size(15.dp),
                         )
@@ -1565,7 +1550,7 @@ private fun ExtensionIconBox(
                     .clip(RoundedCornerShape(12.dp)),
             )
         } else {
-            Icon(Icons.Outlined.Extension, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            Icon(ReaderIcons.ThirdPartyAppsData, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1617,7 +1602,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                     )
                 }
                 IconButton(onClick = { vm.closeNovelBookExplore() }) {
-                    Icon(Icons.Filled.Close, "Đóng")
+                    Icon(ReaderIcons.Close1, "Đóng")
                 }
             }
 
@@ -1637,7 +1622,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             if (selected) {
-                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                Icon(ReaderIcons.Ok, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                             }
                             Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1674,7 +1659,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                             Button(
                                 onClick = { vm.selectNovelBookExploreTab(curTab) },
                             ) {
-                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Thử lại")
                             }
@@ -1787,7 +1772,7 @@ private fun ExploreBookRow(
             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
         } else {
             IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.PlayArrow, "Nghe ngay", tint = cs.primary)
+                Icon(ReaderIcons.Play, "Nghe ngay", tint = cs.primary)
             }
         }
     }

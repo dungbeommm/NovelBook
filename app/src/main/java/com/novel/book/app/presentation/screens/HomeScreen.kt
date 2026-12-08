@@ -17,10 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +34,8 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.openStoryDetail
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -77,11 +75,12 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         topBar = {
             TopAppBar(
                 title = "Trang chủ",
+                titlePadding = ReaderPageGutter,
                 scrollBehavior = scrollBehavior,
                 defaultWindowInsetsPadding = false,
                 actions = {
                     IconButton(onClick = vm::openPaste) {
-                        Icon(Icons.Outlined.Link, "Thêm truyện từ liên kết")
+                        Icon(ReaderIcons.Link, "Thêm truyện từ liên kết")
                     }
                 },
             )
@@ -97,13 +96,13 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         ) {
             clipboardLink?.let { link ->
                 item(key = "clipboard") {
-                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
                         BasicComponent(
                             title = "Liên kết trong bộ nhớ đệm",
-                            startAction = { Icon(Icons.Outlined.Link, null) },
+                            startAction = { Icon(ReaderIcons.Link, null) },
                             endActions = {
                                 IconButton(onClick = { clipboardLink = null }) {
-                                    Icon(Icons.Filled.Close, "Bỏ qua")
+                                    Icon(ReaderIcons.Close1, "Bỏ qua")
                                 }
                             },
                             onClick = {
@@ -117,14 +116,14 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
 
             if (resumeStories.isNotEmpty()) {
                 item(key = "resume") {
-                    SmallTitle("Tiếp tục nghe")
+                    SmallTitle("Tiếp tục nghe", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val coverWidth = (maxWidth * 0.68f).coerceAtMost(228.dp)
                         val pagerState = rememberPagerState { resumeStories.size }
                         HorizontalPager(
                             state = pagerState,
                             pageSize = PageSize.Fixed(coverWidth),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            contentPadding = PaddingValues(horizontal = ReaderPageGutter),
                             pageSpacing = 10.dp,
                             key = { resumeStories[it].id },
                         ) { index ->
@@ -136,7 +135,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 CoverArt(
                                     story,
-                                    modifier = Modifier.fillMaxWidth().height(coverWidth),
+                                    modifier = Modifier.fillMaxWidth().height(coverWidth * 0.86f),
                                     corner = 0.dp,
                                     sizeHintPx = 480,
                                 )
@@ -146,7 +145,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     endActions = {
                                         IconButton(onClick = { vm.openPlayer(story) }) {
-                                            Icon(Icons.Filled.PlayArrow, "Nghe ${story.title}")
+                                            Icon(ReaderIcons.Play, "Nghe ${story.title}")
                                         }
                                     },
                                 )
@@ -156,11 +155,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 }
             } else {
                 item(key = "add_story") {
-                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
                         BasicComponent(
                             title = "Thêm truyện từ liên kết",
                             summary = "Dán đường dẫn để tải truyện và bắt đầu nghe",
-                            startAction = { Icon(Icons.Outlined.Link, null) },
+                            startAction = { Icon(ReaderIcons.Link, null) },
                             onClick = vm::openPaste,
                         )
                     }
@@ -169,9 +168,9 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
 
             if (library.isNotEmpty()) {
                 item(key = "library") {
-                    SmallTitle("Tủ sách")
+                    SmallTitle("Tủ sách", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = ReaderPageGutter),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(library, key = { it.id }) { story ->
@@ -198,7 +197,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     }
                     BasicComponent(
                         title = "Xem tất cả",
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = ReaderPageGutter),
                         onClick = {
                             vm.setLibFilter("all")
                             vm.setTab(Tab.LIBRARY)
@@ -209,8 +208,8 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
 
             if (history.isNotEmpty()) {
                 item(key = "history") {
-                    SmallTitle("Nghe gần đây")
-                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    SmallTitle("Nghe gần đây", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
+                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
                         history.take(3).forEachIndexed { index, story ->
                             if (index > 0) HorizontalDivider()
                             StoryRow(story, onOpen = { vm.openStoryDetail(story) }, onPlay = { vm.openPlayer(story) })
@@ -229,7 +228,7 @@ private fun StoryRow(story: Story, onOpen: () -> Unit, onPlay: () -> Unit) {
         summary = "Chương ${story.currentChapter}",
         startAction = { CoverArt(story, modifier = Modifier.size(44.dp), corner = 8.dp, sizeHintPx = 128) },
         endActions = {
-            IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, "Nghe ${story.title}") }
+            IconButton(onClick = onPlay) { Icon(ReaderIcons.Play, "Nghe ${story.title}") }
         },
         onClick = onOpen,
     )

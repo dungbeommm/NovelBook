@@ -36,35 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolumeDown
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,6 +99,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -235,38 +207,27 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Danh sách chương",
-                    style = MiuixTheme.textStyles.title2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    "${allItems.size} chương",
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-            }
-            IconButton(onClick = vm::closeSheet) {
-                Icon(Icons.Filled.Close, contentDescription = "Đóng")
-            }
-        }
+        SmallTopAppBar(
+            title = "Danh sách chương",
+            subtitle = "${allItems.size} chương",
+            titlePadding = ReaderPageGutter,
+            color = Color.Transparent,
+            defaultWindowInsetsPadding = false,
+            actions = {
+                IconButton(onClick = vm::closeSheet) {
+                    Icon(ReaderIcons.Close1, contentDescription = "Đóng")
+                }
+            },
+        )
 
         TextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(20.dp)) },
+            leadingIcon = { Icon(ReaderIcons.Search, null, Modifier.size(20.dp)) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Filled.Close, "Xoá tìm kiếm", Modifier.size(18.dp))
+                        Icon(ReaderIcons.Close1, "Xoá tìm kiếm", Modifier.size(18.dp))
                     }
                 }
             },
@@ -350,7 +311,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        Icons.Filled.PlayArrow,
+                                        ReaderIcons.Play,
                                         contentDescription = "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
@@ -384,7 +345,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 if (item.locked) {
                                     Icon(
-                                        Icons.Outlined.Lock,
+                                        ReaderIcons.Lock,
                                         contentDescription = "Chương có khoá",
                                         tint = cs.primary,
                                         modifier = Modifier.size(15.dp),
@@ -410,7 +371,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     }
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
-                                            Icons.Filled.Check,
+                                            ReaderIcons.Ok,
                                             contentDescription = "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
@@ -536,7 +497,7 @@ private fun SimpleSliderSection(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onDecrease, enabled = value > min) {
-                Icon(Icons.Filled.Remove, decreaseDescription)
+                Icon(ReaderIcons.Remove1, decreaseDescription)
             }
             Text(
                 displayValue,
@@ -545,10 +506,10 @@ private fun SimpleSliderSection(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             IconButton(onClick = onIncrease, enabled = value < max) {
-                Icon(Icons.Filled.Add, increaseDescription)
+                Icon(ReaderIcons.Add, increaseDescription)
             }
             IconButton(onClick = onReset, enabled = abs(value - 1.0f) >= 0.01f) {
-                Icon(Icons.Filled.Refresh, resetDescription)
+                Icon(ReaderIcons.Refresh, resetDescription)
             }
         }
 
@@ -592,7 +553,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = vm::closeSheet) {
-                Icon(Icons.Filled.Close, "Đóng")
+                Icon(ReaderIcons.Close1, "Đóng")
             }
         }
 
@@ -698,7 +659,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 }
                             }
                             if (selected) {
-                                Icon(Icons.Filled.Check, null, tint = cs.primary)
+                                Icon(ReaderIcons.Ok, null, tint = cs.primary)
                             }
                         }
                     }
@@ -730,7 +691,7 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
                     .background(cs.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Bedtime, null, tint = cs.onPrimaryContainer)
+                Icon(ReaderIcons.Sleep, null, tint = cs.onPrimaryContainer)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -738,7 +699,7 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
                 Text("Tự động giảm âm lượng và dừng phát", style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
             }
             IconButton(onClick = vm::closeSheet) {
-                Icon(Icons.Filled.Close, "Đóng")
+                Icon(ReaderIcons.Close1, "Đóng")
             }
         }
 
@@ -748,7 +709,7 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
             onClick = { vm.openSheet("audio") },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Filled.Tune, null, Modifier.size(18.dp))
+            Icon(ReaderIcons.Tune, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Mở đầy đủ điều khiển phát")
         }
@@ -788,7 +749,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                     .background(cs.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Tune, null, tint = cs.onPrimaryContainer)
+                Icon(ReaderIcons.Tune, null, tint = cs.onPrimaryContainer)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -796,22 +757,22 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                 Text("Âm thanh, phông chữ, hẹn giờ & ngoại tuyến", style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
             }
             IconButton(onClick = vm::closeSheet) {
-                Icon(Icons.Filled.Close, "Đóng")
+                Icon(ReaderIcons.Close1, "Đóng")
             }
         }
 
         // Card 1: Volume, Font Size & Font Family
-        SheetSectionCard(Icons.Filled.VolumeUp, "Âm thanh & chữ lời truyện") {
+        SheetSectionCard(ReaderIcons.VolumeUp, "Âm thanh & chữ lời truyện") {
             Text("Âm lượng ${(ui.playerVolume * 100).roundToInt()}%", style = MiuixTheme.textStyles.subtitle)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.VolumeDown, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
+                Icon(ReaderIcons.Speaker, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
                 Slider(
                     value = ui.playerVolume,
                     onValueChange = vm::setPlayerVolume,
                     valueRange = 0f..1f,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
-                Icon(Icons.Filled.VolumeUp, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
+                Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
             }
 
             Spacer(Modifier.height(6.dp))
@@ -861,11 +822,11 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
         }
 
         // Card 2: Quick Playback & Toggles
-        SheetSectionCard(Icons.Filled.FastForward, "Thao tác & phát tự động") {
+        SheetSectionCard(ReaderIcons.JumpNext, "Thao tác & phát tự động") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickSentencePill(Icons.Filled.SkipPrevious, "Câu trước", Modifier.weight(1f)) { vm.skipSentence(-1) }
-                QuickSentencePill(Icons.Filled.Replay, "Nghe lại", Modifier.weight(1f)) { vm.replay() }
-                QuickSentencePill(Icons.Filled.SkipNext, "Câu sau", Modifier.weight(1f)) { vm.skipSentence(1) }
+                QuickSentencePill(ReaderIcons.JumpPrevious, "Câu trước", Modifier.weight(1f)) { vm.skipSentence(-1) }
+                QuickSentencePill(ReaderIcons.RotateLeft, "Nghe lại", Modifier.weight(1f)) { vm.replay() }
+                QuickSentencePill(ReaderIcons.JumpNext, "Câu sau", Modifier.weight(1f)) { vm.skipSentence(1) }
             }
             Spacer(Modifier.height(10.dp))
             ModalSwitchRow(
@@ -894,13 +855,13 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
         }
 
         // Card 3: Sleep Timer
-        SheetSectionCard(Icons.Filled.Bedtime, "Hẹn giờ ngủ") {
+        SheetSectionCard(ReaderIcons.Sleep, "Hẹn giờ ngủ") {
             SleepTimerCardContent(vm, ui)
         }
 
         // Card 4: Library & Offline Chapter
         if (story != null) {
-            SheetSectionCard(Icons.Filled.BookmarkAdd, "Thư viện & ngoại tuyến") {
+            SheetSectionCard(ReaderIcons.AddBookmark, "Thư viện & ngoại tuyến") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { vm.saveToLibrary(story) },
@@ -908,7 +869,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Icon(
-                            if (savedInLibrary) Icons.Filled.Check else Icons.Filled.BookmarkAdd,
+                            if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
                             null,
                             Modifier.size(18.dp),
                         )
@@ -952,7 +913,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
                             )
                         } else {
-                            Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp))
+                            Icon(ReaderIcons.Download, null, Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(6.dp))
                         Text("Tải chương", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -969,7 +930,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
 
             // Card 5: NovelBook-style Book & Active Chapter Link info ("URL nguồn" + "Liên kết chương")
-            SheetSectionCard(Icons.Outlined.Info, "Thông tin truyện & liên kết chương") {
+            SheetSectionCard(ReaderIcons.Info, "Thông tin truyện & liên kết chương") {
                 val context = LocalContext.current
                 fun copyText(value: String, label: String) {
                     if (value.isBlank()) return
@@ -1014,7 +975,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                     onClick = { vm.openStoryDetail(story) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 ) {
-                    Icon(Icons.Filled.MenuBook, null, Modifier.size(18.dp))
+                    Icon(ReaderIcons.Read, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "Xem trang thông tin truyện",
@@ -1054,11 +1015,11 @@ private fun PlayerLinkInfoRow(
             )
         }
         IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.ContentCopy, "Sao chép $label", modifier = Modifier.size(17.dp))
+            Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(17.dp))
         }
         if (onOpen != null) {
             IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Public, "Mở trình duyệt", modifier = Modifier.size(17.dp))
+                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -1113,7 +1074,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         horizontalArrangement = Arrangement.Center,
     ) {
         RoundStepperButton(
-            icon = Icons.Filled.Remove,
+            icon = ReaderIcons.Remove1,
             contentDescription = "Giảm phút",
             enabled = customMinutes > 5,
             onClick = { customMinutes = (customMinutes - 5).coerceAtLeast(5) },
@@ -1123,7 +1084,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
             Text("phút", style = MiuixTheme.textStyles.footnote1, color = cs.onSurfaceVariantSummary)
         }
         RoundStepperButton(
-            icon = Icons.Filled.Add,
+            icon = ReaderIcons.Add,
             contentDescription = "Tăng phút",
             enabled = customMinutes < 180,
             onClick = { customMinutes = (customMinutes + 5).coerceAtMost(180) },
@@ -1149,7 +1110,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
-            Icon(Icons.Filled.Timer, null, Modifier.size(18.dp))
+            Icon(ReaderIcons.Timer, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Bắt đầu", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1209,7 +1170,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         .background(cs.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Link, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(23.dp))
+                    Icon(ReaderIcons.Link, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(23.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -1223,7 +1184,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                     fontWeight = FontWeight.Bold,
                 )
                 IconButton(onClick = vm::closePaste) {
-                    Icon(Icons.Filled.Close, "Đóng")
+                    Icon(ReaderIcons.Close1, "Đóng")
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -1258,7 +1219,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                     Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(14.dp))
+                                    Icon(ReaderIcons.AuthenticityCheck, null, Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Đã nhận diện", style = MiuixTheme.textStyles.footnote1)
                                 }
@@ -1292,7 +1253,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                             .heightIn(min = 56.dp),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(23.dp))
+                        Icon(ReaderIcons.Play, null, Modifier.size(23.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
                     }
@@ -1309,7 +1270,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         Button(
                             onClick = { vm.saveToLibrary(result.story) },
                         ) {
-                            Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(18.dp))
+                            Icon(ReaderIcons.AddBookmark, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Lưu thư viện")
                         }
@@ -1364,15 +1325,15 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         TextField(
                             value = p.url,
                             onValueChange = vm::setPasteUrl,
-                            leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                            leadingIcon = { Icon(ReaderIcons.Link, null) },
                             trailingIcon = {
                                 if (p.url.isNotBlank()) {
                                     IconButton(onClick = { vm.setPasteUrl("") }) {
-                                        Icon(Icons.Filled.Close, "Xóa")
+                                        Icon(ReaderIcons.Close1, "Xóa")
                                     }
                                 } else {
                                     IconButton(onClick = ::pasteFromClipboard) {
-                                        Icon(Icons.Outlined.ContentPaste, "Dán")
+                                        Icon(ReaderIcons.Paste, "Dán")
                                     }
                                 }
                             },
@@ -1389,7 +1350,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                 onClick = ::pasteFromClipboard,
                                 modifier = Modifier.align(Alignment.End),
                             ) {
-                                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp))
+                                Icon(ReaderIcons.Paste, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Dán từ bộ nhớ")
                             }
@@ -1404,7 +1365,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                             .heightIn(min = 56.dp),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(20.dp))
+                        Icon(ReaderIcons.Ai, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Mở truyện", style = MiuixTheme.textStyles.title4)
                     }
@@ -1454,7 +1415,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         )
                     } else {
                         Icon(
-                            if (e.error != null) Icons.Filled.ErrorOutline else Icons.Filled.MenuBook,
+                            if (e.error != null) ReaderIcons.Error1 else ReaderIcons.Read,
                             null,
                             tint = if (e.error != null) cs.onErrorContainer else cs.onPrimaryContainer,
                         )
@@ -1481,7 +1442,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                 }
                 if (!e.importing) {
                     IconButton(onClick = vm::clearEpubImport) {
-                        Icon(Icons.Filled.Close, "Đóng")
+                        Icon(ReaderIcons.Close1, "Đóng")
                     }
                 }
             }
@@ -1574,7 +1535,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                                     Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(14.dp))
+                                    Icon(ReaderIcons.AuthenticityCheck, null, Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("EPUB ngoại tuyến", style = MiuixTheme.textStyles.footnote1)
                                 }
@@ -1611,7 +1572,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             .heightIn(min = 56.dp),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(23.dp))
+                        Icon(ReaderIcons.Play, null, Modifier.size(23.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
                     }
@@ -1622,7 +1583,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
                     ) {
-                        Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(19.dp))
+                        Icon(ReaderIcons.AddBookmark, null, Modifier.size(19.dp))
                         Spacer(Modifier.width(7.dp))
                         Text("Lưu vào thư viện")
                     }

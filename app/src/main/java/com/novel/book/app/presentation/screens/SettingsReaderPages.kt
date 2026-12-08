@@ -25,21 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,6 +51,7 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.setKaraokeAutoScroll
@@ -95,19 +81,19 @@ private data class ReaderSourceDescriptor(
 )
 
 private val AVAILABLE_TTS_SOURCES = listOf(
-    ReaderSourceDescriptor("android", "Android (Thiết bị)", "local", "Local", "Giọng hệ thống cài sẵn", Icons.Outlined.Smartphone),
-    ReaderSourceDescriptor("piper", "Piper", "local", "Local", "Mô hình ngoại tuyến Piper", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("vifast", "ViFast", "local", "Local", "Mô hình ngoại tuyến ViFast", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("vieneu", "VieNeu", "local", "Local", "Mô hình ngoại tuyến VieNeu", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", Icons.Outlined.Mic),
-    ReaderSourceDescriptor("capcut", "CapCut", "online", "Online", "Giọng AI trực tuyến CapCut", Icons.Outlined.Public),
-    ReaderSourceDescriptor("edge", "Edge TTS", "online", "Online", "Microsoft Edge Neural", Icons.Outlined.Public),
-    ReaderSourceDescriptor("tiktok", "TikTok TTS", "online", "Online", "Giọng TikTok nam, nữ", Icons.Outlined.Public),
-    ReaderSourceDescriptor("gtts", "Google TTS", "online", "Online", "Google Dịch cơ bản", Icons.Outlined.Public),
-    ReaderSourceDescriptor("gemini", "Gemini TTS", "api", "API", "Cần API key Google Gemini", Icons.Outlined.AutoAwesome),
-    ReaderSourceDescriptor("zalo", "Zalo AI TTS", "api", "API", "Cần API key Zalo AI", Icons.Outlined.Key),
+    ReaderSourceDescriptor("android", "Android (Thiết bị)", "local", "Local", "Giọng hệ thống cài sẵn", ReaderIcons.Phone),
+    ReaderSourceDescriptor("piper", "Piper", "local", "Local", "Mô hình ngoại tuyến Piper", ReaderIcons.Mic),
+    ReaderSourceDescriptor("vifast", "ViFast", "local", "Local", "Mô hình ngoại tuyến ViFast", ReaderIcons.Mic),
+    ReaderSourceDescriptor("vieneu", "VieNeu", "local", "Local", "Mô hình ngoại tuyến VieNeu", ReaderIcons.Mic),
+    ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", ReaderIcons.Mic),
+    ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", ReaderIcons.Mic),
+    ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", ReaderIcons.Mic),
+    ReaderSourceDescriptor("capcut", "CapCut", "online", "Online", "Giọng AI trực tuyến CapCut", ReaderIcons.HtmlViewer),
+    ReaderSourceDescriptor("edge", "Edge TTS", "online", "Online", "Microsoft Edge Neural", ReaderIcons.HtmlViewer),
+    ReaderSourceDescriptor("tiktok", "TikTok TTS", "online", "Online", "Giọng TikTok nam, nữ", ReaderIcons.HtmlViewer),
+    ReaderSourceDescriptor("gtts", "Google TTS", "online", "Online", "Google Dịch cơ bản", ReaderIcons.HtmlViewer),
+    ReaderSourceDescriptor("gemini", "Gemini TTS", "api", "API", "Cần API key Google Gemini", ReaderIcons.Ai),
+    ReaderSourceDescriptor("zalo", "Zalo AI TTS", "api", "API", "Cần API key Zalo AI", ReaderIcons.Key),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -289,7 +275,7 @@ internal fun SettingsReaderVoicePage(
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             if (selected) {
-                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                Icon(ReaderIcons.Ok, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                             }
                             Text(label)
@@ -337,7 +323,7 @@ internal fun SettingsReaderVoicePage(
                                 .background(cs.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.VolumeUp, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                            Icon(ReaderIcons.VolumeUp, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
                         }
                     },
                     trailingContent = {
@@ -357,7 +343,7 @@ internal fun SettingsReaderVoicePage(
                                 )
                             }
                             Icon(
-                                Icons.Outlined.ChevronRight,
+                                ReaderIcons.ChevronForward,
                                 null,
                                 tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
@@ -380,12 +366,12 @@ internal fun SettingsReaderVoicePage(
                                     .background(cs.secondaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.Mic, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                                Icon(ReaderIcons.Mic, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
                             }
                         },
                         trailingContent = {
                             Icon(
-                                Icons.Outlined.ChevronRight,
+                                ReaderIcons.ChevronForward,
                                 null,
                                 tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
@@ -413,7 +399,7 @@ internal fun SettingsReaderVoicePage(
                                     .background(cs.tertiaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.Key, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                                Icon(ReaderIcons.Key, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
                             }
                         },
                         trailingContent = {
@@ -444,7 +430,7 @@ internal fun SettingsReaderVoicePage(
                                     )
                                 }
                                 Icon(
-                                    Icons.Outlined.ChevronRight,
+                                    ReaderIcons.ChevronForward,
                                     null,
                                     tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp),
@@ -473,7 +459,7 @@ internal fun SettingsReaderVoicePage(
                                 .background(cs.secondaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.MenuBook, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                            Icon(ReaderIcons.Read, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
                         }
                     },
                     trailingContent = {
@@ -493,7 +479,7 @@ internal fun SettingsReaderVoicePage(
                                 )
                             }
                             Icon(
-                                Icons.Outlined.ChevronRight,
+                                ReaderIcons.ChevronForward,
                                 null,
                                 tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
@@ -791,7 +777,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                             modifier = Modifier.size(32.dp),
                                         ) {
                                             Icon(
-                                                Icons.Outlined.PlayArrow,
+                                                ReaderIcons.Play,
                                                 contentDescription = "Nghe thử ${voice.label}",
                                                 tint = cs.onSurfaceVariantSummary,
                                                 modifier = Modifier.size(18.dp),
@@ -799,7 +785,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                         }
                                         if (selected) {
                                             Icon(
-                                                Icons.Filled.Check,
+                                                ReaderIcons.Ok,
                                                 contentDescription = "Đang dùng",
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(18.dp),
@@ -880,7 +866,7 @@ private fun ApiCredentialRow(
                 trailingIcon = {
                     IconButton(onClick = onToggleVisible, modifier = Modifier.size(44.dp)) {
                         Icon(
-                            if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            if (visible) ReaderIcons.Hide else ReaderIcons.Show,
                             "Hiện/ẩn khoá",
                             modifier = Modifier.size(18.dp),
                         )
@@ -1108,7 +1094,7 @@ internal fun SettingsPronunciationPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.Edit,
+                            ReaderIcons.Edit,
                             contentDescription = "Sửa quy tắc",
                             tint = cs.onSecondaryContainer,
                             modifier = Modifier.size(16.dp),
@@ -1131,7 +1117,7 @@ internal fun SettingsPronunciationPage(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.DeleteOutline,
+                            ReaderIcons.Delete,
                             contentDescription = "Xoá quy tắc",
                             tint = cs.onErrorContainer,
                             modifier = Modifier.size(16.dp),

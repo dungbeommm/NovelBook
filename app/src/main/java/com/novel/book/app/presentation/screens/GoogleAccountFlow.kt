@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -33,12 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.novel.book.app.engine.auth.DriveAuthOutcome
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import com.novel.book.app.engine.auth.GoogleSignInOutcome
@@ -47,10 +41,12 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.completeGoogleAccountPick
 import com.novel.book.app.presentation.completeNativeGoogleSignIn
 import com.novel.book.app.presentation.components.GoogleAvatar
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
-import androidx.compose.ui.unit.DpSize
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -330,7 +326,7 @@ internal fun rememberGoogleAccountFlow(
                             modifier = Modifier.weight(1f).height(46.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
-                            Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(18.dp))
+                            Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đồng bộ Drive", maxLines = 1)
                         }
@@ -341,7 +337,7 @@ internal fun rememberGoogleAccountFlow(
                             },
                             modifier = Modifier.weight(1f).height(46.dp),
                         ) {
-                            Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(18.dp))
+                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Khôi phục", maxLines = 1)
                         }
@@ -355,7 +351,7 @@ internal fun rememberGoogleAccountFlow(
                     },
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                 ) {
-                    Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Đổi tài khoản Google")
                 }
@@ -373,7 +369,7 @@ internal fun rememberGoogleAccountFlow(
                     ),
                     modifier = Modifier.fillMaxWidth().height(44.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Đăng xuất")
                 }

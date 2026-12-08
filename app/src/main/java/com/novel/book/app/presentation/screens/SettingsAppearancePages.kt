@@ -25,12 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -63,6 +57,7 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.Motion
@@ -218,7 +213,7 @@ internal fun SettingsAppearancePage(
                     shape = nbGroupedTileShape(0, 1),
                     trailingContent = {
                         Icon(
-                            Icons.Outlined.ChevronRight,
+                            ReaderIcons.ChevronForward,
                             contentDescription = null,
                             tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                             modifier = Modifier.size(18.dp),
@@ -338,12 +333,12 @@ internal fun SettingsAppearanceLayoutPage(
 ) {
     val cs = MiuixTheme.colorScheme
     val subItems = listOf(
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_UI, "Kiểu Giao Diện", Pair(ui.uiStyle.title, Icons.Outlined.Palette)),
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu taskbar và Mini Player", Pair(ui.taskbarStyle.title, Icons.Outlined.Smartphone)),
+        Triple(SettingsRoute.APPEARANCE_LAYOUT_UI, "Kiểu Giao Diện", Pair(ui.uiStyle.title, ReaderIcons.Theme)),
+        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu taskbar và Mini Player", Pair(ui.taskbarStyle.title, ReaderIcons.Phone)),
         Triple(
             SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
             "Kiểu Player",
-            Pair("${ui.playerLayoutStyle.label} · ${ui.playerSeekStyle.label}", Icons.Outlined.VolumeUp),
+            Pair("${ui.playerLayoutStyle.label} · ${ui.playerSeekStyle.label}", ReaderIcons.VolumeUp),
         ),
     )
 
@@ -379,7 +374,7 @@ internal fun SettingsAppearanceLayoutPage(
                             },
                             trailingContent = {
                                 Icon(
-                                    Icons.Outlined.ChevronRight,
+                                    ReaderIcons.ChevronForward,
                                     null,
                                     tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp),
@@ -862,7 +857,7 @@ private fun ColorSeedDot(
     ) {
         if (selected) {
             val checkTint = if (color.luminance() > 0.55f) Color.Black else Color.White
-            Icon(Icons.Filled.Check, "Đã chọn", tint = checkTint, modifier = Modifier.size(18.dp))
+            Icon(ReaderIcons.Ok, "Đã chọn", tint = checkTint, modifier = Modifier.size(18.dp))
         }
     }
 }

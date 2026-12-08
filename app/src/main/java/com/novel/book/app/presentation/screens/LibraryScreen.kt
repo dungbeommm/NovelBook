@@ -26,14 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +56,8 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
@@ -116,14 +110,15 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
         topBar = {
             TopAppBar(
                 title = "Thư viện",
+                titlePadding = ReaderPageGutter,
                 defaultWindowInsetsPadding = false,
                 scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(onClick = openEpubPicker) {
-                        Icon(Icons.Outlined.UploadFile, "Nhập EPUB")
+                        Icon(ReaderIcons.Import, "Nhập EPUB")
                     }
                     IconButton(onClick = vm::openPaste) {
-                        Icon(Icons.Outlined.ContentPaste, "Dán liên kết")
+                        Icon(ReaderIcons.Paste, "Dán liên kết")
                     }
                 },
             )
@@ -134,7 +129,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                 tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
                 selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                 onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
             )
 
         val smooth = LocalUiStyleConfig.current.smoothAnimations
@@ -152,13 +147,13 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = 132.dp),
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
+                        start = ReaderPageGutter,
+                        end = ReaderPageGutter,
                         bottom = 24.dp + LocalBottomBarInset.current,
                     ),
                 ) {
@@ -223,7 +218,7 @@ private fun EmptyLibrary(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Outlined.AutoStories,
+                    ReaderIcons.Book,
                     contentDescription = null,
                     modifier = Modifier.size(34.dp),
                     tint = cs.onPrimaryContainer,
@@ -250,7 +245,7 @@ private fun EmptyLibrary(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
-                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp))
+                Icon(ReaderIcons.Paste, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Dán liên kết", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -259,7 +254,7 @@ private fun EmptyLibrary(
                 onClick = onEpub,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             ) {
-                Icon(Icons.Outlined.UploadFile, null, Modifier.size(18.dp))
+                Icon(ReaderIcons.Import, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Nhập EPUB", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -346,7 +341,7 @@ private fun BookCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.MenuBook, null, Modifier.size(12.dp))
+                        Icon(ReaderIcons.Read, null, Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             "EPUB",
@@ -410,7 +405,7 @@ private fun BookCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Outlined.MoreVert,
+                        ReaderIcons.More,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
@@ -428,7 +423,7 @@ private fun BookCard(
                             menuExpanded = false
                             onClick()
                         },
-                        startAction = { Icon(Icons.Outlined.MenuBook, null) },
+                        startAction = { Icon(ReaderIcons.Read, null) },
                     )
                     BasicComponent(
                         title = "Nghe tiếp",
@@ -437,7 +432,7 @@ private fun BookCard(
                             menuExpanded = false
                             onPlay()
                         },
-                        startAction = { Icon(Icons.Filled.PlayArrow, null) },
+                        startAction = { Icon(ReaderIcons.Play, null) },
                     )
                     BasicComponent(
                         title = "Xoá khỏi tủ",
@@ -447,7 +442,7 @@ private fun BookCard(
                             onDelete()
                         },
                         titleColor = BasicComponentDefaults.titleColor(cs.error),
-                        startAction = { Icon(Icons.Outlined.Delete, null, tint = cs.error) },
+                        startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
                     )
                 }
             }
