@@ -160,6 +160,7 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
         contentAlignment = Alignment.TopCenter,
     ) {
         val wide = maxWidth > maxHeight && maxWidth >= 600.dp
+        val compactControls = maxHeight < 620.dp
         Column(
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
                 .fillMaxSize().padding(horizontal = 24.dp),
@@ -180,7 +181,7 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                 }
             } else {
                 body(Modifier.weight(1f).fillMaxWidth())
-                ImmersivePlayerControls(vm, ui, lyrics, compact = maxHeight < 620.dp)
+                ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
         }
     }
