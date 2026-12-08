@@ -251,7 +251,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE -> "Giao diện"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_UI -> "Kiểu Giao Diện"
-    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu taskbar và Mini Player"
+    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
@@ -511,7 +511,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                 onNavigate = navigateTo,
                             )
                             SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
-                            SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsTaskbarStylePage(vm, ui)
+                            SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
                             SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
                             SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
                                 vm = vm,

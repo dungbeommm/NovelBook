@@ -2,10 +2,17 @@ package com.novel.book.app.presentation.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,19 +32,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
@@ -48,16 +65,17 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 internal val ReaderPageGutter = 16.dp
-internal val ReaderMiniPlayerCorner = 26.dp
+internal val ReaderMiniPlayerCorner = 28.dp
+private val MiniPlayerInset = 64.dp
 
 internal val readerNavigationItems = listOf(
     Tab.HOME to NavigationItem("Trang chủ", ReaderIcons.HomeScreen),
@@ -69,21 +87,8 @@ internal val readerNavigationItems = listOf(
 fun NbFloatingDock(
     vm: PlayerViewModel,
     ui: UiState,
-    miniPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
-    miniPlayerModifier: Modifier = Modifier,
     navigation: @Composable () -> Unit,
 ) {
-    val story = ui.activeStory?.takeIf {
-        it.id != placeholderStory.id && it.id != ui.hiddenMiniPlayerStoryId
-    }
-    val reveal = LocalPlayerReveal.current
-    val openPlayer = {
-        story?.let {
-            reveal?.fromDock = it.chapterUrl != null || it.storyUrl != null
-            vm.openPlayer(it)
-        }
-        Unit
-    }
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -95,25 +100,6 @@ fun NbFloatingDock(
             modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (story != null) {
-                if (ui.taskbarStyle == TaskbarStyle.PILL_CD) {
-                    IconButton(
-                        onClick = openPlayer,
-                        modifier = Modifier.align(Alignment.End).padding(bottom = 8.dp)
-                            .swipeUpToOpen(ui, openPlayer),
-                    ) {
-                        Icon(ReaderIcons.Earphones, "Mở trình phát")
-                    }
-                } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).then(miniPlayerModifier),
-                        cornerRadius = ReaderMiniPlayerCorner,
-                        colors = CardDefaults.defaultColors(color = miniPlayerColor),
-                    ) {
-                        ReaderMiniPlayer(vm, ui, story, openPlayer)
-                    }
-                }
-            }
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
             var swipe by remember { mutableFloatStateOf(0f) }
@@ -134,6 +120,129 @@ fun NbFloatingDock(
                 ),
             ) {
                 navigation()
+            }
+        }
+    }
+}
+
+private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
+    it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
+}
+
+internal fun UiState.miniPlayerInset(): Dp = if (miniPlayerStory() == null) 0.dp else MiniPlayerInset
+
+@Composable
+internal fun ReaderFloatingMiniPlayer(
+    vm: PlayerViewModel,
+    ui: UiState,
+    bottomInset: Dp,
+    surfaceModifier: Modifier = Modifier,
+    color: Color = MiuixTheme.colorScheme.surfaceContainer,
+) {
+    // Fractions keep the toolbar within the safe area after rotation or inset changes.
+    var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    var yFraction by rememberSaveable { mutableFloatStateOf(1f) }
+    val story = ui.miniPlayerStory() ?: return
+    val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
+    val reveal = LocalPlayerReveal.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptics = LocalHapticFeedback.current
+    val hapticEnabled by rememberUpdatedState(ui.hapticEnabled)
+    val openPlayer = {
+        reveal?.fromDock = story.chapterUrl != null || story.storyUrl != null
+        vm.openPlayer(story)
+    }
+    val safeInsets = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomInset + 8.dp),
+    ) {
+        val density = LocalDensity.current
+        val width = if (compact) maxWidth.coerceAtMost(104.dp) else (maxWidth * 0.88f).coerceAtMost(324.dp)
+        var toolbarHeight by remember(compact, density) { mutableIntStateOf(with(density) { 52.dp.roundToPx() }) }
+        val maxX = with(density) { (maxWidth - width).toPx() }.coerceAtLeast(0f)
+        val maxY = (with(density) { maxHeight.toPx() } - toolbarHeight).coerceAtLeast(0f)
+        val defaultX = if (!compact) 0.5f else if (rtl) 0f else 1f
+        val limits by rememberUpdatedState(maxX to maxY)
+        val initialX by rememberUpdatedState(defaultX)
+        val resetPosition = {
+            xFraction = Float.NaN
+            yFraction = 1f
+            true
+        }
+        FloatingToolbar(
+            modifier = Modifier
+                .absoluteOffset {
+                    IntOffset(
+                        (maxX * (if (xFraction.isNaN()) defaultX else xFraction)).roundToInt(),
+                        (maxY * yFraction).roundToInt(),
+                    )
+                }
+                .width(width)
+                .onSizeChanged { toolbarHeight = it.height }
+                .semantics {
+                    customActions = listOf(CustomAccessibilityAction("Đặt lại vị trí trình phát thu nhỏ", resetPosition))
+                }
+                .pointerInput(ui.isPlayerOpen) {
+                    if (ui.isPlayerOpen) return@pointerInput
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDrag = { change, delta ->
+                            change.consume()
+                            val (horizontal, vertical) = limits
+                            if (horizontal > 0f) {
+                                val currentX = if (xFraction.isNaN()) initialX else xFraction
+                                xFraction = (currentX + delta.x / horizontal).coerceIn(0f, 1f)
+                            }
+                            if (vertical > 0f) {
+                                yFraction = (yFraction + delta.y / vertical).coerceIn(0f, 1f)
+                            }
+                        },
+                    )
+                }
+                .then(surfaceModifier),
+            color = color,
+            cornerRadius = ReaderMiniPlayerCorner,
+            outSidePadding = PaddingValues(0.dp),
+            shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
+        ) {
+            if (compact) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).swipeUpToOpen(ui, openPlayer).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(
+                        onClick = openPlayer,
+                        minWidth = 44.dp,
+                        minHeight = 44.dp,
+                        modifier = Modifier.semantics { contentDescription = "Mở trình phát" },
+                    ) {
+                        CoverArt(
+                            story,
+                            modifier = Modifier.size(30.dp).onGloballyPositioned {
+                                reveal?.dockCover = it.readerBounds()
+                                reveal?.dockLabels = null
+                            },
+                            corner = 8.dp,
+                            sizeHintPx = 128,
+                        )
+                    }
+                    ReaderPlayPauseButton(
+                        playing = ui.isPlaying,
+                        buffering = ui.isBuffering,
+                        smooth = ui.smoothAnimations,
+                        size = 44.dp,
+                        iconSize = 22.dp,
+                        tint = MiuixTheme.colorScheme.onSurfaceContainer,
+                        onClick = vm::togglePlay,
+                    )
+                }
+            } else {
+                ReaderMiniPlayer(vm, ui, story, openPlayer)
             }
         }
     }

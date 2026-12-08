@@ -440,123 +440,131 @@ private fun ChapterRowProgress(vm: PlayerViewModel, live: Boolean, savedProgress
 @Composable
 private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Âm lượng", style = MiuixTheme.textStyles.body1)
-                Text("${(ui.playerVolume * 100).roundToInt()}%", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            }
+        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+            AudioControlHeader(
+                title = "Âm lượng",
+                icon = ReaderIcons.VolumeUp,
+                value = "${(ui.playerVolume * 100).roundToInt()}%",
+            )
             Slider(
                 value = ui.playerVolume,
                 onValueChange = vm::setPlayerVolume,
                 valueRange = 0f..1f,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                height = 24.dp,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
         }
-        SimpleSliderSection(
-            title = "Tốc độ",
-            value = ui.speed.coerceIn(0.5f, 3.0f),
-            min = 0.5f,
-            max = 3.0f,
-            minLabel = "0,5",
-            maxLabel = "3,0",
-            decreaseDescription = "Giảm tốc độ",
-            increaseDescription = "Tăng tốc độ",
-            resetDescription = "Đặt lại tốc độ mặc định",
-            onDecrease = { vm.setSpeed(snapIncrement(ui.speed - 0.1f, 0.05f, 0.5f, 3.0f), closeSheet = false) },
-            onIncrease = { vm.setSpeed(snapIncrement(ui.speed + 0.1f, 0.05f, 0.5f, 3.0f), closeSheet = false) },
-            onValueChange = { raw -> vm.setSpeed(snapIncrement(raw, 0.05f, 0.5f, 3.0f), closeSheet = false) },
-            onReset = { vm.setSpeed(1.0f, closeSheet = false) },
-        )
-
-        SimpleSliderSection(
-            title = "Độ cao",
-            value = ui.pitch.coerceIn(0.5f, 2.0f),
-            min = 0.5f,
-            max = 2.0f,
-            minLabel = "0,5",
-            maxLabel = "2,0",
-            decreaseDescription = "Giảm độ cao",
-            increaseDescription = "Tăng độ cao",
-            resetDescription = "Đặt lại độ cao mặc định",
-            onDecrease = { vm.setPitch(snapIncrement(ui.pitch - 0.05f, 0.05f, 0.5f, 2.0f)) },
-            onIncrease = { vm.setPitch(snapIncrement(ui.pitch + 0.05f, 0.05f, 0.5f, 2.0f)) },
-            onValueChange = { raw -> vm.setPitch(snapIncrement(raw, 0.05f, 0.5f, 2.0f)) },
-            onReset = { vm.setPitch(1.0f) },
-        )
+        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            VoiceAdjustment(
+                title = "Tốc độ đọc",
+                icon = ReaderIcons.SpeedConversion,
+                value = ui.speed.coerceIn(0.5f, 3f),
+                max = 3f,
+                increment = 0.1f,
+                valueSuffix = "×",
+                onValueChange = { vm.setSpeed(it, closeSheet = false) },
+            )
+            ReaderDivider(Modifier.padding(vertical = 6.dp))
+            VoiceAdjustment(
+                title = "Độ cao giọng",
+                icon = ReaderIcons.SoundWave,
+                value = ui.pitch.coerceIn(0.5f, 2f),
+                max = 2f,
+                increment = 0.05f,
+                valueSuffix = "",
+                onValueChange = vm::setPitch,
+            )
+        }
     }
 }
 
 @Composable
-private fun SimpleSliderSection(
+private fun AudioControlHeader(
     title: String,
-    value: Float,
-    min: Float,
-    max: Float,
-    minLabel: String,
-    maxLabel: String,
-    decreaseDescription: String,
-    increaseDescription: String,
-    resetDescription: String,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-    onValueChange: (Float) -> Unit,
-    onReset: () -> Unit,
+    icon: ImageVector,
+    value: String,
+    trailingContent: @Composable () -> Unit = {},
 ) {
-    val cs = MiuixTheme.colorScheme
-    val displayValue = remember(value) {
-        val rounded = (Math.round(value * 100f) / 100f)
-        if (abs(rounded - rounded.toInt()) < 0.005f) {
-            rounded.toInt().toString()
-        } else {
-            String.format(Locale.getDefault(), "%.2f", rounded)
-                .trimEnd('0')
-                .trimEnd(',', '.')
+    val colors = MiuixTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariantSummary)
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MiuixTheme.textStyles.body1,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            value,
+            modifier = Modifier.clip(CircleShape).background(colors.secondaryContainer)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MiuixTheme.textStyles.body2,
+            color = colors.onSurface,
+            maxLines = 1,
+        )
+        trailingContent()
+    }
+}
+
+@Composable
+private fun VoiceAdjustment(
+    title: String,
+    icon: ImageVector,
+    value: Float,
+    max: Float,
+    increment: Float,
+    valueSuffix: String,
+    onValueChange: (Float) -> Unit,
+) {
+    val min = 0.5f
+    val locale = Locale.getDefault()
+    val formatter = remember(locale) {
+        java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
+    }
+    val colors = MiuixTheme.colorScheme
+    val controlName = title.lowercase(locale)
+    AudioControlHeader(title, icon, formatter.format(value.toDouble()) + valueSuffix) {
+        IconButton(onClick = { onValueChange(1f) }, enabled = abs(value - 1f) >= 0.01f) {
+            Icon(ReaderIcons.Refresh, "Đặt lại $controlName", Modifier.size(19.dp))
         }
     }
-
-    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        IconButton(
+            onClick = { onValueChange(snapIncrement(value - increment, 0.05f, min, max)) },
+            enabled = value > min,
+            minWidth = 44.dp,
+            minHeight = 44.dp,
         ) {
-            Text(
-                title,
-                style = MiuixTheme.textStyles.title3,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+            Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Slider(
+                value = value,
+                onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
+                valueRange = min..max,
+                height = 24.dp,
+                modifier = Modifier.fillMaxWidth(),
             )
-            IconButton(onClick = onDecrease, enabled = value > min) {
-                Icon(ReaderIcons.Minus, decreaseDescription)
-            }
-            Text(
-                displayValue,
-                style = MiuixTheme.textStyles.title3,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            IconButton(onClick = onIncrease, enabled = value < max) {
-                Icon(ReaderIcons.Add, increaseDescription)
-            }
-            IconButton(onClick = onReset, enabled = abs(value - 1.0f) >= 0.01f) {
-                Icon(ReaderIcons.Reset, resetDescription)
+            Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatter.format(min.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
+                Text(formatter.format(max.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
             }
         }
-
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = min..max,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+        IconButton(
+            onClick = { onValueChange(snapIncrement(value + increment, 0.05f, min, max)) },
+            enabled = value < max,
+            minWidth = 44.dp,
+            minHeight = 44.dp,
         ) {
-            Text(minLabel, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
-            Text(maxLabel, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+            Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp))
         }
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
+import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMiniPlayerCorner
 import com.novel.book.app.presentation.components.readerNavigationItems
@@ -51,23 +53,7 @@ internal fun ReaderScaffold(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            NbFloatingDock(
-                vm = vm,
-                ui = ui,
-                miniPlayerColor = if (glass) Color.Transparent else colors.surfaceContainer,
-                miniPlayerModifier = if (glass) {
-                    Modifier.glassPanel(
-                        backdrop = backdrop,
-                        shape = GlassShape(ReaderMiniPlayerCorner),
-                        material = dockMaterial,
-                        shading = false,
-                        stroke = GlassNavigationBarDefaults.stroke(),
-                        shadow = GlassShadows.Float,
-                    )
-                } else {
-                    Modifier
-                },
-            ) {
+            NbFloatingDock(vm, ui) {
                 GlassNavigationBar(
                     items = glassNavigationItems,
                     material = dockMaterial,
@@ -102,19 +88,38 @@ internal fun ReaderScaffold(
         snackbarHost = snackbarHost,
     ) { padding ->
         val direction = LocalLayoutDirection.current
-        Box(
-            Modifier.fillMaxSize()
-                .then(if (glass) Modifier.layerBackdrop(backdrop) else Modifier)
-                .background(colors.surface),
-        ) {
-            CompositionLocalProvider(LocalBottomBarInset provides padding.calculateBottomPadding()) {
-                content(
-                    PaddingValues(
-                        start = padding.calculateStartPadding(direction),
-                        end = padding.calculateEndPadding(direction),
-                    ),
-                )
+        Box(Modifier.fillMaxSize()) {
+            val bottomInset = padding.calculateBottomPadding()
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (glass) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .background(colors.surface),
+            ) {
+                CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
+                    content(
+                        PaddingValues(
+                            start = padding.calculateStartPadding(direction),
+                            end = padding.calculateEndPadding(direction),
+                        ),
+                    )
+                }
             }
+            ReaderFloatingMiniPlayer(
+                vm = vm,
+                ui = ui,
+                bottomInset = bottomInset,
+                color = if (glass) Color.Transparent else colors.surfaceContainer,
+                surfaceModifier = if (glass) {
+                    Modifier.glassPanel(
+                        backdrop = backdrop,
+                        shape = GlassShape(ReaderMiniPlayerCorner),
+                        material = dockMaterial,
+                        shading = false,
+                        stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
+                    )
+                } else Modifier,
+            )
         }
     }
 }

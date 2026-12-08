@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -45,6 +46,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
@@ -310,7 +313,7 @@ internal fun SettingsAppearanceLayoutPage(
     val cs = MiuixTheme.colorScheme
     val subItems = listOf(
         Triple(SettingsRoute.APPEARANCE_LAYOUT_UI, "Kiểu Giao Diện", Pair(ui.uiStyle.title, ReaderIcons.Theme)),
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu taskbar và Mini Player", Pair(ui.taskbarStyle.title, ReaderIcons.Phone)),
+        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", Pair(ui.taskbarStyle.title, ReaderIcons.Earphones)),
         Triple(
             SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
             "Kiểu Player",
@@ -546,8 +549,8 @@ private fun UiStylePreviewCard(style: UiStyle) {
 }
 
 @Composable
-internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
+internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
+    val colors = MiuixTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -556,51 +559,45 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item("dock_hdr") {
-            SettingsSubHeader("Chọn kiểu Taskbar & Mini Player (2 kiểu)")
+        item("mini_player_hint") {
+            Text(
+                "Nhấn giữ Mini Player rồi kéo đến vị trí bạn muốn.",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MiuixTheme.textStyles.body2,
+                color = colors.onSurfaceVariantSummary,
+            )
         }
-        items(TaskbarStyle.entries.size, key = { TaskbarStyle.entries[it].id }) { idx ->
-            val style = TaskbarStyle.entries[idx]
+        items(TaskbarStyle.entries.size, key = { TaskbarStyle.entries[it].id }) { index ->
+            val style = TaskbarStyle.entries[index]
             val selected = ui.taskbarStyle == style
-            val shape = RoundedCornerShape(24.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape).background(if (selected) cs.secondaryContainer else cs.surface)
-                    .clip(shape)
-                    .noGrayClick { vm.setTaskbarStyle(style) }
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Card(
+                modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+                insideMargin = PaddingValues(12.dp),
+                onClick = { vm.setTaskbarStyle(style) },
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cs.surfaceContainer)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp)).background(colors.surface)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    contentAlignment = if (style == TaskbarStyle.PILL_CD) Alignment.CenterEnd else Alignment.Center,
                 ) {
-                    TaskbarPreviewDiagram(style = style)
+                    MiniPlayerPreview(style)
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = style.title,
-                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                            color = if (selected) cs.onSecondaryContainer else cs.onSurface,
+                            style.title,
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) colors.primary else colors.onSurface,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = style.subtitle,
-                            style = MiuixTheme.textStyles.body2,
-                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariantSummary,
-                        )
+                        Text(style.subtitle, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceVariantSummary)
                     }
                     RadioButton(selected = selected, onClick = null)
                 }
@@ -610,82 +607,37 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
-    val cs = MiuixTheme.colorScheme
-    when (style) {
-        TaskbarStyle.FLOATING_PILL -> {
-            Row(
-                modifier = Modifier
-                    .width(230.dp)
-                    .height(40.dp)
-                    .clip(CircleShape)
-                    .background(cs.surfaceContainer)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
+private fun MiniPlayerPreview(style: TaskbarStyle) {
+    val colors = MiuixTheme.colorScheme
+    val compact = style == TaskbarStyle.PILL_CD
+    val widthModifier = if (compact) Modifier.width(94.dp) else Modifier.widthIn(max = 248.dp).fillMaxWidth()
+    Card(
+        modifier = widthModifier.shadow(3.dp, RoundedCornerShape(24.dp)),
+        cornerRadius = 24.dp,
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(colors.secondaryContainer),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 22.dp)
-                        .clip(CircleShape)
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(cs.primary))
-                }
-                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
-                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
+                Icon(ReaderIcons.Book, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
             }
-        }
-        TaskbarStyle.PILL_CD -> {
-            Row(
-                modifier = Modifier.width(245.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(cs.surfaceContainer)
-                        .border(1.dp, cs.dividerLine, CircleShape)
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurface))
-                    }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
-                    }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
-                    }
+            if (compact) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text("Tên truyện", style = MiuixTheme.textStyles.footnote1, maxLines = 1)
+                    Text("Chương 1", style = MiuixTheme.textStyles.footnote2, maxLines = 1, color = colors.onSurfaceVariantSummary)
                 }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cs.primaryContainer)
-                        .border(1.5.dp, cs.dividerLine, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainer)
-                            .border(1.dp, cs.outline, CircleShape),
-                    )
-                }
+            }
+            Icon(ReaderIcons.Play, null, Modifier.size(18.dp), tint = colors.onSurface)
+            if (!compact) {
+                Icon(ReaderIcons.Playlist, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
             }
         }
     }

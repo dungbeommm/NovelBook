@@ -35,13 +35,13 @@ enum class TaskbarStyle(
 ) {
     FLOATING_PILL(
         id = "floating_pill",
-        title = "Thanh nổi (Mặc định)",
-        subtitle = "Thanh điều hướng và trình phát thu nhỏ",
+        title = "Thanh nổi",
+        subtitle = "Bìa truyện, tên chương và nút danh sách chương",
     ),
     PILL_CD(
         id = "pill_cd",
-        title = "Thanh nổi gọn",
-        subtitle = "Mở trình phát từ nút tai nghe trên thanh điều hướng",
+        title = "Thu gọn",
+        subtitle = "Bìa truyện và nút phát hoặc tạm dừng",
     ),
     ;
 

@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
+import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -71,11 +74,15 @@ internal fun ReaderScaffold(
         },
         snackbarHost = snackbarHost,
     ) { padding ->
-        CompositionLocalProvider(LocalBottomBarInset provides padding.calculateBottomPadding()) {
-            content(PaddingValues(
-                start = padding.calculateStartPadding(LocalLayoutDirection.current),
-                end = padding.calculateEndPadding(LocalLayoutDirection.current),
-            ))
+        Box(Modifier.fillMaxSize()) {
+            val bottomInset = padding.calculateBottomPadding()
+            CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
+                content(PaddingValues(
+                    start = padding.calculateStartPadding(LocalLayoutDirection.current),
+                    end = padding.calculateEndPadding(LocalLayoutDirection.current),
+                ))
+            }
+            ReaderFloatingMiniPlayer(vm, ui, bottomInset)
         }
     }
 }
