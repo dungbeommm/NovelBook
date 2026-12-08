@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -57,7 +56,6 @@ internal fun ReaderTopAppBar(
     } else {
         TopAppBar(
             title = title,
-            titlePadding = ReaderPageGutter,
             color = color,
             expandable = expandable,
             defaultWindowInsetsPadding = false,

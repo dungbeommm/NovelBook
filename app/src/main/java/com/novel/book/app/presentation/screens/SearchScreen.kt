@@ -37,6 +37,7 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.openStoryDetailFromSearch
+import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -124,7 +125,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             onSearch = ::submitSearch,
                             expanded = fieldExpanded,
                             onExpandedChange = { fieldExpanded = it },
-                            label = "Nhập tên truyện, tác giả hoặc dán liên kết",
+                            label = "Tên truyện, tác giả hoặc liên kết",
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
                             trailingIcon = {

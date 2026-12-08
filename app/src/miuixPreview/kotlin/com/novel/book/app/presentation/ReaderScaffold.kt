@@ -80,7 +80,10 @@ internal fun ReaderScaffold(
                     selectedColor = if (searchOpen) colors.onBackground else colors.primary,
                     indicatorColor = if (searchOpen) Color.Transparent else GlassNavigationBarDefaults.indicatorColor(),
                     selectedIndex = readerNavigationItems.indexOfFirst { it.first == navTab }.coerceAtLeast(0),
-                    onSelect = { vm.setTab(readerNavigationItems[it].first) },
+                    onSelect = { index ->
+                        val tab = readerNavigationItems[index].first
+                        if (tab != ui.currentTab) vm.setTab(tab)
+                    },
                     backdrop = if (glass) backdrop else null,
                     defaultWindowInsetsPadding = false,
                     modifier = Modifier.fillMaxWidth(),
