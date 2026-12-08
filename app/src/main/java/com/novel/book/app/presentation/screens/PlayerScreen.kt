@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
@@ -27,8 +26,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -82,7 +79,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -90,7 +86,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -107,6 +102,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.components.TransportButton
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
@@ -121,12 +118,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -894,7 +889,6 @@ private fun PlayerTransportRow(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -902,28 +896,15 @@ private fun PlayerTransportRow(
     ) {
         ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, vm::prevChapter)
 
-        TransportButton(if (compact) 60.dp else 76.dp, ui.smoothAnimations, onClick = vm::togglePlay) {
-            if (ui.isBuffering) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.dp,
-                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = colors.onSurface),
-                )
-            } else {
-                AnimatedContent(
-                    targetState = ui.isPlaying,
-                    transitionSpec = { Motion.playPauseIconTransition(ui.smoothAnimations) },
-                    label = "playerPlayPause",
-                ) { playing ->
-                    MiuixIcon(
-                        painterResource(if (playing) R.drawable.melox_player_pause else R.drawable.melox_player_play),
-                        if (playing) "Tạm dừng" else "Phát",
-                        tint = colors.onSurface,
-                        modifier = Modifier.size(if (compact) 32.dp else 40.dp),
-                    )
-                }
-            }
-        }
+        ReaderPlayPauseButton(
+            playing = ui.isPlaying,
+            buffering = ui.isBuffering,
+            smooth = ui.smoothAnimations,
+            size = if (compact) 60.dp else 76.dp,
+            iconSize = if (compact) 32.dp else 40.dp,
+            tint = MiuixTheme.colorScheme.onSurface,
+            onClick = vm::togglePlay,
+        )
 
         ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, vm::nextChapter)
     }
@@ -944,43 +925,6 @@ private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boole
                 Modifier.fillMaxSize(),
                 tint,
             )
-        }
-    }
-}
-
-@Composable
-private fun TransportButton(
-    size: Dp,
-    smooth: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (smooth && enabled && pressed) 0.94f else 1f,
-        animationSpec = if (smooth) tween(130) else snap(),
-        label = "playerTransportPress",
-    )
-    Box(
-        Modifier.size(size).clip(CircleShape).clickable(
-            interactionSource = interaction,
-            indication = null,
-            enabled = enabled,
-            role = Role.Button,
-            onClick = onClick,
-        ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
         }
     }
 }

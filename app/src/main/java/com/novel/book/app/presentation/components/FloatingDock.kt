@@ -50,7 +50,6 @@ import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationItem
@@ -211,18 +210,15 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 )
             }
         }
-        IconButton(onClick = vm::togglePlay, minWidth = 44.dp, minHeight = 44.dp) {
-            if (ui.isBuffering) {
-                CircularProgressIndicator(size = 20.dp)
-            } else {
-                Icon(
-                    if (ui.isPlaying) ReaderIcons.Pause else ReaderIcons.Play,
-                    if (ui.isPlaying) "Tạm dừng" else "Phát",
-                    modifier = Modifier.size(23.dp),
-                    tint = colors.onSurfaceContainer,
-                )
-            }
-        }
+        ReaderPlayPauseButton(
+            playing = ui.isPlaying,
+            buffering = ui.isBuffering,
+            smooth = ui.smoothAnimations,
+            size = 44.dp,
+            iconSize = 24.dp,
+            tint = colors.onSurfaceContainer,
+            onClick = vm::togglePlay,
+        )
         IconButton(
             onClick = { vm.openSheet("chapters") },
             minWidth = 44.dp,
