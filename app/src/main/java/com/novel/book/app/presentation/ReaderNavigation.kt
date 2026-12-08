@@ -11,7 +11,6 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +70,7 @@ import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteSheetModal
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.horizontalPageSwipe
 import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
@@ -140,9 +140,12 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     }
     val predictiveBack = previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
     val backPreview = remember { Animatable(0f) }
+    val backSettle = remember { Animatable(0f) }
     val backScope = rememberCoroutineScope()
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
-    var previewDirection by remember { mutableFloatStateOf(1f) }
+    val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var previewFromRight by remember { mutableStateOf(false) }
+    var previewDeltaY by remember { mutableFloatStateOf(0f) }
 
     BackHandler(
         enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
@@ -151,14 +154,22 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     )
     PredictiveBackHandler(enabled = predictiveBack) { events ->
         val target = previewTarget ?: return@PredictiveBackHandler
+        var initialTouchY: Float? = null
+        backSettle.snapTo(0f)
         try {
             events.collect { event ->
                 previewLayer = target
-                previewDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                previewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                val startY = initialTouchY ?: event.touchY.also { initialTouchY = it }
+                previewDeltaY = event.touchY - startY
                 backPreview.snapTo(event.progress.coerceIn(0f, 1f))
             }
             if (previewLayer == target && backPreview.value > 0f) {
-                backPreview.animateTo(1f, tween(110))
+                if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
+                    backSettle.animateTo(0.25f, tween(90))
+                } else {
+                    backPreview.animateTo(1f, tween(110))
+                }
             }
             vm.goBack()
         } catch (cancelled: CancellationException) {
@@ -174,13 +185,20 @@ fun ReaderNavigation(vm: PlayerViewModel) {
             // Keep the outgoing layer in its completed pose during the normal closing transition.
             delay(420L)
             backPreview.snapTo(0f)
+            backSettle.snapTo(0f)
             previewLayer = null
         }
     }
-    fun previewModifier(layer: BackPreviewTarget): Modifier =
-        Modifier.readerBackPreview(ui.backPreviewStyle, { previewDirection }) {
-            if (previewLayer == layer) backPreview.value else 0f
+    fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
+        if (previewLayer == layer) {
+            val fraction = backPreview.value
+            applyReaderBackPose(
+                ui.backPreviewStyle, fraction, previewRtl, previewFromRight, previewDeltaY,
+                settled = backSettle.value,
+            )
+            if (previewTarget != layer) alpha = 0f
         }
+    }
 
     CompositionLocalProvider(
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
@@ -221,27 +239,6 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 }
 
 private enum class BackPreviewTarget { SEARCH, DETAIL, PLAYER }
-
-private fun Modifier.readerBackPreview(
-    style: BackPreviewStyle,
-    direction: () -> Float,
-    progress: () -> Float,
-): Modifier = graphicsLayer {
-    val fraction = progress()
-    if (fraction > 0f) {
-        val sign = direction()
-        if (style == BackPreviewStyle.AOSP) {
-            scaleX = 1f - fraction * 0.12f
-            scaleY = scaleX
-            translationX = sign * size.width * fraction * 0.055f
-            shape = RoundedCornerShape(28.dp * fraction)
-            clip = true
-        } else {
-            translationX = sign * size.width * fraction
-        }
-        alpha = if (fraction > 0.92f) (1f - fraction) / 0.08f else 1f
-    }
-}
 
 @Composable
 private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier) {

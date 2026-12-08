@@ -1,6 +1,9 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -11,19 +14,39 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val LocalPageMenus =
+    staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
 
 private val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
@@ -35,9 +58,13 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     } else {
         null
     }
-    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop) {
+    val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
+    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalPageMenus provides menus) {
         val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
-        content(scene.clipToBounds())
+        Box(Modifier.fillMaxSize()) {
+            content(scene.clipToBounds())
+            menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
+        }
     }
 }
 
@@ -79,5 +106,50 @@ internal fun ReaderTopAppBar(
             actions = actions,
             bottomContent = bottomContent,
         )
+    }
+}
+
+
+@Composable
+internal fun ReaderOverflowMenu(
+    description: String,
+    show: Boolean,
+    onShowChange: (Boolean) -> Unit,
+    actions: List<ReaderMenuAction>,
+) {
+    val anchor = rememberGlassPopupAnchor()
+    val menus = LocalPageMenus.current
+    val backdrop = LocalHeaderBackdrop.current
+    val icon: @Composable () -> Unit = { Icon(ReaderIcons.More, description) }
+    GlassIconButton(
+        onClick = { onShowChange(!show) },
+        modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
+    ) {
+        Box(Modifier.glassPopupAnchorContent(anchor)) { icon() }
+    }
+    val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = { onShowChange(false) },
+            anchor = anchor,
+            anchorContent = icon,
+            backdrop = backdrop,
+            sizing = GlassPopupSizing(maxHeight = 240.dp),
+        ) {
+            actions.forEach { action ->
+                GlassPopupItem(
+                    text = action.title,
+                    icon = action.icon,
+                    onClick = {
+                        onShowChange(false)
+                        action.onClick()
+                    },
+                )
+            }
+        }
+    }
+    DisposableEffect(menus, anchor) {
+        menus[anchor] = { popup() }
+        onDispose { menus.remove(anchor) }
     }
 }

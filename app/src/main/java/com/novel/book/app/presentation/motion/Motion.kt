@@ -328,10 +328,10 @@ object Motion {
         )
     }
 
-    fun aospBackPreview(fromRight: Boolean): ContentTransform = ContentTransform(
-        targetContentEnter = fadeIn(tween(240), initialAlpha = 0.75f),
-        initialContentExit = scaleOut(tween(300), targetScale = 0.88f) +
-            slideOutHorizontally(tween(300)) { width -> if (fromRight) -width / 18 else width / 18 } + fadeOut(tween(300), targetAlpha = 0.18f),
+    // Keep both scenes composed while the shared back pose drives their layers.
+    fun interactiveBackTransition(): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(300), initialAlpha = 1f),
+        initialContentExit = fadeOut(tween(300), targetAlpha = 1f),
         targetContentZIndex = -1f,
     )
 

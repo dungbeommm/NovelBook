@@ -65,6 +65,7 @@ import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
@@ -73,11 +74,13 @@ import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -112,8 +115,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 internal val SettingsOuterPadding = ReaderPageGutter
 internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
@@ -300,6 +301,8 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null
     var backPreviewRoute by remember { mutableStateOf<String?>(null) }
     var backPreviewFromRight by remember { mutableStateOf(false) }
+    var backPreviewDeltaY by remember { mutableStateOf(0f) }
+    var backReleaseFraction by remember { mutableStateOf(0f) }
     var restorePreview by remember { mutableStateOf(false) }
     LaunchedEffect(selectedId, restorePreview) {
         if (restorePreview && backPreviewRoute == selectedId) {
@@ -342,18 +345,25 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val predictiveBack = ui.backPreviewStyle != BackPreviewStyle.OFF
-    BackHandler(enabled = navigationActive && selectedId != null && !predictiveBack, onBack = navigateBack)
-    PredictiveBackHandler(enabled = navigationActive && selectedId != null && predictiveBack) { events ->
+    val pageCanGoBack = navigationActive && selectedId != null && !pronMenuOpen
+    BackHandler(enabled = pageCanGoBack && !predictiveBack, onBack = navigateBack)
+    PredictiveBackHandler(enabled = pageCanGoBack && predictiveBack) { events ->
         val route = selectedId ?: return@PredictiveBackHandler
         val parent = parentRoute(route)
+        var initialTouchY: Float? = null
         try {
             events.collect { event ->
                 if (selectedId != route || pageState.currentState != route) return@collect
                 backPreviewRoute = route
                 backPreviewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                val startY = initialTouchY ?: event.touchY.also { initialTouchY = it }
+                backPreviewDeltaY = event.touchY - startY
                 pageState.seekTo(event.progress.coerceIn(0f, 0.999f), parent)
             }
-            if (selectedId == route) navigateBack()
+            if (selectedId == route) {
+                backReleaseFraction = pageState.fraction
+                navigateBack()
+            }
         } catch (cancelled: CancellationException) {
             if (backPreviewRoute == route) restorePreview = true
             throw cancelled
@@ -414,23 +424,40 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
             modifier = Modifier.fillMaxSize().clipToBounds(),
             transitionSpec = {
                 val returning = routeDepth(targetState) < routeDepth(initialState)
-                if (returning && ui.backPreviewStyle == BackPreviewStyle.AOSP && backPreviewRoute == initialState) {
-                    Motion.aospBackPreview(fromRight = backPreviewFromRight)
+                if (returning && backPreviewRoute == initialState && backPreviewRoute != null) {
+                    Motion.interactiveBackTransition()
                 } else {
                     Motion.pageTransition(
                         forward = !returning,
                         smooth = styleConfig.smoothAnimations || backPreviewRoute != null,
-                        rtl = if (returning && backPreviewRoute != null) backPreviewFromRight else settingsRtl,
+                        rtl = settingsRtl,
                     )
                 }
             },
             contentKey = { route -> route ?: "settings_root" },
         ) { route ->
-            val previewing = backPreviewRoute == route && route != null && ui.backPreviewStyle == BackPreviewStyle.AOSP
+            val outgoing = backPreviewRoute == route && backPreviewRoute != null
+            val incoming = backPreviewRoute != null && parentRoute(backPreviewRoute) == route
+            val committing = backPreviewRoute != null && selectedId != backPreviewRoute
             Box(Modifier.fillMaxSize().graphicsLayer {
-                if (previewing) {
-                    shape = RoundedCornerShape(26.dp * pageState.fraction)
-                    clip = true
+                if (outgoing || incoming) {
+                    val fraction = pageState.fraction
+                    val aospCommit = committing && ui.backPreviewStyle == BackPreviewStyle.AOSP
+                    val settled = if (aospCommit) {
+                        ((fraction - backReleaseFraction) / (1f - backReleaseFraction).coerceAtLeast(0.001f))
+                            .coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    applyReaderBackPose(
+                        style = ui.backPreviewStyle,
+                        progress = if (aospCommit) backReleaseFraction else fraction,
+                        rtl = settingsRtl,
+                        fromRight = backPreviewFromRight,
+                        touchDeltaY = backPreviewDeltaY,
+                        covered = incoming,
+                        settled = settled,
+                    )
                 }
             }) {
                 pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
@@ -444,44 +471,19 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                         navigationEnabled = navigationActive,
                         actions = {
                             if (route == SettingsRoute.PRONUNCIATION) {
-                                Box {
-                                    IconButton(onClick = { pronMenuOpen = true }) {
-                                        Icon(
-                                            ReaderIcons.More,
-                                            contentDescription = "Tuỳ chọn quy tắc phát âm",
-                                            tint = cs.onSurface,
-                                        )
-                                    }
-                                    WindowListPopup(
-                                        onDismissRequest = { pronMenuOpen = false },
-                                        show = pronMenuOpen,
-                                        enableWindowDim = false,
-                                        maxHeight = 144.dp,
-                                    ) {
-                                        ListPopupColumn {
-                                            BasicComponent(
-                                                title = "Nhập JSON",
-                                                onClick = {
-                                                    pronMenuOpen = false
-                                                    pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                                },
-                                                startAction = {
-                                                    Icon(ReaderIcons.Download, null, tint = cs.primary)
-                                                },
-                                            )
-                                            BasicComponent(
-                                                title = "Xuất JSON",
-                                                onClick = {
-                                                    pronMenuOpen = false
-                                                    pronExportLauncher.launch("novelbook-pronunciation.json")
-                                                },
-                                                startAction = {
-                                                    Icon(ReaderIcons.Import, null, tint = cs.primary)
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
+                                ReaderOverflowMenu(
+                                    description = "Tuỳ chọn quy tắc phát âm",
+                                    show = pronMenuOpen,
+                                    onShowChange = { pronMenuOpen = it },
+                                    actions = listOf(
+                                        ReaderMenuAction("Nhập JSON", ReaderIcons.Download) {
+                                            pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                        },
+                                        ReaderMenuAction("Xuất JSON", ReaderIcons.Import) {
+                                            pronExportLauncher.launch("novelbook-pronunciation.json")
+                                        },
+                                    ),
+                                )
                             }
                         },
                     ) {
