@@ -145,7 +145,7 @@ private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Fl
 @Composable
 fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     val sheet = ui.sheet ?: return
-    if (!ui.isPlayerOpen) return
+    if (!ui.isPlayerOpen && sheet != "chapters") return
     val title = when (sheet) {
         "chapters" -> "Danh sách chương"
         "speed", "audio" -> "Âm thanh"
@@ -168,11 +168,6 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
                 }
             }
         } else null,
-        endAction = {
-            IconButton(onClick = vm::closeSheet) {
-                Icon(ReaderIcons.Close1, "Đóng")
-            }
-        },
         onDismissRequest = vm::closeSheet,
         insideMargin = DpSize(0.dp, 8.dp),
         defaultWindowInsetsPadding = false,
@@ -1038,7 +1033,6 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
 fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
     if (!ui.pasteOpen) return
     val cs = MiuixTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
     val p = ui.paste
     val clipboard = LocalClipboardManager.current
@@ -1054,226 +1048,118 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
 
     WindowBottomSheet(
         show = true,
-        insideMargin = DpSize.Zero,
+        title = "Mở truyện từ liên kết",
+        insideMargin = DpSize(0.dp, 8.dp),
         onDismissRequest = vm::closePaste,
-        backgroundColor = sheetContainerColor(styleConfig, cs),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 22.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(nbControlShape(16.dp))
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(ReaderIcons.Link, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(23.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = when {
-                        p.result != null -> "Truyện đã sẵn sàng"
-                        p.analyzing -> "Đang mở liên kết"
-                        else -> "Mở truyện từ liên kết"
-                    },
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.title2,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = vm::closePaste) {
-                    Icon(ReaderIcons.Close1, "Đóng")
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-
+        PlayerSheetColumn {
             when {
                 p.result != null -> {
                     val result = p.result
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = nbCardShape(24.dp), elevated = true)
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CoverArt(
-                            colorHex = result.story.color,
-                            imageUrl = result.story.coverUrl,
-                            modifier = Modifier.size(width = 82.dp, height = 112.dp),
-                            corner = coverCorner,
-                            sizeHintPx = 260,
-                            fallbackKey = result.story.id,
-                            shape = RoundedCornerShape(coverCorner),
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = cs.primaryContainer,
-                                contentColor = cs.onPrimaryContainer,
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(ReaderIcons.AuthenticityCheck, null, Modifier.size(14.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Đã nhận diện", style = MiuixTheme.textStyles.footnote1)
-                                }
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverArt(
+                                result.story,
+                                modifier = Modifier.size(56.dp, 76.dp),
+                                corner = coverCorner,
+                                sizeHintPx = 192,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(result.story.title, style = MiuixTheme.textStyles.title4, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    result.story.author.ifBlank { result.source },
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Spacer(Modifier.height(9.dp))
-                            Text(
-                                result.story.title,
-                                style = MiuixTheme.textStyles.title3,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                result.story.author.ifBlank { result.source },
-                                style = MiuixTheme.textStyles.body1,
-                                color = cs.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
+                    TextButton(
+                        text = "Nghe ngay",
                         onClick = {
                             vm.closePaste()
                             vm.openPlayer(result.story)
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Icon(ReaderIcons.Play, null, Modifier.size(23.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             text = "Liên kết khác",
                             onClick = vm::clearPasteResult,
+                            modifier = Modifier.weight(1f),
+                            insideMargin = PaddingValues(8.dp),
+                            textStyle = MiuixTheme.textStyles.body2,
                         )
-                        Button(
+                        val saved = ui.libraryItems.any { it.id == result.story.id }
+                        TextButton(
+                            text = if (saved) "Đã lưu" else "Lưu truyện",
                             onClick = { vm.saveToLibrary(result.story) },
-                        ) {
-                            Icon(ReaderIcons.AddBookmark, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Lưu thư viện")
-                        }
+                            enabled = !saved,
+                            modifier = Modifier.weight(1f),
+                            insideMargin = PaddingValues(8.dp),
+                            textStyle = MiuixTheme.textStyles.body2,
+                        )
                     }
                 }
-
                 p.analyzing -> {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = nbCardShape(24.dp), elevated = true)
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(
-                            Modifier.size(32.dp),
-                            strokeWidth = 3.dp,
-                        )
-                        Spacer(Modifier.height(15.dp))
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                         Text(
                             PASTE_STEPS.getOrNull(p.step - 1) ?: "Đang tìm nội dung truyện",
-                            style = MiuixTheme.textStyles.title3,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.body1,
                         )
                         if (host.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(host, style = MiuixTheme.textStyles.body1, color = cs.onSurfaceVariantSummary)
+                            Text(host, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
                         }
-                        Spacer(Modifier.height(18.dp))
                         LinearProgressIndicator(
                             progress = { (p.step.toFloat() / PASTE_STEPS.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape),
-                            colors = ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = cs.surfaceVariant),
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         )
                     }
                 }
-
                 else -> {
-                    val hasError = p.error != null || p.clipErr || (url.isNotBlank() && !validUrl)
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(
-                                shape = nbCardShape(24.dp),
-                                elevated = true,
-                            )
-                            .padding(12.dp),
-                    ) {
-                        TextField(
-                            value = p.url,
-                            onValueChange = vm::setPasteUrl,
-                            leadingIcon = { Icon(ReaderIcons.Link, null) },
-                            trailingIcon = {
-                                if (p.url.isNotBlank()) {
-                                    IconButton(onClick = { vm.setPasteUrl("") }) {
-                                        Icon(ReaderIcons.Close1, "Xóa")
-                                    }
-                                } else {
-                                    IconButton(onClick = ::pasteFromClipboard) {
-                                        Icon(ReaderIcons.Paste, "Dán")
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { if (validUrl) vm.analyzeLink(url) }),
-                            label = "Dán liên kết truyện hoặc chương",
-                            useLabelAsPlaceholder = true,
-                        )
-                        if (p.url.isBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Button(
-                                onClick = ::pasteFromClipboard,
-                                modifier = Modifier.align(Alignment.End),
-                            ) {
-                                Icon(ReaderIcons.Paste, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Dán từ bộ nhớ")
+                    TextField(
+                        value = p.url,
+                        onValueChange = vm::setPasteUrl,
+                        leadingIcon = {
+                            Icon(ReaderIcons.Link, null, Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp))
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = ::pasteFromClipboard, modifier = Modifier.padding(end = 4.dp)) {
+                                Icon(ReaderIcons.Paste, "Dán liên kết", Modifier.size(20.dp))
                             }
-                        }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp,
+                        insideMargin = DpSize(12.dp, 10.dp),
+                        textStyle = MiuixTheme.textStyles.body1,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { if (validUrl) vm.analyzeLink(url) }),
+                        label = "Liên kết truyện hoặc chương",
+                        useLabelAsPlaceholder = true,
+                    )
+                    val message = when {
+                        p.error != null -> p.error
+                        p.clipErr -> "Bộ nhớ tạm chưa có liên kết hợp lệ"
+                        url.isNotEmpty() && !validUrl -> "Nhập liên kết HTTP hoặc HTTPS hợp lệ"
+                        else -> null
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
+                    if (message != null) {
+                        Text(message, Modifier.padding(horizontal = 8.dp), color = cs.error, style = MiuixTheme.textStyles.body2)
+                    }
+                    TextButton(
+                        text = "Mở truyện",
                         onClick = { vm.analyzeLink(url) },
                         enabled = validUrl,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Icon(ReaderIcons.Ai, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Mở truyện", style = MiuixTheme.textStyles.title4)
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
                 }
             }
         }
@@ -1344,11 +1230,6 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (!e.importing) {
-                    IconButton(onClick = vm::clearEpubImport) {
-                        Icon(ReaderIcons.Close1, "Đóng")
-                    }
                 }
             }
             Spacer(Modifier.height(18.dp))

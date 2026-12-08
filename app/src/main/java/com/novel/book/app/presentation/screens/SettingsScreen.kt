@@ -1004,13 +1004,6 @@ internal fun SettingsStatusToastEffect(
     }
 }
 
-@Composable
-internal fun SettingsSheetCloseButton(onClose: () -> Unit) {
-    IconButton(onClick = onClose) {
-        Icon(ReaderIcons.Close1, contentDescription = "Đóng")
-    }
-}
-
 internal fun formatByteSize(bytes: Long): String {
     if (bytes <= 0L) return "0 MB"
     val kb = bytes / 1024.0

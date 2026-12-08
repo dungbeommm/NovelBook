@@ -314,7 +314,6 @@ internal fun NovelBookImportExtensionSheet(
         show = true,
         insideMargin = DpSize.Zero,
         title = "Nhập tiện ích mở rộng",
-        endAction = { SettingsSheetCloseButton(onDismiss) },
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -1600,9 +1599,6 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                IconButton(onClick = { vm.closeNovelBookExplore() }) {
-                    Icon(ReaderIcons.Close1, "Đóng")
                 }
             }
 

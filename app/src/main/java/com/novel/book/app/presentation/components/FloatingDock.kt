@@ -193,7 +193,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 corner = 6.dp,
                 sizeHintPx = 128,
             )
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).onGloballyPositioned { reveal?.dockLabels = it.readerBounds() }) {
                 Text(
                     story.title,
                     style = MiuixTheme.textStyles.body1,

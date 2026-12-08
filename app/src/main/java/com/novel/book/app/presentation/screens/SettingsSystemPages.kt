@@ -1040,7 +1040,6 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
             show = true,
             insideMargin = DpSize.Zero,
             title = "Bản sao lưu cục bộ",
-            endAction = { SettingsSheetCloseButton { restoreSheetOpen = false } },
             onDismissRequest = { restoreSheetOpen = false },
         ) {
             Column(
@@ -1284,7 +1283,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 "dns" -> "DNS tích hợp"
                 else -> null
             },
-            endAction = { SettingsSheetCloseButton { activeSheet = null } },
         ) {
             Column(
                 modifier = Modifier

@@ -60,7 +60,10 @@ internal fun ReaderScaffold(
                         minHeight = 54.dp,
                         backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
                     ) {
-                        Icon(ReaderIcons.Search, "Tìm kiếm")
+                        Icon(
+                            if (ui.currentTab == Tab.SEARCH) ReaderIcons.Close1 else ReaderIcons.Search,
+                            if (ui.currentTab == Tab.SEARCH) "Thoát tìm kiếm" else "Tìm kiếm",
+                        )
                     }
                 }
             }

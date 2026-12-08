@@ -506,7 +506,6 @@ internal fun SettingsReaderVoicePage(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Nguồn đọc khả dụng",
-            endAction = { SettingsSheetCloseButton { sourcesSheetOpen = false } },
             onDismissRequest = { sourcesSheetOpen = false },
         ) {
             Column(

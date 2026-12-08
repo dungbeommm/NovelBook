@@ -73,6 +73,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.R
@@ -159,12 +163,19 @@ internal fun rememberPlayerBackdrop(story: Story): Brush {
 }
 
 @Composable
-internal fun PlayerScreen(vm: PlayerViewModel, ui: UiState, dockArtwork: Modifier = Modifier) {
+internal fun PlayerScreen(
+    vm: PlayerViewModel,
+    ui: UiState,
+    dockArtwork: Modifier,
+    dockLabels: Modifier,
+    dockPlatter: Modifier,
+) {
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
+            .pullDownPlayer(vm, ui.isPlayerOpen && ui.sheet == null)
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -182,17 +193,83 @@ internal fun PlayerScreen(vm: PlayerViewModel, ui: UiState, dockArtwork: Modifie
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight(), dockArtwork)
+                    PlayerModeTransition(
+                        vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight(),
+                        dockArtwork, dockLabels, dockPlatter,
+                    )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         ImmersivePlayerControls(vm, ui, lyrics, compact = true)
                     }
                 }
             } else {
-                PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(), dockArtwork)
+                PlayerModeTransition(
+                    vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
+                    dockArtwork, dockLabels, dockPlatter,
+                )
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
         }
     }
+}
+
+@Composable
+private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modifier {
+    val reveal = LocalPlayerReveal.current
+    val threshold = with(LocalDensity.current) { 42.dp.toPx() }
+    val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
+    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
+    var distance by remember { mutableFloatStateOf(0f) }
+
+    fun move(delta: Float): Float {
+        val previous = distance
+        distance = (previous + delta).coerceAtLeast(0f)
+        if (distance > 0f && reveal != null) {
+            reveal.fromDock = reveal.dockBounds != null
+            reveal.draggingClosed = true
+            reveal.dragDistance = distance
+            reveal.released = false
+            reveal.dragging = true
+        } else if (reveal?.draggingClosed == true && reveal.dragging) {
+            reveal.dragDistance = 0f
+        }
+        return distance - previous
+    }
+
+    fun finish(velocity: Float) {
+        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) vm.closePlayer()
+        if (reveal?.draggingClosed == true && reveal.dragging) {
+            reveal.released = true
+            reveal.dragging = false
+        }
+        distance = 0f
+    }
+
+    val scrollConnection = remember(vm, reveal, enabled, threshold, flickDistance, flickSpeed) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
+                    Offset(0f, move(available.y))
+                } else Offset.Zero
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (enabled && source == NestedScrollSource.UserInput && available.y > 0f) {
+                    Offset(0f, move(available.y))
+                } else Offset.Zero
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (reveal?.draggingClosed != true || !reveal.dragging) return Velocity.Zero
+                finish(available.y)
+                return Velocity(0f, available.y)
+            }
+        }
+    }
+
+    return nestedScroll(scrollConnection).draggable(
+        state = rememberDraggableState { move(it) },
+        orientation = Orientation.Vertical,
+        enabled = enabled,
+        onDragStopped = { finish(it) },
+    )
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -204,9 +281,11 @@ private fun PlayerModeTransition(
     lyrics: Boolean,
     modifier: Modifier,
     dockArtwork: Modifier,
+    dockLabels: Modifier,
+    dockPlatter: Modifier,
 ) {
     if (!ui.smoothAnimations) {
-        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork)
+        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter)
         return
     }
 
@@ -230,7 +309,7 @@ private fun PlayerModeTransition(
                     animatedVisibilityScope = visibility,
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 )
-                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title)
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter)
             }
         }
     }
@@ -243,42 +322,13 @@ private fun PlayerModeContent(
     story: Story,
     lyrics: Boolean,
     modifier: Modifier,
-    sharedArtwork: Modifier = Modifier,
-    sharedTitle: Modifier = Modifier,
+    sharedArtwork: Modifier,
+    sharedTitle: Modifier,
+    platterModifier: Modifier,
 ) {
-    val reveal = LocalPlayerReveal.current
-    val threshold = with(LocalDensity.current) { 36.dp.toPx() }
-    var dragDistance by remember { mutableFloatStateOf(0f) }
     Column(modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth()
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        dragDistance = (dragDistance + delta).coerceAtLeast(0f)
-                        if (reveal?.draggingClosed == true) reveal.dragDistance = dragDistance
-                    },
-                    orientation = Orientation.Vertical,
-                    enabled = ui.isPlayerOpen,
-                    onDragStarted = {
-                        dragDistance = 0f
-                        if (reveal != null && reveal.dockBounds != null) {
-                            reveal.fromDock = true
-                            reveal.dragDistance = 0f
-                            reveal.draggingClosed = true
-                            reveal.released = false
-                            reveal.dragging = true
-                        }
-                    },
-                    onDragStopped = {
-                        if (dragDistance > threshold) vm.closePlayer()
-                        if (reveal?.dragging == true) {
-                            reveal.released = true
-                            reveal.dragging = false
-                        }
-                        dragDistance = 0f
-                    },
-                )
-                .padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -328,6 +378,7 @@ private fun PlayerModeContent(
                             story = story,
                             isRotating = ui.isPlaying && ui.smoothAnimations,
                             sharedArtwork = sharedArtwork,
+                            platterModifier = platterModifier,
                             modifier = Modifier.size(artWidth).clickable(onClick = vm::togglePlay),
                         )
                     } else {
@@ -357,14 +408,14 @@ private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+            story.title,
             style = MiuixTheme.textStyles.title3,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            story.title,
+            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
             style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
@@ -597,27 +648,34 @@ private fun rememberVinylRotationAngle(
 private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
 
 @Composable
+internal fun VinylPlatter(modifier: Modifier) {
+    val colors = MiuixTheme.colorScheme
+    Canvas(
+        modifier
+            .shadow(14.dp, CircleShape)
+            .background(Color(0xFF151519), CircleShape),
+    ) {
+        val radius = size.minDimension / 2f
+        val groove = Stroke(width = 1.dp.toPx())
+        VINYL_GROOVE_FACTORS.forEach { factor ->
+            drawCircle(Color.White.copy(alpha = 0.09f), radius = radius * factor, style = groove)
+        }
+        drawCircle(colors.primary.copy(alpha = 0.24f), radius = radius * 0.69f, style = groove)
+    }
+}
+
+@Composable
 private fun VinylDiscArtwork(
     story: Story,
     isRotating: Boolean,
     sharedArtwork: Modifier,
+    platterModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
     val angle = rememberVinylRotationAngle(isRotating)
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(
-            Modifier.fillMaxSize()
-                .shadow(14.dp, CircleShape)
-                .background(Color(0xFF151519), CircleShape),
-        ) {
-            val radius = size.minDimension / 2f
-            val groove = Stroke(width = 1.dp.toPx())
-            VINYL_GROOVE_FACTORS.forEach { factor ->
-                drawCircle(Color.White.copy(alpha = 0.09f), radius = radius * factor, style = groove)
-            }
-            drawCircle(colors.primary.copy(alpha = 0.24f), radius = radius * 0.69f, style = groove)
-        }
+        VinylPlatter(Modifier.fillMaxSize().then(platterModifier))
 
         CoverArt(
             colorHex = story.color,
@@ -635,7 +693,7 @@ private fun VinylDiscArtwork(
             shape = CircleShape,
         )
         Box(
-            Modifier.size(14.dp)
+            Modifier.size(14.dp).then(platterModifier)
                 .background(colors.surface, CircleShape)
                 .padding(3.dp)
                 .background(Color(0xFF151519), CircleShape),

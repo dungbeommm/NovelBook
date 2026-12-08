@@ -886,7 +886,6 @@ internal fun SettingsAccountPage(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Thêm phiên đăng nhập web",
-            endAction = { SettingsSheetCloseButton { addWebOpen = false } },
             onDismissRequest = { addWebOpen = false },
         ) {
             Column(

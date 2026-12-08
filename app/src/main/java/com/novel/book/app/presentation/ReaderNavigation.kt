@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,10 +49,15 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.lerp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.model.PlayerLayoutStyle
+import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
@@ -64,12 +72,14 @@ import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
+import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
@@ -87,6 +97,7 @@ internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { 
 internal class PlayerRevealState {
     var dockBounds by mutableStateOf<Rect?>(null)
     var dockCover by mutableStateOf<Rect?>(null)
+    var dockLabels by mutableStateOf<Rect?>(null)
     var dragDistance by mutableFloatStateOf(0f)
     var dragging by mutableStateOf(false)
     var draggingClosed by mutableStateOf(false)
@@ -248,6 +259,7 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
     val density = LocalDensity.current
     var viewport by remember { mutableStateOf<Rect?>(null) }
     var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
+    var fullLabels by remember(story?.id) { mutableStateOf<Rect?>(null) }
     val host = viewport
     val dock = reveal.dockBounds
     val frame = if (host != null && dock != null && reveal.fromDock) {
@@ -291,14 +303,19 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                 Modifier.graphicsLayer { translationY = (1f - progress) * travel }
             }
 
-            val miniCover = reveal.dockCover?.takeIf { dock != null && dock.contains(it.center) }
-            val hero = if (morphing && miniCover != null && host != null) {
-                val destination = fullCover ?: miniCover
-                val rect = interpolateBounds(miniCover, destination, progress)
-                Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
-            } else null
+            fun morphBounds(source: Rect?, destination: Rect?): Rect? {
+                if (!morphing || source == null || host == null || dock?.contains(source.center) != true) return null
+                val rect = interpolateBounds(source, destination ?: source, progress)
+                return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
+            }
+            val hero = morphBounds(reveal.dockCover, fullCover)
+            val labels = morphBounds(reveal.dockLabels, fullLabels)
+            val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+            val vinyl = !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
-            val fullCoverAlpha = if (hero != null) ((progress - 0.76f) / 0.24f).coerceIn(0f, 1f) else 1f
+            val handoff = ((progress - 0.78f) / 0.22f).coerceIn(0f, 1f)
+            val fullCoverAlpha = if (hero != null) handoff else 1f
+            val fullLabelAlpha = if (labels != null) handoff else 1f
 
             Box(
                 Modifier.fillMaxSize()
@@ -312,10 +329,32 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                         ui,
                         Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
                             .graphicsLayer { alpha = fullCoverAlpha },
+                        Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
+                            .graphicsLayer { alpha = fullLabelAlpha },
+                        Modifier.graphicsLayer { alpha = fullCoverAlpha },
                     )
                 }
                 if (hero != null) {
-                    val corner = (6f + 16f * progress).dp
+                    val vinylFraction = ((progress - 0.12f) / 0.78f).coerceIn(0f, 1f)
+                    val corner = if (vinyl) {
+                        val radius = with(density) { minOf(hero.width, hero.height).toDp() } / 2f
+                        6.dp + (radius - 6.dp) * vinylFraction
+                    } else {
+                        (6f + (if (lyrics) 6f else 18f) * progress).dp
+                    }
+                    if (vinyl) {
+                        val diameter = hero.width * (1f + (1f / 0.67f - 1f) * vinylFraction)
+                        VinylPlatter(
+                            Modifier.offset {
+                                IntOffset(
+                                    (hero.center.x - diameter / 2f).roundToInt(),
+                                    (hero.center.y - diameter / 2f).roundToInt(),
+                                )
+                            }
+                                .size(with(density) { diameter.toDp() })
+                                .graphicsLayer { alpha = vinylFraction * (1f - handoff) },
+                        )
+                    }
                     CoverArt(
                         story,
                         modifier = Modifier
@@ -325,6 +364,32 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                         corner = corner,
                         sizeHintPx = 640,
                     )
+                }
+                if (labels != null) {
+                    val typography = MiuixTheme.textStyles
+                    Column(
+                        Modifier.offset { IntOffset(labels.left.roundToInt(), labels.top.roundToInt()) }
+                            .width(with(density) { labels.width.toDp() })
+                            .graphicsLayer { alpha = 1f - fullLabelAlpha }
+                            .clearAndSetSemantics {},
+                        verticalArrangement = Arrangement.spacedBy((3f * progress).dp),
+                    ) {
+                        Text(
+                            story.title,
+                            style = lerp(typography.body1, typography.title3, progress),
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = if (progress < 0.78f) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                            style = lerp(typography.footnote2, typography.body2, progress),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

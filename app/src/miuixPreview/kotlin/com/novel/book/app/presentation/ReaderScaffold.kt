@@ -90,8 +90,8 @@ internal fun ReaderScaffold(
                             material = dockMaterial,
                         ) {
                             Icon(
-                                ReaderIcons.Search,
-                                contentDescription = if (searchOpen) "Đóng tìm kiếm" else "Tìm kiếm",
+                                if (searchOpen) ReaderIcons.Close1 else ReaderIcons.Search,
+                                contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
                                 tint = if (searchOpen) colors.primary else colors.onSurface,
                             )
                         }

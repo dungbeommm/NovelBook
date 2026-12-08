@@ -267,7 +267,6 @@ internal fun rememberGoogleAccountFlow(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Tài khoản Google",
-            endAction = { SettingsSheetCloseButton { showAccountSheet = false } },
             onDismissRequest = { showAccountSheet = false },
         ) {
             Column(
