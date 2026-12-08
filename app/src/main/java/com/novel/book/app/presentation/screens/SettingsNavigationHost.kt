@@ -2,6 +2,7 @@ package com.novel.book.app.presentation.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -10,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.presentation.motion.applyReaderBackPose
@@ -79,6 +82,21 @@ internal fun SettingsNavigationHost(
         }
     }
     val owner = LocalNavigationEventDispatcherOwner.current
+    val navOwner = remember(owner) {
+        object : NavigationEventDispatcherOwner {
+            override val navigationEventDispatcher = (
+                owner?.let { NavigationEventDispatcher(it.navigationEventDispatcher) }
+                    ?: NavigationEventDispatcher()
+                ).also { it.isEnabled = false }
+        }
+    }
+    val navDispatcher = navOwner.navigationEventDispatcher
+    SideEffect {
+        navDispatcher.isEnabled = backEnabled && previewStyle != BackPreviewStyle.OFF
+    }
+    DisposableEffect(navDispatcher) {
+        onDispose { navDispatcher.dispose() }
+    }
     val currentContent = rememberUpdatedState(content)
     val aosp = previewStyle == BackPreviewStyle.AOSP
     val transition = when {
@@ -87,7 +105,7 @@ internal fun SettingsNavigationHost(
         else -> NavTransitions.MiuixDefault
     }
     CompositionLocalProvider(
-        LocalNavigationEventDispatcherOwner provides owner.takeIf { backEnabled && previewStyle != BackPreviewStyle.OFF },
+        LocalNavigationEventDispatcherOwner provides navOwner,
     ) {
         NavDisplay(
             backStack = stack,
@@ -108,7 +126,7 @@ internal fun SettingsNavigationHost(
             ),
         ) {
             entry<SettingsPageKey> { page ->
-                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides (owner ?: navOwner)) {
                     currentContent.value(page.route)
                 }
             }
