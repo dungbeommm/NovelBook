@@ -47,6 +47,9 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 internal val LocalPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
@@ -55,6 +58,7 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { nu
 
 @Composable
 internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+    val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surface)
@@ -65,7 +69,7 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalPageMenus provides menus) {
         val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
         Box(Modifier.fillMaxSize()) {
-            content(scene.clipToBounds())
+            content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
     }

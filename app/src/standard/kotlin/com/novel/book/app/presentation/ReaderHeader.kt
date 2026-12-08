@@ -19,10 +19,15 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 @Composable
 internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
-    content(Modifier.background(MiuixTheme.colorScheme.surface))
+    val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
+    val scene = Modifier.background(MiuixTheme.colorScheme.surface)
+    content(if (scrollFeedback) scene.scrollEndHaptic() else scene)
 }
 
 @Composable

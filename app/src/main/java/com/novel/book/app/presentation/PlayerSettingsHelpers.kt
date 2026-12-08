@@ -424,6 +424,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("voice", st.selectedVoice)
                 .put("playerBlur", st.playerBlur)
                 .put("appBlur", st.appBlur)
+                .put("miuixAppearance", st.miuixAppearance.toJson())
                 .put("volume", st.playerVolume)
                 .put("pitch", st.pitch)
                 .put("speed", st.speed)
@@ -749,6 +750,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             showCoverProgress = true,
             smoothAnimations = true,
             backPreviewStyle = BackPreviewStyle.MIUIX,
+            miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,

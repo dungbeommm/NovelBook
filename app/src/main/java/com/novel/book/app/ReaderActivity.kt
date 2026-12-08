@@ -100,6 +100,7 @@ class ReaderActivity : ComponentActivity() {
                     coverRadius = ui.coverRadius,
                     smoothAnimations = ui.smoothAnimations,
                     appBlurDp = ui.appBlur,
+                    appearance = ui.miuixAppearance,
                 ) {
                     CompositionLocalProvider(
                         LocalHapticConfig provides HapticConfig(

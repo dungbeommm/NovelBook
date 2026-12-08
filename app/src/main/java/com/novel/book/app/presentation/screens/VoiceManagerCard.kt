@@ -330,6 +330,8 @@ fun VoiceManagerPage(
                 }
                 TextButton(
                         text = if (selected) "Đóng" else "Xóa gói",
+                        colors = if (selected) ButtonDefaults.textButtonColorsPrimary() else
+                            ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
                         onClick = {
                             if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
                             deleteModelId = null

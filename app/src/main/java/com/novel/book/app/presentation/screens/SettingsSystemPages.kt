@@ -1827,7 +1827,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
                             confirmReset = false
                             vm.resetReadingPreferencesToDefault()
                         },
-                        colors = ButtonDefaults.textButtonColors(textColor = cs.error),
+                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
                     )
             }
         }

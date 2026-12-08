@@ -22,6 +22,7 @@ internal fun GraphicsLayerScope.applyReaderBackPose(
     touchDeltaY: Float,
     covered: Boolean = false,
     settled: Float = 0f,
+    cornerClip: Boolean = true,
 ) {
     val travel = progress.coerceIn(0f, 1f)
     val direction = if (rtl) -1f else 1f
@@ -60,8 +61,10 @@ internal fun GraphicsLayerScope.applyReaderBackPose(
             val maxShift = (size.height * (1f - scaleY) / 2f - margin).coerceAtLeast(0f)
             translationY = maxShift * damped * touchDeltaY.sign
             if (!covered) {
-                shape = RoundedCornerShape(32.dp * curved * (1f - settled))
-                clip = true
+                if (cornerClip) {
+                    shape = RoundedCornerShape(32.dp * curved * (1f - settled))
+                    clip = true
+                }
                 alpha = (1f - settled * 4f).coerceAtLeast(0f)
             }
         }

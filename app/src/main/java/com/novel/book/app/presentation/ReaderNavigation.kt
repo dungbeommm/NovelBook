@@ -67,6 +67,7 @@ import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.horizontalPageSwipe
+import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
@@ -195,6 +196,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
             applyReaderBackPose(
                 ui.backPreviewStyle, fraction, previewRtl, previewFromRight, previewDeltaY,
                 settled = backSettle.value,
+                cornerClip = ui.miuixAppearance.cornerClip,
             )
         }
         if (completedPreview == layer) alpha = 0f
@@ -217,7 +219,13 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
             enter = Motion.storyDetailEnter(ui.smoothAnimations, ui.uiStyle),
             exit = Motion.storyDetailExit(ui.smoothAnimations, ui.uiStyle),
         ) {
-            Box(Modifier.fillMaxSize().then(previewModifier(BackPreviewTarget.DETAIL))) {
+            Box(
+                Modifier.fillMaxSize().then(previewModifier(BackPreviewTarget.DETAIL))
+                    .readerSwipeBack(
+                        enabled = ui.storyDetail.isOpen && ui.miuixAppearance.swipeBack && !ui.pasteOpen,
+                        onBack = vm::closeStoryDetail,
+                    ),
+            ) {
                 StoryDetailScreen(vm, ui)
             }
         }
@@ -275,7 +283,8 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
             modifier = Modifier.fillMaxSize().then(
                 if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
             ).horizontalPageSwipe(
-                enabled = tabIndex >= 0 && !ui.isPlayerOpen && ui.sheet == null &&
+                lockCrossAxis = ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS,
+                enabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen && ui.sheet == null &&
                     !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null,
                 canStart = { delta ->
                     val next = if (delta * searchDirection < 0f) tabIndex + 1 else tabIndex - 1

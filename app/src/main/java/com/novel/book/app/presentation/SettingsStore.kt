@@ -25,6 +25,7 @@ import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import kotlinx.coroutines.flow.first
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "nr_md3_v1")
 
@@ -53,6 +54,7 @@ data class PersistedSettings(
     val showCoverProgress: Boolean = true,
     val smoothAnimations: Boolean = true,
     val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
+    val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
@@ -114,6 +116,7 @@ class SettingsStore(private val context: Context) {
         val showCoverProgress = booleanPreferencesKey("showCoverProgress")
         val smoothAnimations = booleanPreferencesKey("smoothAnimations")
         val backPreviewStyle = stringPreferencesKey("backPreviewStyle")
+        val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
@@ -175,6 +178,9 @@ class SettingsStore(private val context: Context) {
             showCoverProgress = p[Keys.showCoverProgress] ?: true,
             smoothAnimations = p[Keys.smoothAnimations] ?: true,
             backPreviewStyle = BackPreviewStyle.fromId(p[Keys.backPreviewStyle]),
+            miuixAppearance = p[Keys.miuixAppearance]?.let { encoded ->
+                runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
+            } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
@@ -228,6 +234,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.showCoverProgress] = s.showCoverProgress
             e[Keys.smoothAnimations] = s.smoothAnimations
             e[Keys.backPreviewStyle] = s.backPreviewStyle.name
+            e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id

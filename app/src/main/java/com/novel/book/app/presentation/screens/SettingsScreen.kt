@@ -346,6 +346,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         SettingsNavigationHost(
             routes = routes,
             previewStyle = ui.backPreviewStyle,
+            appearance = ui.miuixAppearance,
             backEnabled = pageCanGoBack,
             smooth = styleConfig.smoothAnimations,
             background = cs.surface,
@@ -360,6 +361,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                 title = routeTitle(route),
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = navigationActive,
+                expandable = route == null || route == SettingsRoute.APPEARANCE,
                 actions = {
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(
@@ -476,7 +478,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                             vm.resetReadingPreferencesToDefault()
                             rootResetStatus = "Đã dọn dữ liệu đệm và khôi phục cài đặt mặc định"
                         },
-                        colors = ButtonDefaults.textButtonColors(textColor = cs.error),
+                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
                     )
             }
         }
@@ -488,6 +490,7 @@ internal fun SettingsPageFrame(
     title: String,
     onBack: (() -> Unit)?,
     navigationEnabled: Boolean = true,
+    expandable: Boolean = onBack == null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -505,7 +508,7 @@ internal fun SettingsPageFrame(
             topBar = {
                 ReaderTopAppBar(
                     title = title,
-                    expandable = onBack == null,
+                    expandable = expandable,
                     color = surface,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {

@@ -1085,6 +1085,7 @@ private fun NovelBookInstalledExtensionCard(
                     )
                 TextButton(
                         text = "Lưu",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         enabled = !loadingFields,
                         onClick = {
                             onSaveConfig(draft.toMap())
@@ -1117,7 +1118,7 @@ private fun NovelBookInstalledExtensionCard(
                             confirmDelete = false
                             onDelete()
                         },
-                        colors = ButtonDefaults.textButtonColors(textColor = cs.error),
+                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
                     )
             }
         }

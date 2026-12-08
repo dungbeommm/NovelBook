@@ -69,6 +69,7 @@ import com.novel.book.app.model.MONET
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -91,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -121,6 +123,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var seedColor by mutableStateOf(hex(MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
     private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)
+    private var appearance by mutableStateOf(MiuixAppearance())
+    private var appBlur by mutableStateOf(16)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -136,6 +140,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 seedColor = hex(MONET[settings.monetSeed] ?: settings.accentColor)
                 uiStyle = settings.uiStyle
                 amoledDark = settings.amoledDark
+                appearance = settings.miuixAppearance
+                appBlur = settings.appBlur
                 BrowserSession.applyBrowserPreferences(
                     allowJs = settings.browserAllowJs,
                     allowCookies = settings.browserAllowCookies,
@@ -199,8 +205,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 seedColor = seedColor,
                 uiStyle = uiStyle,
                 amoledDark = amoledDark,
+                appearance = appearance,
+                appBlurDp = appBlur,
             ) {
-                ReaderOverlayHost { BrowserScreen() }
+                ReaderOverlayHost(blurEnabled = appBlur > 0) { BrowserScreen() }
             }
         }
     }
@@ -549,6 +557,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 TextButton(
                         text = "Xong",
                         onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
             }
         }

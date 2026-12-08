@@ -103,7 +103,6 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.TransportButton
@@ -193,16 +192,12 @@ internal fun PlayerScreen(
                         ui.isPlaying -> "Đang phát"
                         else -> "Đang tạm dừng"
                     },
-                    modifier = Modifier.padding(horizontal = 48.dp),
                     style = MiuixTheme.textStyles.title4,
                     color = MiuixTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ReaderGlassHeaderButton(onClick = vm::closePlayer, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
-                }
             }
             PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
 

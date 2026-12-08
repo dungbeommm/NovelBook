@@ -306,6 +306,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 showCoverProgress = p.showCoverProgress,
                 smoothAnimations = p.smoothAnimations,
                 backPreviewStyle = p.backPreviewStyle,
+                miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
@@ -3083,6 +3084,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("voice", s.selectedVoice)
                 .put("playerBlur", s.playerBlur)
                 .put("appBlur", s.appBlur)
+                .put("miuixAppearance", s.miuixAppearance.toJson())
                 .put("volume", s.playerVolume)
                 .put("pitch", s.pitch)
                 .put("speed", s.speed)
@@ -3109,6 +3111,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     selectedVoice = safeVoice,
                     playerBlur = (set?.optInt("playerBlur", cur.playerBlur) ?: cur.playerBlur).coerceIn(0, 60),
                     appBlur = (set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur).coerceIn(0, 32),
+                    miuixAppearance = set?.optJSONObject("miuixAppearance")
+                        ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),
