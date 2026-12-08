@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -66,6 +65,7 @@ import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -99,10 +99,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.SearchBarDefaults
-import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -1462,9 +1459,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
 
-    val keyboard = LocalSoftwareKeyboardController.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchFocused by remember { mutableStateOf(false) }
     var showCatalogSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -1542,29 +1537,11 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item("extension_search") {
-                InputField(
+                ReaderSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    onSearch = {
-                        searchFocused = false
-                        keyboard?.hide()
-                    },
-                    expanded = searchFocused,
-                    onExpandedChange = { searchFocused = it },
                     label = "Tìm tiện ích mở rộng",
                     modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            SearchClearButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier.padding(
-                                    start = SearchBarDefaults.TrailingIconStartPadding,
-                                    end = SearchBarDefaults.TrailingIconEndPadding,
-                                ),
-                                contentDescription = "Xoá tìm kiếm",
-                            )
-                        }
-                    },
                 )
             }
             novelbookInstalledExtensionsItems(

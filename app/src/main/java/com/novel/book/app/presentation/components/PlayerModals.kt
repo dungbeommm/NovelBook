@@ -101,12 +101,9 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRow
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -262,42 +259,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
         val filters = ChapterFilter.entries
-        TextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
+        ReaderSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
             label = "Tên hoặc số chương",
-            colors = TextFieldDefaults.textFieldColors(
-                backgroundColor = cs.surfaceContainer,
-                labelColor = cs.onSurfaceVariantSummary,
-            ),
-            useLabelAsPlaceholder = true,
-            singleLine = true,
-            cornerRadius = 28.dp,
-            insideMargin = DpSize(12.dp, 10.dp),
-            textStyle = MiuixTheme.textStyles.body1,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            leadingIcon = {
-                Icon(
-                    ReaderIcons.Search,
-                    null,
-                    Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp),
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.padding(end = 4.dp)) {
-                        Icon(ReaderIcons.Close1, "Xoá tìm kiếm", Modifier.size(18.dp))
-                    }
-                }
-            },
         )
-        TabRow(
+        ReaderFilterTabs(
             tabs = listOf("Tất cả", "Đang nghe", "Đã nghe"),
-            colors = TabRowDefaults.tabRowColors(
-                backgroundColor = Color.Transparent,
-                selectedBackgroundColor = cs.secondaryContainer,
-                selectedContentColor = cs.onSurface,
-            ),
             selectedTabIndex = filters.indexOf(ui.chapterFilter),
             onTabSelected = { vm.setChapterFilter(filters[it]) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

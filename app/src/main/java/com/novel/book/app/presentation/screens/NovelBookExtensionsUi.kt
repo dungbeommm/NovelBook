@@ -68,6 +68,7 @@ import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
@@ -541,39 +542,12 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
             } else {
-                // Thanh tìm kiếm dạng pill mượt mà
-                val filterQuery = novelbook.catalogFilterQuery
                 if (rawItems.size >= 5) {
-                    TextField(
-                        value = filterQuery,
-                        onValueChange = { vm.setNovelBookCatalogFilter(it) },
-                        singleLine = true,
-                        textStyle = MiuixTheme.textStyles.body1,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape),
-                        leadingIcon = {
-                            Icon(
-                                ReaderIcons.Search,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariantSummary,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        },
-                        trailingIcon = if (filterQuery.isNotBlank()) {
-                            {
-                                IconButton(
-                                    onClick = { vm.setNovelBookCatalogFilter("") },
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(ReaderIcons.Close1, "Xoá lọc", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        } else {
-                            null
-                        },
+                    ReaderSearchField(
+                        query = novelbook.catalogFilterQuery,
+                        onQueryChange = vm::setNovelBookCatalogFilter,
                         label = "Tên tiện ích hoặc địa chỉ web",
-                        useLabelAsPlaceholder = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 

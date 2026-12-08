@@ -33,8 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,9 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,6 +70,7 @@ import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -101,7 +98,6 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
@@ -230,7 +226,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         var findOpen by remember { mutableStateOf(false) }
         var findQuery by remember { mutableStateOf("") }
         var desktopMode by remember { mutableStateOf(isDesktopPage()) }
-        val focusManager = LocalFocusManager.current
 
         LaunchedEffect(currentUrl, addressFocused) {
             if (!addressFocused && currentUrl.isNotBlank() && currentUrl != "about:blank") {
@@ -263,60 +258,19 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 iconSize = 23,
                             ) { openBrowserHome() }
 
-                            Surface(
-                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                color = cs.surfaceContainerHigh,
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BrowserIcon(
-                                        icon = ReaderIcons.Tune,
-                                        description = "Điều khiển trang",
-                                        tint = cs.onSurface,
-                                        size = 24,
-                                    )
-                                    Spacer(Modifier.size(10.dp))
-                                    BasicTextField(
-                                        value = addressDraft,
-                                        onValueChange = { addressDraft = it },
-                                        modifier = Modifier.weight(1f).onFocusChanged {
-                                            addressFocused = it.isFocused
-                                        },
-                                        singleLine = true,
-                                        textStyle = MiuixTheme.textStyles.main.copy(
-                                            color = cs.onSurface,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        cursorBrush = SolidColor(cs.primary),
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Uri,
-                                            imeAction = ImeAction.Go,
-                                        ),
-                                        keyboardActions = KeyboardActions(onGo = {
-                                            openUrl(addressDraft.trim())
-                                            focusManager.clearFocus()
-                                            addressFocused = false
-                                        }),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (addressDraft.isBlank()) {
-                                                    Text(
-                                                        "Tìm kiếm hoặc nhập địa chỉ",
-                                                        color = cs.onSurfaceVariantSummary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        style = MiuixTheme.textStyles.main,
-                                                    )
-                                                }
-                                                inner()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
+                            ReaderSearchField(
+                                query = addressDraft,
+                                onQueryChange = { addressDraft = it },
+                                label = "Tìm kiếm hoặc nhập địa chỉ",
+                                modifier = Modifier.weight(1f).onFocusChanged {
+                                    addressFocused = it.isFocused
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                onSearch = { openUrl(it.trim()) },
+                            )
 
                             BrowserMenu(
                                 expanded = menuOpen,
@@ -562,35 +516,32 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             onDismissRequest = onDismiss,
         ) {
             Column {
-                    TextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            findOnPage(query)
-                            findNextOnPage(true)
-                        }),
-                        label = "Nhập từ cần tìm",
-                        useLabelAsPlaceholder = true,
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    label = "Nhập từ cần tìm",
+                    modifier = Modifier.fillMaxWidth(),
+                    onSearch = {
+                        findOnPage(it)
+                        findNextOnPage(true)
+                    },
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        text = "Trước",
+                        onClick = onPrevious,
+                        enabled = query.isNotBlank(),
                     )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            text = "Trước",
-                            onClick = onPrevious,
-                            enabled = query.isNotBlank(),
-                        )
-                        TextButton(
-                            text = "Sau",
-                            onClick = onNext,
-                            enabled = query.isNotBlank(),
-                        )
-                    }
+                    TextButton(
+                        text = "Sau",
+                        onClick = onNext,
+                        enabled = query.isNotBlank(),
+                    )
                 }
+            }
             Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

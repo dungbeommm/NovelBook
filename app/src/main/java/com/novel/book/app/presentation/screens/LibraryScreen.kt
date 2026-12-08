@@ -59,6 +59,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
@@ -78,7 +79,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderAnchoredPopup
@@ -124,7 +124,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         }
                     },
                     bottomContent = {
-                        TabRow(
+                        ReaderFilterTabs(
                             tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
                             selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                             onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },

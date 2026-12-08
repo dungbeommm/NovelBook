@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
@@ -79,6 +78,8 @@ import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
@@ -107,10 +108,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -499,7 +498,7 @@ fun StoryDetailScreen(
                                         )
                                     }
 
-                                    TabRowWithContour(
+                                    ReaderFilterTabs(
                                         tabs = availableTabs.map { (tab, label) ->
                                             if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) "$label ($totalCount)" else label
                                         },
@@ -765,29 +764,11 @@ fun StoryDetailScreen(
 
                                 if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
                                     Spacer(Modifier.height(10.dp))
-                                    TextField(
-                                        value = detail.chapterSearchQuery,
-                                        onValueChange = vm::setDetailChapterSearch,
-                                        leadingIcon = {
-                                            Icon(ReaderIcons.Search, null, Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp))
-                                        },
-                                        trailingIcon = {
-                                            if (detail.chapterSearchQuery.isNotEmpty()) {
-                                                IconButton(
-                                                    onClick = { vm.setDetailChapterSearch("") },
-                                                    modifier = Modifier.padding(end = 4.dp),
-                                                ) {
-                                                    Icon(ReaderIcons.Close1, "Xoá tìm kiếm", Modifier.size(18.dp))
-                                                }
-                                            }
-                                        },
-                                        singleLine = true,
+                                    ReaderSearchField(
+                                        query = detail.chapterSearchQuery,
+                                        onQueryChange = vm::setDetailChapterSearch,
+                                        label = "Tên hoặc số chương",
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = "Tìm theo tên hoặc số chương",
-                                        cornerRadius = 28.dp,
-                                        insideMargin = DpSize(12.dp, 10.dp),
-                                        textStyle = MiuixTheme.textStyles.body1,
-                                        useLabelAsPlaceholder = true,
                                     )
                                 }
                             }

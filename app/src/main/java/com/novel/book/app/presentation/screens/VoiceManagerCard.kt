@@ -40,6 +40,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -55,7 +56,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -169,30 +169,11 @@ fun VoiceManagerPage(
     ) {
         item("search_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    cornerRadius = 24.dp,
-                    insideMargin = DpSize(12.dp, 10.dp),
-                    textStyle = MiuixTheme.textStyles.body1,
-                    leadingIcon = {
-                        Icon(
-                            ReaderIcons.Search, null,
-                            Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp),
-                            tint = cs.onSurfaceVariantSummary,
-                        )
-                    },
-                    trailingIcon = if (query.isEmpty()) null else {
-                        {
-                            IconButton(onClick = { query = "" }, modifier = Modifier.padding(end = 4.dp)) {
-                                Icon(ReaderIcons.Close1, "Xóa tìm kiếm", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
                     label = "Tìm giọng đọc",
-                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
                     Modifier.fillMaxWidth(),

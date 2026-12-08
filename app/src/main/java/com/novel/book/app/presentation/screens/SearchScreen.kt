@@ -16,14 +16,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,20 +38,18 @@ import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SearchBarDefaults
-import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -63,6 +59,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val scrollBehavior = MiuixScrollBehavior()
     val query = ui.searchQuery
     val isLink = vm.isLinkQuery(query)
@@ -77,11 +74,10 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val error = if (isBrowsing) explore.error else ui.webError
     val nextPage = if (isBrowsing) explore.nextPage else ui.webSearchNextPage
     val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
-    var fieldExpanded by remember { mutableStateOf(false) }
 
     fun submitSearch(value: String) {
         if (value.isBlank()) return
-        fieldExpanded = false
+        focusManager.clearFocus()
         keyboard?.hide()
         if (vm.isLinkQuery(value)) vm.analyzeFromSearch(value) else vm.searchWeb(value)
     }
@@ -125,26 +121,12 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            InputField(
+                            ReaderSearchField(
                                 query = query,
                                 onQueryChange = vm::setSearchQuery,
                                 onSearch = ::submitSearch,
-                                expanded = fieldExpanded,
-                                onExpandedChange = { fieldExpanded = it },
                                 label = "Tên truyện, tác giả hoặc liên kết",
                                 modifier = Modifier.weight(1f),
-                                trailingIcon = {
-                                    if (query.isNotBlank()) {
-                                        SearchClearButton(
-                                            onClick = { vm.setSearchQuery("") },
-                                            modifier = Modifier.padding(
-                                                start = SearchBarDefaults.TrailingIconStartPadding,
-                                                end = SearchBarDefaults.TrailingIconEndPadding,
-                                            ),
-                                            contentDescription = "Xoá tìm kiếm",
-                                        )
-                                    }
-                                },
                             )
                             if (query.isNotBlank()) {
                                 TextButton(text = "Tìm", onClick = { submitSearch(query) })
@@ -270,7 +252,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
 
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         if (showExplore && showGroups) {
-            TabRowWithContour(
+            ReaderFilterTabs(
                 tabs = listOf("Khám phá", "Thể loại"),
                 selectedTabIndex = if (explore.showGenres) 1 else 0,
                 onTabSelected = { vm.switchSearchExploreSection(it == 1) },
