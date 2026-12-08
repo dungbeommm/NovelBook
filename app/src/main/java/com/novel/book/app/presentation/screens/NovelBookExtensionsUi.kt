@@ -70,6 +70,7 @@ import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
@@ -311,29 +312,31 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 }
 
 @Composable
-internal fun NovelBookImportExtensionSheet(
+internal fun NovelBookImportExtensionDialog(
     vm: PlayerViewModel,
     ui: UiState,
     show: Boolean,
     onDismiss: () -> Unit,
 ) {
-    ReaderBottomSheet(
+    ReaderDialog(
         show = show,
-        insideMargin = DpSize.Zero,
         title = "Nhập tiện ích mở rộng",
-        sheetMaxWidth = 440.dp,
-        translucent = true,
         onDismissRequest = onDismiss,
     ) {
-        NovelBookImporterForm(
-            vm = vm,
-            ui = ui,
-            modifier = Modifier.fillMaxWidth()
-                .imePadding()
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NovelBookImporterForm(vm, ui)
+            TextButton(
+                text = "Đóng",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 44.dp,
+                insideMargin = PaddingValues(vertical = 8.dp),
+            )
+        }
     }
 }
 
@@ -454,11 +457,9 @@ internal fun NovelBookCatalogDownloadSheet(
                     color = cs.onSurfaceVariantSummary,
                 )
                 if (activeRepo != null) {
-                    IconButton(
+                    ReaderGlassHeaderButton(
                         onClick = { vm.refreshNovelBookRepo(activeRepo.url) },
                         enabled = !repoBusy,
-                        minHeight = 44.dp,
-                        minWidth = 44.dp,
                     ) {
                         if (repoBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
@@ -467,14 +468,10 @@ internal fun NovelBookCatalogDownloadSheet(
                         }
                     }
                 }
-                IconButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenImport()
-                    },
-                    minHeight = 44.dp,
-                    minWidth = 44.dp,
-                ) {
+                ReaderGlassHeaderButton(onClick = {
+                    onDismiss()
+                    onOpenImport()
+                }) {
                     Icon(ReaderIcons.Link, "Nhập tiện ích thủ công", Modifier.size(21.dp))
                 }
             }

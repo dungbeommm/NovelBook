@@ -133,14 +133,12 @@ internal fun ReaderBottomSheet(
     startAction: @Composable (() -> Unit)? = null,
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
-    sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
-    translucent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val surface = readerSheetBackground()
     val baseMaterial = GlassMaterials.dialogGlass(surface.luminance() < 0.5f)
-    val material = remember(baseMaterial, surface, translucent) {
-        if (translucent) baseMaterial else baseMaterial.copy(
+    val material = remember(baseMaterial, surface) {
+        baseMaterial.copy(
             third = GlassColorLayer(surface.copy(alpha = 0.94f), GlassColorBlendMode.SrcOver),
         )
     }
@@ -152,7 +150,6 @@ internal fun ReaderBottomSheet(
         backdrop = LocalOverlayBackdrop.current,
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-        sheetMaxWidth = sheetMaxWidth,
         containerColor = surface,
         material = material,
     ) { content() }

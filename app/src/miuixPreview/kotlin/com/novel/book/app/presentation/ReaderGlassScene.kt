@@ -81,10 +81,11 @@ internal fun Modifier.readerGlassPanel(
 internal fun ReaderGlassHeaderButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     GlassIconButton(
         onClick = { if (enabled) onClick() },
-        modifier = if (enabled) Modifier else Modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
+        modifier = if (enabled) modifier else modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
     ) { content() }
 }

@@ -103,6 +103,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.TransportButton
@@ -199,7 +200,7 @@ internal fun PlayerScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                MiuixIconButton(onClick = vm::closePlayer, modifier = Modifier.align(Alignment.CenterEnd).size(44.dp)) {
+                ReaderGlassHeaderButton(onClick = vm::closePlayer, modifier = Modifier.align(Alignment.CenterEnd)) {
                     MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
                 }
             }

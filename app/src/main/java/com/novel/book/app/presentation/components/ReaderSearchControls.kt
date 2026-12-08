@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -112,13 +110,17 @@ internal fun ReaderFilterTabs(
     glass: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
-    val accentLuminance = colors.primary.luminance()
-    val labelLuminance = colors.onPrimary.compositeOver(colors.primary).luminance()
-    val contrast = (maxOf(accentLuminance, labelLuminance) + 0.05f) /
-        (minOf(accentLuminance, labelLuminance) + 0.05f)
-    val selectedText = when {
-        contrast >= 4.5f -> colors.onPrimary
-        accentLuminance >= 0.179f -> Color.Black
+    val dark = colors.background.luminance() < 0.5f
+    val dynamic = MiuixTheme.isDynamicColor
+    val indicatorTint = when {
+        dynamic -> colors.primary
+        dark -> Color.White
+        else -> Color.Black
+    }
+    val trackColor = when {
+        dark -> (if (dynamic) colors.onSurface else Color.White).copy(alpha = 0.133f)
+            .compositeOver(colors.surface)
+        dynamic -> colors.surfaceContainer
         else -> Color.White
     }
 
@@ -126,14 +128,14 @@ internal fun ReaderFilterTabs(
         tabs = tabs,
         selectedTabIndex = selectedTabIndex,
         onTabSelected = onTabSelected,
-        modifier = if (glass) modifier.readerGlassPanel(15.dp) else modifier.clip(RoundedCornerShape(15.dp)),
-        cornerRadius = 10.dp,
+        modifier = if (glass) modifier.readerGlassPanel(20.dp, fill = trackColor) else modifier,
+        height = 40.dp,
+        cornerRadius = 15.dp,
         colors = TabRowDefaults.tabRowColors(
-            backgroundColor = if (glass) Color.Transparent else
-                colors.onBackground.copy(alpha = 0.08f).compositeOver(colors.background),
-            contentColor = colors.onBackground,
-            selectedBackgroundColor = colors.primary,
-            selectedContentColor = selectedText,
+            backgroundColor = if (glass) Color.Transparent else trackColor,
+            contentColor = colors.onSurface,
+            selectedBackgroundColor = indicatorTint.copy(alpha = if (dark) 0.133f else 0.06f),
+            selectedContentColor = colors.onSurface,
         ),
     )
 }

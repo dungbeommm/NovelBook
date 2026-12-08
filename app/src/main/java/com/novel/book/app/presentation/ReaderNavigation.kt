@@ -67,7 +67,7 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
-import com.novel.book.app.presentation.components.PasteSheetModal
+import com.novel.book.app.presentation.components.PasteLinkDialog
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.applyReaderBackPose
@@ -233,7 +233,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     if (ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters")) {
         PlayerSheetModal(vm, ui)
     }
-    PasteSheetModal(vm, ui)
+    PasteLinkDialog(vm, ui)
     if (ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen) {
         NovelBookExploreModal(vm, ui)
     }

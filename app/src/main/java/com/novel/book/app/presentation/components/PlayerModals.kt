@@ -112,6 +112,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderDialog
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
@@ -142,8 +143,10 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         title = title,
         startAction = if (sheet in setOf("reading", "playback", "story_actions")) {
             {
-                IconButton(onClick = { vm.openSheet("player_options") }) {
-                    Icon(ReaderIcons.Back, "Quay lại tuỳ chọn")
+                Box(Modifier.padding(start = 12.dp), contentAlignment = Alignment.Center) {
+                    ReaderGlassHeaderButton(onClick = { vm.openSheet("player_options") }) {
+                        Icon(ReaderIcons.Back, "Quay lại tuỳ chọn", Modifier.size(22.dp))
+                    }
                 }
             }
         } else null,
@@ -996,7 +999,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
  * Link-paste bottom sheet for analyzing and opening online stories.
  */
 @Composable
-fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
+fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
     val p = ui.paste
@@ -1019,18 +1022,14 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
         vm.analyzeLink(url)
     }
 
-    ReaderBottomSheet(
+    ReaderDialog(
         show = ui.pasteOpen,
         title = "Mở từ liên kết",
-        insideMargin = DpSize.Zero,
-        sheetMaxWidth = 440.dp,
-        translucent = true,
         onDismissRequest = vm::closePaste,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
@@ -1156,6 +1155,13 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                     )
                 }
             }
+            TextButton(
+                text = "Đóng",
+                onClick = vm::closePaste,
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 44.dp,
+                insideMargin = PaddingValues(vertical = 8.dp),
+            )
         }
     }
 }

@@ -37,13 +37,15 @@ internal fun Modifier.readerGlassPanel(
 internal fun ReaderGlassHeaderButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        minWidth = 42.dp,
-        minHeight = 42.dp,
+        modifier = modifier,
+        minWidth = 44.dp,
+        minHeight = 44.dp,
         backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
     ) { content() }
 }

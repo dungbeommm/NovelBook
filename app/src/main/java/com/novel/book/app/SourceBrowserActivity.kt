@@ -70,6 +70,7 @@ import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -250,13 +251,12 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            BrowserIconButton(
-                                icon = ReaderIcons.HomeScreen,
-                                description = "Trang chủ",
-                                enabled = true,
-                                size = 44,
-                                iconSize = 23,
-                            ) { openBrowserHome() }
+                            ReaderGlassHeaderButton(onClick = {
+                                haptics.tap()
+                                openBrowserHome()
+                            }) {
+                                Icon(ReaderIcons.HomeScreen, "Trang chủ", Modifier.size(22.dp))
+                            }
 
                             ReaderSearchField(
                                 query = addressDraft,
@@ -296,13 +296,12 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                     finish()
                                 },
                                 anchor = {
-                                    BrowserIconButton(
-                                        icon = ReaderIcons.More,
-                                        description = "Menu trình duyệt",
-                                        enabled = true,
-                                        size = 48,
-                                        iconSize = 26,
-                                    ) { menuOpen = true }
+                                    ReaderGlassHeaderButton(onClick = {
+                                        haptics.tap()
+                                        menuOpen = true
+                                    }) {
+                                        Icon(ReaderIcons.More, "Menu trình duyệt", Modifier.size(22.dp))
+                                    }
                                 },
                             )
                         }

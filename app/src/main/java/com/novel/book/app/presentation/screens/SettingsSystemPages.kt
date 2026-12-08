@@ -1554,7 +1554,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             )
         }
 
-        NovelBookImportExtensionSheet(
+        NovelBookImportExtensionDialog(
             vm = vm,
             ui = ui,
             show = showImportSheet,
