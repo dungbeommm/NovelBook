@@ -202,7 +202,7 @@ data class UiState(
     val smoothAnimations: Boolean = true,
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: com.novel.book.app.model.PlayerLayoutStyle = com.novel.book.app.model.PlayerLayoutStyle.FULL,
-    val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.WAVE,
+    val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
     val readerFontFamily: com.novel.book.app.model.ReaderFontFamily = com.novel.book.app.model.ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
     val googleProfile: com.novel.book.app.model.GoogleProfile = com.novel.book.app.model.GoogleProfile(),

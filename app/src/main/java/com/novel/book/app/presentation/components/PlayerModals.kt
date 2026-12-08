@@ -6,6 +6,9 @@ package com.novel.book.app.presentation.components
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -94,7 +97,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -194,15 +196,11 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     val sheet = ui.sheet ?: return
     if (!ui.isPlayerOpen) return
 
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = true,
         onDismissRequest = vm::closeSheet,
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = sheetContainerColor(styleConfig, cs),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { SheetDragHandle(cs) },
+        insideMargin = DpSize.Zero,
+        defaultWindowInsetsPadding = false,
     ) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
@@ -841,7 +839,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
             Text("Âm lượng ${(ui.playerVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.VolumeDown, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
-                M3ExpressiveSlider(
+                Slider(
                     value = ui.playerVolume,
                     onValueChange = vm::setPlayerVolume,
                     valueRange = 0f..1f,
@@ -852,7 +850,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
 
             Spacer(Modifier.height(6.dp))
             Text("Cỡ chữ lời truyện ${ui.karaokeFontSize}px", style = MaterialTheme.typography.labelLarge)
-            M3ExpressiveSlider(
+            Slider(
                 value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
                 onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
                 valueRange = 14f..34f,
@@ -1164,7 +1162,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         )
     }
 
-    M3ExpressiveSlider(
+    Slider(
         value = customMinutes.toFloat(),
         onValueChange = { customMinutes = ((it / 5f).roundToInt() * 5).coerceIn(5, 180) },
         valueRange = 5f..180f,

@@ -40,8 +40,8 @@ enum class TaskbarStyle(
     ),
     PILL_CD(
         id = "pill_cd",
-        title = "Thanh nổi và đĩa xoay",
-        subtitle = "Thanh điều hướng 3 mục trái + nút bìa xoay vòng tiến độ",
+        title = "Thanh nổi gọn",
+        subtitle = "Mở trình phát từ nút tai nghe trên thanh điều hướng",
     ),
     ;
 
@@ -88,14 +88,13 @@ enum class PlayerSeekStyle(
     val label: String,
     val description: String,
 ) {
-    WAVE("wave", "Sóng âm", "Đường sóng uốn lượn sinh động"),
-    LINEAR("linear", "Thanh trượt", "Thanh Expressive gọn rõ ràng"),
+    LINEAR("linear", "Bìa truyện", "Hiển thị ảnh bìa truyện"),
     VINYL("vinyl", "Đĩa xoay", "Bìa đĩa xoay cổ điển"),
     ;
 
     companion object {
         fun fromId(raw: String?): PlayerSeekStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: WAVE
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: LINEAR
     }
 }
 

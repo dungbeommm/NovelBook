@@ -1,9 +1,4 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.draw.drawWithCache
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.PI
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +15,10 @@ import android.content.ClipData
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -81,7 +80,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -94,8 +92,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.os.Build
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -104,7 +100,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -127,23 +122,17 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.Radii
-import com.novel.book.app.presentation.components.WaveSeekBar
 import com.novel.book.app.presentation.components.noGrayClick
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.motion.renderScale
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.hex
-import com.novel.book.app.presentation.theme.nbAppBackground
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
-import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -159,183 +148,20 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
     ReaderFontFamily.SANS -> FontFamily.SansSerif
 }
 
-/**
- * Full-screen audio player supporting [PlayerLayoutStyle] (`FULL`, `KARAOKE`, `NIGHT`)
- * and [PlayerSeekStyle] (`WAVE`, `LINEAR`, `VINYL`), preserving cover palette backdrop,
- * pull-down collapse via [PlayerMorphHost], tap-cover play/pause, swipe-cover chapter skip,
- * and karaoke reading controls.
- */
 @Composable
 fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
     val story = ui.activeStory ?: return
-    val styleConfig = LocalUiStyleConfig.current
-    val baseScheme = MaterialTheme.colorScheme
-    val isClassicMinimal = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
-    val isNightLayout = false
-    val activeScheme = baseScheme
-
-    MaterialTheme(colorScheme = activeScheme) {
-        val cs = MaterialTheme.colorScheme
-        val tintTarget = rememberCoverSeedColor(
-            imageUrl = story.coverUrl.ifBlank { null },
-            fallback = hex(story.color),
-        )
-        val tint by animateColorAsState(
-            targetValue = tintTarget,
-            animationSpec = Motion.effectsColorSlow(styleConfig.smoothAnimations),
-            label = "playerAmbientTint",
-        )
-        val rootBackdropModifier = Modifier.fillMaxSize().nbAppBackground()
-
-        Box(rootBackdropModifier) {
-            if (ui.playerBlur > 0 && story.coverUrl.isNotBlank()) {
-                val backgroundAlpha = (0.08f + ui.playerBlur * 0.0032f).coerceIn(0.08f, 0.30f)
-                val blurDp = (ui.playerBlur * 0.45f).coerceIn(8f, 28f).dp
-                CoverArt(
-                    colorHex = story.color,
-                    imageUrl = story.coverUrl,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(blurDp) else Modifier)
-                        .graphicsLayer {
-                            alpha = backgroundAlpha
-                            scaleX = 1.14f
-                            scaleY = 1.14f
-                        },
-                    corner = 0.dp,
-                    label = null,
-                    sizeHintPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 128 else 72,
-                    fallbackKey = story.id,
-                    shape = RoundedCornerShape(0.dp),
-                )
-            }
-            PlayerMeshBackdrop(
-                primaryTint = tint,
-                secondaryTint = cs.primary,
-                tertiaryTint = cs.tertiary,
-                surfaceColor = cs.surface,
-                animate = ui.isPlaying && styleConfig.smoothAnimations,
-                isDark = styleConfig.isDark,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isNightLayout) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color(0x550B0704)),
-                )
-            }
-
-            AnimatedContent(
-                targetState = Pair(ui.isKaraoke, ui.playerLayoutStyle),
-                transitionSpec = { Motion.tabFadeThroughTransform(styleConfig.smoothAnimations, styleConfig.style) },
-                label = "playerModeTransition",
-            ) { (karaoke, layoutStyle) ->
-                if (karaoke) {
-                    KaraokeView(vm, ui, story = story, isNight = isNightLayout)
-                } else {
-                    when (layoutStyle) {
-                        PlayerLayoutStyle.KARAOKE -> KaraokeLayoutPlayerView(vm, ui, story = story)
-                        PlayerLayoutStyle.FULL -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = false)
-                        PlayerLayoutStyle.NIGHT -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = true)
-                    }
-                }
+    Surface(Modifier.fillMaxSize()) {
+        if (ui.isKaraoke) {
+            KaraokeView(vm, ui, story = story, isNight = false)
+        } else {
+            when (ui.playerLayoutStyle) {
+                PlayerLayoutStyle.KARAOKE -> KaraokeLayoutPlayerView(vm, ui, story)
+                PlayerLayoutStyle.FULL -> CoverLayoutPlayerView(vm, ui, story, isNight = false)
+                PlayerLayoutStyle.NIGHT -> CoverLayoutPlayerView(vm, ui, story, isNight = false, isClassicMinimal = true)
             }
         }
     }
-}
-
-/**
- * Dynamic 3-orb ambient mesh gradient driven purely in draw-phase (0 recompositions/frame).
- * Gently breathes while playing and rests softly when paused or reduced-motion is active.
- */
-@Composable
-private fun PlayerMeshBackdrop(
-    primaryTint: Color,
-    secondaryTint: Color,
-    tertiaryTint: Color,
-    surfaceColor: Color,
-    animate: Boolean,
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(animate) {
-        if (!animate) {
-            phase.stop()
-            return@LaunchedEffect
-        }
-        val twoPi = (2.0 * PI).toFloat()
-        while (isActive) {
-            val current = phase.value % twoPi
-            phase.snapTo(current)
-            val remaining = ((twoPi - current) / twoPi).coerceIn(0.01f, 1f)
-            val durationMs = (18_000f * remaining).roundToInt().coerceAtLeast(32)
-            phase.animateTo(
-                targetValue = twoPi,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            phase.snapTo(0f)
-        }
-    }
-
-    val topAlpha = if (isDark) 0.34f else 0.26f
-    val midAlpha = if (isDark) 0.22f else 0.18f
-    val lowAlpha = if (isDark) 0.16f else 0.12f
-
-    Box(
-        modifier.drawWithCache {
-            val w = size.width
-            val h = size.height
-            val maxDim = maxOf(w, h).coerceAtLeast(1f)
-            val r1 = maxDim * 0.62f
-            val r2 = maxDim * 0.56f
-            val r3 = maxDim * 0.52f
-            val orb1Brush = Brush.radialGradient(
-                colors = listOf(primaryTint.copy(alpha = topAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r1,
-            )
-            val orb2Brush = Brush.radialGradient(
-                colors = listOf(secondaryTint.copy(alpha = midAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r2,
-            )
-            val orb3Brush = Brush.radialGradient(
-                colors = listOf(tertiaryTint.copy(alpha = lowAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r3,
-            )
-            val veilBrush = Brush.verticalGradient(
-                0.0f to Color.Transparent,
-                0.55f to surfaceColor.copy(alpha = 0.28f),
-                1.0f to surfaceColor.copy(alpha = 0.72f),
-            )
-            onDrawBehind {
-                if (w <= 0f || h <= 0f) return@onDrawBehind
-                val t = phase.value
-                translate(
-                    left = w * (0.22f + 0.12f * cos(t)),
-                    top = h * (0.16f + 0.06f * sin(t)),
-                ) {
-                    drawCircle(brush = orb1Brush, radius = r1, center = Offset.Zero)
-                }
-                translate(
-                    left = w * (0.78f + 0.10f * sin(t * 0.9f)),
-                    top = h * (0.34f + 0.08f * cos(t * 0.8f)),
-                ) {
-                    drawCircle(brush = orb2Brush, radius = r2, center = Offset.Zero)
-                }
-                translate(
-                    left = w * (0.50f + 0.14f * cos(t + 1.8f)),
-                    top = h * (0.72f + 0.07f * sin(t + 1.2f)),
-                ) {
-                    drawCircle(brush = orb3Brush, radius = r3, center = Offset.Zero)
-                }
-                drawRect(veilBrush)
-            }
-        },
-    )
 }
 
 @Composable
@@ -394,7 +220,6 @@ private fun CoverLayoutPlayerView(
                     vm = vm,
                     story = st,
                     ui = ui,
-                    isNight = isNight,
                     artSize = artSize,
                 )
             }
@@ -416,7 +241,6 @@ private fun CoverLayoutPlayerView(
                     vm = vm,
                     story = st,
                     ui = ui,
-                    isNight = isNight,
                     artSize = artSize,
                 )
             }
@@ -429,11 +253,7 @@ private fun CoverLayoutPlayerView(
             )
         }
 
-        PlayerProgressSection(
-            vm = vm,
-            seekStyle = ui.playerSeekStyle,
-            animateWave = ui.isPlaying,
-        )
+        PlayerProgressSection(vm)
 
         PlayerTransportRow(
             vm = vm,
@@ -479,7 +299,6 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                 icon = Icons.Filled.KeyboardArrowDown,
                 contentDescription = "Đóng",
                 size = 42.dp,
-                shape = CircleShape,
                 containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 onClick = vm::closePlayer,
@@ -538,7 +357,6 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                 icon = Icons.Outlined.Mic,
                 contentDescription = "Chọn giọng đọc",
                 size = 38.dp,
-                shape = nbControlShape(12.dp),
                 onClick = { vm.openSheet("voice") },
             )
             Spacer(Modifier.width(6.dp))
@@ -546,7 +364,6 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                 icon = Icons.Outlined.MoreVert,
                 contentDescription = "Thêm",
                 size = 38.dp,
-                shape = nbControlShape(12.dp),
                 onClick = { vm.openSheet("audio") },
             )
         }
@@ -564,11 +381,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
             onActiveLineClick = { vm.togglePlay() },
         )
 
-        PlayerProgressSection(
-            vm = vm,
-            seekStyle = ui.playerSeekStyle,
-            animateWave = ui.isPlaying,
-        )
+        PlayerProgressSection(vm)
 
         PlayerTransportRow(
             vm = vm,
@@ -620,7 +433,6 @@ private fun KaraokeView(
                 icon = Icons.Filled.KeyboardArrowDown,
                 contentDescription = "Đóng lời truyện",
                 size = 44.dp,
-                shape = CircleShape,
                 containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 onClick = { if (chromeVisible) vm.toggleKaraoke() else chromeVisible = true },
@@ -645,7 +457,6 @@ private fun KaraokeView(
                 icon = Icons.Outlined.Tune,
                 contentDescription = "Tuỳ chỉnh chữ & phát",
                 size = 40.dp,
-                shape = nbControlShape(13.dp),
                 onClick = { if (chromeVisible) vm.openSheet("audio") else chromeVisible = true },
             )
         }
@@ -666,7 +477,6 @@ private fun KaraokeView(
                 .graphicsLayer { alpha = chromeAlpha },
             shape = nbControlShape(28.dp),
             color = if (isNight) cs.surfaceContainer else cs.surfaceContainerHigh,
-            tonalElevation = 4.dp,
             shadowElevation = 0.dp,
         ) {
             Row(
@@ -712,7 +522,6 @@ private fun KaraokeView(
                     icon = Icons.Filled.FastRewind,
                     contentDescription = "Chương trước",
                     size = 42.dp,
-                    shape = CircleShape,
                     containerColor = Color.Transparent,
                     contentColor = cs.onSurface,
                     enabled = ui.playback.hasPrevious,
@@ -749,7 +558,6 @@ private fun KaraokeView(
                     icon = Icons.Filled.FastForward,
                     contentDescription = "Chương sau",
                     size = 42.dp,
-                    shape = CircleShape,
                     containerColor = Color.Transparent,
                     contentColor = cs.onSurface,
                     enabled = ui.playback.hasNext,
@@ -952,115 +760,25 @@ private fun InteractiveArtworkStage(
     vm: PlayerViewModel,
     story: Story,
     ui: UiState,
-    isNight: Boolean,
     artSize: Dp,
 ) {
-    val haptics = rememberHaptics()
-    val styleConfig = LocalUiStyleConfig.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
-
-    val canPrev by rememberUpdatedState(ui.playback.hasPrevious)
-    val canNext by rememberUpdatedState(ui.playback.hasNext)
-    val dragX = remember { Animatable(0f) }
-
-    val playScale by animateFloatAsState(
-        targetValue = if (ui.isPlaying) 1f else 0.93f,
-        animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounce else snap(),
-        label = "coverPlayScale",
-    )
-    val coverShadowDp by animateDpAsState(
-        targetValue = if (ui.isPlaying) 18.dp else 4.dp,
-        animationSpec = Motion.spatialDp(styleConfig.smoothAnimations),
-        label = "coverPlayShadow",
-    )
-    val coverCornerForShadow = rememberCoverCornerDp()
-    val coverShadowShape = remember(ui.playerSeekStyle, coverCornerForShadow) {
-        if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) CircleShape
-        else RoundedCornerShape(coverCornerForShadow)
-    }
-
-    val artworkGestureModifier = Modifier
-        .size(artSize)
-        .pointerInput(Unit) {
-            var accumulatedDx = 0f
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    accumulatedDx = 0f
-                },
-                onDragCancel = {
-                    scope.launch { dragX.animateTo(0f, Motion.GestureSettle) }
-                },
-                onDragEnd = {
-                    when {
-                        accumulatedDx > swipeThresholdPx && canPrev -> {
-                            haptics.swipe()
-                            vm.prevChapter()
-                        }
-                        accumulatedDx < -swipeThresholdPx && canNext -> {
-                            haptics.swipe()
-                            vm.nextChapter()
-                        }
-                    }
-                    scope.launch { dragX.animateTo(0f, Motion.GestureSettle) }
-                },
-            ) { change, dragAmount ->
-                change.consume()
-                val resisted = when {
-                    accumulatedDx + dragAmount > 0f && !canPrev -> dragAmount * 0.2f
-                    accumulatedDx + dragAmount < 0f && !canNext -> dragAmount * 0.2f
-                    else -> dragAmount * 0.85f
-                }
-                accumulatedDx = (accumulatedDx + resisted).coerceIn(-swipeThresholdPx * 1.8f, swipeThresholdPx * 1.8f)
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { dragX.snapTo(accumulatedDx) }
-            }
+    Card(
+        modifier = Modifier.size(artSize),
+        insideMargin = PaddingValues(0.dp),
+        onClick = vm::togglePlay,
+    ) {
+        if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
+            VinylDiscArtwork(
+                vm = vm,
+                story = story,
+                modifier = Modifier.fillMaxSize(),
+                isPlaying = ui.isPlaying,
+            )
+        } else {
+            CoverArt(story, modifier = Modifier.fillMaxSize(), corner = 0.dp, sizeHintPx = 640)
         }
-        .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = {
-                haptics.tap()
-                vm.togglePlay()
-            },
-        )
-        .graphicsLayer {
-            val dx = dragX.value
-            translationX = dx
-            // Subtle physical tilt while dragging horizontally to skip chapters.
-            rotationZ = ((dx / swipeThresholdPx.coerceAtLeast(1f)).coerceIn(-1.4f, 1.4f)) * 2.4f
-            scaleX = playScale
-            scaleY = playScale
-            shadowElevation = coverShadowDp.toPx()
-            shape = coverShadowShape
-            clip = false
-            alpha = if (isNight) 0.90f else 1f
-        }
-
-    if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
-        VinylDiscArtwork(
-            vm = vm,
-            story = story,
-            isPlaying = ui.isPlaying && styleConfig.smoothAnimations,
-            modifier = artworkGestureModifier,
-        )
-    } else {
-        val coverCorner = rememberCoverCornerDp()
-        val coverShape = RoundedCornerShape(coverCorner)
-        CoverArt(
-            colorHex = story.color,
-            imageUrl = story.coverUrl,
-            modifier = artworkGestureModifier,
-            corner = coverCorner,
-            label = story.title,
-            sizeHintPx = 900,
-            fallbackKey = story.id,
-            shape = coverShape,
-        )
     }
 }
-
-private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
 
 @Composable
 private fun VinylProgressRing(
@@ -1249,7 +967,6 @@ private fun PlayerHeaderBar(
             icon = Icons.Filled.KeyboardArrowDown,
             contentDescription = "Đóng",
             size = 44.dp,
-            shape = CircleShape,
             containerColor = cs.primaryContainer,
             contentColor = cs.onPrimaryContainer,
             onClick = onCollapse,
@@ -1384,7 +1101,6 @@ private fun TitleAndQuickVoicesRow(
             icon = Icons.Outlined.Mic,
             contentDescription = "Chọn giọng đọc",
             size = 42.dp,
-            shape = nbControlShape(14.dp),
             onClick = onOpenVoice,
         )
         Spacer(Modifier.width(6.dp))
@@ -1392,7 +1108,6 @@ private fun TitleAndQuickVoicesRow(
             icon = Icons.Outlined.MoreVert,
             contentDescription = "Điều khiển phát",
             size = 42.dp,
-            shape = nbControlShape(14.dp),
             onClick = onOpenAudio,
         )
     }
@@ -1440,8 +1155,6 @@ private fun NightSleepActiveBanner(
 @Composable
 private fun PlayerProgressSection(
     vm: PlayerViewModel,
-    seekStyle: PlayerSeekStyle,
-    animateWave: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val liveProgress by vm.progressUi.collectAsStateSafe()
@@ -1449,38 +1162,26 @@ private fun PlayerProgressSection(
 
     LaunchedEffect(dragValue) {
         val v = dragValue ?: return@LaunchedEffect
-        delay(220)
+        // The upstream slider's accessibility action calls onValueChange without a finish event.
+        delay(600)
         vm.seekTo(v)
         if (dragValue == v) dragValue = null
     }
 
     val currentProgress = (dragValue ?: liveProgress.progress).coerceIn(0f, 1f)
     val durationMs = liveProgress.durationMs.coerceAtLeast(1L)
-    val shownPosMs = if (dragValue != null) (currentProgress * durationMs).roundToInt().toLong() else liveProgress.positionMs
+    val shownPosMs = if (dragValue != null) (currentProgress * durationMs).toLong() else liveProgress.positionMs
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        when (seekStyle) {
-            PlayerSeekStyle.WAVE -> {
-                WaveSeekBar(
-                    value = currentProgress,
-                    onValueChange = { dragValue = it },
-                    activeColor = cs.primary,
-                    inactiveColor = cs.surfaceVariant,
-                    thumbColor = cs.primary,
-                    animate = animateWave,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            PlayerSeekStyle.LINEAR,
-            PlayerSeekStyle.VINYL -> {
-                M3ExpressiveSlider(
-                    value = currentProgress,
-                    onValueChange = { dragValue = it },
-                    valueRange = 0f..1f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        Slider(
+            value = currentProgress,
+            onValueChange = { dragValue = it },
+            onValueChangeFinished = {
+                dragValue?.let(vm::seekTo)
+                dragValue = null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
         val speedState by vm.contentUi.collectAsStateSafe()
         val voiceBadgeLabel = remember(speedState.speed, speedState.selectedVoice) {
             val spd = String.format(Locale.US, "%.2gx", speedState.speed)
@@ -1548,7 +1249,6 @@ private fun PlayerTransportRow(
             icon = Icons.Filled.Replay,
             contentDescription = "Nghe lại",
             size = sideSize,
-            shape = CircleShape,
             containerColor = Color.Transparent,
             contentColor = cs.onSurface,
             onClick = vm::replay,
@@ -1558,7 +1258,6 @@ private fun PlayerTransportRow(
             contentDescription = "Chương trước",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
-            shape = CircleShape,
             containerColor = Color.Transparent,
             contentColor = cs.onSurface,
             enabled = ui.playback.hasPrevious,
@@ -1601,7 +1300,6 @@ private fun PlayerTransportRow(
             contentDescription = "Chương sau",
             size = skipSize,
             iconSize = if (oversized) 24.dp else 20.dp,
-            shape = CircleShape,
             containerColor = Color.Transparent,
             contentColor = cs.onSurface,
             enabled = ui.playback.hasNext,
@@ -1611,7 +1309,6 @@ private fun PlayerTransportRow(
             icon = Icons.Filled.Repeat,
             contentDescription = "Lặp",
             size = sideSize,
-            shape = CircleShape,
             containerColor = Color.Transparent,
             contentColor = if (ui.loop) cs.primary else cs.onSurfaceVariant,
             onClick = vm::toggleLoop,
@@ -1801,36 +1498,22 @@ private fun RowScope.QuickBottomPill(
     height: Dp,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val shape = nbControlShape(17.dp)
-    val fg by animateColorAsState(
-        targetValue = if (active) cs.primary else cs.onSurfaceVariant,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "quickPillFg",
-    )
-
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .heightIn(min = height)
-            .clip(shape)
-            .noGrayClick(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val colors = MiuixTheme.colorScheme
+    val tint = if (active) colors.primary else colors.onSurfaceVariantSummary
+    MiuixIconButton(
+        onClick = onClick,
+        modifier = Modifier.weight(1f).heightIn(min = height),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(19.dp), tint = fg)
-        Spacer(Modifier.height(2.dp))
-        MiuixText(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2,
-            fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MiuixIcon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+            MiuixText(
+                text = label,
+                style = MiuixTheme.textStyles.footnote2,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1839,31 +1522,24 @@ private fun PlayerIconPillButton(
     icon: ImageVector,
     contentDescription: String,
     size: Dp,
-    shape: androidx.compose.ui.graphics.Shape,
     iconSize: Dp = 21.dp,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = MiuixTheme.colorScheme.onSurface,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val alpha = if (enabled) 1f else 0.36f
-    val bg = if (containerColor == Color.Transparent) Color.Transparent else containerColor
-    Box(
-        modifier = Modifier
-            .size(size)
-            .graphicsLayer { this.alpha = alpha }
-            .then(
-                if (bg != Color.Transparent) {
-                    Modifier.nbPillButtonSurface(containerColor = bg, shape = shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clip(shape)
-            .noGrayClick(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    MiuixIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(size),
+        backgroundColor = containerColor,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = contentColor, modifier = Modifier.size(iconSize))
+        MiuixIcon(
+            icon,
+            contentDescription,
+            tint = if (enabled) contentColor else MiuixTheme.colorScheme.disabledOnSurface,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 

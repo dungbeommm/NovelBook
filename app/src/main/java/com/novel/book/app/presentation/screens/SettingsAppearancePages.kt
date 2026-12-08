@@ -256,69 +256,15 @@ internal fun SettingsAppearancePage(
 
         // 3. Trình phát & hiệu ứng
         item("appearance_effects") {
-            var blurDraft by remember(ui.playerBlur) { mutableFloatStateOf(ui.playerBlur.toFloat()) }
-            var appBlurDraft by remember(ui.appBlur) { mutableFloatStateOf(ui.appBlur.toFloat()) }
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Trình phát & hiệu ứng")
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val blurShape = nbGroupedTileShape(0, 5)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = blurShape)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text("Nền Player", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-                        Text(
-                            "Độ mờ nền: ${blurDraft.roundToInt()}% · 0 = tắt nền",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        M3ExpressiveSlider(
-                            value = blurDraft,
-                            onValueChange = {
-                                blurDraft = it
-                                vm.setPlayerBlurLive(it.roundToInt())
-                            },
-                            onValueChangeFinished = { vm.setPlayerBlur(blurDraft.roundToInt()) },
-                            valueRange = 0f..60f,
-                            steps = 11,
-                        )
-                    }
-
-                    val appBlurShape = nbGroupedTileShape(1, 5)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = appBlurShape)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text("Độ mờ giao diện (Blur)", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-                        Text(
-                            "Độ blur Android: ${appBlurDraft.roundToInt()} dp · 0 = tắt",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        M3ExpressiveSlider(
-                            value = appBlurDraft,
-                            onValueChange = {
-                                appBlurDraft = it
-                                vm.setAppBlurLive(it.roundToInt())
-                            },
-                            onValueChangeFinished = { vm.setAppBlur(appBlurDraft.roundToInt()) },
-                            valueRange = 0f..32f,
-                            steps = 15,
-                        )
-                    }
-
                     SettingsToggleTile(
                         title = "Hiệu ứng chuyển cảnh mượt",
-                        subtitle = "Bật chuyển động chuyển trang, mở trình phát và thanh nổi",
+                        subtitle = "Bật chuyển động ở những màn hình có hiệu ứng tùy chọn",
                         checked = ui.smoothAnimations,
                         onCheckedChange = { vm.setSmoothAnimations(it) },
-                        shape = nbGroupedTileShape(2, 5),
+                        shape = nbGroupedTileShape(0, 3),
                     )
 
                     SettingsToggleTile(
@@ -326,10 +272,10 @@ internal fun SettingsAppearancePage(
                         subtitle = "Không tự tắt màn hình khi đang mở lời truyện Karaoke",
                         checked = ui.keepScreenAwake,
                         onCheckedChange = { vm.setKeepScreenAwake(it) },
-                        shape = nbGroupedTileShape(3, 5),
+                        shape = nbGroupedTileShape(1, 3),
                     )
 
-                    val fpsShape = nbGroupedTileShape(4, 5)
+                    val fpsShape = nbGroupedTileShape(2, 3)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -843,16 +789,15 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 
         item("player_seek_section") {
             Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Thanh tiến trình & hiệu ứng phát")
+                SettingsSubHeader("Bìa trình phát")
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val entries = PlayerSeekStyle.entries
+                    val entries = listOf(PlayerSeekStyle.LINEAR, PlayerSeekStyle.VINYL)
                     entries.forEachIndexed { idx, style ->
                         SettingsRadioTile(
                             title = style.label,
                             subtitle = style.description,
                             selected = ui.playerSeekStyle == style,
                             shape = nbGroupedTileShape(idx, entries.size),
-                            leadingContent = { PlayerSeekPreview(style) },
                             onClick = { vm.setPlayerSeekStyle(style) },
                         )
                     }
@@ -908,63 +853,6 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
                     Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
                     Box(Modifier.width(7.dp).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
                     Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayerSeekPreview(style: PlayerSeekStyle) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(cs.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (style) {
-            PlayerSeekStyle.WAVE -> {
-                val primary = cs.primary
-                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp)) {
-                    val cy = size.height / 2f
-                    val path = Path().apply {
-                        moveTo(0f, cy)
-                        for (i in 1..24) {
-                            val t = i / 24f
-                            val x = t * size.width
-                            val y = cy + sin(t * 3f * 2f * PI.toFloat()) * (size.height * 0.16f)
-                            lineTo(x, y)
-                        }
-                    }
-                    drawPath(path, color = primary, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round))
-                }
-            }
-            PlayerSeekStyle.LINEAR -> {
-                val primary = cs.primary
-                val track = cs.outlineVariant
-                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp)) {
-                    val cy = size.height / 2f
-                    drawLine(track, Offset(0f, cy), Offset(size.width, cy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                    drawLine(primary, Offset(0f, cy), Offset(size.width * 0.6f, cy), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                    drawRoundRect(
-                        color = primary,
-                        topLeft = Offset(size.width * 0.6f - 2.dp.toPx(), cy - 7.dp.toPx()),
-                        size = Size(4.dp.toPx(), 14.dp.toPx()),
-                        cornerRadius = CornerRadius(2.dp.toPx()),
-                    )
-                }
-            }
-            PlayerSeekStyle.VINYL -> {
-                val primary = cs.primary
-                val disc = cs.onSurface.copy(alpha = 0.85f)
-                val centerBg = cs.surfaceContainerHighest
-                Canvas(modifier = Modifier.size(30.dp)) {
-                    drawCircle(color = disc, radius = size.minDimension / 2f)
-                    drawCircle(color = primary.copy(alpha = 0.35f), radius = size.minDimension * 0.35f, style = Stroke(1.2.dp.toPx()))
-                    drawCircle(color = primary, radius = size.minDimension * 0.20f)
-                    drawCircle(color = centerBg, radius = size.minDimension * 0.08f)
                 }
             }
         }

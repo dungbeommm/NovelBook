@@ -1,16 +1,9 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,70 +13,45 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.Story
-import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
-import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.openStoryDetail
-import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.SectionHeader
-import androidx.compose.animation.AnimatedVisibility
-import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
-import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.bouncyTitleHeader
-import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.rememberCoverCornerDp
+import com.novel.book.app.presentation.openStoryDetail
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
     val library = remember(ui.historyItems, ui.libraryItems) { vm.allStories() }
     val history = remember(ui.historyItems, ui.libraryItems) { vm.historyStories() }
-    val resumeStories = remember(ui.activeStory, history, library) {
-        (listOfNotNull(ui.activeStory) + history + library.take(1))
-            .filterNot { it.id == placeholderStory.id }
-            .distinctBy { it.id }
-            .take(5)
-    }
-    val recent = history.take(3)
+    val resume = ui.activeStory?.takeUnless { it.id == placeholderStory.id }
+        ?: history.firstOrNull() ?: library.firstOrNull()
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
@@ -91,126 +59,115 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         clipboardLink = clipboard.getText()?.text?.trim()?.takeIf { vm.isLinkQuery(it) }
     }
 
-    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize().background(cs.surface)) {
+    val scrollBehavior = MiuixScrollBehavior()
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                title = "Trang chủ",
+                scrollBehavior = scrollBehavior,
+                defaultWindowInsetsPadding = false,
+                actions = {
+                    IconButton(onClick = vm::openPaste) {
+                        Icon(Icons.Outlined.Link, "Thêm truyện từ liên kết")
+                    }
+                },
+            )
+        },
+    ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 18.dp,
-                end = 18.dp,
-                top = 14.dp,
-                bottom = 24.dp + LocalBottomBarInset.current,
-            ),
+            modifier = Modifier.fillMaxSize().consumeWindowInsets(padding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = 16.dp),
         ) {
-            item(key = "home_header", contentType = "header") {
-                HomeHeader(onSettings = { vm.setTab(Tab.SETTINGS) })
-            }
-
-            item(key = "clipboard_link", contentType = "action") {
-                AnimatedVisibility(
-                    visible = clipboardLink != null,
-                    enter = Motion.expandFadeEnter(ui.smoothAnimations),
-                    exit = Motion.shrinkFadeExit(ui.smoothAnimations),
-                ) {
-                    Column {
-                        Spacer(Modifier.height(16.dp))
-                        ClipboardLinkCard(
-                            onOpen = {
-                                clipboardLink?.let(vm::analyzeFromSearch)
-                                clipboardLink = null
+            clipboardLink?.let { link ->
+                item(key = "clipboard") {
+                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                        BasicComponent(
+                            title = "Liên kết trong bộ nhớ đệm",
+                            startAction = { Icon(Icons.Outlined.Link, null) },
+                            endActions = {
+                                IconButton(onClick = { clipboardLink = null }) {
+                                    Icon(Icons.Filled.Close, "Bỏ qua")
+                                }
                             },
-                            onDismiss = { clipboardLink = null },
+                            onClick = {
+                                clipboardLink = null
+                                vm.analyzeFromSearch(link)
+                            },
                         )
                     }
                 }
             }
 
-            if (resumeStories.isNotEmpty()) {
-                item(key = "continue_listening", contentType = "hero") {
-                    SectionHeader("Tiếp tục nghe")
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val coverWidth = (maxWidth * 0.68f).coerceAtMost(232.dp)
-                        val state = rememberLazyListState()
-                        LazyRow(
-                            state = state,
-                            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(resumeStories, key = { it.id }, contentType = { "resume_cover" }) { story ->
-                                ContinueListeningCover(
-                                    story = story,
-                                    width = coverWidth,
-                                    onOpenDetail = { vm.openStoryDetail(story) },
-                                    onPlay = { vm.openPlayer(story) },
-                                )
-                            }
-                        }
+            if (resume != null) {
+                item(key = "resume") {
+                    SmallTitle("Tiếp tục nghe")
+                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                        StoryRow(resume, onOpen = { vm.openStoryDetail(resume) }, onPlay = { vm.openPlayer(resume) })
                     }
                 }
-            }
-
-            item(key = "add_story", contentType = "action") {
-                Spacer(Modifier.height(if (resumeStories.isNotEmpty() || clipboardLink != null) 12.dp else 24.dp))
-                AddStoryCard(onClick = vm::openPaste)
+            } else {
+                item(key = "add_story") {
+                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                        BasicComponent(
+                            title = "Thêm truyện từ liên kết",
+                            summary = "Dán đường dẫn để tải truyện và bắt đầu nghe",
+                            startAction = { Icon(Icons.Outlined.Link, null) },
+                            onClick = vm::openPaste,
+                        )
+                    }
+                }
             }
 
             if (library.isNotEmpty()) {
-                item(key = "library_shelf", contentType = "shelf") {
-                    SectionHeader("Tủ sách của bạn") {
-                        TextButton(
-                            text = "Xem tất cả",
-                            onClick = {
-                                vm.setLibFilter("all")
-                                vm.setTab(Tab.LIBRARY)
-                            },
-                            minHeight = 36.dp,
-                            minWidth = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                    val shelfState = rememberLazyListState()
+                item(key = "library") {
+                    SmallTitle("Tủ sách")
                     LazyRow(
-                        state = shelfState,
-                        flingBehavior = rememberSnapFlingBehavior(shelfState, SnapPosition.Start),
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        contentPadding = PaddingValues(end = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(library, key = { it.id }, contentType = { "story" }) { story ->
-                            val smooth = LocalUiStyleConfig.current.smoothAnimations
-                            Box(
-                                Modifier.animateItem(
-                                    fadeInSpec = Motion.effectsFloat(smooth),
-                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                ),
+                        items(library, key = { it.id }) { story ->
+                            Card(
+                                modifier = Modifier.width(120.dp),
+                                insideMargin = PaddingValues(8.dp),
+                                onClick = { vm.openStoryDetail(story) },
                             ) {
-                                ExploreCard(
-                                    story = story,
+                                CoverArt(
+                                    story,
+                                    modifier = Modifier.fillMaxWidth().height(144.dp),
                                     showProgressBar = ui.showCoverProgress,
-                                    onClick = { vm.openStoryDetail(story) },
+                                    sizeHintPx = 200,
+                                )
+                                Text(
+                                    story.title,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    style = MiuixTheme.textStyles.body2,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                     }
+                    BasicComponent(
+                        title = "Xem tất cả",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        onClick = {
+                            vm.setLibFilter("all")
+                            vm.setTab(Tab.LIBRARY)
+                        },
+                    )
                 }
             }
 
-            if (recent.isNotEmpty()) {
-                item(key = "trending_header", contentType = "header") {
-                    SectionHeader("Được nghe gần đây")
-                }
-                item(key = "recent_listened", contentType = "recent") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(0.dp),
-                    ) {
-                        recent.forEachIndexed { index, story ->
-                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            RecentListenedCard(
-                                story = story,
-                                onClick = { vm.openStoryDetail(story) },
-                                onPlayClick = { vm.openPlayer(story) },
-                            )
+            if (history.isNotEmpty()) {
+                item(key = "history") {
+                    SmallTitle("Nghe gần đây")
+                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                        history.take(3).forEachIndexed { index, story ->
+                            if (index > 0) HorizontalDivider()
+                            StoryRow(story, onOpen = { vm.openStoryDetail(story) }, onPlay = { vm.openPlayer(story) })
                         }
                     }
                 }
@@ -220,308 +177,14 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun ClipboardLinkCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Link, null, Modifier.size(20.dp), tint = cs.onSurfaceContainer)
-            Spacer(Modifier.width(9.dp))
-            Text(
-                "Đã tìm thấy liên kết trong bộ nhớ",
-                style = MiuixTheme.textStyles.button,
-                color = cs.onSurfaceContainer,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            TextButton(
-                text = "Mở",
-                onClick = onOpen,
-                minWidth = 0.dp,
-                minHeight = 40.dp,
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Close, "Bỏ qua", tint = cs.onSurfaceContainer, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeHeader(onSettings: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
-    val logoShape = RoundedCornerShape(18.dp)
-    Row(
-        modifier = Modifier.bouncyTitleHeader(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(logoShape)
-                .background(cs.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppLogo(
-                modifier = Modifier.size(28.dp),
-                tint = cs.onPrimaryContainer,
-            )
-        }
-        Text(
-            "Trang chủ",
-            modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.headline1,
-            textAlign = TextAlign.Center,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        IconButton(
-            onClick = onSettings,
-            modifier = Modifier.size(48.dp),
-            backgroundColor = cs.surfaceContainer,
-            cornerRadius = 16.dp,
-        ) {
-            Icon(Icons.Outlined.Settings, "Cài đặt", tint = cs.onSurfaceContainer, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-@Composable
-private fun AddStoryCard(onClick: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
-    val contentColor = cs.onSurfaceContainer
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(18.dp),
-        onClick = onClick,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cs.primary.copy(alpha = 0.11f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.Link,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Thêm truyện từ liên kết",
-                    style = MiuixTheme.textStyles.headline1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Dán link, app tự tải chương và chuẩn bị giọng đọc.",
-                    style = MiuixTheme.textStyles.body2,
-                    color = contentColor.copy(alpha = 0.85f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContinueListeningCover(
-    story: Story,
-    width: Dp,
-    onOpenDetail: () -> Unit,
-    onPlay: () -> Unit,
-) {
-    val chapter = "Chương ${story.currentChapter}" +
-        if (story.totalChapters > 0) "/${story.totalChapters}" else ""
-    val coverShape = RoundedCornerShape(17.dp)
-    Card(
-        modifier = Modifier.width(width),
-        cornerRadius = 17.dp,
-        insideMargin = PaddingValues(0.dp),
-        onClick = onOpenDetail,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.95f).clip(coverShape),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            CoverArt(
-                story = story,
-                modifier = Modifier.matchParentSize(),
-                shape = coverShape,
-                sizeHintPx = 480,
-            )
-            Box(
-                Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        0.36f to Color.Transparent,
-                        0.70f to Color.Black.copy(alpha = 0.66f),
-                        1f to Color.Black.copy(alpha = 0.90f),
-                    ),
-                ),
-            )
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, bottom = 12.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            story.title,
-                            style = MiuixTheme.textStyles.headline1,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            chapter,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = Color.White.copy(alpha = 0.83f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(
-                        onClick = onPlay,
-                        modifier = Modifier.size(44.dp),
-                        backgroundColor = Color.White.copy(alpha = 0.22f),
-                        cornerRadius = 22.dp,
-                    ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            "Nghe tiếp ${story.title}",
-                            modifier = Modifier.size(23.dp),
-                            tint = Color.White,
-                        )
-                    }
-                }
-                val progress = story.progress.coerceIn(0f, 1f)
-                if (progress > 0f) {
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        progress = progress,
-                        height = 2.dp,
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = Color.White.copy(alpha = 0.88f),
-                            backgroundColor = Color.White.copy(alpha = 0.24f),
-                        ),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExploreCard(
-    story: Story,
-    showProgressBar: Boolean,
-    onClick: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val coverCorner = rememberCoverCornerDp()
-    Column(
-        modifier = Modifier.width(106.dp).clip(RoundedCornerShape(12.dp)).noGrayClick(onClick = onClick),
-    ) {
-        CoverArt(
-            story = story,
-            corner = coverCorner.coerceAtMost(12.dp),
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.90f),
-            showProgressBar = showProgressBar,
-            sizeHintPx = 200,
-        )
-        Column(Modifier.padding(horizontal = 2.dp, vertical = 6.dp)) {
-            Text(
-                story.title,
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurface,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                recentMetaLabel(story),
-                style = MiuixTheme.textStyles.footnote2,
-                color = cs.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentListenedCard(
-    story: Story,
-    onClick: () -> Unit,
-    onPlayClick: () -> Unit = onClick,
-) {
-    val cs = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .noGrayClick(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CoverArt(
-            story = story,
-            corner = 11.dp,
-            modifier = Modifier.width(44.dp).height(56.dp),
-            showProgressBar = false,
-            sizeHintPx = 128,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                story.title,
-                style = MiuixTheme.textStyles.headline2.copy(fontSize = 15.sp),
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                recentMetaLabel(story),
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        IconButton(
-            onClick = onPlayClick,
-            modifier = Modifier.size(44.dp),
-            cornerRadius = 22.dp,
-        ) {
-            Icon(Icons.Filled.PlayArrow, "Phát", tint = cs.onSurfaceContainer, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-private fun recentMetaLabel(story: Story): String {
-    val sourceLabel = if (story.sourceType == StorySourceType.EPUB) {
-        "EPUB"
-    } else {
-        story.source?.trim()?.removePrefix("www.")?.ifBlank { null } ?: "Web"
-    }
-    return if (story.totalChapters > 0) {
-        "$sourceLabel · ${story.totalChapters} chương"
-    } else {
-        sourceLabel
-    }
+private fun StoryRow(story: Story, onOpen: () -> Unit, onPlay: () -> Unit) {
+    BasicComponent(
+        title = story.title,
+        summary = "Chương ${story.currentChapter}",
+        startAction = { CoverArt(story, modifier = Modifier.size(44.dp), corner = 8.dp, sizeHintPx = 128) },
+        endActions = {
+            IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, "Nghe ${story.title}") }
+        },
+        onClick = onOpen,
+    )
 }

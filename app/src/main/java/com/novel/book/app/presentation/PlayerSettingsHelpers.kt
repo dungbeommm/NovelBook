@@ -744,7 +744,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             smoothAnimations = true,
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
-            playerSeekStyle = PlayerSeekStyle.WAVE,
+            playerSeekStyle = PlayerSeekStyle.LINEAR,
             pitch = 1.0f,
             karaokeFontSize = 24,
             readerFontFamily = ReaderFontFamily.SYSTEM,

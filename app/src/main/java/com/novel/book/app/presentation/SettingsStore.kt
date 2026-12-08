@@ -53,7 +53,7 @@ data class PersistedSettings(
     val smoothAnimations: Boolean = true,
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
-    val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.WAVE,
+    val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
     val readerFontFamily: ReaderFontFamily = ReaderFontFamily.SYSTEM,
