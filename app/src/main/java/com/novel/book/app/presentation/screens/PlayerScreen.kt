@@ -261,16 +261,20 @@ private fun PlayerModeContent(
                     enabled = ui.isPlayerOpen,
                     onDragStarted = {
                         dragDistance = 0f
-                        if (ui.smoothAnimations && reveal != null && reveal.dockBounds != null) {
+                        if (reveal != null && reveal.dockBounds != null) {
                             reveal.fromDock = true
                             reveal.dragDistance = 0f
                             reveal.draggingClosed = true
+                            reveal.released = false
                             reveal.dragging = true
                         }
                     },
                     onDragStopped = {
                         if (dragDistance > threshold) vm.closePlayer()
-                        reveal?.dragging = false
+                        if (reveal?.dragging == true) {
+                            reveal.released = true
+                            reveal.dragging = false
+                        }
                         dragDistance = 0f
                     },
                 )

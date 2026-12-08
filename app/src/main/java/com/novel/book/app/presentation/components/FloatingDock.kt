@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,6 +47,7 @@ import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
+import com.novel.book.app.presentation.readerTabs
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -113,7 +115,27 @@ fun NbFloatingDock(
                     }
                 }
             }
-            navigation()
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
+            var swipe by remember { mutableFloatStateOf(0f) }
+            Box(
+                Modifier.fillMaxWidth().draggable(
+                    state = rememberDraggableState { swipe += it },
+                    orientation = Orientation.Horizontal,
+                    enabled = ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
+                    onDragStarted = { swipe = 0f },
+                    onDragStopped = {
+                        val distance = if (rtl) -swipe else swipe
+                        val index = readerTabs.indexOf(ui.currentTab)
+                        if (kotlin.math.abs(distance) >= swipeThreshold) {
+                            val nextIndex = if (distance < 0f) index + 1 else index - 1
+                            readerTabs.getOrNull(nextIndex)?.let(vm::setTab)
+                        }
+                    },
+                ),
+            ) {
+                navigation()
+            }
         }
     }
 }
@@ -217,8 +239,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
     val threshold = with(LocalDensity.current) { 32.dp.toPx() }
     val flickDistance = with(LocalDensity.current) { 10.dp.toPx() }
     val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
-    val canPreview = ui.smoothAnimations &&
-        (ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null)
+    val canPreview = ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null
     var distance by remember { mutableFloatStateOf(0f) }
     return onGloballyPositioned { coordinates ->
         reveal?.dockBounds = coordinates.readerBounds()
@@ -235,6 +256,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
                 reveal.fromDock = true
                 reveal.dragDistance = 0f
                 reveal.draggingClosed = false
+                reveal.released = false
                 reveal.dragging = true
             }
         },
@@ -242,7 +264,10 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
             if (distance >= threshold || (distance >= flickDistance && velocity <= -flickSpeed)) {
                 onOpen()
             }
-            reveal?.dragging = false
+            if (reveal?.dragging == true) {
+                reveal.released = true
+                reveal.dragging = false
+            }
             distance = 0f
         },
     )

@@ -2,11 +2,11 @@ package com.novel.book.app.presentation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -43,6 +44,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -65,10 +67,18 @@ import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+private val readerTravelSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 255f)
+
+// Interactive navigation uses a short local settle even if decorative animations are disabled.
+private object ReaderGestureDurationScale : MotionDurationScale {
+    override val scaleFactor: Float = 1f
+}
 
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
@@ -80,6 +90,7 @@ internal class PlayerRevealState {
     var dragDistance by mutableFloatStateOf(0f)
     var dragging by mutableStateOf(false)
     var draggingClosed by mutableStateOf(false)
+    var released by mutableStateOf(false)
     var fromDock by mutableStateOf(false)
 }
 
@@ -144,15 +155,13 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState) {
     val searchOpen = ui.currentTab == Tab.SEARCH
     var movingToTab by remember { mutableStateOf<Tab?>(null) }
 
-    LaunchedEffect(ui.currentTab, ui.smoothAnimations) {
+    LaunchedEffect(ui.currentTab) {
         val index = readerTabs.indexOf(ui.currentTab)
         if (index < 0 || (pager.settledPage == index && !pager.isScrollInProgress)) return@LaunchedEffect
         movingToTab = ui.currentTab
         try {
-            if (ui.smoothAnimations) {
-                pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = 0.90f, stiffness = 460f))
-            } else {
-                pager.scrollToPage(index)
+            withContext(ReaderGestureDurationScale) {
+                pager.animateScrollToPage(index, animationSpec = readerTravelSpring)
             }
         } finally {
             movingToTab = null
@@ -168,6 +177,13 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
+    val searchDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
+    LaunchedEffect(searchOpen) {
+        withContext(ReaderGestureDurationScale) {
+            searchSlide.animateTo(if (searchOpen) 1f else 0f, readerTravelSpring)
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pager,
@@ -176,6 +192,7 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState) {
             ),
             userScrollEnabled = !searchOpen && !ui.isPlayerOpen &&
                 ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null,
+            flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = readerTravelSpring),
             beyondViewportPageCount = 1,
             key = { readerTabs[it].name },
         ) { index ->
@@ -189,9 +206,19 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState) {
                 }
             }
         }
-        if (searchOpen) {
-            holder.SaveableStateProvider(Tab.SEARCH.name) {
-                SearchScreen(vm, ui, onBack = vm::goBack)
+        if (searchOpen || searchSlide.value > 0f) {
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (searchOpen) Modifier else Modifier.clearAndSetSemantics {})
+                    .graphicsLayer {
+                        translationX = searchDirection * size.width * (1f - searchSlide.value.coerceIn(0f, 1f))
+                        clip = true
+                    }
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
+                holder.SaveableStateProvider(Tab.SEARCH.name) {
+                    SearchScreen(vm, ui, onBack = vm::goBack)
+                }
             }
         }
     }
@@ -228,19 +255,24 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
             .takeIf { it.width > 0f && it.height > 0f && it.top > 0f && it.top < host.height }
     } else null
     val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
-    val dragging = reveal.dragging && ui.smoothAnimations
+    val dragging = reveal.dragging
     val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
     val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount
-    val fraction by animateFloatAsState(
-        targetValue = when {
-            dragging -> dragFraction
-            open -> 1f
-            else -> 0f
-        },
-        animationSpec = if (dragging || !ui.smoothAnimations) snap() else spring(0.90f, 380f),
-        label = "playerReveal",
-    )
-    val progress = if (dragging) dragFraction else fraction.coerceIn(0f, 1f)
+    val fraction = remember { Animatable(if (open) 1f else 0f) }
+    LaunchedEffect(open, dragging, reveal.released) {
+        if (dragging) {
+            fraction.stop()
+        } else {
+            if (reveal.released) {
+                fraction.snapTo(dragFraction)
+                reveal.released = false
+            }
+            withContext(ReaderGestureDurationScale) {
+                fraction.animateTo(if (open) 1f else 0f, readerTravelSpring)
+            }
+        }
+    }
+    val progress = if (dragging || reveal.released) dragFraction else fraction.value.coerceIn(0f, 1f)
     LaunchedEffect(open, dragging, progress == 0f) {
         if (!open && !dragging && progress == 0f) reveal.fromDock = false
     }
