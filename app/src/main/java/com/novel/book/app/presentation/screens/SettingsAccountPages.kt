@@ -143,7 +143,7 @@ internal fun SettingsAccountPage(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

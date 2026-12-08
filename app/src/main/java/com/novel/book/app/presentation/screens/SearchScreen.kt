@@ -1,1359 +1,388 @@
-@file:OptIn(
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
-)
 package com.novel.book.app.presentation.screens
+
 import android.content.Intent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
-import com.novel.book.app.engine.extensions.NovelBookTab
-import com.novel.book.app.engine.sources.BrowserSession
-import com.novel.book.app.model.UiStyle
+import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.CoverDefaults
-import com.novel.book.app.presentation.components.Radii
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
-import com.novel.book.app.presentation.components.SourceBadge
-import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
-import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.openExtensionsSettings
-import com.novel.book.app.presentation.openStoryDetailFromSearch
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.nbCardShape
-import com.novel.book.app.presentation.theme.nbCardSurface
-import com.novel.book.app.presentation.theme.nbControlShape
-import com.novel.book.app.presentation.theme.nbPillButtonSurface
-import com.novel.book.app.presentation.theme.rememberCoverCornerDp
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
-/**
- * Man TIM KIEM.
- *
- * O nhap la "o thong minh":
- *  - Go chu   -> tim tren trang web dang chon.
- *  - Dan link -> nhan ra ngay va chuyen sang luong phan tich link.
- *
- * Phan dieu khien tren dau duoc ghim co dinh trong khi danh sach ket qua cuon doc.
- */
 @Composable
-fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
+fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val context = LocalContext.current
-    val haptics = rememberHaptics()
-    val q = ui.searchQuery
-    val selectedExt = remember(ui.selectedWebSearchSource, ui.novelbook.installed) {
-        NovelBookExtensionStore.findBySearchKey(ui.selectedWebSearchSource)
-    }
-    val selectedClean = remember(ui.selectedWebSearchSource, selectedExt) {
-        selectedExt?.metadata?.name ?: ui.selectedWebSearchSource.removePrefix("www.")
-    }
-    val isLink = remember(q) { vm.isLinkQuery(q) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val submitSearch: () -> Unit = {
-        keyboard?.hide()
-        if (isLink) vm.analyzeFromSearch(q)
-        else if (q.isNotBlank()) vm.searchWeb(q)
-    }
-    val webList = ui.webResults
-    val webSources = ui.webSearchSources
+    val scrollBehavior = MiuixScrollBehavior()
+    val query = ui.searchQuery
+    val isLink = vm.isLinkQuery(query)
+    val isBrowsing = query.isBlank()
     val explore = ui.searchExplore
-    val hasBothExploreGroups = explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
-    val activeExploreTabs = remember(explore.homeTabs, explore.genreTabs, explore.showGenres) {
-        if (explore.showGenres && explore.genreTabs.isNotEmpty()) explore.genreTabs
-        else if (explore.homeTabs.isNotEmpty()) explore.homeTabs
-        else explore.genreTabs
+    val hits = if (isBrowsing) {
+        explore.items.takeIf { explore.sourceKey == ui.selectedWebSearchSource }.orEmpty()
+    } else {
+        ui.webResults
     }
-    val smoothAnimations = LocalUiStyleConfig.current.smoothAnimations
+    val isLoading = if (isBrowsing) explore.loadingTabs || explore.loadingItems else ui.webSearching
+    val error = if (isBrowsing) explore.error else ui.webError
+    val nextPage = if (isBrowsing) explore.nextPage else ui.webSearchNextPage
+    val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
+    var fieldExpanded by remember { mutableStateOf(false) }
+
+    fun submitSearch(value: String) {
+        if (value.isBlank()) return
+        fieldExpanded = false
+        keyboard?.hide()
+        if (vm.isLinkQuery(value)) vm.analyzeFromSearch(value) else vm.searchWeb(value)
+    }
 
     LaunchedEffect(Unit) { vm.prepareWebSearchSources() }
 
-    val collapseScope = rememberCoroutineScope()
-    val collapsibleHeightRef = remember { floatArrayOf(0f) }
-    var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
-    var snapJob by remember { mutableStateOf<Job?>(null) }
-
-    val filterCollapseConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val maxH = collapsibleHeightRef[0]
-                if (maxH <= 1f || available.y == 0f) return Offset.Zero
-                snapJob?.cancel()
-                snapJob = null
-                // Scrolling up (available.y < 0) hides source/genre rows; scrolling down (available.y > 0) reveals them.
-                val prev = collapseOffsetPx.coerceIn(0f, maxH)
-                val next = (prev - available.y).coerceIn(0f, maxH)
-                val consumedDelta = prev - next
-                collapseOffsetPx = next
-                return Offset(0f, consumedDelta)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val maxH = collapsibleHeightRef[0]
-                if (maxH <= 1f) return Velocity.Zero
-                val current = collapseOffsetPx.coerceIn(0f, maxH)
-                val frac = (current / maxH).coerceIn(0f, 1f)
-                if (frac in 0.01f..0.99f) {
-                    val target = if (frac >= 0.45f) maxH else 0f
-                    snapJob?.cancel()
-                    snapJob = collapseScope.launch {
-                        val anim = Animatable(current)
-                        anim.animateTo(target, tween(durationMillis = 190, easing = FastOutSlowInEasing)) {
-                            collapseOffsetPx = value
+    ReaderPageBackdrop { backdropModifier ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Tìm kiếm",
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(ReaderIcons.Back, "Quay lại")
                         }
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-
-    val scrollBehavior = MiuixScrollBehavior()
-    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .nestedScroll(filterCollapseConnection),
-    ) {
-        TopAppBar(
-            title = "Tìm kiếm",
-            titlePadding = ReaderPageGutter,
-            defaultWindowInsetsPadding = false,
-            scrollBehavior = scrollBehavior,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = ReaderPageGutter)
-                .padding(top = 4.dp, bottom = 6.dp),
-        ) {
-            SearchField(
-                value = q,
-                onValueChange = vm::setSearchQuery,
-                onClear = { vm.setSearchQuery("") },
-                onSearch = submitSearch,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val fullH = placeable.height.toFloat()
-                        if (fullH > 0f) {
-                            collapsibleHeightRef[0] = fullH
-                        }
-                        val clampedOffset = collapseOffsetPx.coerceIn(0f, fullH)
-                        val visibleH = (placeable.height - clampedOffset).roundToInt().coerceIn(0, placeable.height)
-                        layout(placeable.width, visibleH) {
-                            if (visibleH > 0) {
-                                placeable.placeRelative(0, visibleH - placeable.height)
-                            }
-                        }
-                    }
-                    .graphicsLayer {
-                        val maxH = collapsibleHeightRef[0]
-                        val expandFraction = if (maxH > 1f) {
-                            (1f - collapseOffsetPx.coerceIn(0f, maxH) / maxH).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                        alpha = ((expandFraction - 0.12f) / 0.88f).coerceIn(0f, 1f)
                     },
-            ) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SearchSourcePicker(
-                    sources = webSources,
-                    selected = ui.selectedWebSearchSource,
-                    onSelect = vm::selectWebSearchSource,
-                    onOpenBrowser = {
-                        context.startActivity(
-                            Intent(context, SourceBrowserActivity::class.java)
-                                .putExtra(SourceBrowserActivity.EXTRA_URL, BrowserSession.HOME_URL),
-                        )
-                    },
-                    onOpenExtensions = { vm.openExtensionsSettings() },
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .nbPillButtonSurface(
-                            containerColor = cs.primaryContainer,
-                            shape = CircleShape,
-                        )
-                        .clip(CircleShape)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Mở trình duyệt"
-                        }
-                        .noGrayClick {
+                    actions = {
+                        IconButton(onClick = {
                             keyboard?.hide()
-                            haptics.tap()
                             context.startActivity(
                                 Intent(context, SourceBrowserActivity::class.java)
                                     .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
                             )
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        ReaderIcons.HtmlViewer,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-
-            if (!isLink && q.isBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ExploreTabPopupSelector(
-                        tabs = activeExploreTabs,
-                        selectedTab = explore.selectedTab,
-                        loading = explore.loadingTabs,
-                        onSelect = { tab ->
-                            haptics.tick()
-                            vm.selectSearchExploreTab(tab)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (hasBothExploreGroups) {
-                        ExploreSectionToggle(
-                            showGenres = explore.showGenres,
-                            onSelectGenres = { genres ->
-                                haptics.tick()
-                                vm.switchSearchExploreSection(genres)
+                        }) {
+                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                        }
+                        IconButton(onClick = {
+                            keyboard?.hide()
+                            vm.openExtensionsSettings()
+                        }) {
+                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
+                        }
+                    },
+                    bottomContent = {
+                        InputField(
+                            query = query,
+                            onQueryChange = vm::setSearchQuery,
+                            onSearch = ::submitSearch,
+                            expanded = fieldExpanded,
+                            onExpandedChange = { fieldExpanded = it },
+                            label = "Nhập tên truyện, tác giả hoặc dán liên kết",
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
+                            trailingIcon = {
+                                if (query.isNotBlank()) {
+                                    SearchClearButton(
+                                        onClick = { vm.setSearchQuery("") },
+                                        contentDescription = "Xoá tìm kiếm",
+                                    )
+                                    TextButton(text = "Tìm", onClick = { submitSearch(query) })
+                                }
                             },
                         )
-                    }
-                    if (ui.selectedWebSearchSource.isNotBlank()) {
-                        val busy = explore.loadingTabs || explore.loadingItems
-                        IconButton(
-                            onClick = { vm.refreshSearchExplore() },
-                            enabled = !busy,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = busy,
-                                transitionSpec = { Motion.playPauseIconTransition(smoothAnimations) },
-                                label = "searchRefreshBusy",
-                            ) { isBusy ->
-                                if (isBusy) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        ReaderIcons.Refresh,
-                                        "Tải lại danh sách",
-                                        tint = cs.onSurfaceVariantSummary,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            }
-            val smoothAnim = LocalUiStyleConfig.current.smoothAnimations
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !isLink && q.isNotBlank(),
-                enter = Motion.expandFadeEnter(smoothAnim),
-                exit = Motion.shrinkFadeExit(smoothAnim),
-            ) {
-                WebSectionHeader(
-                    searching = ui.webSearching,
-                    sites = ui.webSitesSearched,
-                    total = webList.size,
-                    exact = webList.count { hit -> hit.exact },
-                    onRetry = { vm.searchWeb(q) },
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(
-                start = ReaderPageGutter,
-                end = ReaderPageGutter,
-                top = 4.dp,
-                bottom = 24.dp + LocalBottomBarInset.current,
-            ),
-        ) {
-            when {
-                isLink -> item(key = "link_result", contentType = "link") {
-                    LinkCard(q) { vm.analyzeFromSearch(q) }
-                }
-
-                q.isBlank() -> {
-                    if (webSources.isEmpty()) {
-                        item(key = "no_extensions_installed", contentType = "empty") {
-                            EmptyState(
-                                title = "Chưa có extension truyện chữ nào được bật.\nHãy tải extension hoặc thêm kho tiện ích trong Cài đặt để khám phá và tìm truyện.",
-                                actionLabel = "Tải Extension NovelBook",
-                                onRetry = { vm.openExtensionsSettings() },
-                            )
-                        }
-                    } else if (explore.loadingTabs || (explore.loadingItems && explore.items.isEmpty())) {
-                        items(4, key = { "explore_skeleton_$it" }, contentType = { "skeleton" }) { SkeletonHitRow() }
-                    } else if (explore.sourceKey == ui.selectedWebSearchSource && explore.items.isNotEmpty()) {
-                        items(
-                            explore.items,
-                            key = { "explore_${explore.selectedTab?.input.orEmpty()}_${it.url}" },
-                            contentType = { "webHit" },
-                        ) { hit ->
-                            val smooth = LocalUiStyleConfig.current.smoothAnimations
-                            Box(
-                                Modifier.animateItem(
-                                    fadeInSpec = Motion.effectsFloat(smooth),
-                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                ),
-                            ) {
-                                WebHitCard(
-                                    hit = hit,
-                                    opening = ui.webOpeningUrl == hit.url,
-                                    onClick = { vm.openStoryDetailFromSearch(hit) },
-                                    onPlay = { vm.playFirstChapter(hit) },
-                                    onOpenLink = { vm.analyzeFromSearch(hit.url) },
-                                )
-                            }
-                        }
-                        if (!explore.nextPage.isNullOrBlank()) {
-                            item(key = "explore_load_more", contentType = "load_more") {
-                                LoadMoreButtonRow(
-                                    loading = explore.loadingMore,
-                                    onClick = { vm.loadMoreSearchExplore() },
-                                )
-                            }
-                        }
-                    } else if (explore.error != null) {
-                        item(key = "explore_error", contentType = "empty") {
-                            EmptyState(
-                                title = explore.error,
-                                actionLabel = "Thử lại",
-                                onRetry = { vm.refreshSearchExplore() },
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    if (webList.isEmpty() && ui.webSearching) {
-                        items(3, key = { index -> "web_skeleton_$index" }, contentType = { "skeleton" }) {
-                            SkeletonHitRow()
-                        }
-                    }
-
-                    itemsIndexed(
-                        webList,
-                        key = { index, hit -> "$index:${hit.url}" },
-                        contentType = { _, _ -> "webHit" },
-                    ) { _, hit ->
-                        val smooth = LocalUiStyleConfig.current.smoothAnimations
-                        Box(
-                            Modifier.animateItem(
-                                fadeInSpec = Motion.effectsFloat(smooth),
-                                fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                            ),
-                        ) {
-                            WebHitCard(
-                                hit = hit,
-                                opening = ui.webOpeningUrl == hit.url,
-                                onClick = { vm.openStoryDetailFromSearch(hit) },
-                                onPlay = { vm.playFirstChapter(hit) },
-                                onOpenLink = { vm.analyzeFromSearch(hit.url) },
-                            )
-                        }
-                    }
-
-                    if (webList.isNotEmpty() && !ui.webSearchNextPage.isNullOrBlank()) {
-                        item(key = "search_load_more", contentType = "load_more") {
-                            LoadMoreButtonRow(
-                                loading = ui.webSearchLoadingMore,
-                                onClick = { vm.loadMoreWebSearch() },
-                            )
-                        }
-                    }
-
-                    val err = ui.webError
-                    if (!ui.webSearching && webList.isEmpty()) {
-                        item(key = "web_empty", contentType = "empty") {
-                            val trimmed = q.trim()
-                            val searchedCurrent = ui.webSearchedQuery.equals(trimmed, ignoreCase = true) &&
-                                ui.webSearchedSource == ui.selectedWebSearchSource
-                            when {
-                                err != null -> EmptyState(err, actionLabel = "Tìm lại") { vm.searchWeb(q) }
-                                !searchedCurrent -> EmptyState(
-                                    title = "Nhấn Tìm để tìm “$trimmed” trên ${selectedClean.ifBlank { "web" }}",
-                                    actionLabel = "Tìm ngay",
-                                    onRetry = { vm.searchWeb(q) },
-                                )
-                                else -> EmptyState("Không có kết quả cho “$trimmed”", actionLabel = "Tìm lại") { vm.searchWeb(q) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-}
-
-@Composable
-private fun ExploreTabPopupSelector(
-    tabs: List<NovelBookTab>,
-    selectedTab: NovelBookTab?,
-    loading: Boolean,
-    onSelect: (NovelBookTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MiuixTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
-    val label = when {
-        selectedTab != null -> selectedTab.title
-        loading -> "Đang tải mục..."
-        tabs.isNotEmpty() -> tabs.first().title
-        else -> "Danh mục"
-    }
-    val canOpen = tabs.isNotEmpty() && !loading
-
-    Box(modifier = modifier) {
-        Surface(
-            shape = CircleShape,
-            color = cs.secondaryContainer.copy(alpha = 0.72f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .noGrayClick(enabled = canOpen) { expanded = true },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (canOpen) {
-                    Icon(
-                        ReaderIcons.ArrowDown,
-                        contentDescription = "Chọn mục",
-                        tint = cs.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
-        WindowListPopup(
-            onDismissRequest = { expanded = false },
-            popupModifier = Modifier.heightIn(max = 360.dp),
-            show = expanded,
-            enableWindowDim = false,
-        ) {
-            tabs.forEach { tab ->
-                val isSelected = tab == selectedTab
-                BasicComponent(
-                    title = tab.title,
-                    onClick = {
-                        expanded = false
-                        onSelect(tab)
                     },
-                    titleColor = BasicComponentDefaults.titleColor(if (isSelected) cs.primary else cs.onSurface),
-                    startAction = null,
-                    endActions = if (isSelected) {
-                        {
-                            Icon(
-                                ReaderIcons.Ok,
-                                contentDescription = "Đang chọn",
-                                tint = cs.primary,
-                                modifier = Modifier.size(16.dp),
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().then(backdropModifier),
+                contentPadding = PaddingValues(
+                    start = ReaderPageGutter,
+                    end = ReaderPageGutter,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = 24.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (isLink) {
+                    item(key = "link") {
+                        Card {
+                            BasicComponent(
+                                title = "Mở liên kết truyện",
+                                summary = query,
+                                startAction = { Icon(ReaderIcons.Link, null) },
+                                endActions = { Icon(ReaderIcons.ChevronForward, null) },
+                                onClick = { submitSearch(query) },
                             )
                         }
-                    } else null,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExploreSectionToggle(
-    showGenres: Boolean,
-    onSelectGenres: (Boolean) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = cs.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExploreTogglePill(
-                label = "Trang chủ",
-                selected = !showGenres,
-                onClick = { onSelectGenres(false) },
-            )
-            ExploreTogglePill(
-                label = "Thể loại",
-                selected = showGenres,
-                onClick = { onSelectGenres(true) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExploreTogglePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = if (selected) cs.primary else Color.Transparent,
-        modifier = Modifier
-            .clip(CircleShape)
-            .noGrayClick(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) cs.onPrimary else cs.onSurfaceVariantSummary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
-    }
-}
-
-@Composable
-private fun LoadMoreButtonRow(
-    loading: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Button(
-            onClick = onClick,
-            enabled = !loading,
-            insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (loading) "Đang tải thêm..." else "Tải thêm")
-        }
-    }
-}
-
-/** O nhap tim kiem bo tron kieu "vien thuoc", thich ung theo UiStyle. */
-@Composable
-private fun SearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSearch: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MiuixTheme.colorScheme
-    val keyboard = LocalSoftwareKeyboardController.current
-    var field by remember { mutableStateOf(TextFieldValue(value)) }
-    LaunchedEffect(value) {
-        if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
-    }
-    TextField(
-        value = field,
-        onValueChange = { next ->
-            field = next
-            if (next.text != value) onValueChange(next.text)
-        },
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        singleLine = true,
-        textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
-        label = "Nhập tên truyện, tác giả hoặc dán link",
-        useLabelAsPlaceholder = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {
-            keyboard?.hide()
-            onSearch()
-        }),
-        leadingIcon = {
-            IconButton(
-                onClick = {
-                    keyboard?.hide()
-                    onSearch()
-                },
-            ) {
-                Icon(ReaderIcons.Search, "Tìm kiếm", tint = cs.primary)
-            }
-        },
-        trailingIcon = {
-            if (value.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                        Icon(ReaderIcons.Close1, "Xoá", modifier = Modifier.size(18.dp))
                     }
-                    MiuixTextButton(
-                        text = "Tìm",
-                        minWidth = 0.dp,
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        onClick = {
-                            keyboard?.hide()
-                            onSearch()
-                        },
-                    )
-                }
-            }
-        },
-    )
-}
+                } else {
+                    item(key = "filters") { SearchFilters(vm, ui, showExplore = isBrowsing) }
 
-@Composable
-private fun SearchSourcePicker(
-    sources: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    onOpenBrowser: () -> Unit,
-    onOpenExtensions: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MiuixTheme.colorScheme
-    val haptics = rememberHaptics()
-    val keyboard = LocalSoftwareKeyboardController.current
-    var expanded by remember { mutableStateOf(false) }
-    val selectedExt = remember(selected) { NovelBookExtensionStore.findBySearchKey(selected) }
-    val label = selectedExt?.metadata?.name ?: selected.removePrefix("www.").ifBlank { "Chọn web" }
-    val badgeDomain = selectedExt?.effectiveDomain()?.ifBlank { selectedExt.metadata.name } ?: selected
-    val pickerShape = nbControlShape(16.dp)
-
-    Row(
-        modifier = modifier
-            .heightIn(min = 54.dp)
-            .nbPillButtonSurface(
-                containerColor = cs.secondaryContainer,
-                shape = pickerShape,
-            )
-            .clip(pickerShape)
-            .noGrayClick {
-                keyboard?.hide()
-                haptics.tap()
-                expanded = true
-            }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ExtensionOrSourceIcon(ext = selectedExt, fallbackDomain = badgeDomain, fallbackLabel = selectedExt?.metadata?.name.orEmpty(), size = 28.dp, corner = 8.dp)
-        Text(
-            "Nguồn: $label",
-            modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.main.copy(fontSize = 15.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSecondaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Icon(
-            ReaderIcons.ArrowDown,
-            contentDescription = "Chọn nguồn tìm kiếm",
-            tint = cs.onSecondaryContainer,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-
-    if (expanded) {
-        SearchSourceSheet(
-            sources = sources,
-            selected = selected,
-            onDismiss = {
-                keyboard?.hide()
-                expanded = false
-            },
-            onSelect = { domain ->
-                haptics.tick()
-                expanded = false
-                onSelect(domain)
-            },
-            onOpenBrowser = {
-                haptics.tap()
-                expanded = false
-                onOpenBrowser()
-            },
-            onOpenExtensions = {
-                haptics.tap()
-                expanded = false
-                onOpenExtensions()
-            },
-        )
-    }
-}
-
-@Composable
-private fun SearchSourceSheet(
-    sources: List<String>,
-    selected: String,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit,
-    onOpenBrowser: () -> Unit,
-    onOpenExtensions: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val style = LocalUiStyleConfig.current.style
-    val keyboard = LocalSoftwareKeyboardController.current
-    val distinctSources = remember(sources, selected) {
-        sources.distinct().sortedBy { if (it == selected) 0 else 1 }
-    }
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.78f
-    val tileShape = nbCardShape(18.dp)
-
-    WindowBottomSheet(
-        show = true,
-        insideMargin = DpSize.Zero,
-        onDismissRequest = onDismiss,
-        backgroundColor = cs.surface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .padding(start = ReaderPageGutter, end = ReaderPageGutter, bottom = 20.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Chọn nguồn tìm kiếm",
-                        style = MiuixTheme.textStyles.title2,
-                        fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${distinctSources.size} nguồn · Chạm để chọn nhanh",
-                        style = MiuixTheme.textStyles.body1,
-                        color = cs.onSurfaceVariantSummary,
-                    )
-                }
-                IconButton(onClick = { keyboard?.hide(); onDismiss() }) {
-                    Icon(ReaderIcons.Close1, "Đóng chọn nguồn")
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            if (distinctSources.isEmpty()) {
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "Chưa có extension hỗ trợ tìm kiếm",
-                        style = MiuixTheme.textStyles.body1,
-                        color = cs.onSurfaceVariantSummary,
-                    )
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp),
-                ) {
-                    gridItems(distinctSources, key = { it }, contentType = { "source" }) { domain ->
-                        val isSelected = domain == selected
-                        val ext = remember(domain) { NovelBookExtensionStore.findBySearchKey(domain) }
-                        val cleanDomain = ext?.metadata?.name ?: domain.removePrefix("www.")
-                        val badgeHost = ext?.effectiveDomain()?.ifBlank { ext.metadata.name } ?: domain
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .nbCardSurface(
-                                    shape = tileShape,
-                                    containerColor = if (isSelected) cs.primaryContainer else cs.surface,
-                                    active = isSelected,
-                                )
-                                .then(
-                                    if (style == UiStyle.MD3) {
-                                        Modifier.border(
-                                            width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) cs.primary else cs.dividerLine,
-                                            shape = tileShape,
-                                        )
+                    if (!isBrowsing) {
+                        item(key = "results_status") {
+                            BasicComponent(
+                                title = "Kết quả tìm kiếm",
+                                summary = when {
+                                    isLoading -> "Đang tìm trên ${ui.webSitesSearched} nguồn"
+                                    else -> "${hits.size} kết quả · ${hits.count { it.exact }} đúng tên"
+                                },
+                                endActions = {
+                                    if (isLoading) {
+                                        CircularProgressIndicator(size = 18.dp)
                                     } else {
-                                        Modifier
-                                    },
+                                        IconButton(onClick = { submitSearch(query) }) {
+                                            Icon(ReaderIcons.Refresh, "Tìm lại")
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    if (isLoading && hits.isEmpty()) {
+                        item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    }
+                    if (!isLoading && hits.isEmpty()) {
+                        item(key = "empty") {
+                            when {
+                                ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
+                                    "Chưa có nguồn truyện",
+                                    "Tải hoặc bật tiện ích để khám phá truyện.",
+                                    "Mở tiện ích",
+                                    vm::openExtensionsSettings,
                                 )
-                                .clip(tileShape)
-                                .semantics { this.selected = isSelected }
-                                .noGrayClick {
-                                    keyboard?.hide()
-                                    onSelect(domain)
+                                error != null -> SearchMessage(error, action = "Thử lại") {
+                                    if (isBrowsing) vm.refreshSearchExplore() else submitSearch(query)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ExtensionOrSourceIcon(ext = ext, fallbackDomain = badgeHost, fallbackLabel = ext?.metadata?.name.orEmpty(), size = 32.dp, corner = 10.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    cleanDomain,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MiuixTheme.textStyles.body1.copy(fontSize = 13.sp),
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
-                                )
-                                if (ext != null) {
-                                    Text(
-                                        "NovelBook · ${ext.effectiveDomain().ifBlank { "ext" }}",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = if (isSelected) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariantSummary,
-                                    )
-                                }
+                                isBrowsing -> SearchMessage("Chưa có truyện trong mục này")
+                                ui.webSearchedQuery.equals(query.trim(), ignoreCase = true) &&
+                                    ui.webSearchedSource == ui.selectedWebSearchSource ->
+                                    SearchMessage("Không tìm thấy truyện", action = "Tìm lại") { submitSearch(query) }
+                                else -> SearchMessage("Chọn Tìm để tra cứu", action = "Tìm ngay") { submitSearch(query) }
                             }
-                            if (isSelected) {
-                                Icon(
-                                    ReaderIcons.Ok,
-                                    contentDescription = "Đang chọn",
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                        }
+                    }
+
+                    itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
+                        SearchResultRow(
+                            hit = hit,
+                            opening = ui.webOpeningUrl == hit.url,
+                            onOpen = { vm.openStoryDetailFromSearch(hit) },
+                            onPlay = { vm.playFirstChapter(hit) },
+                            onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                        )
+                        HorizontalDivider()
+                    }
+                    if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
+                        item(key = "load_more") {
+                            TextButton(
+                                text = if (loadingMore) "Đang tải…" else "Tải thêm",
+                                enabled = !loadingMore,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    if (isBrowsing) vm.loadMoreSearchExplore() else vm.loadMoreWebSearch()
+                                },
+                            )
                         }
                     }
                 }
             }
-            HorizontalDivider(color = cs.dividerLine)
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    keyboard?.hide()
-                    onOpenExtensions()
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-                colors = ButtonDefaults.buttonColors(
-                    contentColor = cs.onSurface,
-                ),
-            ) {
-                Icon(ReaderIcons.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Quản lý & tải Extension NovelBook", fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    keyboard?.hide()
-                    onOpenBrowser()
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-                colors = ButtonDefaults.buttonColors(
-                    contentColor = cs.onSurface,
-                ),
-            ) {
-                Icon(ReaderIcons.HtmlViewer, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Mở trình duyệt web", fontWeight = FontWeight.Medium)
-            }
         }
     }
 }
 
 @Composable
-private fun WebSectionHeader(
-    searching: Boolean,
-    sites: Int,
-    total: Int,
-    exact: Int,
-    onRetry: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(ReaderIcons.HtmlViewer, null, tint = cs.primary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Kết quả từ web",
-                style = MiuixTheme.textStyles.title4,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-            )
-            Spacer(Modifier.weight(1f))
-            if (searching) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
+private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean) {
+    val sources = ui.webSearchSources.distinct()
+    if (sources.isEmpty()) return
+    val labels = remember(sources, ui.novelbook.installed) {
+        sources.map { source ->
+            NovelBookExtensionStore.findBySearchKey(source)?.metadata?.name ?: source.removePrefix("www.")
+        }
+    }
+    val explore = ui.searchExplore
+    val showGroups = explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
+    val tabs = if (explore.showGenres) {
+        explore.genreTabs.ifEmpty { explore.homeTabs }
+    } else {
+        explore.homeTabs.ifEmpty { explore.genreTabs }
+    }
+
+    Card {
+        WindowDropdownPreference(
+            title = "Nguồn truyện",
+            items = labels,
+            selectedIndex = sources.indexOf(ui.selectedWebSearchSource),
+            onSelectedIndexChange = { index -> sources.getOrNull(index)?.let(vm::selectWebSearchSource) },
+        )
+        if (showExplore) {
+            HorizontalDivider()
+            if (showGroups) {
+                TabRow(
+                    tabs = listOf("Khám phá", "Thể loại"),
+                    selectedTabIndex = if (explore.showGenres) 1 else 0,
+                    onTabSelected = { vm.switchSearchExploreSection(it == 1) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
-                IconButton(onClick = onRetry, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        ReaderIcons.Refresh,
-                        "Tìm lại",
-                        tint = cs.onSurfaceVariantSummary,
-                        modifier = Modifier.size(18.dp),
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (tabs.isNotEmpty()) {
+                    WindowDropdownPreference(
+                        title = "Danh mục",
+                        items = tabs.map { it.title },
+                        selectedIndex = tabs.indexOf(explore.selectedTab),
+                        modifier = Modifier.weight(1f),
+                        enabled = !explore.loadingTabs,
+                        onSelectedIndexChange = { index -> tabs.getOrNull(index)?.let(vm::selectSearchExploreTab) },
                     )
+                } else {
+                    BasicComponent(
+                        title = "Danh mục",
+                        summary = if (explore.loadingTabs) "Đang tải…" else "Nguồn này chỉ hỗ trợ tìm kiếm",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                IconButton(
+                    onClick = { vm.refreshSearchExplore() },
+                    enabled = !explore.loadingTabs && !explore.loadingItems,
+                ) {
+                    Icon(ReaderIcons.Refresh, "Tải lại danh mục")
                 }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (exact > 0) Pill("$exact đúng tên", cs.primary)
-            if (total > 0) Pill("$total kết quả", cs.onSurfaceVariantSummary)
-            if (searching) {
-                Pill(if (sites > 0) "Đang quét $sites nguồn" else "Đang quét…", cs.primary)
-            } else if (sites > 0) {
-                Pill("$sites nguồn", cs.onSurfaceVariantSummary)
-            }
-        }
-
-        if (searching) {
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-            )
-        }
     }
 }
 
 @Composable
-private fun Pill(text: String, color: Color) {
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = 0.14f),
-    ) {
-        Text(
-            text,
-            style = MiuixTheme.textStyles.footnote2,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-        )
-    }
-}
-
-@Composable
-private fun WebHitCard(
+private fun SearchResultRow(
     hit: WebSearchHit,
     opening: Boolean,
+    onOpen: () -> Unit,
     onPlay: () -> Unit,
     onOpenLink: () -> Unit,
-    onClick: () -> Unit = onPlay,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val highlight = hit.exact
-    val cardShape = nbCardShape(20.dp)
-    val coverCorner = rememberCoverCornerDp().coerceAtMost(12.dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .nbCardSurface(
-                shape = cardShape,
-                containerColor = if (highlight) cs.primary.copy(alpha = 0.07f) else null,
+    val colors = MiuixTheme.colorScheme
+    val metadata = listOfNotNull(
+        hit.author.takeIf { it.isNotBlank() },
+        hit.source.removePrefix("www.").takeIf { it.isNotBlank() },
+        when {
+            hit.exact -> "Đúng tên"
+            hit.matchLabel.isNotBlank() -> hit.matchLabel
+            else -> null
+        },
+        hit.mirrors.size.takeIf { it > 0 }?.let { "+$it nguồn" },
+    )
+    BasicComponent(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+        onClick = onOpen,
+        enabled = !opening,
+        startAction = {
+            CoverArt(
+                colorHex = CoverDefaults.colorForKey(hit.url),
+                imageUrl = hit.coverUrl,
+                modifier = Modifier.width(46.dp).height(62.dp),
+                corner = 8.dp,
+                sizeHintPx = 160,
+                fallbackKey = hit.url,
             )
-            .clip(cardShape)
-            .noGrayClick(enabled = !opening, onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        },
+        endActions = {
+            IconButton(onClick = onOpenLink, minWidth = 40.dp) {
+                Icon(ReaderIcons.Link, "Xem liên kết", tint = colors.onSurfaceVariantActions)
+            }
+            IconButton(onClick = onPlay, enabled = !opening, minWidth = 40.dp) {
+                if (opening) CircularProgressIndicator(size = 18.dp)
+                else Icon(ReaderIcons.Play, "Nghe chương 1", tint = colors.primary)
+            }
+        },
     ) {
-        CoverArt(
-            colorHex = CoverDefaults.colorForKey(hit.url),
-            imageUrl = hit.coverUrl,
-            modifier = Modifier.width(64.dp).height(84.dp),
-            corner = coverCorner,
-            sizeHintPx = 192,
-            fallbackKey = hit.url,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                hit.title,
-                style = MiuixTheme.textStyles.title4,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (hit.author.isNotBlank()) {
-                Text(
-                    hit.author,
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (hit.exact) {
-                    Box(Modifier.align(Alignment.CenterVertically)) {
-                        Pill("Đúng tên", cs.primary)
-                    }
-                } else if (hit.matchLabel.isNotBlank()) {
-                    Box(Modifier.align(Alignment.CenterVertically)) {
-                        Pill(hit.matchLabel, cs.onSurfaceVariantSummary)
-                    }
-                }
-                if (hit.source.isNotBlank()) {
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val hitExt = remember(hit.source) { NovelBookExtensionStore.findBySearchKey(hit.source) }
-                        ExtensionOrSourceIcon(ext = hitExt, fallbackDomain = hit.source, fallbackLabel = hitExt?.metadata?.name.orEmpty(), size = 18.dp, corner = 5.dp)
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            hit.source.removePrefix("www."),
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = cs.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (hit.mirrors.isNotEmpty()) {
-                    Text(
-                        "+${hit.mirrors.size} nguồn",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = cs.onSurfaceVariantSummary,
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onOpenLink, modifier = Modifier.size(40.dp)) {
-            Icon(
-                ReaderIcons.Link,
-                "Xem liên kết",
-                tint = cs.onSurfaceVariantSummary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(2.dp))
-        if (opening) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .nbPillButtonSurface(
-                        containerColor = cs.primary,
-                        shape = CircleShape,
-                    )
-                    .clip(CircleShape)
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = "Nghe chương 1"
-                    }
-                    .noGrayClick(onClick = onPlay),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    ReaderIcons.Play,
-                    contentDescription = null,
-                    tint = cs.onPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SkeletonHitRow() {
-    val cs = MiuixTheme.colorScheme
-    val cardShape = nbCardShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .alpha(0.58f)
-            .nbCardSurface(shape = cardShape)
-            .clip(cardShape)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(Radii.xs),
-            color = cs.onSurface.copy(alpha = 0.10f),
-            content = {},
-            modifier = Modifier.size(56.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Surface(
-                shape = CircleShape,
-                color = cs.onSurface.copy(alpha = 0.10f),
-                content = {},
-                modifier = Modifier.fillMaxWidth(0.75f).height(13.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = cs.onSurface.copy(alpha = 0.10f),
-                content = {},
-                modifier = Modifier.fillMaxWidth(0.45f).height(11.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LinkCard(url: String, onAnalyze: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
-    val cardShape = nbCardShape(18.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-            .nbCardSurface(shape = cardShape)
-            .clip(cardShape)
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(ReaderIcons.Link, null, tint = cs.primary)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "Đây là một liên kết",
-                style = MiuixTheme.textStyles.title4,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
         Text(
-            url,
-            style = MiuixTheme.textStyles.body2,
-            color = cs.onSurfaceVariantSummary,
+            hit.title,
+            style = MiuixTheme.textStyles.main,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = onAnalyze,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-            colors = ButtonDefaults.buttonColorsPrimary(),
-        ) {
-            Icon(ReaderIcons.Play, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Phân tích và nghe ngay")
-        }
-    }
-}
-
-@Composable
-private fun EmptyState(
-    title: String,
-    actionLabel: String = "Tìm lại",
-    onRetry: (() -> Unit)? = null,
-) {
-    val cs = MiuixTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = cs.primary.copy(alpha = 0.10f),
-        ) {
-            Icon(
-                ReaderIcons.Info,
-                null,
-                tint = cs.primary,
-                modifier = Modifier.padding(12.dp).size(22.dp),
+        if (metadata.isNotEmpty()) {
+            Text(
+                metadata.joinToString(" · "),
+                style = MiuixTheme.textStyles.body2,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            title,
-            style = MiuixTheme.textStyles.title4,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        if (onRetry != null) {
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = onRetry,
-            ) {
-                Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(actionLabel)
-            }
-        }
     }
 }
 
 @Composable
-private fun ExtensionOrSourceIcon(
-    ext: NovelBookExtension?,
-    fallbackDomain: String,
-    fallbackLabel: String,
-    size: androidx.compose.ui.unit.Dp,
-    corner: androidx.compose.ui.unit.Dp,
+private fun SearchMessage(
+    title: String,
+    summary: String? = null,
+    action: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val model: Any? = remember(ext?.id, ext?.iconUrl) {
-        ext?.localIconFile() ?: ext?.iconUrl?.takeIf { it.startsWith("https://") }
-    }
-    if (model != null) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(model)
-                .crossfade(true)
-                .build(),
-            contentDescription = fallbackLabel.ifBlank { fallbackDomain },
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size)
-                .clip(RoundedCornerShape(corner)),
-        )
-    } else {
-        SourceBadge(domain = fallbackDomain, label = fallbackLabel, size = size)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        SmallTitle(text = title, modifier = Modifier.fillMaxWidth())
+        if (summary != null) {
+            Text(
+                summary,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+            )
+        }
+        if (action != null && onClick != null) TextButton(text = action, onClick = onClick)
     }
 }

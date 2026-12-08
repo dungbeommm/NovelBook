@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -46,7 +48,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -69,150 +70,152 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val scrollBehavior = MiuixScrollBehavior()
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = "Trang chủ",
-                titlePadding = ReaderPageGutter,
-                scrollBehavior = scrollBehavior,
-                defaultWindowInsetsPadding = false,
-                actions = {
-                    IconButton(onClick = vm::openPaste) {
-                        Icon(ReaderIcons.Link, "Thêm truyện từ liên kết")
+    ReaderPageBackdrop { backdropModifier ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Trang chủ",
+
+                    scrollBehavior = scrollBehavior,
+
+                    actions = {
+                        IconButton(onClick = vm::openPaste) {
+                            Icon(ReaderIcons.Link, "Thêm truyện từ liên kết")
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().then(backdropModifier).consumeWindowInsets(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = 16.dp + LocalBottomBarInset.current,
+                ),
+            ) {
+                clipboardLink?.let { link ->
+                    item(key = "clipboard") {
+                        Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
+                            BasicComponent(
+                                title = "Liên kết trong bộ nhớ đệm",
+                                startAction = { Icon(ReaderIcons.Link, null) },
+                                endActions = {
+                                    IconButton(onClick = { clipboardLink = null }) {
+                                        Icon(ReaderIcons.Close1, "Bỏ qua")
+                                    }
+                                },
+                                onClick = {
+                                    clipboardLink = null
+                                    vm.analyzeFromSearch(link)
+                                },
+                            )
+                        }
                     }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().consumeWindowInsets(padding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = 16.dp + LocalBottomBarInset.current,
-            ),
-        ) {
-            clipboardLink?.let { link ->
-                item(key = "clipboard") {
-                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
-                        BasicComponent(
-                            title = "Liên kết trong bộ nhớ đệm",
-                            startAction = { Icon(ReaderIcons.Link, null) },
-                            endActions = {
-                                IconButton(onClick = { clipboardLink = null }) {
-                                    Icon(ReaderIcons.Close1, "Bỏ qua")
+                }
+
+                if (resumeStories.isNotEmpty()) {
+                    item(key = "resume") {
+                        SmallTitle("Tiếp tục nghe", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val coverWidth = (maxWidth * 0.68f).coerceAtMost(228.dp)
+                            val pagerState = rememberPagerState { resumeStories.size }
+                            HorizontalPager(
+                                state = pagerState,
+                                pageSize = PageSize.Fixed(coverWidth),
+                                contentPadding = PaddingValues(horizontal = ReaderPageGutter),
+                                pageSpacing = 10.dp,
+                                key = { resumeStories[it].id },
+                            ) { index ->
+                                val story = resumeStories[index]
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(0.dp),
+                                    onClick = { vm.openStoryDetail(story) },
+                                ) {
+                                    CoverArt(
+                                        story,
+                                        modifier = Modifier.fillMaxWidth().height(coverWidth * 0.86f),
+                                        corner = 0.dp,
+                                        sizeHintPx = 480,
+                                    )
+                                    BasicComponent(
+                                        title = story.title,
+                                        summary = "Chương ${story.currentChapter}",
+                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        endActions = {
+                                            IconButton(onClick = { vm.openPlayer(story) }) {
+                                                Icon(ReaderIcons.Play, "Nghe ${story.title}")
+                                            }
+                                        },
+                                    )
                                 }
-                            },
-                            onClick = {
-                                clipboardLink = null
-                                vm.analyzeFromSearch(link)
-                            },
-                        )
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "add_story") {
+                        Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
+                            BasicComponent(
+                                title = "Thêm truyện từ liên kết",
+                                summary = "Dán đường dẫn để tải truyện và bắt đầu nghe",
+                                startAction = { Icon(ReaderIcons.Link, null) },
+                                onClick = vm::openPaste,
+                            )
+                        }
                     }
                 }
-            }
 
-            if (resumeStories.isNotEmpty()) {
-                item(key = "resume") {
-                    SmallTitle("Tiếp tục nghe", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val coverWidth = (maxWidth * 0.68f).coerceAtMost(228.dp)
-                        val pagerState = rememberPagerState { resumeStories.size }
-                        HorizontalPager(
-                            state = pagerState,
-                            pageSize = PageSize.Fixed(coverWidth),
+                if (library.isNotEmpty()) {
+                    item(key = "library") {
+                        SmallTitle("Tủ sách", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
+                        LazyRow(
                             contentPadding = PaddingValues(horizontal = ReaderPageGutter),
-                            pageSpacing = 10.dp,
-                            key = { resumeStories[it].id },
-                        ) { index ->
-                            val story = resumeStories[index]
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                insideMargin = PaddingValues(0.dp),
-                                onClick = { vm.openStoryDetail(story) },
-                            ) {
-                                CoverArt(
-                                    story,
-                                    modifier = Modifier.fillMaxWidth().height(coverWidth * 0.86f),
-                                    corner = 0.dp,
-                                    sizeHintPx = 480,
-                                )
-                                BasicComponent(
-                                    title = story.title,
-                                    summary = "Chương ${story.currentChapter}",
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    endActions = {
-                                        IconButton(onClick = { vm.openPlayer(story) }) {
-                                            Icon(ReaderIcons.Play, "Nghe ${story.title}")
-                                        }
-                                    },
-                                )
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(library, key = { it.id }) { story ->
+                                Card(
+                                    modifier = Modifier.width(120.dp),
+                                    insideMargin = PaddingValues(8.dp),
+                                    onClick = { vm.openStoryDetail(story) },
+                                ) {
+                                    CoverArt(
+                                        story,
+                                        modifier = Modifier.fillMaxWidth().height(144.dp),
+                                        showProgressBar = ui.showCoverProgress,
+                                        sizeHintPx = 200,
+                                    )
+                                    Text(
+                                        story.title,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        style = MiuixTheme.textStyles.body2,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
-                    }
-                }
-            } else {
-                item(key = "add_story") {
-                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
                         BasicComponent(
-                            title = "Thêm truyện từ liên kết",
-                            summary = "Dán đường dẫn để tải truyện và bắt đầu nghe",
-                            startAction = { Icon(ReaderIcons.Link, null) },
-                            onClick = vm::openPaste,
+                            title = "Xem tất cả",
+                            modifier = Modifier.padding(horizontal = ReaderPageGutter),
+                            onClick = {
+                                vm.setLibFilter("all")
+                                vm.setTab(Tab.LIBRARY)
+                            },
                         )
                     }
                 }
-            }
 
-            if (library.isNotEmpty()) {
-                item(key = "library") {
-                    SmallTitle("Tủ sách", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = ReaderPageGutter),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(library, key = { it.id }) { story ->
-                            Card(
-                                modifier = Modifier.width(120.dp),
-                                insideMargin = PaddingValues(8.dp),
-                                onClick = { vm.openStoryDetail(story) },
-                            ) {
-                                CoverArt(
-                                    story,
-                                    modifier = Modifier.fillMaxWidth().height(144.dp),
-                                    showProgressBar = ui.showCoverProgress,
-                                    sizeHintPx = 200,
-                                )
-                                Text(
-                                    story.title,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                    style = MiuixTheme.textStyles.body2,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                if (history.isNotEmpty()) {
+                    item(key = "history") {
+                        SmallTitle("Nghe gần đây", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
+                        Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
+                            history.take(3).forEachIndexed { index, story ->
+                                if (index > 0) HorizontalDivider()
+                                StoryRow(story, onOpen = { vm.openStoryDetail(story) }, onPlay = { vm.openPlayer(story) })
                             }
-                        }
-                    }
-                    BasicComponent(
-                        title = "Xem tất cả",
-                        modifier = Modifier.padding(horizontal = ReaderPageGutter),
-                        onClick = {
-                            vm.setLibFilter("all")
-                            vm.setTab(Tab.LIBRARY)
-                        },
-                    )
-                }
-            }
-
-            if (history.isNotEmpty()) {
-                item(key = "history") {
-                    SmallTitle("Nghe gần đây", insideMargin = PaddingValues(horizontal = ReaderPageGutter, vertical = 8.dp))
-                    Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth()) {
-                        history.take(3).forEachIndexed { index, story ->
-                            if (index > 0) HorizontalDivider()
-                            StoryRow(story, onOpen = { vm.openStoryDetail(story) }, onPlay = { vm.openPlayer(story) })
                         }
                     }
                 }

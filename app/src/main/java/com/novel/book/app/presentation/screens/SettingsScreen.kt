@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -93,7 +97,6 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
@@ -104,6 +107,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 internal val SettingsOuterPadding = ReaderPageGutter
+internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
 internal val SettingsCardPadding = 16.dp
 
 internal object SettingsRoute {
@@ -373,121 +377,125 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
                 val topBarScrollBehavior = MiuixScrollBehavior()
-                Scaffold(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overScrollVertical()
-                        .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-                    containerColor = Color.Transparent,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    topBar = {
-                        TopAppBar(
-                            title = routeTitle(route),
-                            titlePadding = ReaderPageGutter,
-                            expandable = route == null,
-                            color = cs.surface,
-                            defaultWindowInsetsPadding = false,
-                            navigationIcon = {
-                                if (route != null) {
-                                    IconButton(
-                                        onClick = navigateBack,
-                                        enabled = navigationActive,
-                                    ) {
-                                        Icon(ReaderIcons.Back, contentDescription = "Quay lại")
-                                    }
-                                }
-                            },
-                            actions = {
-                                if (route == SettingsRoute.PRONUNCIATION) {
-                                    Box {
-                                        IconButton(onClick = { pronMenuOpen = true }) {
-                                            Icon(
-                                                ReaderIcons.More,
-                                                contentDescription = "Tuỳ chọn quy tắc phát âm",
-                                                tint = cs.onSurface,
-                                            )
-                                        }
-                                        WindowListPopup(
-                                            onDismissRequest = { pronMenuOpen = false },
-                                            show = pronMenuOpen,
-                                            enableWindowDim = false,
+                ReaderPageBackdrop { backdropModifier ->
+                    Scaffold(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overScrollVertical()
+                            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        topBar = {
+                            ReaderTopAppBar(
+                                title = routeTitle(route),
+
+                                expandable = route == null,
+                                color = cs.surface,
+
+                                navigationIcon = {
+                                    if (route != null) {
+                                        IconButton(
+                                            onClick = navigateBack,
+                                            enabled = navigationActive,
                                         ) {
-                                            BasicComponent(
-                                                title = "Nhập JSON",
-                                                onClick = {
-                                                    pronMenuOpen = false
-                                                    pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                                },
-                                                startAction = {
-                                                    Icon(ReaderIcons.Download, null, tint = cs.primary)
-                                                },
-                                            )
-                                            BasicComponent(
-                                                title = "Xuất JSON",
-                                                onClick = {
-                                                    pronMenuOpen = false
-                                                    pronExportLauncher.launch("novelbook-pronunciation.json")
-                                                },
-                                                startAction = {
-                                                    Icon(ReaderIcons.Import, null, tint = cs.primary)
-                                                },
-                                            )
+                                            Icon(ReaderIcons.Back, contentDescription = "Quay lại")
                                         }
                                     }
+                                },
+                                actions = {
+                                    if (route == SettingsRoute.PRONUNCIATION) {
+                                        Box {
+                                            IconButton(onClick = { pronMenuOpen = true }) {
+                                                Icon(
+                                                    ReaderIcons.More,
+                                                    contentDescription = "Tuỳ chọn quy tắc phát âm",
+                                                    tint = cs.onSurface,
+                                                )
+                                            }
+                                            WindowListPopup(
+                                                onDismissRequest = { pronMenuOpen = false },
+                                                show = pronMenuOpen,
+                                                enableWindowDim = false,
+                                            ) {
+                                                BasicComponent(
+                                                    title = "Nhập JSON",
+                                                    onClick = {
+                                                        pronMenuOpen = false
+                                                        pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                                    },
+                                                    startAction = {
+                                                        Icon(ReaderIcons.Download, null, tint = cs.primary)
+                                                    },
+                                                )
+                                                BasicComponent(
+                                                    title = "Xuất JSON",
+                                                    onClick = {
+                                                        pronMenuOpen = false
+                                                        pronExportLauncher.launch("novelbook-pronunciation.json")
+                                                    },
+                                                    startAction = {
+                                                        Icon(ReaderIcons.Import, null, tint = cs.primary)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                scrollBehavior = topBarScrollBehavior,
+                            )
+                        },
+                    ) { innerPad ->
+                        Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                            CompositionLocalProvider(LocalSettingsHeaderInset provides innerPad.calculateTopPadding()) {
+                                when (route) {
+                                    null -> SettingsRootPage(
+                                        profile = ui.googleProfile,
+                                        onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
+                                        onNavigate = navigateTo,
+                                        statusMsg = rootResetStatus,
+                                        onAskResetAll = { confirmResetAll = true },
+                                    )
+                                    SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                                        vm = vm,
+                                        ui = ui,
+                                        onEditProfile = { profilePopupOpen = true },
+                                    )
+                                    SettingsRoute.APPEARANCE -> SettingsAppearancePage(
+                                        vm = vm,
+                                        ui = ui,
+                                        onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                                    )
+                                    SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
+                                        vm = vm,
+                                        ui = ui,
+                                        onNavigate = navigateTo,
+                                    )
+                                    SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
+                                    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsTaskbarStylePage(vm, ui)
+                                    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
+                                    SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
+                                        vm = vm,
+                                        ui = ui,
+                                        onNavigate = navigateTo,
+                                    )
+                                    SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
+                                    SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
+                                    SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
+                                        vm = vm,
+                                        ui = ui,
+                                        externalFeedback = pronFeedback,
+                                        onClearExternalFeedback = { pronFeedback = null },
+                                    )
+                                    SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
+                                    SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
+                                        navigateTo(SettingsRoute.VOICE_MODELS)
+                                    })
+                                    SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
+                                    SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
+                                    SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
+                                    SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
                                 }
-                            },
-                            scrollBehavior = topBarScrollBehavior,
-                        )
-                    },
-                ) { innerPad ->
-                    Box(Modifier.fillMaxSize().padding(innerPad)) {
-                        when (route) {
-                            null -> SettingsRootPage(
-                                profile = ui.googleProfile,
-                                onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
-                                onNavigate = navigateTo,
-                                statusMsg = rootResetStatus,
-                                onAskResetAll = { confirmResetAll = true },
-                            )
-                            SettingsRoute.ACCOUNT -> SettingsAccountPage(
-                                vm = vm,
-                                ui = ui,
-                                onEditProfile = { profilePopupOpen = true },
-                            )
-                            SettingsRoute.APPEARANCE -> SettingsAppearancePage(
-                                vm = vm,
-                                ui = ui,
-                                onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
-                            )
-                            SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
-                                vm = vm,
-                                ui = ui,
-                                onNavigate = navigateTo,
-                            )
-                            SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
-                            SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsTaskbarStylePage(vm, ui)
-                            SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
-                            SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
-                                vm = vm,
-                                ui = ui,
-                                onNavigate = navigateTo,
-                            )
-                            SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                            SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
-                            SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
-                                vm = vm,
-                                ui = ui,
-                                externalFeedback = pronFeedback,
-                                onClearExternalFeedback = { pronFeedback = null },
-                            )
-                            SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
-                            SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
-                                navigateTo(SettingsRoute.VOICE_MODELS)
-                            })
-                            SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
-                            SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                            SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
-                            SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
+                            }
                         }
                     }
                 }
@@ -564,7 +572,7 @@ private fun SettingsRootPage(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

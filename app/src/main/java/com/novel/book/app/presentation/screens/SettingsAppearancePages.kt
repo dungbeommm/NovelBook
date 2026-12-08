@@ -99,7 +99,7 @@ internal fun SettingsAppearancePage(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -346,7 +346,7 @@ internal fun SettingsAppearanceLayoutPage(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -439,7 +439,7 @@ internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -576,7 +576,7 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -722,7 +722,7 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

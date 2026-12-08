@@ -1,0 +1,70 @@
+package com.novel.book.app.presentation
+
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.novel.book.app.presentation.components.ReaderPageGutter
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+@Composable
+internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+    val surface = MiuixTheme.colorScheme.surface
+    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+        rememberLayerBackdrop(onDrawUnderlay = { drawRect(surface) })
+    } else {
+        null
+    }
+    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop) {
+        content(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+    }
+}
+
+@Composable
+internal fun ReaderTopAppBar(
+    title: String,
+    expandable: Boolean = true,
+    color: Color = MiuixTheme.colorScheme.surface,
+    scrollBehavior: ScrollBehavior? = null,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: @Composable () -> Unit = {},
+) {
+    val backdrop = LocalHeaderBackdrop.current
+    if (backdrop != null) {
+        GlassTopAppBar(
+            title = title,
+            expandable = expandable,
+            progressiveBlur = true,
+            backdrop = backdrop,
+            scrollBehavior = scrollBehavior,
+            defaultWindowInsetsPadding = false,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            bottomContent = bottomContent,
+        )
+    } else {
+        TopAppBar(
+            title = title,
+            titlePadding = ReaderPageGutter,
+            color = color,
+            expandable = expandable,
+            defaultWindowInsetsPadding = false,
+            scrollBehavior = scrollBehavior,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            bottomContent = bottomContent,
+        )
+    }
+}

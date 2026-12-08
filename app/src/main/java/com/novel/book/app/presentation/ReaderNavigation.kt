@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -38,6 +39,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
+internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel) {
@@ -57,38 +59,40 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         onBack = vm::goBack,
     )
 
-    ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            tabs.SaveableStateProvider(ui.currentTab.name) {
-                when (ui.currentTab) {
-                    Tab.HOME -> HomeScreen(vm, ui)
-                    Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SEARCH -> SearchScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui)
+    CompositionLocalProvider(LocalReaderBlurEnabled provides (ui.appBlur > 0)) {
+        ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                tabs.SaveableStateProvider(ui.currentTab.name) {
+                    when (ui.currentTab) {
+                        Tab.HOME -> HomeScreen(vm, ui)
+                        Tab.LIBRARY -> LibraryScreen(vm, ui)
+                        Tab.SEARCH -> SearchScreen(vm, ui, onBack = vm::goBack)
+                        Tab.SETTINGS -> SettingsScreen(vm, ui)
+                    }
+                }
+            }
+
+            OverlayBottomSheet(
+                show = ui.isPlayerOpen && ui.activeStory != null,
+                onDismissRequest = vm::closePlayer,
+                insideMargin = DpSize.Zero,
+                outsideMargin = DpSize.Zero,
+            ) {
+                Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) {
+                    PlayerScreen(vm, ui)
                 }
             }
         }
 
-        OverlayBottomSheet(
-            show = ui.isPlayerOpen && ui.activeStory != null,
-            onDismissRequest = vm::closePlayer,
-            insideMargin = DpSize.Zero,
-            outsideMargin = DpSize.Zero,
+        val detailTopInset = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+            .asPaddingValues().calculateTopPadding()
+        AnimatedVisibility(
+            visible = ui.storyDetail.isOpen,
+            enter = Motion.storyDetailEnter(ui.smoothAnimations, ui.uiStyle),
+            exit = Motion.storyDetailExit(ui.smoothAnimations, ui.uiStyle),
         ) {
-            Box(Modifier.consumeWindowInsets(WindowInsets.statusBars)) {
-                PlayerScreen(vm, ui)
-            }
+            StoryDetailScreen(vm, ui, topBarInset = detailTopInset)
         }
-    }
-
-    val detailTopInset = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-        .asPaddingValues().calculateTopPadding()
-    AnimatedVisibility(
-        visible = ui.storyDetail.isOpen,
-        enter = Motion.storyDetailEnter(ui.smoothAnimations, ui.uiStyle),
-        exit = Motion.storyDetailExit(ui.smoothAnimations, ui.uiStyle),
-    ) {
-        StoryDetailScreen(vm, ui, topBarInset = detailTopInset)
     }
 
     if (ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters")) {

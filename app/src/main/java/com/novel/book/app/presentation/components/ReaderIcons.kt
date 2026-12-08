@@ -6,6 +6,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddBookmark
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.AllSdCardData
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -86,6 +87,7 @@ internal object ReaderIcons {
     val AddBookmark by lazy { MiuixIcons.Symbol.AddBookmark.toImageVector() }
     val Ai by lazy { MiuixIcons.Symbol.Ai.toImageVector() }
     val AllSdCardData by lazy { MiuixIcons.Symbol.AllSdCardData.toImageVector() }
+    val AppSettings by lazy { MiuixIcons.Symbol.AppSettings.toImageVector() }
     val ArrowDown by lazy { MiuixIcons.Symbol.ArrowDown.toImageVector() }
     val AuthenticityCheck by lazy { MiuixIcons.Symbol.AuthenticityCheck.toImageVector() }
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }

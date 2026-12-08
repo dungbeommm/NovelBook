@@ -133,7 +133,7 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -433,7 +433,7 @@ internal fun SettingsStoragePage(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -708,7 +708,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -1121,7 +1121,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -1462,7 +1462,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = SettingsOuterPadding,
-                top = 4.dp,
+                top = LocalSettingsHeaderInset.current + 4.dp,
                 end = SettingsOuterPadding,
                 bottom = (if (floatingError != null) 96.dp else 28.dp) + LocalBottomBarInset.current,
             ),
@@ -1732,7 +1732,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

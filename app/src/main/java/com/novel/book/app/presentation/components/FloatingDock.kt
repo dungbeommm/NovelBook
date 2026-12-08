@@ -58,8 +58,7 @@ internal val ReaderMiniPlayerCorner = 26.dp
 internal val readerNavigationItems = listOf(
     Tab.HOME to NavigationItem("Trang chủ", ReaderIcons.HomeScreen),
     Tab.LIBRARY to NavigationItem("Thư viện", ReaderIcons.Book),
-    Tab.SEARCH to NavigationItem("Tìm kiếm", ReaderIcons.Search),
-    Tab.SETTINGS to NavigationItem("Cài đặt", ReaderIcons.Settings),
+    Tab.SETTINGS to NavigationItem("Cài đặt", ReaderIcons.AppSettings),
 )
 
 @Composable
@@ -88,7 +87,8 @@ fun NbFloatingDock(
                 if (ui.taskbarStyle == TaskbarStyle.PILL_CD) {
                     IconButton(
                         onClick = { vm.openPlayer(story) },
-                        modifier = Modifier.align(Alignment.End).padding(bottom = 8.dp),
+                        modifier = Modifier.align(Alignment.End).padding(bottom = 8.dp)
+                            .swipeUpToOpen { vm.openPlayer(story) },
                     ) {
                         Icon(ReaderIcons.Earphones, "Mở trình phát")
                     }
@@ -117,7 +117,9 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
     var dragDistance by remember(story.id) { mutableFloatStateOf(0f) }
 
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 6.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .swipeUpToOpen { vm.openPlayer(story) }
+            .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -156,7 +158,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
                 Text(
                     story.title,
                     style = MiuixTheme.textStyles.body1,
-                    color = colors.onSurface,
+                    color = colors.onSurfaceContainer,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -164,7 +166,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
                 Text(
                     ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
                     style = MiuixTheme.textStyles.footnote2,
-                    color = colors.onSurfaceVariantSummary,
+                    color = colors.onSurfaceContainer.copy(alpha = 0.74f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -178,6 +180,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
                     if (ui.isPlaying) ReaderIcons.Pause else ReaderIcons.Play,
                     if (ui.isPlaying) "Tạm dừng" else "Phát",
                     modifier = Modifier.size(23.dp),
+                    tint = colors.onSurfaceContainer,
                 )
             }
         }
@@ -186,7 +189,22 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
             minWidth = 44.dp,
             minHeight = 44.dp,
         ) {
-            Icon(ReaderIcons.Playlist, "Danh sách chương", modifier = Modifier.size(22.dp))
+            Icon(ReaderIcons.Playlist, "Danh sách chương", modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
         }
     }
+}
+
+@Composable
+private fun Modifier.swipeUpToOpen(onOpen: () -> Unit): Modifier {
+    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+    var distance by remember { mutableFloatStateOf(0f) }
+    return draggable(
+        state = rememberDraggableState { distance += it },
+        orientation = Orientation.Vertical,
+        onDragStarted = { distance = 0f },
+        onDragStopped = {
+            if (distance <= -threshold) onOpen()
+            distance = 0f
+        },
+    )
 }
