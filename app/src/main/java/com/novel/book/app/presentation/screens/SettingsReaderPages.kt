@@ -153,7 +153,7 @@ internal fun SettingsReaderVoicePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(cardShape).background(cs.surface)
+                        .clip(cardShape).background(cs.surfaceContainer)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -178,7 +178,7 @@ internal fun SettingsReaderVoicePage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(cs.surface)
+                                .background(cs.surfaceContainer)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Text(
@@ -942,7 +942,7 @@ internal fun SettingsPronunciationPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1056,7 +1056,7 @@ internal fun SettingsPronunciationPage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                         .padding(16.dp),
                 ) {
                     Text(
@@ -1073,7 +1073,7 @@ internal fun SettingsPronunciationPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(shape).background(cs.surface)
+                        .clip(shape).background(cs.surfaceContainer)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

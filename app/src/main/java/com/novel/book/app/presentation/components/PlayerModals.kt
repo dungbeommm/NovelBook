@@ -1,22 +1,12 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.components
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import androidx.compose.ui.unit.DpSize
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -47,7 +37,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -55,7 +44,6 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.MenuBook
@@ -66,12 +54,10 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -79,32 +65,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -114,15 +79,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.model.ChapterFilter
@@ -131,26 +95,13 @@ import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.PASTE_STEPS
 import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
-import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryIds
 import com.novel.book.app.model.StorySourceType
-import com.novel.book.app.model.Tab
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.chapTitle
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
-import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.presentation.PlayerViewModel
-import com.novel.book.app.presentation.openSettingsRoute
-import com.novel.book.app.presentation.showVoiceActionStatus
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
@@ -165,22 +116,42 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
-private fun sheetContainerColor(config: UiStyleConfig, cs: ColorScheme): Color = when {
+private fun sheetContainerColor(config: UiStyleConfig, cs: Colors): Color = when {
     config.amoledDark && config.isDark -> Color(0xFF0A0A0D)
     config.style == UiStyle.MINIMALIST -> if (config.isDark) Color(0xFF141613) else Color(0xFFFFFFFF)
-    else -> cs.surfaceContainerLow
+    else -> cs.surfaceVariant
 }
 
 @Composable
-private fun SheetDragHandle(cs: ColorScheme) {
+private fun SheetDragHandle(cs: Colors) {
     Box(
         Modifier
             .padding(top = 10.dp, bottom = 4.dp)
             .size(width = 36.dp, height = 4.dp)
             .clip(CircleShape)
-            .background(cs.outlineVariant),
+            .background(cs.dividerLine),
     )
 }
 
@@ -214,7 +185,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var searchQuery by remember { mutableStateOf("") }
     val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber) {
         vm.filteredChapterItems().ifEmpty {
@@ -273,14 +244,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             Column(Modifier.weight(1f)) {
                 Text(
                     "Danh sách chương",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MiuixTheme.textStyles.title2,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                 )
                 Text(
                     "${allItems.size} chương",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
             IconButton(onClick = vm::closeSheet) {
@@ -288,10 +259,9 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
 
-        OutlinedTextField(
+        TextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Tìm theo tên hoặc số chương") },
             leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(20.dp)) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -301,11 +271,12 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 }
             },
             singleLine = true,
-            shape = nbControlShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 10.dp),
+            label = "Tìm theo tên hoặc số chương",
+            useLabelAsPlaceholder = true,
         )
 
         Row(
@@ -320,16 +291,18 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 ChapterFilter.HEARD to "Đã nghe",
             ).forEach { (id, label) ->
                 val selected = ui.chapterFilter == id
-                FilterChip(
-                    selected = selected,
+                Button(
                     onClick = { vm.setChapterFilter(id) },
-                    label = { Text(label) },
-                    leadingIcon = if (selected) {
-                        { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
+                    colors = if (selected) {
+                        ButtonDefaults.buttonColorsPrimary()
                     } else {
-                        null
+                        ButtonDefaults.buttonColors()
                     },
-                )
+                    minWidth = 0.dp,
+                    minHeight = 36.dp,
+                ) {
+                    Text(label)
+                }
             }
         }
 
@@ -342,8 +315,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             ) {
                 Text(
                     "Không tìm thấy chương phù hợp",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body1,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         } else {
@@ -385,19 +358,19 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 } else {
                                     Text(
                                         text = item.index.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
                                         maxLines = 1,
                                     )
                                 }
                             }
                             Text(
                                 text = displayTitle,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body1,
                                 fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                 color = when {
                                     item.isCurrent -> cs.primary
-                                    isHeard -> cs.onSurfaceVariant
+                                    isHeard -> cs.onSurfaceVariantSummary
                                     else -> cs.onSurface
                                 },
                                 maxLines = 1,
@@ -413,7 +386,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     Icon(
                                         Icons.Outlined.Lock,
                                         contentDescription = "Chương có khoá",
-                                        tint = cs.tertiary,
+                                        tint = cs.primary,
                                         modifier = Modifier.size(15.dp),
                                     )
                                 }
@@ -421,7 +394,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.isCurrent -> {
                                         Text(
                                             text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MiuixTheme.textStyles.footnote2,
                                             fontWeight = FontWeight.Medium,
                                             color = cs.primary,
                                             maxLines = 1,
@@ -430,8 +403,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.IN_PROGRESS && item.progress > 0f -> {
                                         Text(
                                             text = "${(item.progress * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.tertiary,
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = cs.primary,
                                             maxLines = 1,
                                         )
                                     }
@@ -449,7 +422,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                         if (!item.isCurrent) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 46.dp, end = 12.dp),
-                                color = cs.outlineVariant.copy(alpha = 0.25f),
+                                color = cs.dividerLine.copy(alpha = 0.25f),
                             )
                         }
                     }
@@ -537,7 +510,7 @@ private fun SimpleSliderSection(
     onValueChange: (Float) -> Unit,
     onReset: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val displayValue = remember(value) {
         val rounded = (Math.round(value * 100f) / 100f)
         if (abs(rounded - rounded.toInt()) < 0.005f) {
@@ -556,7 +529,7 @@ private fun SimpleSliderSection(
         ) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.title3,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -567,7 +540,7 @@ private fun SimpleSliderSection(
             }
             Text(
                 displayValue,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.title3,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
@@ -590,15 +563,15 @@ private fun SimpleSliderSection(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(minLabel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            Text(maxLabel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Text(minLabel, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+            Text(maxLabel, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
         }
     }
 }
 
 @Composable
 private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
 
     Column(
         Modifier
@@ -614,7 +587,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
         ) {
             Text(
                 "Giọng đọc",
-                style = MaterialTheme.typography.titleLarge,
+                style = MiuixTheme.textStyles.title2,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
@@ -648,8 +621,8 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
         if (engineTabs.isEmpty()) {
             Text(
                 "Không tìm thấy giọng đang bật. Vào Cài đặt → Quản lý giọng AI để bật hoặc cấu hình provider.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body1,
+                color = cs.onSurfaceVariantSummary,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         } else {
@@ -664,28 +637,22 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                 engineTabs.forEach { (key, label) ->
                     val isSelectedTab = selectedEngineKey == key
                     val hasActiveVoice = activeEngineKey == key
-                    FilterChip(
-                        selected = isSelectedTab,
+                    Button(
                         onClick = { selectedEngineKey = key },
-                        shape = nbControlShape(14.dp),
-                        label = {
-                            Text(
+                        colors = if (isSelectedTab) {
+                            ButtonDefaults.buttonColorsPrimary()
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        minWidth = 0.dp,
+                        minHeight = 36.dp,
+                    ) {
+                        Text(
                                 text = label,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        leadingIcon = if (hasActiveVoice) {
-                            {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelectedTab) cs.onSecondaryContainer else cs.primary)
-                                )
-                            }
-                        } else null,
-                    )
+                    }
                 }
             }
 
@@ -715,7 +682,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     voice.label,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MiuixTheme.textStyles.title4,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -723,8 +690,8 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 if (voice.sub.isNotBlank()) {
                                     Text(
                                         voice.sub,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = cs.onSurfaceVariantSummary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -745,7 +712,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         Modifier
             .fillMaxWidth()
@@ -767,8 +734,8 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Hẹn giờ ngủ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Tự động giảm âm lượng và dừng phát", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text("Hẹn giờ ngủ", style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.Bold)
+                Text("Tự động giảm âm lượng và dừng phát", style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
             }
             IconButton(onClick = vm::closeSheet) {
                 Icon(Icons.Filled.Close, "Đóng")
@@ -777,9 +744,8 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
         SleepTimerCardContent(vm, ui)
 
-        OutlinedButton(
+        Button(
             onClick = { vm.openSheet("audio") },
-            shape = nbControlShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.Filled.Tune, null, Modifier.size(18.dp))
@@ -791,7 +757,7 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val story = ui.activeStory
     val scope = rememberCoroutineScope()
     var offlineStatus by remember(ui.sheet, story?.chapterUrl) {
@@ -826,8 +792,8 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Điều khiển phát", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Âm thanh, phông chữ, hẹn giờ & ngoại tuyến", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text("Điều khiển phát", style = MiuixTheme.textStyles.title2, fontWeight = FontWeight.Bold)
+                Text("Âm thanh, phông chữ, hẹn giờ & ngoại tuyến", style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
             }
             IconButton(onClick = vm::closeSheet) {
                 Icon(Icons.Filled.Close, "Đóng")
@@ -836,20 +802,20 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
 
         // Card 1: Volume, Font Size & Font Family
         SheetSectionCard(Icons.Filled.VolumeUp, "Âm thanh & chữ lời truyện") {
-            Text("Âm lượng ${(ui.playerVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+            Text("Âm lượng ${(ui.playerVolume * 100).roundToInt()}%", style = MiuixTheme.textStyles.subtitle)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.VolumeDown, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                Icon(Icons.Filled.VolumeDown, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
                 Slider(
                     value = ui.playerVolume,
                     onValueChange = vm::setPlayerVolume,
                     valueRange = 0f..1f,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
-                Icon(Icons.Filled.VolumeUp, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                Icon(Icons.Filled.VolumeUp, null, Modifier.size(20.dp), tint = cs.onSurfaceVariantSummary)
             }
 
             Spacer(Modifier.height(6.dp))
-            Text("Cỡ chữ lời truyện ${ui.karaokeFontSize}px", style = MaterialTheme.typography.labelLarge)
+            Text("Cỡ chữ lời truyện ${ui.karaokeFontSize}px", style = MiuixTheme.textStyles.subtitle)
             Slider(
                 value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
                 onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
@@ -858,7 +824,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
             )
 
             Spacer(Modifier.height(6.dp))
-            Text("Phông chữ trình đọc", style = MaterialTheme.typography.labelLarge)
+            Text("Phông chữ trình đọc", style = MiuixTheme.textStyles.subtitle)
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReaderFontFamily.entries.forEach { font ->
@@ -874,7 +840,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                             .heightIn(min = 42.dp)
                             .nbPillButtonSurface(
                                 containerColor = if (selected) cs.primaryContainer else cs.surface,
-                                borderColor = if (selected) cs.primary else cs.outlineVariant,
+                                borderColor = if (selected) cs.primary else cs.dividerLine,
                                 shape = nbControlShape(14.dp),
                             )
                             .clip(nbControlShape(14.dp))
@@ -885,7 +851,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                         Text(
                             text = font.label,
                             fontFamily = fontPreview,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MiuixTheme.textStyles.subtitle,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) cs.onPrimaryContainer else cs.onSurface,
                         )
@@ -936,11 +902,10 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
         if (story != null) {
             SheetSectionCard(Icons.Filled.BookmarkAdd, "Thư viện & ngoại tuyến") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(
+                    Button(
                         onClick = { vm.saveToLibrary(story) },
-                        shape = nbControlShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Icon(
                             if (savedInLibrary) Icons.Filled.Check else Icons.Filled.BookmarkAdd,
@@ -976,12 +941,16 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 )
                             }
                         },
-                        shape = nbControlShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         if (downloadingChapter) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = cs.onPrimary)
+                            CircularProgressIndicator(
+                                Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
+                            )
                         } else {
                             Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp))
                         }
@@ -993,7 +962,7 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = msg,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.body2,
                         color = cs.primary,
                     )
                 }
@@ -1041,9 +1010,8 @@ private fun ReadingControlsSheetContent(vm: PlayerViewModel, ui: UiState) {
                     )
                     Spacer(Modifier.height(10.dp))
                 }
-                OutlinedButton(
+                Button(
                     onClick = { vm.openStoryDetail(story) },
-                    shape = nbControlShape(14.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 ) {
                     Icon(Icons.Filled.MenuBook, null, Modifier.size(18.dp))
@@ -1066,21 +1034,21 @@ private fun PlayerLinkInfoRow(
     onCopy: () -> Unit,
     onOpen: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(nbControlShape(12.dp))
-            .background(cs.surfaceContainerLow)
+            .background(cs.surfaceVariant)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.primary)
+            Text(label, style = MiuixTheme.textStyles.footnote2, color = cs.primary)
             Text(
                 text = url,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = cs.onSurfaceVariantSummary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1098,7 +1066,7 @@ private fun PlayerLinkInfoRow(
 
 @Composable
 private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var customMinutes by remember(ui.sheet, ui.sleepTimer) {
         mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180))
     }
@@ -1151,8 +1119,8 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
             onClick = { customMinutes = (customMinutes - 5).coerceAtLeast(5) },
         )
         Column(Modifier.width(116.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$customMinutes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("phút", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            Text("$customMinutes", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Bold)
+            Text("phút", style = MiuixTheme.textStyles.footnote1, color = cs.onSurfaceVariantSummary)
         }
         RoundStepperButton(
             icon = Icons.Filled.Add,
@@ -1170,17 +1138,16 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
     )
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
+        Button(
             onClick = { vm.setSleepTimer(null) },
-            shape = nbControlShape(16.dp),
             modifier = Modifier.weight(1f),
         ) {
             Text("Tắt hẹn giờ", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Button(
             onClick = { vm.setSleepTimer(customMinutes) },
-            shape = nbControlShape(16.dp),
             modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
             Icon(Icons.Filled.Timer, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -1192,7 +1159,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         Spacer(Modifier.height(8.dp))
         Text(
             "Còn khoảng $left phút",
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.subtitle,
             color = cs.primary,
         )
     }
@@ -1204,7 +1171,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
 @Composable
 fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
     if (!ui.pasteOpen) return
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
     val p = ui.paste
@@ -1219,12 +1186,11 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
         else vm.markClipboardEmpty()
     }
 
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = true,
+        insideMargin = DpSize.Zero,
         onDismissRequest = vm::closePaste,
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = sheetContainerColor(styleConfig, cs),
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = { SheetDragHandle(cs) },
+        backgroundColor = sheetContainerColor(styleConfig, cs),
     ) {
         Column(
             Modifier
@@ -1253,7 +1219,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         else -> "Mở truyện từ liên kết"
                     },
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MiuixTheme.textStyles.title2,
                     fontWeight = FontWeight.Bold,
                 )
                 IconButton(onClick = vm::closePaste) {
@@ -1294,13 +1260,13 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                 ) {
                                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Đã nhận diện", style = MaterialTheme.typography.labelMedium)
+                                    Text("Đã nhận diện", style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                             Spacer(Modifier.height(9.dp))
                             Text(
                                 result.story.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MiuixTheme.textStyles.title3,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -1308,8 +1274,8 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 result.story.author.ifBlank { result.source },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body1,
+                                color = cs.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1324,11 +1290,11 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
-                        shape = nbControlShape(18.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(23.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Nghe ngay", style = MaterialTheme.typography.titleSmall)
+                        Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(
@@ -1336,10 +1302,13 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = vm::clearPasteResult) {
-                            Text("Liên kết khác")
-                        }
-                        TextButton(onClick = { vm.saveToLibrary(result.story) }) {
+                        TextButton(
+                            text = "Liên kết khác",
+                            onClick = vm::clearPasteResult,
+                        )
+                        Button(
+                            onClick = { vm.saveToLibrary(result.story) },
+                        ) {
                             Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Lưu thư viện")
@@ -1355,16 +1324,19 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                             .padding(horizontal = 20.dp, vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
+                        CircularProgressIndicator(
+                            Modifier.size(32.dp),
+                            strokeWidth = 3.dp,
+                        )
                         Spacer(Modifier.height(15.dp))
                         Text(
                             PASTE_STEPS.getOrNull(p.step - 1) ?: "Đang tìm nội dung truyện",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MiuixTheme.textStyles.title3,
                             fontWeight = FontWeight.SemiBold,
                         )
                         if (host.isNotBlank()) {
                             Spacer(Modifier.height(4.dp))
-                            Text(host, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                            Text(host, style = MiuixTheme.textStyles.body1, color = cs.onSurfaceVariantSummary)
                         }
                         Spacer(Modifier.height(18.dp))
                         LinearProgressIndicator(
@@ -1373,7 +1345,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                 .fillMaxWidth()
                                 .height(5.dp)
                                 .clip(CircleShape),
-                            trackColor = cs.surfaceVariant,
+                            colors = ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = cs.surfaceVariant),
                         )
                     }
                 }
@@ -1389,10 +1361,9 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                             )
                             .padding(12.dp),
                     ) {
-                        OutlinedTextField(
+                        TextField(
                             value = p.url,
                             onValueChange = vm::setPasteUrl,
-                            placeholder = { Text("Dán liên kết truyện hoặc chương") },
                             leadingIcon = { Icon(Icons.Outlined.Link, null) },
                             trailingIcon = {
                                 if (p.url.isNotBlank()) {
@@ -1405,29 +1376,16 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                     }
                                 }
                             },
-                            supportingText = {
-                                val message = when {
-                                    p.error != null -> p.error
-                                    p.clipErr -> "Bộ nhớ tạm không có liên kết hợp lệ"
-                                    url.isNotBlank() && !validUrl -> "Chỉ hỗ trợ liên kết HTTPS hợp lệ"
-                                    host.isNotBlank() -> host
-                                    else -> "App tự nhận diện nguồn và chương đầu"
-                                }
-                                Text(
-                                    message.orEmpty(),
-                                    color = if (hasError) cs.error else cs.onSurfaceVariant,
-                                )
-                            },
-                            isError = hasError,
                             singleLine = true,
-                            shape = nbControlShape(18.dp),
                             modifier = Modifier.fillMaxWidth(),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                             keyboardActions = KeyboardActions(onGo = { if (validUrl) vm.analyzeLink(url) }),
+                            label = "Dán liên kết truyện hoặc chương",
+                            useLabelAsPlaceholder = true,
                         )
                         if (p.url.isBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            TextButton(
+                            Button(
                                 onClick = ::pasteFromClipboard,
                                 modifier = Modifier.align(Alignment.End),
                             ) {
@@ -1444,11 +1402,11 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
-                        shape = nbControlShape(18.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Mở truyện", style = MaterialTheme.typography.titleSmall)
+                        Text("Mở truyện", style = MiuixTheme.textStyles.title4)
                     }
                 }
             }
@@ -1464,16 +1422,15 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
     val e = ui.epubImport
     if (!e.importing && e.result == null && e.error == null) return
 
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
 
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = true,
+        insideMargin = DpSize.Zero,
         onDismissRequest = { if (!e.importing) vm.clearEpubImport() },
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = sheetContainerColor(styleConfig, cs),
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-        dragHandle = { SheetDragHandle(cs) },
+        backgroundColor = sheetContainerColor(styleConfig, cs),
     ) {
         Column(
             Modifier
@@ -1491,7 +1448,10 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                     contentAlignment = Alignment.Center,
                 ) {
                     if (e.importing) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                        CircularProgressIndicator(
+                            Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                        )
                     } else {
                         Icon(
                             if (e.error != null) Icons.Filled.ErrorOutline else Icons.Filled.MenuBook,
@@ -1508,13 +1468,13 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             e.error != null -> "Không thể nhập EPUB"
                             else -> "Sách đã sẵn sàng"
                         },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         e.fileName.ifBlank { "Sách ngoại tuyến" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body1,
+                        color = cs.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1541,19 +1501,19 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                                 .fillMaxWidth()
                                 .height(5.dp)
                                 .clip(CircleShape),
-                            trackColor = cs.surfaceVariant,
+                            colors = ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = cs.surfaceVariant),
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
                             "Đang đọc mục lục và trích ảnh bìa…",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MiuixTheme.textStyles.title3,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(5.dp))
                         Text(
                             "Tệp được kiểm tra an toàn trước khi thêm vào thư viện.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body1,
+                            color = cs.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -1569,7 +1529,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(18.dp),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MiuixTheme.textStyles.main,
                         )
                     }
                     Spacer(Modifier.height(14.dp))
@@ -1578,7 +1538,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
-                        shape = nbControlShape(17.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Text("Đóng")
                     }
@@ -1616,13 +1576,13 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                                 ) {
                                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("EPUB ngoại tuyến", style = MaterialTheme.typography.labelMedium)
+                                    Text("EPUB ngoại tuyến", style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 story.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MiuixTheme.textStyles.title3,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
@@ -1630,15 +1590,15 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             Spacer(Modifier.height(5.dp))
                             Text(
                                 story.author.ifBlank { "Không rõ tác giả" },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body1,
+                                color = cs.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 "${story.totalChapters} chương",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MiuixTheme.textStyles.subtitle,
                                 color = cs.primary,
                             )
                         }
@@ -1649,19 +1609,18 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
-                        shape = nbControlShape(18.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(23.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Nghe ngay", style = MaterialTheme.typography.titleSmall)
+                        Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
                     }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
+                    Button(
                         onClick = { vm.saveImportedEpub(true) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
-                        shape = nbControlShape(17.dp),
                     ) {
                         Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(19.dp))
                         Spacer(Modifier.width(7.dp))
@@ -1679,93 +1638,30 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
 @Composable
 fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
     val story = ui.storyToDelete
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-    val haptics = rememberHaptics()
-    var renderedStory by remember { mutableStateOf<Story?>(story) }
-    val visibility = remember { MutableTransitionState(false) }
-
-    LaunchedEffect(story) {
-        if (story != null) {
-            renderedStory = story
-            visibility.targetState = true
-        } else {
-            visibility.targetState = false
-        }
-    }
-    LaunchedEffect(visibility.isIdle, visibility.currentState, story) {
-        if (visibility.isIdle && !visibility.currentState && story == null) {
-            renderedStory = null
-        }
-    }
-
-    val current = renderedStory ?: return
-    Dialog(onDismissRequest = { vm.askDelete(null) }) {
-        AnimatedVisibility(
-            visibleState = visibility,
-            enter = Motion.overlayScaleFadeEnter(styleConfig.smoothAnimations),
-            exit = Motion.overlayScaleFadeExit(styleConfig.smoothAnimations),
+    val cs = MiuixTheme.colorScheme
+    val storyToDelete = story ?: return
+    WindowDialog(
+        show = true,
+        title = "Xoá toàn bộ dữ liệu truyện?",
+        summary = "Bạn có chắc chắn muốn xóa truyện “${storyToDelete.title}”? Thao tác sẽ xoá lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app. Không thể hoàn tác.",
+        onDismissRequest = { vm.askDelete(null) },
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .nbCardSurface(
-                        shape = nbCardShape(28.dp),
-                        elevated = true,
-                        containerColor = sheetContainerColor(styleConfig, cs),
-                    )
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(52.dp)
-                        .clip(nbControlShape(17.dp))
-                        .background(cs.errorContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Warning, null, tint = cs.onErrorContainer)
-                }
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    "Xoá toàn bộ dữ liệu truyện?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Bạn có chắc chắn muốn xóa truyện “${current.title}”? Thao tác sẽ xoá lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app. Không thể hoàn tác.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                ) {
-                    TextButton(onClick = {
-                        haptics.tap()
-                        vm.askDelete(null)
-                    }) {
-                        Text("Hủy")
-                    }
-                    Button(
-                        onClick = {
-                            haptics.snap()
-                            vm.deleteFromLibrary(current.id)
-                        },
-                        shape = nbControlShape(50.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.errorContainer,
-                            contentColor = cs.onErrorContainer,
-                        ),
-                    ) {
-                        Icon(Icons.Filled.Delete, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Xóa")
-                    }
-                }
-            }
+            TextButton(
+                text = "Hủy",
+                onClick = { vm.askDelete(null) },
+            )
+            TextButton(
+                text = "Xóa",
+                onClick = { vm.deleteFromLibrary(storyToDelete.id) },
+                colors = ButtonDefaults.textButtonColors(
+                    color = cs.errorContainer,
+                    textColor = cs.onErrorContainer,
+                ),
+            )
         }
     }
 }
@@ -1776,7 +1672,7 @@ private fun SheetSectionCard(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         Modifier
             .fillMaxWidth()
@@ -1786,7 +1682,7 @@ private fun SheetSectionCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = cs.primary)
             Spacer(Modifier.width(9.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(12.dp))
         content()
@@ -1800,7 +1696,7 @@ private fun RoundStepperButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -1827,13 +1723,13 @@ private fun SheetResetPill(
     isDefault: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val shape = CircleShape
     Box(
         modifier = Modifier
             .nbPillButtonSurface(
                 containerColor = if (isDefault) cs.secondaryContainer.copy(alpha = 0.55f) else Color.Transparent,
-                borderColor = cs.outlineVariant,
+                borderColor = cs.dividerLine,
                 shape = shape,
             )
             .clip(shape)
@@ -1843,9 +1739,9 @@ private fun SheetResetPill(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontWeight = FontWeight.Medium,
-            color = cs.onSurfaceVariant,
+            color = cs.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1858,13 +1754,13 @@ private fun SelectableChipPill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val shape = nbControlShape(50.dp)
     Box(
         modifier = Modifier
             .nbPillButtonSurface(
                 containerColor = if (selected) cs.primaryContainer else Color.Transparent,
-                borderColor = if (selected) cs.primary else cs.outlineVariant,
+                borderColor = if (selected) cs.primary else cs.dividerLine,
                 shape = shape,
             )
             .clip(shape)
@@ -1874,9 +1770,9 @@ private fun SelectableChipPill(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1890,7 +1786,7 @@ private fun QuickSentencePill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val shape = nbControlShape(15.dp)
     Row(
         modifier = modifier
@@ -1906,7 +1802,7 @@ private fun QuickSentencePill(
         Spacer(Modifier.width(5.dp))
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             color = cs.onSecondaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1921,7 +1817,7 @@ private fun ModalSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
@@ -1929,9 +1825,9 @@ private fun ModalSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Text(subtitle, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
             }
         }
         ReaderSwitch(

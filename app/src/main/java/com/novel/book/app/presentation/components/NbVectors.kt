@@ -16,16 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,7 +37,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -56,7 +45,15 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlin.math.min
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun parseSvgPath(pathData: String, evenOdd: Boolean = false): Path =
     PathParser().parsePathString(pathData).toPath().apply {
@@ -103,7 +100,7 @@ private val AppLogoWavePath by lazy {
 @Composable
 fun AppLogo(
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    tint: Color = MiuixTheme.colorScheme.onPrimaryContainer,
 ) {
     Canvas(modifier = modifier.defaultCanvasSize(28.dp)) {
         drawInViewport(108f, 108f) {
@@ -218,9 +215,9 @@ fun GoogleAvatar(
     modifier: Modifier = Modifier,
     photoUrl: String = "",
     showGoogleBadge: Boolean = false,
-    badgeBorderColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    badgeBorderColor: Color = MiuixTheme.colorScheme.surfaceVariant,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val seed = email.trim().ifBlank { name.trim() }
     val bgColor = remember(seed, cs.primary) {
         if (seed.isEmpty() || (email.isBlank() && name.trim() == "Độc giả NovelBook")) {
@@ -450,7 +447,7 @@ fun SourceBadge(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val clean = remember(domain) {
         domain.trim()
             .removePrefix("https://")

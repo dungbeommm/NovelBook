@@ -10,8 +10,8 @@ enum class UiStyle(
 ) {
     MD3(
         id = "md3",
-        title = "Material 3 Expressive",
-        subtitle = "Màu động Monet thuần bậc sáng, hàng nối liền, kéo tiêu đề nảy và chuyển cảnh Fade-Through",
+        title = "Miuix",
+        subtitle = "Thẻ bo góc, tiêu đề lớn và điều khiển theo kiểu Miuix",
         badge = "Mặc định",
     ),
     MINIMALIST(

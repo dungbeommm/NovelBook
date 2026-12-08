@@ -1,39 +1,20 @@
 package com.novel.book.app.presentation.screens
-import com.novel.book.app.presentation.openSettingsRoute
-import com.novel.book.app.presentation.components.noGrayCombinedClick
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.ContentCopy
-import android.widget.Toast
-import android.content.Context
-import android.content.ClipboardManager
 import android.content.ClipData
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.Surface
-
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,7 +23,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,13 +33,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bedtime
@@ -71,35 +51,31 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subject
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -108,14 +84,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
-import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.PlayerViewModel
@@ -124,11 +95,13 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.Radii
 import com.novel.book.app.presentation.components.noGrayClick
-import androidx.compose.animation.core.snap
+import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.motion.renderScale
+import com.novel.book.app.presentation.openSettingsRoute
+import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
@@ -136,6 +109,21 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 private fun fmtMs(ms: Long): String {
     val sec = (ms / 1000).toInt().coerceAtLeast(0)
@@ -151,7 +139,9 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
 @Composable
 fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
     val story = ui.activeStory ?: return
-    Surface(Modifier.fillMaxSize()) {
+    Surface(
+        Modifier.fillMaxSize(),
+    ) {
         if (ui.isKaraoke) {
             KaraokeView(vm, ui, story = story, isNight = false)
         } else {
@@ -173,7 +163,7 @@ private fun CoverLayoutPlayerView(
     isClassicMinimal: Boolean = false,
 ) {
     val st = story
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val chapterName = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }
     val supporting = if (st.author.isNotBlank()) st.author else st.title
 
@@ -276,7 +266,7 @@ private fun CoverLayoutPlayerView(
 @Composable
 private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Story) {
     val st = story
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val chapterName = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }
     val coverCorner = rememberCoverCornerDp().coerceAtMost(14.dp)
 
@@ -331,7 +321,7 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
             Column(Modifier.weight(1f)) {
                 Text(
                     text = chapterName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.title4,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
                     maxLines = 1,
@@ -346,8 +336,8 @@ private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Sto
                 }
                 Text(
                     text = metaLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -405,7 +395,7 @@ private fun KaraokeView(
     isNight: Boolean,
 ) {
     val st = story
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     var chromeVisible by remember { mutableStateOf(true) }
     val chromeAlpha by animateFloatAsState(
@@ -440,15 +430,15 @@ private fun KaraokeView(
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
                     st.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.title4,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -505,15 +495,15 @@ private fun KaraokeView(
                 Column(Modifier.weight(1f)) {
                     Text(
                         st.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.title3,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -537,7 +527,11 @@ private fun KaraokeView(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (ui.isBuffering) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = cs.onPrimary)
+                        CircularProgressIndicator(
+                            Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
+                        )
                     } else {
                         AnimatedContent(
                             targetState = ui.isPlaying,
@@ -576,7 +570,7 @@ private fun KaraokeLyricsList(
     contentPadding: PaddingValues,
     onActiveLineClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val fontFamily = remember(ui.readerFontFamily) { ui.readerFontFamily.toComposeFontFamily() }
     val lines = ui.sentences.ifEmpty {
@@ -689,31 +683,31 @@ private fun KaraokeLyricsList(
                     )
                 }
 
-                DropdownMenu(
-                    expanded = menuSentenceIndex == i,
+                WindowListPopup(
                     onDismissRequest = { menuSentenceIndex = null },
+                    show = menuSentenceIndex == i,
+                    enableWindowDim = false,
                 ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) },
-                        text = { Text("Đọc từ câu này") },
+                    BasicComponent(
+                        title = "Đọc từ câu này",
                         onClick = {
                             menuSentenceIndex = null
                             vm.seekToSentence(i)
                         },
+                        startAction = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) },
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) },
-                        text = { Text("Sao chép câu") },
+                    BasicComponent(
+                        title = "Sao chép câu",
                         onClick = {
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
                             Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
                         },
+                        startAction = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) },
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.size(18.dp)) },
-                        text = { Text("Sửa phát âm") },
+                    BasicComponent(
+                        title = "Sửa phát âm",
                         onClick = {
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -722,6 +716,7 @@ private fun KaraokeLyricsList(
                             vm.closePlayer()
                             vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
                         },
+                        startAction = { Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.size(18.dp)) },
                     )
                 }
             }
@@ -828,7 +823,7 @@ private fun VinylDiscArtwork(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val angleState = rememberVinylRotationAngle(isPlaying = isPlaying, cycleDurationMs = 12_000)
     val density = LocalDensity.current
     val grooveStroke = remember(density) { Stroke(width = with(density) { 1.2.dp.toPx() }) }
@@ -914,7 +909,7 @@ private fun MiniVinylArtwork(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val angleState = rememberVinylRotationAngle(
         isPlaying = isPlaying && styleConfig.smoothAnimations,
@@ -958,7 +953,7 @@ private fun PlayerHeaderBar(
     trailingStatus: String?,
     onOpenDetail: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
@@ -992,7 +987,7 @@ private fun PlayerHeaderBar(
             MiuixText(
                 subtitle,
                 style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariant,
+                color = cs.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -1017,7 +1012,7 @@ private fun PlaybackStatusNotices(
     ui: UiState,
     onRetry: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     AnimatedVisibility(
         visible = ui.chapterLoadError != null || !ui.ttsFallbackReason.isNullOrBlank(),
@@ -1036,7 +1031,7 @@ private fun PlaybackStatusNotices(
                     Text(
                         text = "$message · Chạm để thử lại",
                         color = cs.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.body2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1047,7 +1042,7 @@ private fun PlaybackStatusNotices(
                 Text(
                     text = reason,
                     color = cs.error,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -1065,7 +1060,7 @@ private fun TitleAndQuickVoicesRow(
     onOpenVoice: () -> Unit,
     onOpenAudio: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
@@ -1084,7 +1079,7 @@ private fun TitleAndQuickVoicesRow(
             MiuixText(
                 supporting,
                 style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariant,
+                color = cs.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1092,7 +1087,7 @@ private fun TitleAndQuickVoicesRow(
                 MiuixText(
                     text = prefetchStatus,
                     style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.78f),
+                    color = cs.onSurfaceVariantSummary.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1120,7 +1115,7 @@ private fun NightSleepActiveBanner(
     ui: UiState,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val label = when {
         ui.sleepTimer != null -> "Hẹn giờ ngủ · Còn ${ui.sleepTimer} phút"
         ui.sleepMode == SleepMode.END_SENTENCE -> "Hẹn giờ ngủ · Dừng cuối câu"
@@ -1146,7 +1141,7 @@ private fun NightSleepActiveBanner(
         Spacer(Modifier.width(6.dp))
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.subtitle,
             color = cs.onPrimaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1158,7 +1153,7 @@ private fun NightSleepActiveBanner(
 private fun PlayerProgressSection(
     vm: PlayerViewModel,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val liveProgress by vm.progressUi.collectAsStateSafe()
     var dragValue by remember { mutableStateOf<Float?>(null) }
 
@@ -1195,7 +1190,7 @@ private fun PlayerProgressSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(fmtMs(shownPosMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            Text(fmtMs(shownPosMs), style = MiuixTheme.textStyles.subtitle, color = cs.onSurfaceVariantSummary)
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
@@ -1205,13 +1200,13 @@ private fun PlayerProgressSection(
             ) {
                 Text(
                     text = voiceBadgeLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
+                    color = cs.onSurfaceVariantSummary,
                     maxLines = 1,
                 )
             }
-            Text(fmtMs(durationMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            Text(fmtMs(durationMs), style = MiuixTheme.textStyles.subtitle, color = cs.onSurfaceVariantSummary)
         }
     }
 }
@@ -1224,7 +1219,7 @@ private fun PlayerTransportRow(
     compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val sideSize = when {
         oversized -> 54.dp
@@ -1274,8 +1269,8 @@ private fun PlayerTransportRow(
             if (ui.isBuffering) {
                 CircularProgressIndicator(
                     Modifier.size(if (oversized) 34.dp else 30.dp),
-                    color = cs.onSurface,
                     strokeWidth = 3.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onSurface),
                 )
             } else {
                 AnimatedContent(
@@ -1312,7 +1307,7 @@ private fun PlayerTransportRow(
             contentDescription = "Lặp",
             size = sideSize,
             containerColor = Color.Transparent,
-            contentColor = if (ui.loop) cs.primary else cs.onSurfaceVariant,
+            contentColor = if (ui.loop) cs.primary else cs.onSurfaceVariantSummary,
             onClick = vm::toggleLoop,
         )
     }
@@ -1324,7 +1319,7 @@ private fun PlayerQuickPillsRow(
     ui: UiState,
     oversized: Boolean,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val speedLabel = remember(ui.speed) { String.format(Locale.US, "%.1fx", ui.speed) }
     val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
     val sleepLabel = when {
@@ -1383,7 +1378,7 @@ private fun ThreePillBottomBar(
     vm: PlayerViewModel,
     ui: UiState,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val shape = nbControlShape(18.dp)
     val speedActive = abs(ui.speed - 1.0f) > 0.02f
     val speedLabel = remember(ui.speed) {
@@ -1416,7 +1411,7 @@ private fun ThreePillBottomBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 "Danh sách",
-                style = MaterialTheme.typography.labelLarge,
+                style = MiuixTheme.textStyles.subtitle,
                 fontWeight = FontWeight.Medium,
                 color = cs.onSecondaryContainer,
                 maxLines = 1,
@@ -1449,7 +1444,7 @@ private fun ThreePillBottomBar(
             Spacer(Modifier.height(2.dp))
             Text(
                 speedLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
                 maxLines = 1,
@@ -1482,7 +1477,7 @@ private fun ThreePillBottomBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 "Lời truyện",
-                style = MaterialTheme.typography.labelLarge,
+                style = MiuixTheme.textStyles.subtitle,
                 fontWeight = FontWeight.Medium,
                 color = fg,
                 maxLines = 1,

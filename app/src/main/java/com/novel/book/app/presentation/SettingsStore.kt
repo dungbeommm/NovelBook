@@ -77,6 +77,7 @@ data class PersistedSettings(
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
+    ColorMode.MIUIX_DEFAULT.name -> ColorMode.MIUIX_DEFAULT
     ColorMode.CUSTOM_SEED.name -> ColorMode.CUSTOM_SEED
     ColorMode.COVER_ART.name -> ColorMode.COVER_ART
     ColorMode.SYSTEM_WALLPAPER.name -> ColorMode.SYSTEM_WALLPAPER

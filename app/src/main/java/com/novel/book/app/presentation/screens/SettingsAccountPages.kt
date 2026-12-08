@@ -167,7 +167,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape).background(cs.surface)
+                    .clip(cardShape).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -330,7 +330,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape).background(cs.surface)
+                    .clip(cardShape).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -481,7 +481,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape).background(cs.surface)
+                    .clip(cardShape).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -619,7 +619,7 @@ internal fun SettingsAccountPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(cs.surface)
+                                    .background(cs.surfaceContainer)
                                     .padding(14.dp),
                             ) {
                                 Text(
@@ -637,7 +637,7 @@ internal fun SettingsAccountPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(cs.surface)
+                                            .background(cs.surfaceContainer)
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -701,7 +701,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape).background(cs.surface)
+                    .clip(cardShape).background(cs.surfaceContainer)
                     .padding(16.dp),
             ) {
                 Row(
@@ -859,7 +859,7 @@ internal fun SettingsAccountPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(cs.surface)
+                                    .background(cs.surfaceContainer)
                                     .padding(14.dp),
                             ) {
                                 Text(
@@ -981,7 +981,7 @@ private fun BrowserAccountRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(cs.surface)
+            .background(cs.surfaceContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

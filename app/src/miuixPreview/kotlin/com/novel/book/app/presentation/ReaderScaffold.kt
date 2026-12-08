@@ -66,6 +66,7 @@ internal fun ReaderScaffold(
             ) {
                 GlassNavigationBar(
                     items = glassNavigationItems,
+                    selectedColor = colors.primary,
                     selectedIndex = readerNavigationItems.indexOfFirst { it.first == ui.currentTab }.coerceAtLeast(0),
                     onSelect = { vm.setTab(readerNavigationItems[it].first) },
                     backdrop = if (glass) backdrop else null,

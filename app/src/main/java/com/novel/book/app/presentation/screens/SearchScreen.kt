@@ -1,20 +1,11 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
-import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
-import com.novel.book.app.presentation.motion.Motion
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,49 +42,27 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
-import kotlin.math.roundToInt
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -109,18 +77,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.extensions.NovelBookExtensionStore
-import com.novel.book.app.engine.extensions.NovelBookExtension
-import coil.request.ImageRequest
 import coil.compose.AsyncImage
-import androidx.compose.ui.layout.ContentScale
+import coil.request.ImageRequest
+import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.engine.sources.BrowserSession
-import com.novel.book.app.presentation.openExtensionsSettings
-import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -131,13 +98,37 @@ import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.Radii
 import com.novel.book.app.presentation.components.SourceBadge
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
+import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.openExtensionsSettings
+import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /**
  * Man TIM KIEM.
@@ -150,7 +141,7 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
  */
 @Composable
 fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val q = ui.searchQuery
@@ -232,8 +223,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp),
         ) {
-            SearchHeader()
-            Spacer(Modifier.height(14.dp))
+            SmallTopAppBar(
+                title = "Tìm kiếm",
+                defaultWindowInsetsPadding = false,
+                titlePadding = 0.dp,
+            )
             SearchField(
                 value = q,
                 onValueChange = vm::setSearchQuery,
@@ -366,7 +360,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState) {
                                     Icon(
                                         Icons.Filled.Refresh,
                                         "Tải lại danh sách",
-                                        tint = cs.onSurfaceVariant,
+                                        tint = cs.onSurfaceVariantSummary,
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }
@@ -531,7 +525,7 @@ private fun ExploreTabPopupSelector(
     onSelect: (NovelBookTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     val label = when {
         selectedTab != null -> selectedTab.title
@@ -558,7 +552,7 @@ private fun ExploreTabPopupSelector(
                 Text(
                     text = label,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSecondaryContainer,
                     maxLines = 1,
@@ -575,27 +569,23 @@ private fun ExploreTabPopupSelector(
             }
         }
 
-        DropdownMenu(
-            expanded = expanded,
+        WindowListPopup(
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(18.dp),
-            containerColor = cs.surfaceContainerHigh,
-            modifier = Modifier.heightIn(max = 360.dp),
+            popupModifier = Modifier.heightIn(max = 360.dp),
+            show = expanded,
+            enableWindowDim = false,
         ) {
             tabs.forEach { tab ->
                 val isSelected = tab == selectedTab
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = tab.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) cs.primary else cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                BasicComponent(
+                    title = tab.title,
+                    onClick = {
+                        expanded = false
+                        onSelect(tab)
                     },
-                    trailingIcon = if (isSelected) {
+                    titleColor = BasicComponentDefaults.titleColor(if (isSelected) cs.primary else cs.onSurface),
+                    startAction = null,
+                    endActions = if (isSelected) {
                         {
                             Icon(
                                 Icons.Filled.Check,
@@ -605,10 +595,6 @@ private fun ExploreTabPopupSelector(
                             )
                         }
                     } else null,
-                    onClick = {
-                        expanded = false
-                        onSelect(tab)
-                    },
                 )
             }
         }
@@ -620,7 +606,7 @@ private fun ExploreSectionToggle(
     showGenres: Boolean,
     onSelectGenres: (Boolean) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Surface(
         shape = CircleShape,
         color = cs.surfaceContainerHigh,
@@ -649,7 +635,7 @@ private fun ExploreTogglePill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Surface(
         shape = CircleShape,
         color = if (selected) cs.primary else Color.Transparent,
@@ -659,9 +645,9 @@ private fun ExploreTogglePill(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+            color = if (selected) cs.onPrimary else cs.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -678,14 +664,16 @@ private fun LoadMoreButtonRow(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        FilledTonalButton(
+        Button(
             onClick = onClick,
             enabled = !loading,
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
         ) {
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
                 Spacer(Modifier.width(8.dp))
             }
             Text(if (loading) "Đang tải thêm..." else "Tải thêm")
@@ -702,7 +690,7 @@ private fun SearchField(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     LaunchedEffect(value) {
@@ -714,7 +702,7 @@ private fun SearchField(
             field = next
             if (next.text != value) onValueChange(next.text)
         },
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         singleLine = true,
         textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
         label = "Nhập tên truyện, tác giả hoặc dán link",
@@ -757,19 +745,6 @@ private fun SearchField(
 }
 
 @Composable
-private fun SearchHeader() {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        MiuixText(
-            "Tìm kiếm",
-            style = MiuixTheme.textStyles.title2,
-            color = cs.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
 private fun SearchSourcePicker(
     sources: List<String>,
     selected: String,
@@ -778,7 +753,7 @@ private fun SearchSourcePicker(
     onOpenExtensions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val keyboard = LocalSoftwareKeyboardController.current
     var expanded by remember { mutableStateOf(false) }
@@ -808,7 +783,7 @@ private fun SearchSourcePicker(
         Text(
             "Nguồn: $label",
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            style = MiuixTheme.textStyles.main.copy(fontSize = 15.sp),
             fontWeight = FontWeight.SemiBold,
             color = cs.onSecondaryContainer,
             maxLines = 1,
@@ -849,7 +824,6 @@ private fun SearchSourcePicker(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchSourceSheet(
     sources: List<String>,
@@ -859,7 +833,7 @@ private fun SearchSourceSheet(
     onOpenBrowser: () -> Unit,
     onOpenExtensions: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val style = LocalUiStyleConfig.current.style
     val keyboard = LocalSoftwareKeyboardController.current
     val distinctSources = remember(sources, selected) {
@@ -868,12 +842,11 @@ private fun SearchSourceSheet(
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.78f
     val tileShape = nbCardShape(18.dp)
 
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = true,
+        insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = cs.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding().imePadding(),
+        backgroundColor = cs.surface,
     ) {
         Column(
             modifier = Modifier
@@ -885,15 +858,15 @@ private fun SearchSourceSheet(
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Chọn nguồn tìm kiếm",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurface,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "${distinctSources.size} nguồn · Chạm để chọn nhanh",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body1,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
                 IconButton(onClick = { keyboard?.hide(); onDismiss() }) {
@@ -908,8 +881,8 @@ private fun SearchSourceSheet(
                 ) {
                     Text(
                         "Chưa có extension hỗ trợ tìm kiếm",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body1,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
             } else {
@@ -930,14 +903,14 @@ private fun SearchSourceSheet(
                                 .fillMaxWidth()
                                 .nbCardSurface(
                                     shape = tileShape,
-                                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLowest,
+                                    containerColor = if (isSelected) cs.primaryContainer else cs.surface,
                                     active = isSelected,
                                 )
                                 .then(
                                     if (style == UiStyle.MD3) {
                                         Modifier.border(
                                             width = if (isSelected) 1.5.dp else 1.dp,
-                                            color = if (isSelected) cs.primary else cs.outlineVariant,
+                                            color = if (isSelected) cs.primary else cs.dividerLine,
                                             shape = tileShape,
                                         )
                                     } else {
@@ -960,7 +933,7 @@ private fun SearchSourceSheet(
                                     cleanDomain,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    style = MiuixTheme.textStyles.body1.copy(fontSize = 13.sp),
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (isSelected) cs.onPrimaryContainer else cs.onSurface,
                                 )
@@ -969,8 +942,8 @@ private fun SearchSourceSheet(
                                         "NovelBook · ${ext.effectiveDomain().ifBlank { "ext" }}",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = if (isSelected) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariantSummary,
                                     )
                                 }
                             }
@@ -986,17 +959,15 @@ private fun SearchSourceSheet(
                     }
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant)
+            HorizontalDivider(color = cs.dividerLine)
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(
+            Button(
                 onClick = {
                     keyboard?.hide()
                     onOpenExtensions()
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                colors = ButtonDefaults.outlinedButtonColors(
+                colors = ButtonDefaults.buttonColors(
                     contentColor = cs.onSurface,
                 ),
             ) {
@@ -1005,15 +976,13 @@ private fun SearchSourceSheet(
                 Text("Quản lý & tải Extension NovelBook", fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            Button(
                 onClick = {
                     keyboard?.hide()
                     onOpenBrowser()
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                colors = ButtonDefaults.outlinedButtonColors(
+                colors = ButtonDefaults.buttonColors(
                     contentColor = cs.onSurface,
                 ),
             ) {
@@ -1033,26 +1002,29 @@ private fun WebSectionHeader(
     exact: Int,
     onRetry: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Public, null, tint = cs.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 "Kết quả từ web",
-                style = MaterialTheme.typography.titleSmall,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
             Spacer(Modifier.weight(1f))
             if (searching) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
             } else {
                 IconButton(onClick = onRetry, modifier = Modifier.size(44.dp)) {
                     Icon(
                         Icons.Filled.Refresh,
                         "Tìm lại",
-                        tint = cs.onSurfaceVariant,
+                        tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1065,27 +1037,32 @@ private fun WebSectionHeader(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (exact > 0) Pill("$exact đúng tên", cs.primary)
-            if (total > 0) Pill("$total kết quả", cs.onSurfaceVariant)
+            if (total > 0) Pill("$total kết quả", cs.onSurfaceVariantSummary)
             if (searching) {
-                Pill(if (sites > 0) "Đang quét $sites nguồn" else "Đang quét…", cs.tertiary)
+                Pill(if (sites > 0) "Đang quét $sites nguồn" else "Đang quét…", cs.primary)
             } else if (sites > 0) {
-                Pill("$sites nguồn", cs.onSurfaceVariant)
+                Pill("$sites nguồn", cs.onSurfaceVariantSummary)
             }
         }
 
         if (searching) {
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+            )
         }
     }
 }
 
 @Composable
 private fun Pill(text: String, color: Color) {
-    Surface(shape = CircleShape, color = color.copy(alpha = 0.14f)) {
+    Surface(
+        shape = CircleShape,
+        color = color.copy(alpha = 0.14f),
+    ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1102,7 +1079,7 @@ private fun WebHitCard(
     onOpenLink: () -> Unit,
     onClick: () -> Unit = onPlay,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val highlight = hit.exact
     val cardShape = nbCardShape(20.dp)
     val coverCorner = rememberCoverCornerDp().coerceAtMost(12.dp)
@@ -1132,7 +1109,7 @@ private fun WebHitCard(
         Column(Modifier.weight(1f)) {
             Text(
                 hit.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.Medium,
                 color = cs.onSurface,
                 maxLines = 2,
@@ -1141,8 +1118,8 @@ private fun WebHitCard(
             if (hit.author.isNotBlank()) {
                 Text(
                     hit.author,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1158,7 +1135,7 @@ private fun WebHitCard(
                     }
                 } else if (hit.matchLabel.isNotBlank()) {
                     Box(Modifier.align(Alignment.CenterVertically)) {
-                        Pill(hit.matchLabel, cs.onSurfaceVariant)
+                        Pill(hit.matchLabel, cs.onSurfaceVariantSummary)
                     }
                 }
                 if (hit.source.isNotBlank()) {
@@ -1171,8 +1148,8 @@ private fun WebHitCard(
                         Spacer(Modifier.width(5.dp))
                         Text(
                             hit.source.removePrefix("www."),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1181,8 +1158,8 @@ private fun WebHitCard(
                 if (hit.mirrors.isNotEmpty()) {
                     Text(
                         "+${hit.mirrors.size} nguồn",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
@@ -1193,14 +1170,17 @@ private fun WebHitCard(
             Icon(
                 Icons.Outlined.Link,
                 "Xem liên kết",
-                tint = cs.onSurfaceVariant,
+                tint = cs.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.width(2.dp))
         if (opening) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                )
             }
         } else {
             Box(
@@ -1231,7 +1211,7 @@ private fun WebHitCard(
 
 @Composable
 private fun SkeletonHitRow() {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val cardShape = nbCardShape(16.dp)
     Row(
         modifier = Modifier
@@ -1270,7 +1250,7 @@ private fun SkeletonHitRow() {
 
 @Composable
 private fun LinkCard(url: String, onAnalyze: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val cardShape = nbCardShape(18.dp)
     Column(
         modifier = Modifier
@@ -1285,7 +1265,7 @@ private fun LinkCard(url: String, onAnalyze: () -> Unit) {
             Spacer(Modifier.width(10.dp))
             Text(
                 "Đây là một liên kết",
-                style = MaterialTheme.typography.titleSmall,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
@@ -1293,16 +1273,16 @@ private fun LinkCard(url: String, onAnalyze: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             url,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = cs.onSurfaceVariantSummary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(12.dp))
         Button(
             onClick = onAnalyze,
-            shape = CircleShape,
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
             Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -1317,12 +1297,15 @@ private fun EmptyState(
     actionLabel: String = "Tìm lại",
     onRetry: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(shape = CircleShape, color = cs.primary.copy(alpha = 0.10f)) {
+        Surface(
+            shape = CircleShape,
+            color = cs.primary.copy(alpha = 0.10f),
+        ) {
             Icon(
                 Icons.Outlined.Info,
                 null,
@@ -1333,17 +1316,15 @@ private fun EmptyState(
         Spacer(Modifier.height(12.dp))
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MiuixTheme.textStyles.title4,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
             Spacer(Modifier.height(14.dp))
-            OutlinedButton(
+            Button(
                 onClick = onRetry,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, cs.outlineVariant),
             ) {
                 Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

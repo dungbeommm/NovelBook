@@ -57,18 +57,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -120,7 +108,20 @@ import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
@@ -135,7 +136,7 @@ fun StoryDetailScreen(
     ui: UiState,
     topBarInset: Dp = 0.dp,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val context = LocalContext.current
     val detail = ui.storyDetail
@@ -342,7 +343,7 @@ fun StoryDetailScreen(
                                     ) {
                                         Text(
                                             text = heroPill,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                                             color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -353,7 +354,7 @@ fun StoryDetailScreen(
 
                                 Text(
                                     text = story.title.ifBlank { "Truyện" },
-                                    style = MaterialTheme.typography.titleLarge.copy(
+                                    style = MiuixTheme.textStyles.title2.copy(
                                         fontSize = 19.sp,
                                         lineHeight = 24.sp,
                                         fontWeight = FontWeight.Bold,
@@ -367,7 +368,7 @@ fun StoryDetailScreen(
                                 if (story.author.isNotBlank()) {
                                     Text(
                                         text = story.author,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MiuixTheme.textStyles.body1,
                                         color = Color.White.copy(alpha = 0.84f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -386,12 +387,12 @@ fun StoryDetailScreen(
                                         ) {
                                             Text(
                                                 text = "Đang nghe Ch. $activeChapterNum",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MiuixTheme.textStyles.footnote2,
                                                 color = Color.White.copy(alpha = 0.86f),
                                             )
                                             Text(
                                                 text = "${(listeningFraction * 100).toInt().coerceIn(1, 100)}%",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                                                 color = Color.White,
                                             )
                                         }
@@ -439,11 +440,11 @@ fun StoryDetailScreen(
                                             haptics.snap()
                                             vm.playFromStoryDetail()
                                         },
-                                        shape = nbControlShape(18.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp),
                                         modifier = Modifier
                                             .weight(1.35f)
                                             .heightIn(min = 48.dp),
+                                        insideMargin = PaddingValues(horizontal = 14.dp),
+                                        colors = ButtonDefaults.buttonColorsPrimary(),
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -454,16 +455,15 @@ fun StoryDetailScreen(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                     }
-                                    FilledTonalButton(
+                                    Button(
                                         onClick = {
                                             haptics.tap()
                                             vm.toggleLibraryFromDetail()
                                         },
-                                        shape = nbControlShape(18.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
                                         modifier = Modifier
                                             .weight(0.95f)
                                             .heightIn(min = 48.dp),
+                                        insideMargin = PaddingValues(horizontal = 12.dp),
                                     ) {
                                         Icon(
                                             if (savedInLibrary) Icons.Filled.Check else Icons.Outlined.BookmarkAdd,
@@ -506,46 +506,14 @@ fun StoryDetailScreen(
                                     )
                                 }
 
-                                // Clean Underline Tabs (Giới thiệu · Mục lục · Đề cử)
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                                    ) {
-                                        availableTabs.forEach { (tab, label) ->
-                                            val active = effectiveTab == tab
-                                            Column(
-                                                modifier = Modifier
-                                                    .noGrayClick {
-                                                        haptics.tick()
-                                                        selectedTab = tab
-                                                    }
-                                                    .padding(top = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Text(
-                                                    text = if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) {
-                                                        "$label ($totalCount)"
-                                                    } else {
-                                                        label
-                                                    },
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (active) cs.primary else cs.onSurfaceVariant,
-                                                    modifier = Modifier.padding(bottom = 10.dp),
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(if (active) 36.dp else 0.dp)
-                                                        .height(3.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (active) cs.primary else Color.Transparent),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
-                                }
+                                TabRow(
+                                    tabs = availableTabs.map { (tab, label) ->
+                                        if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) "$label ($totalCount)" else label
+                                    },
+                                    selectedTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0),
+                                    onTabSelected = { selectedTab = availableTabs[it].first },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }
@@ -577,13 +545,14 @@ fun StoryDetailScreen(
                         ) {
                             Text(
                                 text = err,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MiuixTheme.textStyles.body2,
                                 color = cs.onErrorContainer,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { vm.refreshStoryDetail() }) {
-                                Text("Thử lại")
-                            }
+                            TextButton(
+                                text = "Thử lại",
+                                onClick = { vm.refreshStoryDetail() },
+                            )
                         }
                     }
                 }
@@ -603,26 +572,25 @@ fun StoryDetailScreen(
                             ) {
                                 Text(
                                     text = "Tóm tắt nội dung",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MiuixTheme.textStyles.title4,
                                     fontWeight = FontWeight.SemiBold,
                                     color = cs.onSurface,
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = detail.description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = cs.onSurfaceVariantSummary,
                                     maxLines = if (descExpanded) Int.MAX_VALUE else 5,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.animateContentSize(Motion.spatialSize(smooth)),
                                 )
                                 if (detail.description.length > 160 || detail.description.count { it == '\n' } >= 3) {
                                     TextButton(
+                                        text = if (descExpanded) "Thu gọn" else "Xem thêm",
                                         onClick = { descExpanded = !descExpanded },
-                                        contentPadding = PaddingValues(0.dp),
-                                    ) {
-                                        Text(if (descExpanded) "Thu gọn" else "Xem thêm")
-                                    }
+                                        insideMargin = PaddingValues(0.dp),
+                                    )
                                 }
                             }
                         }
@@ -630,15 +598,15 @@ fun StoryDetailScreen(
                         item(key = "synopsis_empty", contentType = "synopsis_empty") {
                             Surface(
                                 shape = nbCardShape(18.dp),
-                                color = cs.surfaceContainerLow,
+                                color = cs.surfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 Text(
                                     text = "Nguồn truyện chưa cung cấp mô tả chi tiết.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = cs.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(16.dp),
                                 )
                             }
@@ -658,11 +626,11 @@ fun StoryDetailScreen(
                                     Surface(
                                         shape = CircleShape,
                                         color = cs.surfaceContainerHigh,
-                                        contentColor = cs.onSurfaceVariant,
+                                        contentColor = cs.onSurfaceVariantSummary,
                                     ) {
                                         Text(
                                             text = tag,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -685,14 +653,14 @@ fun StoryDetailScreen(
                             ) {
                                 Text(
                                     text = "Chi tiết",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MiuixTheme.textStyles.title4,
                                     fontWeight = FontWeight.SemiBold,
                                     color = cs.onSurface,
                                 )
                                 Text(
                                     text = detail.detailInfo,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
                                 )
                             }
                         }
@@ -713,7 +681,7 @@ fun StoryDetailScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "Thông tin liên kết",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MiuixTheme.textStyles.title4,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -740,8 +708,8 @@ fun StoryDetailScreen(
                                 if (detail.mirrorUrls.isNotEmpty()) {
                                     Text(
                                         text = "Có thêm ${detail.mirrorUrls.size} nguồn dự phòng khi chương bị lỗi",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = cs.onSurfaceVariantSummary,
                                     )
                                 }
                             }
@@ -766,8 +734,8 @@ fun StoryDetailScreen(
                                         detail.loadingChapters && detail.chapters.isEmpty() -> "Đang lấy danh sách chương…"
                                         else -> "${displayedChapters.size} / ${detail.chapters.size} chương"
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Surface(
@@ -793,7 +761,7 @@ fun StoryDetailScreen(
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = if (detail.reverseChapters) "Mới nhất" else "Cũ nhất",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             color = cs.onSecondaryContainer,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -804,10 +772,9 @@ fun StoryDetailScreen(
 
                             if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
-                                OutlinedTextField(
+                                TextField(
                                     value = detail.chapterSearchQuery,
                                     onValueChange = vm::setDetailChapterSearch,
-                                    placeholder = { Text("Tìm theo tên hoặc số chương") },
                                     leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) },
                                     trailingIcon = {
                                         if (detail.chapterSearchQuery.isNotEmpty()) {
@@ -817,8 +784,9 @@ fun StoryDetailScreen(
                                         }
                                     },
                                     singleLine = true,
-                                    shape = CircleShape,
                                     modifier = Modifier.fillMaxWidth(),
+                                    label = "Tìm theo tên hoặc số chương",
+                                    useLabelAsPlaceholder = true,
                                 )
                             }
                         }
@@ -833,9 +801,12 @@ fun StoryDetailScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
                                 Spacer(Modifier.width(10.dp))
-                                Text("Đang tải mục lục từ nguồn…", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                                Text("Đang tải mục lục từ nguồn…", style = MiuixTheme.textStyles.body1, color = cs.onSurfaceVariantSummary)
                             }
                         }
                     } else if (!detail.chaptersError.isNullOrBlank() && detail.chapters.isEmpty()) {
@@ -850,12 +821,11 @@ fun StoryDetailScreen(
                             ) {
                                 Text(
                                     text = detail.chaptersError,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MiuixTheme.textStyles.body2,
                                     color = cs.error,
                                 )
-                                OutlinedButton(
+                                Button(
                                     onClick = { vm.refreshStoryDetail() },
-                                    shape = CircleShape,
                                 ) {
                                     Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -880,7 +850,7 @@ fun StoryDetailScreen(
                                 if (item.section.isNotBlank() && item.section != prevSection) {
                                     Text(
                                         text = item.section,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MiuixTheme.textStyles.subtitle,
                                         fontWeight = FontWeight.SemiBold,
                                         color = cs.primary,
                                         modifier = Modifier
@@ -897,7 +867,7 @@ fun StoryDetailScreen(
                                 )
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = cs.outlineVariant.copy(alpha = 0.25f),
+                                    color = cs.dividerLine.copy(alpha = 0.25f),
                                 )
                             }
                         }
@@ -981,7 +951,7 @@ fun StoryDetailScreen(
                 ) { scrolled ->
                     Text(
                         text = if (scrolled) story.title.ifBlank { "Thông tin truyện" } else "",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.title3,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
@@ -1027,7 +997,7 @@ fun StoryDetailScreen(
                 enter = fadeIn(Motion.effectsFloat(smooth)),
                 exit = fadeOut(Motion.effectsFastFloat(smooth)),
             ) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.25f))
             }
         }
     }
@@ -1039,7 +1009,7 @@ private fun DetailStatTile(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         modifier = modifier
             .nbCardSurface(shape = RoundedCornerShape(18.dp))
@@ -1049,15 +1019,15 @@ private fun DetailStatTile(
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
             color = cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
+            style = MiuixTheme.textStyles.footnote2,
+            color = cs.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1072,7 +1042,7 @@ private fun DetailRoundIconButton(
     overHero: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val container = if (overHero) Color.Black.copy(alpha = 0.36f) else cs.surfaceContainerHigh.copy(alpha = 0.90f)
     val tint = if (overHero) Color.White else cs.onSurface
     Surface(
@@ -1085,7 +1055,11 @@ private fun DetailRoundIconButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = tint)
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = tint),
+                )
             } else {
                 Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
             }
@@ -1100,21 +1074,21 @@ private fun DetailLinkRow(
     onCopy: () -> Unit,
     onOpen: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(nbControlShape(12.dp))
-            .background(cs.surfaceContainerLow)
+            .background(cs.surfaceVariant)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.primary)
+            Text(label, style = MiuixTheme.textStyles.footnote2, color = cs.primary)
             Text(
                 text = url,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = cs.onSurfaceVariantSummary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1135,7 +1109,7 @@ private fun SuggestBookCard(
     item: NovelBookBookItem,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val coverCorner = rememberCoverCornerDp()
     Column(
         modifier = Modifier
@@ -1156,7 +1130,7 @@ private fun SuggestBookCard(
         Spacer(Modifier.height(6.dp))
         Text(
             text = item.name,
-            style = MaterialTheme.typography.bodySmall,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             color = cs.onSurface,
             maxLines = 2,
@@ -1170,10 +1144,10 @@ private fun DetailChapterRow(
     chapter: ChapterUiModel,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val titleColor = when {
         chapter.isCurrent -> cs.primary
-        chapter.status == ChapterListenStatus.COMPLETED -> cs.onSurfaceVariant
+        chapter.status == ChapterListenStatus.COMPLETED -> cs.onSurfaceVariantSummary
         else -> cs.onSurface
     }
     Row(
@@ -1186,8 +1160,8 @@ private fun DetailChapterRow(
     ) {
         Text(
             text = "${chapter.index}.",
-            style = MaterialTheme.typography.labelLarge,
-            color = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariant,
+            style = MiuixTheme.textStyles.subtitle,
+            color = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantSummary,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.widthIn(min = 42.dp).padding(end = 8.dp),
@@ -1195,7 +1169,7 @@ private fun DetailChapterRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = chapter.title.ifBlank { "Chương ${chapter.index}" },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                 color = titleColor,
                 maxLines = 2,
@@ -1204,18 +1178,18 @@ private fun DetailChapterRow(
             when {
                 chapter.isCurrent -> Text(
                     text = "Đang nghe",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = cs.primary,
                 )
                 chapter.status == ChapterListenStatus.COMPLETED -> Text(
                     text = "Đã nghe",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = cs.onSurfaceVariantSummary,
                 )
                 chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f -> Text(
                     text = "Nghe ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1223,7 +1197,7 @@ private fun DetailChapterRow(
             Icon(
                 Icons.Outlined.Lock,
                 contentDescription = "Chương có khoá",
-                tint = cs.tertiary,
+                tint = cs.primary,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
@@ -1231,7 +1205,7 @@ private fun DetailChapterRow(
         Icon(
             Icons.Filled.PlayArrow,
             contentDescription = "Nghe chương",
-            tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f),
+            tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.7f),
             modifier = Modifier.size(18.dp),
         )
     }

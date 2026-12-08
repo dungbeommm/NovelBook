@@ -13,7 +13,6 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Slider
 
 @Immutable
 data class HapticConfig(
@@ -135,7 +135,7 @@ fun rememberHaptics(): Haptics {
 }
 
 /**
- * Material slider with native-feeling detents. Continuous sliders use 20 tactile
+ * Miuix slider with app-controlled haptic detents. Continuous sliders use 20 tactile
  * segments; stepped sliders vibrate exactly once whenever they cross a real step.
  */
 @Composable

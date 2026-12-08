@@ -368,7 +368,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(cs.background),
+            .background(cs.surface),
     ) {
         pageTransition.AnimatedContent(
             modifier = Modifier
@@ -400,7 +400,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                     topBar = {
                         TopAppBar(
                             title = routeTitle(route),
-                            color = cs.background,
+                            color = cs.surface,
                             defaultWindowInsetsPadding = false,
                             navigationIcon = {
                                 IconButton(
@@ -891,7 +891,7 @@ internal fun SettingsGroupedTile(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = containerColor ?: if (active) cs.secondaryContainer else cs.surface,
+        color = containerColor ?: if (active) cs.secondaryContainer else cs.surfaceContainer,
     ) {
         BasicComponent(
             title = title,
@@ -939,6 +939,7 @@ internal fun SettingsToggleTile(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
+        color = MiuixTheme.colorScheme.surfaceContainer,
     ) {
         SwitchPreference(
             title = title,
@@ -972,6 +973,7 @@ internal fun SettingsRadioTile(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
+        color = MiuixTheme.colorScheme.surfaceContainer,
     ) {
         RadioButtonPreference(
             title = title,

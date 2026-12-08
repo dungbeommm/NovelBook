@@ -201,7 +201,7 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -276,7 +276,7 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -332,7 +332,7 @@ private fun StatGridCard(
     val cs = MiuixTheme.colorScheme
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp)).background(cs.surface)
+            .clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -468,7 +468,7 @@ internal fun SettingsStoragePage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -516,7 +516,7 @@ internal fun SettingsStoragePage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(shape).background(cs.surface)
+                            .clip(shape).background(cs.surfaceContainer)
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -606,7 +606,7 @@ internal fun SettingsStoragePage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -618,7 +618,7 @@ internal fun SettingsStoragePage(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surface),
+                            .background(cs.surfaceContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Cloud, null, tint = cs.primary, modifier = Modifier.size(20.dp))
@@ -760,7 +760,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -808,7 +808,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -882,7 +882,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1767,7 +1767,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1800,7 +1800,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1820,7 +1820,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1838,7 +1838,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

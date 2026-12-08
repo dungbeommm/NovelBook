@@ -573,6 +573,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- derived ----------
     fun currentSeedColor(): Color = when (s.colorMode) {
+        ColorMode.MIUIX_DEFAULT,
         ColorMode.CUSTOM_SEED,
         ColorMode.SYSTEM_WALLPAPER -> hex(MONET[s.monetSeed] ?: DEFAULT_ACCENT)
         ColorMode.COVER_ART -> hex(

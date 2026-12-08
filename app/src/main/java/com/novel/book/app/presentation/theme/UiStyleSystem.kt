@@ -2,8 +2,6 @@ package com.novel.book.app.presentation.theme
 
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -32,6 +30,8 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Runtime theme & design-language configuration provided by [ReaderTheme] to all
@@ -85,7 +85,7 @@ fun Modifier.nbLiquidGlassBackdrop(
     if (backdrop == null || rawBlurDp <= 0.dp || Build.VERSION.SDK_INT < 31) return this
     // Cap live backdrop blur at 12.dp and omit extra vibrancy shader pass to keep 120 Hz GPU budget low.
     val activeBlurDp = minOf(rawBlurDp, 12.dp)
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val resolvedTint = tint ?: cs.surfaceContainerHigh.copy(
         alpha = if (config.isDark) 0.80f else 0.86f,
     )
@@ -132,7 +132,7 @@ fun nbControlShape(defaultCorner: Dp = 50.dp): Shape {
 @Composable
 fun Modifier.nbAppBackground(): Modifier {
     val config = LocalUiStyleConfig.current
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val spec = remember(config, cs) { resolveBackgroundSpec(config, cs) }
     return drawWithCache {
         val linearBrush = if (spec.linearColors.size >= 2 && size.width > 0f && size.height > 0f) {
@@ -181,7 +181,7 @@ fun Modifier.nbCardSurface(
     active: Boolean = false,
 ): Modifier {
     val config = LocalUiStyleConfig.current
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val resolvedShape = if (shape == DefaultNbCardShape) {
         RoundedCornerShape(cardCornerForStyle(config.style, 20.dp))
     } else {
@@ -202,7 +202,7 @@ fun Modifier.nbPillButtonSurface(
     shape: Shape = nbControlShape(50.dp),
 ): Modifier {
     val config = LocalUiStyleConfig.current
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val spec = resolvePillSpec(config, cs, containerColor, borderColor)
     return nbStyledSurface(shape, spec)
 }
@@ -241,7 +241,7 @@ private data class SurfaceRenderSpec(
     val bottomInsetColor: Color = Color.Transparent,
 )
 
-private fun resolveBackgroundSpec(config: UiStyleConfig, cs: ColorScheme): BackgroundSpec {
+private fun resolveBackgroundSpec(config: UiStyleConfig, cs: Colors): BackgroundSpec {
     val amoled = config.amoledDark && config.isDark
     return when (config.style) {
         UiStyle.MD3 -> BackgroundSpec(
@@ -260,7 +260,7 @@ private fun resolveBackgroundSpec(config: UiStyleConfig, cs: ColorScheme): Backg
 
 private fun resolveCardSpec(
     config: UiStyleConfig,
-    cs: ColorScheme,
+    cs: Colors,
     elevated: Boolean,
     containerColor: Color?,
     active: Boolean,
@@ -276,7 +276,7 @@ private fun resolveCardSpec(
                 containerColor != null -> containerColor
                 active -> cs.secondaryContainer
                 elevated -> cs.surfaceContainerHigh
-                else -> cs.surfaceContainerLow
+                else -> cs.surfaceContainer
             }
             val border = if (active) cs.primary.copy(alpha = 0.55f) else Color.Transparent
             SurfaceRenderSpec(
@@ -317,7 +317,7 @@ private fun resolveCardSpec(
 
 private fun resolvePillSpec(
     config: UiStyleConfig,
-    cs: ColorScheme,
+    cs: Colors,
     containerColor: Color,
     borderColor: Color?,
 ): SurfaceRenderSpec {

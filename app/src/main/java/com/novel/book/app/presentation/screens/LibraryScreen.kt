@@ -1,21 +1,16 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.novel.book.app.presentation.screens
-import androidx.compose.animation.AnimatedContent
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -40,14 +34,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,10 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,8 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
@@ -77,31 +63,33 @@ import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.bouncyTitleHeader
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.theme.nbCardSurface
-import com.novel.book.app.presentation.theme.nbControlShape
-import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
     val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(vm::importEpub)
     }
@@ -121,71 +109,33 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.chapterTitle.isNotBlank() }
     }
 
-    BouncyOverscrollContainer(modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixText(
-                        text = "Thư viện",
-                        style = MiuixTheme.textStyles.title2,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .bouncyTitleHeader(),
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        HeaderCircleAction(
-                            icon = Icons.Outlined.UploadFile,
-                            label = "Nhập EPUB",
-                            containerColor = cs.secondaryContainer,
-                            contentColor = cs.onSecondaryContainer,
-                            onClick = openEpubPicker,
-                        )
-                        HeaderCircleAction(
-                            icon = Icons.Outlined.ContentPaste,
-                            label = "Dán liên kết",
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
-                            onClick = vm::openPaste,
-                        )
+    val scrollBehavior = MiuixScrollBehavior()
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                title = "Thư viện",
+                defaultWindowInsetsPadding = false,
+                scrollBehavior = scrollBehavior,
+                actions = {
+                    IconButton(onClick = openEpubPicker) {
+                        Icon(Icons.Outlined.UploadFile, "Nhập EPUB")
                     }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "$totalCount truyện · $readingCount đang nghe",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LibraryFilterPill(
-                    label = "Tất cả $totalCount",
-                    selected = ui.libFilter == "all",
-                    onClick = { vm.setLibFilter("all") },
-                )
-                LibraryFilterPill(
-                    label = "Đang nghe $readingCount",
-                    selected = ui.libFilter == "reading",
-                    onClick = { vm.setLibFilter("reading") },
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-        }
+                    IconButton(onClick = vm::openPaste) {
+                        Icon(Icons.Outlined.ContentPaste, "Dán liên kết")
+                    }
+                },
+            )
+        },
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            TabRow(
+                tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
+                selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
+                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            )
 
         val smooth = LocalUiStyleConfig.current.smoothAnimations
         AnimatedContent(
@@ -238,102 +188,12 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun HeaderCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .nbPillButtonSurface(
-                containerColor = containerColor,
-                shape = CircleShape,
-            )
-            .clip(CircleShape)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            }
-            .noGrayClick(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun LibraryFilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val pillShape = nbControlShape(50.dp)
-    val bg by animateColorAsState(
-        targetValue = if (selected) cs.secondaryContainer else cs.secondaryContainer.copy(alpha = 0f),
-        animationSpec = Motion.effectsColor(smooth),
-        label = "libPillBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "libPillFg",
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) cs.outlineVariant.copy(alpha = 0f) else cs.outlineVariant,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "libPillBorder",
-    )
-
-    Row(
-        modifier = Modifier
-            .nbPillButtonSurface(
-                containerColor = bg,
-                borderColor = border,
-                shape = pillShape,
-            )
-            .clip(pillShape)
-            .semantics {
-                role = Role.Tab
-                this.selected = selected
-            }
-            .noGrayClick(onClick = onClick)
-            .animateContentSize(animationSpec = Motion.spatialSize(smooth))
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AnimatedVisibility(
-            visible = selected,
-            enter = expandHorizontally(animationSpec = Motion.spatialSize(smooth)) + fadeIn(Motion.effectsFloat(smooth)),
-            exit = shrinkHorizontally(animationSpec = Motion.spatialSize(smooth)) + fadeOut(Motion.effectsFastFloat(smooth)),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-            }
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 private fun EmptyLibrary(
     modifier: Modifier = Modifier,
     onPaste: () -> Unit,
     onEpub: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val cardShape = nbCardShape(28.dp)
     Box(
         modifier
@@ -372,7 +232,7 @@ private fun EmptyLibrary(
             Spacer(Modifier.height(18.dp))
             Text(
                 "Bắt đầu tủ sách của bạn",
-                style = MaterialTheme.typography.titleLarge,
+                style = MiuixTheme.textStyles.title2,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
                 textAlign = TextAlign.Center,
@@ -380,25 +240,23 @@ private fun EmptyLibrary(
             Spacer(Modifier.height(6.dp))
             Text(
                 "Dán liên kết truyện online hoặc nhập sách EPUB từ thiết bị.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body1,
+                color = cs.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
             Button(
                 onClick = onPaste,
-                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Dán liên kết", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            Button(
                 onClick = onEpub,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             ) {
                 Icon(Icons.Outlined.UploadFile, null, Modifier.size(18.dp))
@@ -447,7 +305,7 @@ private fun BookCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val coverCorner = rememberCoverCornerDp()
     val menuBtnShape = RoundedCornerShape(13.dp)
@@ -492,7 +350,7 @@ private fun BookCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             "EPUB",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -531,7 +389,7 @@ private fun BookCard(
                 ) {
                     Text(
                         text = "C${story.totalChapters}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -558,36 +416,38 @@ private fun BookCard(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
+                WindowListPopup(
                     onDismissRequest = { menuExpanded = false },
+                    show = menuExpanded,
+                    enableWindowDim = false,
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Thông tin truyện") },
-                        leadingIcon = { Icon(Icons.Outlined.MenuBook, null) },
+                    BasicComponent(
+                        title = "Thông tin truyện",
                         onClick = {
                             haptics.tap()
                             menuExpanded = false
                             onClick()
                         },
+                        startAction = { Icon(Icons.Outlined.MenuBook, null) },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Nghe tiếp") },
-                        leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
+                    BasicComponent(
+                        title = "Nghe tiếp",
                         onClick = {
                             haptics.tap()
                             menuExpanded = false
                             onPlay()
                         },
+                        startAction = { Icon(Icons.Filled.PlayArrow, null) },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Xoá khỏi tủ", color = cs.error) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = cs.error) },
+                    BasicComponent(
+                        title = "Xoá khỏi tủ",
                         onClick = {
                             haptics.tick()
                             menuExpanded = false
                             onDelete()
                         },
+                        titleColor = BasicComponentDefaults.titleColor(cs.error),
+                        startAction = { Icon(Icons.Outlined.Delete, null, tint = cs.error) },
                     )
                 }
             }
@@ -595,7 +455,7 @@ private fun BookCard(
         Spacer(Modifier.height(8.dp))
         Text(
             story.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MiuixTheme.textStyles.title4,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
             maxLines = 1,

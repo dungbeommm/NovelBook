@@ -124,6 +124,7 @@ internal fun SettingsAppearancePage(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = nbGroupedTileShape(0, 3),
+                        color = cs.surfaceContainer,
                     ) {
                         WindowDropdownPreference(
                             title = "Chủ đề",
@@ -155,17 +156,19 @@ internal fun SettingsAppearancePage(
                     )
 
                     val colorSources = listOf(
-                        ColorMode.SYSTEM_WALLPAPER to "Hình nền",
-                        ColorMode.CUSTOM_SEED to "Tự chọn",
-                        ColorMode.COVER_ART to "Ảnh bìa",
+                        ColorMode.MIUIX_DEFAULT to "Miuix mặc định",
+                        ColorMode.SYSTEM_WALLPAPER to "Monet theo hình nền",
+                        ColorMode.CUSTOM_SEED to "Monet theo màu chọn",
+                        ColorMode.COVER_ART to "Monet theo ảnh bìa",
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = nbGroupedTileShape(2, 3),
+                        color = cs.surfaceContainer,
                     ) {
                         Column {
                             WindowDropdownPreference(
-                                title = "Nguồn màu",
+                                title = "Bảng màu",
                                 items = colorSources.map { it.second },
                                 selectedIndex = colorSources.indexOfFirst { it.first == ui.colorMode },
                                 onSelectedIndexChange = { vm.setColorMode(colorSources[it].first) },
@@ -256,6 +259,7 @@ internal fun SettingsAppearancePage(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = nbGroupedTileShape(2, 3),
+                        color = cs.surfaceContainer,
                     ) {
                         WindowDropdownPreference(
                             title = "Tần số quét màn hình",
@@ -278,7 +282,7 @@ internal fun SettingsAppearancePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(nbGroupedTileShape(0, 1)).background(cs.surface)
+                        .clip(nbGroupedTileShape(0, 1)).background(cs.surfaceContainer)
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -396,7 +400,7 @@ internal fun SettingsAppearanceLayoutPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(topShape).background(cs.surface)
+                            .clip(topShape).background(cs.surfaceContainer)
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -503,7 +507,7 @@ private fun UiStylePreviewCard(style: UiStyle) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(cs.surface)
+                        .background(cs.surfaceContainer)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -521,7 +525,7 @@ private fun UiStylePreviewCard(style: UiStyle) {
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("MD3", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
+                        Text("Miuix", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
                     }
                 }
             }
@@ -603,7 +607,7 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(cs.surface)
+                        .background(cs.surfaceContainer)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -683,7 +687,7 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(cs.surface),
+                            .background(cs.surfaceContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurface))
@@ -707,7 +711,7 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                         Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(cs.surface)
+                            .background(cs.surfaceContainer)
                             .border(1.dp, cs.outline, CircleShape),
                     )
                 }
