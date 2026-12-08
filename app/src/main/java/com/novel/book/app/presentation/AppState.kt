@@ -202,6 +202,7 @@ data class UiState(
     val coverRadius: com.novel.book.app.model.CoverRadiusStyle = com.novel.book.app.model.CoverRadiusStyle.SOFT,
     val showCoverProgress: Boolean = true,
     val smoothAnimations: Boolean = true,
+    val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: com.novel.book.app.model.PlayerLayoutStyle = com.novel.book.app.model.PlayerLayoutStyle.FULL,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,

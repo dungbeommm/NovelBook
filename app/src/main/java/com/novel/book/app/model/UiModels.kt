@@ -181,3 +181,14 @@ data class ExtensionStatusSummary(
     val novelbookEnabledCount: Int = 0,
     val novelbookRepoCount: Int = 0,
 )
+
+
+enum class BackPreviewStyle(val label: String) {
+    MIUIX("Miuix"),
+    AOSP("AOSP"),
+    OFF("Tắt");
+
+    companion object {
+        fun fromId(value: String?): BackPreviewStyle = entries.firstOrNull { it.name == value } ?: MIUIX
+    }
+}

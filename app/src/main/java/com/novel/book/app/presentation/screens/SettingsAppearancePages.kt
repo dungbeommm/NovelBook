@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.FrameRateMode
@@ -55,6 +56,7 @@ import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
+import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -215,6 +217,13 @@ internal fun SettingsAppearancePage(
                         summary = "Bật chuyển động ở những màn hình có hiệu ứng tùy chọn",
                         checked = ui.smoothAnimations,
                         onCheckedChange = vm::setSmoothAnimations,
+                    )
+                    ReaderDivider()
+                    WindowDropdownPreference(
+                        title = "Quay lại có xem trước",
+                        items = BackPreviewStyle.entries.map { it.label },
+                        selectedIndex = ui.backPreviewStyle.ordinal,
+                        onSelectedIndexChange = { vm.setBackPreviewStyle(BackPreviewStyle.entries[it]) },
                     )
                     ReaderDivider()
                     SwitchPreference(

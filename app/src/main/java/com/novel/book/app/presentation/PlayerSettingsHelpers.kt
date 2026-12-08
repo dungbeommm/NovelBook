@@ -26,6 +26,7 @@ import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.BrowserAccountSession
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
@@ -66,6 +67,11 @@ fun PlayerViewModel.setShowCoverProgress(show: Boolean) {
 
 fun PlayerViewModel.setSmoothAnimations(enabled: Boolean) {
     updateUiState { it.copy(smoothAnimations = enabled) }
+    persist()
+}
+
+fun PlayerViewModel.setBackPreviewStyle(style: BackPreviewStyle) {
+    updateUiState { it.copy(backPreviewStyle = style) }
     persist()
 }
 
@@ -742,6 +748,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             coverRadius = CoverRadiusStyle.SOFT,
             showCoverProgress = true,
             smoothAnimations = true,
+            backPreviewStyle = BackPreviewStyle.MIUIX,
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,

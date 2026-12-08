@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,11 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
@@ -45,6 +50,7 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
+import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.openStoryDetail
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -131,7 +137,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val width = (maxWidth - ReaderPageGutter * 2 - 32.dp).coerceIn(160.dp, 290.dp)
+                                val width = (maxWidth * 0.56f).coerceAtMost(240.dp)
                                 val pagerState = rememberPagerState { resumeStories.size }
                                 HorizontalPager(
                                     state = pagerState,
@@ -141,10 +147,17 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                                     key = { resumeStories[it].id },
                                 ) { index ->
                                     val story = resumeStories[index]
+                                    val active = ui.activeStory?.id == story.id
                                     HomeResumeCard(
                                         story = story,
+                                        artworkSize = width,
+                                        playing = active && ui.isPlaying,
+                                        buffering = active && ui.isBuffering,
+                                        smooth = ui.smoothAnimations,
                                         onOpen = { vm.openStoryDetail(story) },
-                                        onPlay = { vm.openPlayer(story) },
+                                        onPlay = {
+                                            if (active) vm.togglePlay() else vm.openPlayer(story)
+                                        },
                                     )
                                 }
                             }
@@ -172,23 +185,32 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                                             stories.forEach { story ->
                                                 Card(
                                                     modifier = Modifier.weight(1f),
-                                                    insideMargin = PaddingValues(0.dp),
+                                                    insideMargin = PaddingValues(8.dp),
                                                     onClick = { vm.openStoryDetail(story) },
                                                 ) {
                                                     CoverArt(
                                                         story,
-                                                        modifier = Modifier.fillMaxWidth().aspectRatio(0.82f),
-                                                        corner = 0.dp,
+                                                        modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
+                                                        corner = 14.dp,
                                                         showProgressBar = ui.showCoverProgress,
                                                         sizeHintPx = 384,
                                                     )
-                                                    Text(
-                                                        text = story.title,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        style = MiuixTheme.textStyles.body2,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
+                                                    Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
+                                                        Text(
+                                                            story.title,
+                                                            style = MiuixTheme.textStyles.body2,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            if (story.totalChapters > 0) "${story.totalChapters} chương"
+                                                            else story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
+                                                            style = MiuixTheme.textStyles.footnote2,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
                                                 }
                                             }
                                             repeat(columns - stories.size) { Spacer(Modifier.weight(1f)) }
@@ -240,7 +262,7 @@ private fun HomeSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+            modifier = Modifier.fillMaxWidth().padding(start = ReaderPageGutter + 10.dp, end = ReaderPageGutter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.title4)
@@ -255,43 +277,76 @@ private fun HomeSection(
 }
 
 @Composable
-private fun HomeResumeCard(story: Story, onOpen: () -> Unit, onPlay: () -> Unit) {
-    val gradient = remember {
-        Brush.verticalGradient(0.44f to Color.Transparent, 1f to Color(0xF2111015))
+private fun HomeResumeCard(
+    story: Story,
+    artworkSize: Dp,
+    playing: Boolean,
+    buffering: Boolean,
+    smooth: Boolean,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    val footerGradient = remember {
+        Brush.verticalGradient(
+            0f to Color(0x5521242C),
+            1f to Color(0xE511151F),
+        )
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
         onClick = onOpen,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            CoverArt(story, modifier = Modifier.fillMaxSize(), corner = 0.dp, sizeHintPx = 640)
-            Box(Modifier.matchParentSize().background(gradient))
+        Box(Modifier.fillMaxWidth().height(artworkSize + 72.dp).clipToBounds()) {
+            val reflectedHeight = 116.dp
+            CoverArt(
+                story,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(reflectedHeight)
+                    .graphicsLayer { scaleY = -1f }
+                    .blur(20.dp),
+                corner = 0.dp,
+                sizeHintPx = 640,
+            )
+            CoverArt(
+                story,
+                modifier = Modifier.fillMaxWidth().height(artworkSize),
+                corner = 0.dp,
+                sizeHintPx = 640,
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp).background(footerGradient),
+            )
             Row(
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp),
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         story.title,
                         color = Color.White,
                         style = MiuixTheme.textStyles.body1,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.80f),
                         style = MiuixTheme.textStyles.footnote1,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onPlay) {
-                    Icon(ReaderIcons.Play, "Nghe ${story.title}", tint = Color.White)
-                }
+                ReaderPlayPauseButton(
+                    playing = playing,
+                    buffering = buffering,
+                    smooth = smooth,
+                    size = 44.dp,
+                    iconSize = 21.dp,
+                    tint = Color.White,
+                    onClick = onPlay,
+                )
             }
         }
     }

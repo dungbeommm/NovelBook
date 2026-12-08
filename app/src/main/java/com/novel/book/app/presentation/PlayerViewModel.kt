@@ -305,6 +305,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 coverRadius = p.coverRadius,
                 showCoverProgress = p.showCoverProgress,
                 smoothAnimations = p.smoothAnimations,
+                backPreviewStyle = p.backPreviewStyle,
                 keepScreenAwake = p.keepScreenAwake,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,

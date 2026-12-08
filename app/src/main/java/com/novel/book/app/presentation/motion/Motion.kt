@@ -22,6 +22,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -326,6 +327,13 @@ object Motion {
             targetContentZIndex = if (forward) 1f else -1f,
         )
     }
+
+    fun aospBackPreview(fromRight: Boolean): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(240), initialAlpha = 0.75f),
+        initialContentExit = scaleOut(tween(300), targetScale = 0.88f) +
+            slideOutHorizontally(tween(300)) { width -> if (fromRight) -width / 18 else width / 18 } + fadeOut(tween(300), targetAlpha = 0.18f),
+        targetContentZIndex = -1f,
+    )
 
     fun overlayScaleFadeEnter(smooth: Boolean = true): EnterTransition {
         if (!smooth) return fadeIn(snap())

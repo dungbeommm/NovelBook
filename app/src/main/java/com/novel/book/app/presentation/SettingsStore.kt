@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
@@ -51,6 +52,7 @@ data class PersistedSettings(
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
     val showCoverProgress: Boolean = true,
     val smoothAnimations: Boolean = true,
+    val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
@@ -111,6 +113,7 @@ class SettingsStore(private val context: Context) {
         val coverRadius = stringPreferencesKey("coverRadius")
         val showCoverProgress = booleanPreferencesKey("showCoverProgress")
         val smoothAnimations = booleanPreferencesKey("smoothAnimations")
+        val backPreviewStyle = stringPreferencesKey("backPreviewStyle")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
@@ -171,6 +174,7 @@ class SettingsStore(private val context: Context) {
             coverRadius = CoverRadiusStyle.fromId(p[Keys.coverRadius]),
             showCoverProgress = p[Keys.showCoverProgress] ?: true,
             smoothAnimations = p[Keys.smoothAnimations] ?: true,
+            backPreviewStyle = BackPreviewStyle.fromId(p[Keys.backPreviewStyle]),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
@@ -223,6 +227,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.coverRadius] = s.coverRadius.id
             e[Keys.showCoverProgress] = s.showCoverProgress
             e[Keys.smoothAnimations] = s.smoothAnimations
+            e[Keys.backPreviewStyle] = s.backPreviewStyle.name
             e[Keys.keepScreenAwake] = s.keepScreenAwake
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
