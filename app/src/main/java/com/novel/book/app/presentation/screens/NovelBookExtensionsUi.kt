@@ -2,14 +2,8 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
-import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,10 +25,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -53,7 +47,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Update
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,13 +65,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
-import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.presentation.PlayerViewModel
@@ -86,15 +81,15 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
-import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.importNovelBookZipUri
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.loadMoreNovelBookExplore
-import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.openNovelBookExplore
+import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playNovelBookExploreItem
 import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.removeNovelBookExtension
@@ -108,6 +103,7 @@ import com.novel.book.app.presentation.updateNovelBookConfig
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -116,10 +112,9 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
-import androidx.compose.ui.unit.DpSize
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -657,7 +652,11 @@ internal fun NovelBookCatalogDownloadSheet(
                             val selected = repo.url == activeRepo?.url
                             Button(
                                 onClick = { vm.selectNovelBookCatalogRepo(repo.url) },
-                                colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                colors = if (selected) {
+                                    ButtonDefaults.buttonColorsPrimary()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
                                 minHeight = 36.dp,
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
@@ -720,7 +719,11 @@ internal fun NovelBookCatalogDownloadSheet(
                         item("filter_all") {
                             Button(
                                 onClick = { selectedTab = CatalogFilterTab.ALL },
-                                colors = if (selectedTab == CatalogFilterTab.ALL) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                colors = if (selectedTab == CatalogFilterTab.ALL) {
+                                    ButtonDefaults.buttonColorsPrimary()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
                                 minHeight = 36.dp,
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
@@ -730,7 +733,11 @@ internal fun NovelBookCatalogDownloadSheet(
                         item("filter_addon") {
                             Button(
                                 onClick = { selectedTab = CatalogFilterTab.ADDON },
-                                colors = if (selectedTab == CatalogFilterTab.ADDON) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                colors = if (selectedTab == CatalogFilterTab.ADDON) {
+                                    ButtonDefaults.buttonColorsPrimary()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
                                 minHeight = 36.dp,
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
@@ -740,7 +747,11 @@ internal fun NovelBookCatalogDownloadSheet(
                         item("filter_web_novel") {
                             Button(
                                 onClick = { selectedTab = CatalogFilterTab.WEB_NOVEL },
-                                colors = if (selectedTab == CatalogFilterTab.WEB_NOVEL) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                colors = if (selectedTab == CatalogFilterTab.WEB_NOVEL) {
+                                    ButtonDefaults.buttonColorsPrimary()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
                                 minHeight = 36.dp,
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
@@ -751,7 +762,11 @@ internal fun NovelBookCatalogDownloadSheet(
                             item("filter_updatable") {
                                 Button(
                                     onClick = { selectedTab = CatalogFilterTab.UPDATABLE },
-                                    colors = if (selectedTab == CatalogFilterTab.UPDATABLE) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                    colors = if (selectedTab == CatalogFilterTab.UPDATABLE) {
+                                        ButtonDefaults.buttonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.buttonColors()
+                                    },
                                     minHeight = 36.dp,
                                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
@@ -1158,7 +1173,11 @@ private fun NovelBookInstalledExtensionCard(
                                         for (opt in field.options) {
                                             Button(
                                                 onClick = { draft[field.key] = opt.value },
-                                                colors = if (selectedVal == opt.value) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                                                colors = if (selectedVal == opt.value) {
+                                                    ButtonDefaults.buttonColorsPrimary()
+                                                } else {
+                                                    ButtonDefaults.buttonColors()
+                                                },
                                                 minHeight = 36.dp,
                                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             ) {
@@ -1612,7 +1631,11 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                         val selected = tab == novelbook.exploreSelectedTab
                         Button(
                             onClick = { vm.selectNovelBookExploreTab(tab) },
-                            colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            colors = if (selected) {
+                                ButtonDefaults.buttonColorsPrimary()
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                             minHeight = 36.dp,
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {

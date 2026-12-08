@@ -1,12 +1,10 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.animation.core.snap
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,17 +28,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,25 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.FrameRateMode
@@ -79,7 +63,6 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.WallpaperFrameIcon
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.Motion
@@ -93,16 +76,16 @@ import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.setUiStyle
-import com.novel.book.app.presentation.theme.hex
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import kotlin.math.PI
+import com.novel.book.app.presentation.theme.hex
 import kotlin.math.roundToInt
-import kotlin.math.sin
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -132,24 +115,30 @@ internal fun SettingsAppearancePage(
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Chủ đề & màu sắc")
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    // Sáng tối
-                    val topShape = nbGroupedTileShape(0, 3)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(topShape).background(cs.surface)
-                            .padding(SettingsCardPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    val themeModes = listOf(
+                        UiTheme.SYSTEM to "Theo hệ thống",
+                        UiTheme.LIGHT to "Sáng",
+                        UiTheme.DARK to "Tối",
+                    )
+                    var themeOrigin by remember { mutableStateOf(Offset.Zero) }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = nbGroupedTileShape(0, 3),
                     ) {
-                        Text("Sáng tối", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
-                        ThemeModeSelector(
-                            selected = ui.uiTheme,
-                            onSelect = { mode, origin ->
+                        WindowDropdownPreference(
+                            title = "Chủ đề",
+                            items = themeModes.map { it.second },
+                            selectedIndex = themeModes.indexOfFirst { it.first == ui.uiTheme },
+                            modifier = Modifier.onGloballyPositioned { themeOrigin = it.boundsInWindow().center },
+                            onSelectedIndexChange = { index ->
+                                val mode = themeModes[index].first
                                 if (ui.uiTheme != mode) {
                                     val reveal = themeReveal
                                     if (reveal == null) vm.setUiTheme(mode)
                                     else scope.launch {
-                                        reveal.reveal(origin, cs.surface, smooth = ui.smoothAnimations) { vm.setUiTheme(mode) }
+                                        reveal.reveal(themeOrigin, cs.surface, smooth = ui.smoothAnimations) {
+                                            vm.setUiTheme(mode)
+                                        }
                                     }
                                 }
                             },
@@ -165,64 +154,48 @@ internal fun SettingsAppearancePage(
                         shape = nbGroupedTileShape(1, 3),
                     )
 
-                    // Nguồn màu + Monet palette
-                    val bottomShape = nbGroupedTileShape(2, 3)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(bottomShape).background(cs.surface)
-                            .padding(SettingsCardPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    val colorSources = listOf(
+                        ColorMode.SYSTEM_WALLPAPER to "Hình nền",
+                        ColorMode.CUSTOM_SEED to "Tự chọn",
+                        ColorMode.COVER_ART to "Ảnh bìa",
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = nbGroupedTileShape(2, 3),
                     ) {
-                        Text("Nguồn màu", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ColorSourceCard(
-                                label = "Hình nền",
-                                selected = ui.colorMode == ColorMode.SYSTEM_WALLPAPER,
-                                onClick = { vm.setColorMode(ColorMode.SYSTEM_WALLPAPER) },
-                                modifier = Modifier.weight(1f),
-                                iconContent = { tint -> WallpaperFrameIcon(modifier = Modifier.size(18.dp), tint = tint) },
+                        Column {
+                            WindowDropdownPreference(
+                                title = "Nguồn màu",
+                                items = colorSources.map { it.second },
+                                selectedIndex = colorSources.indexOfFirst { it.first == ui.colorMode },
+                                onSelectedIndexChange = { vm.setColorMode(colorSources[it].first) },
                             )
-                            ColorSourceCard(
-                                label = "Tự chọn",
-                                selected = ui.colorMode == ColorMode.CUSTOM_SEED,
-                                onClick = { vm.setColorMode(ColorMode.CUSTOM_SEED) },
-                                modifier = Modifier.weight(1f),
-                                iconContent = { tint -> Icon(Icons.Outlined.Palette, null, tint = tint, modifier = Modifier.size(18.dp)) },
-                            )
-                            ColorSourceCard(
-                                label = "Ảnh bìa",
-                                selected = ui.colorMode == ColorMode.COVER_ART,
-                                onClick = { vm.setColorMode(ColorMode.COVER_ART) },
-                                modifier = Modifier.weight(1f),
-                                iconContent = { tint -> Icon(Icons.Outlined.Image, null, tint = tint, modifier = Modifier.size(18.dp)) },
-                            )
-                        }
 
-                        AnimatedVisibility(
-                            visible = ui.colorMode == ColorMode.CUSTOM_SEED,
-                            enter = Motion.expandFadeEnter(ui.smoothAnimations),
-                            exit = Motion.shrinkFadeExit(ui.smoothAnimations),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    "Chọn màu gốc (${MONET.size} màu Monet)",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = cs.onSurfaceVariantSummary,
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            AnimatedVisibility(
+                                visible = ui.colorMode == ColorMode.CUSTOM_SEED,
+                                enter = Motion.expandFadeEnter(ui.smoothAnimations),
+                                exit = Motion.shrinkFadeExit(ui.smoothAnimations),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    MONET.entries.forEach { (name, colorHex) ->
-                                        ColorSeedDot(
-                                            color = hex(colorHex),
-                                            selected = name == ui.monetSeed,
-                                            onClick = { vm.setSeed(name) },
-                                        )
+                                    Text(
+                                        "Chọn màu gốc (${MONET.size} màu Monet)",
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = cs.onSurfaceVariantSummary,
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        MONET.entries.forEach { (name, colorHex) ->
+                                            ColorSeedDot(
+                                                color = hex(colorHex),
+                                                selected = name == ui.monetSeed,
+                                                onClick = { vm.setSeed(name) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -274,33 +247,22 @@ internal fun SettingsAppearancePage(
                         shape = nbGroupedTileShape(1, 3),
                     )
 
-                    val fpsShape = nbGroupedTileShape(2, 3)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(fpsShape).background(cs.surface)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    val frameRates = listOf(
+                        FrameRateMode.AUTO to "Tự động",
+                        FrameRateMode.FPS_60 to "60 Hz",
+                        FrameRateMode.FPS_90 to "90 Hz",
+                        FrameRateMode.FPS_120 to "120 Hz",
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = nbGroupedTileShape(2, 3),
                     ) {
-                        Text("Tần số quét màn hình", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                FrameRateMode.AUTO to "Tự động",
-                                FrameRateMode.FPS_60 to "60 Hz",
-                                FrameRateMode.FPS_90 to "90 Hz",
-                                FrameRateMode.FPS_120 to "120 Hz",
-                            ).forEach { (mode, label) ->
-                                OptionPillButton(
-                                    label = label,
-                                    selected = ui.frameRateMode == mode,
-                                    onClick = { vm.setFrameRateMode(mode) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        WindowDropdownPreference(
+                            title = "Tần số quét màn hình",
+                            items = frameRates.map { it.second },
+                            selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
+                            onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
+                        )
                     }
                 }
             }
@@ -854,154 +816,6 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
                     Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ThemeModeSelector(
-    selected: UiTheme,
-    onSelect: (UiTheme, Offset) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val options = remember {
-        listOf(
-            Triple(UiTheme.DARK, Icons.Outlined.DarkMode, "Tối"),
-            Triple(UiTheme.LIGHT, Icons.Outlined.LightMode, "Sáng"),
-            Triple(UiTheme.SYSTEM, Icons.Outlined.PhoneAndroid, "Máy"),
-        )
-    }
-    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val indicatorPosition by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = if (smooth) Motion.TabPageSpring else snap(),
-        label = "themeModeIndicator",
-    )
-    var innerWidthPx by remember { mutableIntStateOf(0) }
-    val selectorHeight = maxOf(50.dp, (36f + 14f * LocalDensity.current.fontScale).dp)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = CircleShape,
-        color = cs.surfaceContainer,
-    ) {
-        Box(Modifier.fillMaxWidth().height(selectorHeight).padding(4.dp)) {
-            Box(Modifier.fillMaxSize().onSizeChanged { innerWidthPx = it.width }) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(1f / options.size)
-                        .graphicsLayer {
-                            translationX = innerWidthPx * indicatorPosition / options.size
-                        }
-                        .clip(CircleShape)
-                        .background(cs.primaryContainer),
-                )
-                Row(Modifier.fillMaxSize()) {
-                    options.forEach { (mode, icon, label) ->
-                        ThemeModeItem(
-                            icon = icon,
-                            label = label,
-                            selected = mode == selected,
-                            modifier = Modifier.weight(1f),
-                            onClick = { origin -> onSelect(mode, origin) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeModeItem(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: (Offset) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    var centerInWindow by remember { mutableStateOf(Offset.Zero) }
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "themeModeContent",
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.06f else 1f,
-        animationSpec = Motion.spatialFastFloat(smooth),
-        label = "themeModeIcon",
-    )
-    Row(
-        modifier
-            .fillMaxHeight()
-            .onGloballyPositioned { centerInWindow = it.boundsInWindow().center }
-            .clip(CircleShape)
-            .noGrayClick { onClick(centerInWindow) }
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            tint = contentColor,
-            modifier = Modifier.size(18.dp).graphicsLayer {
-                scaleX = iconScale
-                scaleY = iconScale
-            },
-        )
-        Text(
-            label,
-            style = MiuixTheme.textStyles.subtitle,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun ColorSourceCard(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    iconContent: @Composable (Color) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) cs.secondaryContainer else cs.surface,
-        border = BorderStroke(1.5.dp, if (selected) cs.primary else cs.dividerLine),
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) cs.primary else cs.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                iconContent(if (selected) cs.onPrimary else cs.onSurfaceVariantSummary)
-            }
-            Text(
-                text = label,
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

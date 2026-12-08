@@ -1,14 +1,6 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
 import android.content.Intent
 import android.net.Uri
-import com.novel.book.app.engine.auth.GoogleAuthCoordinator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,16 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
@@ -55,21 +42,20 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import com.novel.book.app.presentation.collectAsStateSafe
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,16 +66,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.launch
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.AppLogger
+import com.novel.book.app.engine.auth.GoogleAuthCoordinator
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.model.placeholderStory
@@ -99,15 +84,15 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.clearNovelBookBanner
+import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
-import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.presentation.installNovelBookRepoItem
-import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshExtensionStatus
+import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshStatsAndStorage
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.restoreLocalBackup
@@ -123,11 +108,16 @@ import com.novel.book.app.presentation.setBrowserTextZoom
 import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.toggleBrowserAdFilter
+import java.io.File
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -136,12 +126,10 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.state.ToggleableState
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // =============================================================================
 // 1. Stats Page (`stats`, 13_thong_ke.png)
@@ -1056,6 +1044,8 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
         WindowBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
+            title = "Bản sao lưu cục bộ",
+            endAction = { SettingsSheetCloseButton { restoreSheetOpen = false } },
             onDismissRequest = { restoreSheetOpen = false },
         ) {
             Column(
@@ -1066,10 +1056,6 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SettingsSheetHeader(
-                    title = "Bản sao lưu cục bộ",
-                    onClose = { restoreSheetOpen = false },
-                )
                 if (ui.driveBackups.isEmpty()) {
                     Text("Chưa có bản sao lưu nào.", color = cs.onSurfaceVariantSummary)
                 } else {
@@ -1300,6 +1286,16 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
+            title = when (activeSheet) {
+                "search" -> "Công cụ tìm kiếm"
+                "zoom" -> "Kích thước chữ trình duyệt"
+                "filters" -> "Bộ lọc quảng cáo"
+                "permissions" -> "Quyền trang web"
+                "clear_privacy" -> "Xoá dữ liệu duyệt web"
+                "dns" -> "DNS tích hợp"
+                else -> null
+            },
+            endAction = { SettingsSheetCloseButton { activeSheet = null } },
         ) {
             Column(
                 modifier = Modifier
@@ -1311,7 +1307,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             ) {
                 when (activeSheet) {
                     "search" -> {
-                        SettingsSheetHeader("Công cụ tìm kiếm") { activeSheet = null }
                         val engines = listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             engines.forEachIndexed { idx, (id, label) ->
@@ -1331,7 +1326,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         var zoomDraft by remember(ui.browserTextZoom) {
                             mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
                         }
-                        SettingsSheetHeader("Kích thước chữ trình duyệt") { activeSheet = null }
                         Text(
                             text = "Tỉ lệ hiển thị: ${zoomDraft.roundToInt()}%",
                             style = MiuixTheme.textStyles.title4,
@@ -1368,7 +1362,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                     "filters" -> {
-                        SettingsSheetHeader("Bộ lọc quảng cáo") { activeSheet = null }
                         val filters = listOf(
                             Triple("easylist", "EasyList", "Chặn quảng cáo quốc tế phổ biến"),
                             Triple("easyprivacy", "EasyPrivacy", "Chặn trình theo dõi & phân tích"),
@@ -1388,7 +1381,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                     "permissions" -> {
-                        SettingsSheetHeader("Quyền trang web") { activeSheet = null }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             SettingsToggleTile(
                                 title = "Cho phép JavaScript",
@@ -1417,7 +1409,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         var clrHistory by remember { mutableStateOf(true) }
                         var clrCookies by remember { mutableStateOf(true) }
                         var clrCache by remember { mutableStateOf(true) }
-                        SettingsSheetHeader("Xoá dữ liệu duyệt web") { activeSheet = null }
                         BackupCheckboxRow("Lịch sử duyệt web", clrHistory) { clrHistory = it }
                         BackupCheckboxRow("Cookie & phiên đăng nhập", clrCookies) { clrCookies = it }
                         BackupCheckboxRow("Bộ nhớ đệm WebView", clrCache) { clrCache = it }
@@ -1438,7 +1429,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                     "dns" -> {
-                        SettingsSheetHeader("DNS tích hợp") { activeSheet = null }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             AppDns.Provider.entries.forEachIndexed { idx, provider ->
                                 SettingsRadioTile(

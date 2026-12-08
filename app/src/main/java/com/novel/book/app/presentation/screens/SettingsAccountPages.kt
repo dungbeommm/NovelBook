@@ -1,13 +1,6 @@
 package com.novel.book.app.presentation.screens
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.motion.Motion
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
@@ -66,17 +60,19 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addBrowserAccount
-import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
+import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.removeBrowserAccount
 import com.novel.book.app.presentation.restoreLocalBackup
 import com.novel.book.app.presentation.saveLocalBackup
 import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.signOutGoogle
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
@@ -84,6 +80,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
@@ -92,9 +89,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import androidx.compose.ui.unit.DpSize
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 private val QUICK_WEB_DOMAINS = listOf(
     "metruyenchu.com.vn",
@@ -901,6 +897,8 @@ internal fun SettingsAccountPage(
         WindowBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
+            title = "Thêm phiên đăng nhập web",
+            endAction = { SettingsSheetCloseButton { addWebOpen = false } },
             onDismissRequest = { addWebOpen = false },
         ) {
             Column(
@@ -911,10 +909,6 @@ internal fun SettingsAccountPage(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsSheetHeader(
-                    title = "Thêm phiên đăng nhập web",
-                    onClose = { addWebOpen = false },
-                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

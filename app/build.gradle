@@ -156,7 +156,7 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
 
     // Dynamic color (Material You / Monet) + tai anh bia
-    implementation "com.materialkolor:material-kolor:6.1.0"
+    implementation "com.materialkolor:material-kolor:5.0.1"
     implementation "io.coil-kt:coil-compose:2.7.0"
     // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
     implementation "io.github.kyant0:backdrop:1.0.6"

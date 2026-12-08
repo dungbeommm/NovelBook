@@ -1,24 +1,11 @@
 package com.novel.book.app.presentation.screens
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.motion.Motion
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
-import android.content.Context
-import android.media.MediaMetadataRetriever
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,69 +18,47 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.novel.book.app.presentation.collectAsStateSafe
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.novel.book.app.engine.speech.NovelBookModelRow
 import com.novel.book.app.engine.speech.NovelBookTtsRuntime
 import com.novel.book.app.model.VoiceOption
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.SpeakerAvatar
-import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.showVoiceActionStatus
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import com.novel.book.app.presentation.theme.tuckedCornerShape
+import com.novel.book.app.presentation.motion.Motion
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
-import java.util.UUID
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -101,9 +66,9 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compatibility wrapper for legacy references; delegates to [VoiceManagerPage]. */
 @Composable
@@ -238,7 +203,11 @@ fun VoiceManagerPage(
                     VoiceFilterMenu("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
                     Button(
                         onClick = { singleVoiceDownloads = !singleVoiceDownloads },
-                        colors = if (singleVoiceDownloads) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        colors = if (singleVoiceDownloads) {
+                            ButtonDefaults.buttonColorsPrimary()
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
                         minHeight = 36.dp,
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -610,7 +579,11 @@ private fun VoiceFilterMenu(
     Box {
         Button(
             onClick = { expanded = true },
-            colors = if (active) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+            colors = if (active) {
+                ButtonDefaults.buttonColorsPrimary()
+            } else {
+                ButtonDefaults.buttonColors()
+            },
             minHeight = 36.dp,
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {

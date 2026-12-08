@@ -1,10 +1,7 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,12 +36,10 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.engine.ContentExtractionMode
@@ -78,6 +74,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -85,9 +82,8 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import androidx.compose.ui.unit.DpSize
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 private data class ReaderSourceDescriptor(
     val key: String,
@@ -284,7 +280,11 @@ internal fun SettingsReaderVoicePage(
                         val selected = ui.contentLanguage == lang.name
                         Button(
                             onClick = { vm.setContentLanguage(lang.name) },
-                            colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            colors = if (selected) {
+                                ButtonDefaults.buttonColorsPrimary()
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                             minHeight = 36.dp,
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
@@ -519,6 +519,8 @@ internal fun SettingsReaderVoicePage(
         WindowBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
+            title = "Nguồn đọc khả dụng",
+            endAction = { SettingsSheetCloseButton { sourcesSheetOpen = false } },
             onDismissRequest = { sourcesSheetOpen = false },
         ) {
             Column(
@@ -528,10 +530,6 @@ internal fun SettingsReaderVoicePage(
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 18.dp),
             ) {
-                SettingsSheetHeader(
-                    title = "Nguồn đọc khả dụng",
-                    onClose = { sourcesSheetOpen = false },
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
