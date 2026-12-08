@@ -169,6 +169,7 @@ internal fun PlayerScreen(
     dockArtwork: Modifier,
     dockLabels: Modifier,
     dockPlatter: Modifier,
+    animateVinyl: Boolean,
 ) {
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
@@ -195,7 +196,7 @@ internal fun PlayerScreen(
                 ) {
                     PlayerModeTransition(
                         vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight(),
-                        dockArtwork, dockLabels, dockPlatter,
+                        dockArtwork, dockLabels, dockPlatter, animateVinyl,
                     )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         ImmersivePlayerControls(vm, ui, lyrics, compact = true)
@@ -204,7 +205,7 @@ internal fun PlayerScreen(
             } else {
                 PlayerModeTransition(
                     vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
-                    dockArtwork, dockLabels, dockPlatter,
+                    dockArtwork, dockLabels, dockPlatter, animateVinyl,
                 )
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
@@ -283,9 +284,10 @@ private fun PlayerModeTransition(
     dockArtwork: Modifier,
     dockLabels: Modifier,
     dockPlatter: Modifier,
+    animateVinyl: Boolean,
 ) {
     if (!ui.smoothAnimations) {
-        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter)
+        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl)
         return
     }
 
@@ -309,7 +311,7 @@ private fun PlayerModeTransition(
                     animatedVisibilityScope = visibility,
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 )
-                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter)
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl)
             }
         }
     }
@@ -325,6 +327,7 @@ private fun PlayerModeContent(
     sharedArtwork: Modifier,
     sharedTitle: Modifier,
     platterModifier: Modifier,
+    animateVinyl: Boolean,
 ) {
     Column(modifier) {
         Row(
@@ -376,7 +379,7 @@ private fun PlayerModeContent(
                     if (vinyl) {
                         VinylDiscArtwork(
                             story = story,
-                            isRotating = ui.isPlaying && ui.smoothAnimations,
+                            isRotating = animateVinyl && ui.isPlaying && ui.smoothAnimations,
                             sharedArtwork = sharedArtwork,
                             platterModifier = platterModifier,
                             modifier = Modifier.size(artWidth).clickable(onClick = vm::togglePlay),

@@ -84,6 +84,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
 private val readerTravelSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 255f)
+private val playerSettleSpring = spring<Float>(dampingRatio = 1f, stiffness = 320f)
 
 // Interactive navigation uses a short local settle even if decorative animations are disabled.
 private object ReaderGestureDurationScale : MotionDurationScale {
@@ -269,7 +270,7 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
     val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
     val dragging = reveal.dragging
     val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-    val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount
+    val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
     val fraction = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open, dragging, reveal.released) {
         if (dragging) {
@@ -280,7 +281,7 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                 reveal.released = false
             }
             withContext(ReaderGestureDurationScale) {
-                fraction.animateTo(if (open) 1f else 0f, readerTravelSpring)
+                fraction.animateTo(if (open) 1f else 0f, playerSettleSpring)
             }
         }
     }
@@ -313,9 +314,9 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
             val vinyl = !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
-            val handoff = ((progress - 0.78f) / 0.22f).coerceIn(0f, 1f)
-            val fullCoverAlpha = if (hero != null) handoff else 1f
-            val fullLabelAlpha = if (labels != null) handoff else 1f
+            // The moving artwork and labels own their pixels until they reach the full layout.
+            val fullCoverAlpha = if (hero != null) 0f else 1f
+            val fullLabelAlpha = if (labels != null) 0f else 1f
 
             Box(
                 Modifier.fillMaxSize()
@@ -332,6 +333,7 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                         Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
                             .graphicsLayer { alpha = fullLabelAlpha },
                         Modifier.graphicsLayer { alpha = fullCoverAlpha },
+                        animateVinyl = hero == null,
                     )
                 }
                 if (hero != null) {
@@ -352,15 +354,14 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                                 )
                             }
                                 .size(with(density) { diameter.toDp() })
-                                .graphicsLayer { alpha = vinylFraction * (1f - handoff) },
+                                .graphicsLayer { alpha = vinylFraction },
                         )
                     }
                     CoverArt(
                         story,
                         modifier = Modifier
                             .offset { IntOffset(hero.left.roundToInt(), hero.top.roundToInt()) }
-                            .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() })
-                            .graphicsLayer { alpha = 1f - fullCoverAlpha },
+                            .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() }),
                         corner = corner,
                         sizeHintPx = 640,
                     )
@@ -370,7 +371,6 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                     Column(
                         Modifier.offset { IntOffset(labels.left.roundToInt(), labels.top.roundToInt()) }
                             .width(with(density) { labels.width.toDp() })
-                            .graphicsLayer { alpha = 1f - fullLabelAlpha }
                             .clearAndSetSemantics {},
                         verticalArrangement = Arrangement.spacedBy((3f * progress).dp),
                     ) {

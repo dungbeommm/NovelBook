@@ -1,24 +1,20 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.speech.NovelBookModelRow
 import com.novel.book.app.engine.speech.NovelBookTtsRuntime
@@ -48,18 +46,21 @@ import java.util.Locale
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /** Compatibility wrapper for legacy references; delegates to [VoiceManagerPage]. */
 @Composable
@@ -70,7 +71,6 @@ fun VoiceManagerCard(
     VoiceManagerPage(vm = vm, ui = ui)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceManagerPage(
     vm: PlayerViewModel,
@@ -78,8 +78,10 @@ fun VoiceManagerPage(
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val catalog by NovelBookTtsRuntime.state.collectAsStateSafe()
     var query by rememberSaveable { mutableStateOf("") }
+    var filtersOpen by remember { mutableStateOf(false) }
     var language by rememberSaveable { mutableStateOf(AllVoices) }
     var tool by rememberSaveable { mutableStateOf(AllVoices) }
     var gender by rememberSaveable { mutableStateOf(AllVoices) }
@@ -128,6 +130,8 @@ fun VoiceManagerPage(
     val toolOptions = variants.map { it.tool }.distinct().sorted()
     val genderOptions = variants.map { genderLabel(it.gender) }.distinct().sorted()
     val search = voiceSearchKey(query.trim())
+    val activeFilterCount = listOf(language, tool, gender, availability).count { it != AllVoices } +
+        if (singleVoiceDownloads) 1 else 0
 
     fun matches(value: String, filter: String) = filter == AllVoices || value == filter
     val visible = groups.mapNotNull { group ->
@@ -165,44 +169,58 @@ fun VoiceManagerPage(
     ) {
         item("search_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        leadingIcon = { Icon(ReaderIcons.Search, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = if (query.isEmpty()) null else {
-                            { IconButton(onClick = { query = "" }) { Icon(ReaderIcons.Close1, "Xóa tìm kiếm", modifier = Modifier.size(18.dp)) } }
-                        },
-                        label = if (groups.isEmpty()) "Tìm giọng đọc" else "Tìm trong ${groups.size} giọng đọc",
-                        useLabelAsPlaceholder = true,
-                    )
-                }
+                    singleLine = true,
+                    cornerRadius = 24.dp,
+                    insideMargin = DpSize(12.dp, 10.dp),
+                    textStyle = MiuixTheme.textStyles.body1,
+                    leadingIcon = {
+                        Icon(
+                            ReaderIcons.Search, null,
+                            Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp),
+                            tint = cs.onSurfaceVariantSummary,
+                        )
+                    },
+                    trailingIcon = if (query.isEmpty()) null else {
+                        {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.padding(end = 4.dp)) {
+                                Icon(ReaderIcons.Close1, "Xóa tìm kiếm", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    label = "Tìm giọng đọc",
+                    useLabelAsPlaceholder = true,
+                )
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    VoiceFilterMenu("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
-                    VoiceFilterMenu("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
-                    VoiceFilterMenu("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    VoiceFilterMenu("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
+                    Text(
+                        "${visible.size} giọng đọc",
+                        Modifier.weight(1f).padding(start = 8.dp),
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
+                    )
                     Button(
-                        onClick = { singleVoiceDownloads = !singleVoiceDownloads },
-                        colors = if (singleVoiceDownloads) {
-                            ButtonDefaults.buttonColorsPrimary()
-                        } else {
-                            ButtonDefaults.buttonColors()
+                        onClick = {
+                            focusManager.clearFocus()
+                            filtersOpen = true
                         },
+                        colors = if (activeFilterCount > 0) ButtonDefaults.buttonColorsPrimary()
+                        else ButtonDefaults.buttonColors(),
                         minHeight = 36.dp,
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text("Chỉ gói 1 giọng", style = MiuixTheme.textStyles.footnote1)
+                        Icon(ReaderIcons.Tune, null, Modifier.size(17.dp))
+                        Text(
+                            if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
+                            modifier = Modifier.padding(start = 6.dp),
+                            style = MiuixTheme.textStyles.body2,
+                        )
                     }
                 }
             }
@@ -224,7 +242,7 @@ fun VoiceManagerPage(
             if (named.isEmpty()) continue
             val sectionHeader = if (section == Downloadable) "Có sẵn" else section
             item("section:$section") { VoiceSectionTitle(sectionHeader, named.size) }
-            itemsIndexed(named, key = { _, it -> "voice:${it.key}" }) { idx, group ->
+            items(named, key = { "voice:${it.key}" }) { group ->
                 val defaultOpen = group.key == firstInstalledKey ||
                     group.variants.any { it.key == ui.selectedVoice } ||
                     search.isNotEmpty()
@@ -232,7 +250,6 @@ fun VoiceManagerPage(
                 NamedVoiceCard(
                     group = group,
                     open = open,
-                    shape = nbGroupedTileShape(idx, named.size),
                     selectedVoice = ui.selectedVoice,
                     runtimeReady = catalog.runtimeReady,
                     vm = vm,
@@ -246,7 +263,63 @@ fun VoiceManagerPage(
 
         if (visible.isEmpty() && !catalog.loadingCatalog) {
             item("empty") {
-                Text("Không tìm thấy giọng phù hợp.", color = cs.onSurfaceVariantSummary)
+                Card(Modifier.fillMaxWidth()) {
+                    Text(
+                        "Không tìm thấy giọng phù hợp.",
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
+    }
+
+    if (filtersOpen) {
+        WindowBottomSheet(
+            show = true,
+            title = "Bộ lọc giọng đọc",
+            onDismissRequest = { filtersOpen = false },
+            insideMargin = DpSize(16.dp, 8.dp),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = "Chỉ gói tải về có một giọng",
+                        checked = singleVoiceDownloads,
+                        onCheckedChange = { singleVoiceDownloads = it },
+                    )
+                }
+                if (activeFilterCount > 0) {
+                    TextButton(
+                        text = "Đặt lại bộ lọc",
+                        onClick = {
+                            language = AllVoices
+                            tool = AllVoices
+                            gender = AllVoices
+                            availability = AllVoices
+                            singleVoiceDownloads = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                TextButton(
+                    text = "Xem ${visible.size} giọng đọc",
+                    onClick = { filtersOpen = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
             }
         }
     }
@@ -320,22 +393,11 @@ private fun voiceSearchKey(value: String): String =
     java.text.Normalizer.normalize(value.lowercase(Locale.ROOT).replace('đ', 'd'), java.text.Normalizer.Form.NFD)
         .replace(voiceDiacritics, "")
 
-private fun languageFlag(language: String): String = when (language.lowercase().substringBefore('-')) {
-    "vi", "vie" -> "\uD83C\uDDFB\uD83C\uDDF3"
-    "en", "eng" -> "\uD83C\uDDFA\uD83C\uDDF8"
-    "zh", "cmn" -> "\uD83C\uDDE8\uD83C\uDDF3"
-    "ja", "jpn" -> "\uD83C\uDDEF\uD83C\uDDF5"
-    "ko", "kor" -> "\uD83C\uDDF0\uD83C\uDDF7"
-    else -> "\uD83C\uDF10"
-}
-
 @Composable
 private fun VoiceSectionTitle(title: String, count: Int) {
-    Text(
-        text = "$title · $count",
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        style = MiuixTheme.textStyles.subtitle,
-        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp),
+    SmallTitle(
+        text = "$title ($count)",
+        insideMargin = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
     )
 }
 
@@ -343,97 +405,63 @@ private fun VoiceSectionTitle(title: String, count: Int) {
 private fun NamedVoiceCard(
     group: NamedVoiceGroup,
     open: Boolean,
-    shape: RoundedCornerShape,
     selectedVoice: String,
     runtimeReady: Boolean,
     vm: PlayerViewModel,
     onToggle: () -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val versions = group.variants.sortedBy { if (it.availability == Installed) 0 else 1 }
     val primary = versions.first()
-    val isSingle = versions.size == 1
+    val single = versions.size == 1
+    val summary = if (single) {
+        listOfNotNull(
+            primary.label,
+            languageLabel(primary.language),
+            primary.model?.model?.sizeBytes?.let(::formatModelSize),
+        ).joinToString(" · ")
+    } else {
+        "${versions.size} phiên bản · ${versions.map { it.tool }.distinct().joinToString(", ")}"
+    }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = cs.surfaceVariant,
-    ) {
-        if (isSingle) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SpeakerAvatar(name = group.name, gender = primary.gender, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "${languageFlag(primary.language)} ${group.name}",
-                        style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = listOfNotNull(
-                        primary.label,
-                        primary.model?.model?.sizeBytes?.let(::formatModelSize),
-                    ).joinToString(" · ")
-                    Text(
-                        text = meta,
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                VoiceActionCluster(primary, selectedVoice, runtimeReady, vm, onDelete)
-            }
-        } else {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onToggle)
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SpeakerAvatar(name = group.name, gender = primary.gender, size = 38.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${languageFlag(primary.language)} ${group.name}",
-                            style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${versions.size} phiên bản · ${versions.map { it.tool }.distinct().joinToString(", ")}",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        BasicComponent(
+            title = group.name,
+            summary = summary,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            startAction = {
+                SpeakerAvatar(
+                    name = group.name,
+                    gender = primary.gender,
+                    size = 34.dp,
+                )
+            },
+            endActions = {
+                if (single) {
+                    VoiceActionCluster(primary, selectedVoice, runtimeReady, vm, onDelete)
+                } else {
                     Icon(
-                        if (open) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
+                        if (open) ReaderIcons.ExpandLess else ReaderIcons.PageDown,
                         contentDescription = if (open) "Thu gọn" else "Mở phiên bản",
-                        tint = cs.onSurfaceVariantSummary,
+                        tint = colors.onSurfaceVariantSummary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                AnimatedVisibility(
-                    visible = open,
-                    enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
-                    exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
-                ) {
-                    Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
-                        versions.forEach { variant ->
-                            key(variant.key) {
-                                HorizontalDivider(thickness = 0.5.dp, color = cs.dividerLine.copy(alpha = 0.4f))
-                                VoiceVariantRow(variant, selectedVoice, runtimeReady, vm, onDelete)
-                            }
+            },
+            onClick = if (single) null else onToggle,
+        )
+        if (!single) {
+            AnimatedVisibility(
+                visible = open,
+                enter = Motion.expandFadeEnter(LocalUiStyleConfig.current.smoothAnimations),
+                exit = Motion.shrinkFadeExit(LocalUiStyleConfig.current.smoothAnimations),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
+                    versions.forEach { variant ->
+                        key(variant.key) {
+                            HorizontalDivider()
+                            VoiceVariantRow(variant, selectedVoice, runtimeReady, vm, onDelete)
                         }
                     }
                 }
@@ -559,52 +587,18 @@ private fun formatModelSize(bytes: Long): String = when {
 }
 
 @Composable
-private fun VoiceFilterMenu(
-    label: String,
+private fun VoiceFilterPreference(
+    title: String,
     selected: String,
     options: List<String>,
     onSelected: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val active = selected != AllVoices
-    Box {
-        Button(
-            onClick = { expanded = true },
-            colors = if (active) {
-                ButtonDefaults.buttonColorsPrimary()
-            } else {
-                ButtonDefaults.buttonColors()
-            },
-            minHeight = 36.dp,
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(
-                    if (active) selected else label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MiuixTheme.textStyles.footnote1,
-                )
-            Spacer(Modifier.width(6.dp))
-            Icon(ReaderIcons.ArrowDown, null, modifier = Modifier.size(16.dp))
-        }
-        WindowListPopup(
-            onDismissRequest = { expanded = false },
-            show = expanded,
-            enableWindowDim = false,
-        ) {
-            options.forEach { option ->
-                BasicComponent(
-                    title = if (option == AllVoices) "Tất cả $label" else option,
-                    onClick = {
-                        onSelected(option)
-                        expanded = false
-                    },
-                    startAction = null,
-                    endActions = { if (option == selected) Icon(ReaderIcons.Ok, null) },
-                )
-            }
-        }
-    }
+    WindowDropdownPreference(
+        title = title,
+        items = options,
+        selectedIndex = options.indexOf(selected).coerceAtLeast(0),
+        onSelectedIndexChange = { index -> options.getOrNull(index)?.let(onSelected) },
+    )
 }
 
 private fun languageLabel(language: String): String = when (language.lowercase().substringBefore('-')) {

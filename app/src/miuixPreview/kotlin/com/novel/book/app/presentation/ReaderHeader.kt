@@ -26,9 +26,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
-internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+internal fun ReaderPageBackdrop(enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
     val surface = MiuixTheme.colorScheme.surface
-    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+    val backdrop = if (enabled && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(onDrawUnderlay = { drawRect(surface) })
     } else {
         null
@@ -46,11 +46,12 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    useGlass: Boolean = true,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
-    if (backdrop != null) {
+    if (useGlass && backdrop != null) {
         GlassTopAppBar(
             contentModifier = Modifier.windowInsetsPadding(statusInsets),
             title = title,
