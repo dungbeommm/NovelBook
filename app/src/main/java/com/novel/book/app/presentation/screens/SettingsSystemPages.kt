@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -63,8 +64,10 @@ import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.presentation.installNovelBookRepoItem
@@ -95,7 +98,6 @@ import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
@@ -494,13 +496,12 @@ internal fun SettingsStoragePage(
         }
 
         item("storage_items") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SettingsPreferenceGroup {
                 items.forEachIndexed { idx, spec ->
-                    val shape = nbGroupedTileShape(idx, items.size)
+                    if (idx > 0) ReaderDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(shape).background(cs.surfaceContainer)
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -955,7 +956,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             Text("Khôi phục (${ui.driveBackups.size})", style = MiuixTheme.textStyles.body2)
                         }
                     }
-                    HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
+                    ReaderDivider()
                     Text(
                         "Số bản sao lưu giữ lại",
                         style = MiuixTheme.textStyles.title4.copy(fontSize = 14.sp),
@@ -1032,6 +1033,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
 
     if (restoreSheetOpen) {
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             title = "Bản sao lưu cục bộ",
@@ -1163,27 +1165,29 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         item("br_general") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Chung")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     SettingsGroupedTile(
                         title = "Công cụ tìm kiếm",
                         subtitle = searchEngineLabel,
-                        shape = nbGroupedTileShape(0, 3),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "search" },
                     )
+                    ReaderDivider()
                     SettingsGroupedTile(
                         title = "Kích thước chữ",
                         subtitle = "${ui.browserTextZoom}%",
-                        shape = nbGroupedTileShape(1, 3),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "zoom" },
                     )
+                    ReaderDivider()
                     SettingsToggleTile(
                         title = "Khôi phục tab",
                         subtitle = "Mở lại các tab từ lần trước. Tắt: luôn bắt đầu bằng tab mới.",
                         checked = ui.browserRestoreTabs,
                         onCheckedChange = { vm.setBrowserRestoreTabs(it) },
-                        shape = nbGroupedTileShape(2, 3),
+                        shape = RectangleShape,
                     )
                 }
             }
@@ -1193,27 +1197,29 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         item("br_content") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Nội dung web")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     SettingsToggleTile(
                         title = "Chặn quảng cáo",
                         subtitle = "Ẩn quảng cáo và chặn trình theo dõi trên các trang web",
                         checked = adBlock.enabled,
                         onCheckedChange = { vm.setBrowserAdBlockEnabled(it) },
-                        shape = nbGroupedTileShape(0, 3),
+                        shape = RectangleShape,
                     )
+                    ReaderDivider()
                     SettingsGroupedTile(
                         title = "Bộ lọc quảng cáo",
                         subtitle = "Thêm và quản lý danh sách lọc (${ui.browserAdFilters.size} đang bật)",
-                        shape = nbGroupedTileShape(1, 3),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "filters" },
                     )
+                    ReaderDivider()
                     SettingsToggleTile(
                         title = "Chế độ máy tính",
                         subtitle = "Yêu cầu phiên bản máy tính từ các trang web",
                         checked = ui.browserDesktopMode,
                         onCheckedChange = { vm.setBrowserDesktopMode(it) },
-                        shape = nbGroupedTileShape(2, 3),
+                        shape = RectangleShape,
                     )
                 }
             }
@@ -1223,7 +1229,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         item("br_privacy") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Quyền & riêng tư")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     SettingsGroupedTile(
                         title = "Quyền trang web",
                         subtitle = buildList {
@@ -1231,15 +1237,16 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             if (ui.browserAllowCookies) add("Cookies")
                             if (ui.browserAllowPopups) add("Popups")
                         }.joinToString(" · ").ifBlank { "Đang tắt toàn bộ" },
-                        shape = nbGroupedTileShape(0, 2),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "permissions" },
                     )
+                    ReaderDivider()
                     SettingsGroupedTile(
                         title = "Xoá dữ liệu duyệt web",
                         subtitle = "Lịch sử duyệt, cookie phiên và bộ nhớ đệm",
                         titleColor = cs.error,
-                        shape = nbGroupedTileShape(1, 2),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.error) },
                         onClick = { activeSheet = "clear_privacy" },
                     )
@@ -1251,11 +1258,11 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         item("br_connectivity") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Kết nối & DNS")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     SettingsGroupedTile(
                         title = "DNS tích hợp (Private DNS)",
                         subtitle = dnsProvider.label,
-                        shape = nbGroupedTileShape(0, 1),
+                        shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "dns" },
                     )
@@ -1266,6 +1273,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 
     if (activeSheet != null) {
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
@@ -1290,12 +1298,13 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 when (activeSheet) {
                     "search" -> {
                         val engines = listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "bing" to "Bing", "brave" to "Brave")
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsPreferenceGroup {
                             engines.forEachIndexed { idx, (id, label) ->
+                                if (idx > 0) ReaderDivider()
                                 SettingsRadioTile(
                                     title = label,
                                     selected = ui.browserSearchEngine.equals(id, ignoreCase = true),
-                                    shape = nbGroupedTileShape(idx, engines.size),
+                                    shape = RectangleShape,
                                     onClick = {
                                         vm.setBrowserSearchEngine(id)
                                         activeSheet = null
@@ -1350,40 +1359,43 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             Triple("abpvn", "ABPVN List", "Bộ lọc quảng cáo trang web tiếng Việt"),
                             Triple("annoyances", "Annoyances", "Ẩn popup, banner cookie phiền toái"),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsPreferenceGroup {
                             filters.forEachIndexed { idx, (id, title, sub) ->
+                                if (idx > 0) ReaderDivider()
                                 SettingsToggleTile(
                                     title = title,
                                     subtitle = sub,
                                     checked = id in ui.browserAdFilters,
                                     onCheckedChange = { vm.toggleBrowserAdFilter(id) },
-                                    shape = nbGroupedTileShape(idx, filters.size),
+                                    shape = RectangleShape,
                                 )
                             }
                         }
                     }
                     "permissions" -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsPreferenceGroup {
                             SettingsToggleTile(
                                 title = "Cho phép JavaScript",
                                 subtitle = "Cần bật để đọc chương trên đa số trang truyện",
                                 checked = ui.browserAllowJs,
                                 onCheckedChange = { vm.setBrowserPermissions(allowJs = it) },
-                                shape = nbGroupedTileShape(0, 3),
+                                shape = RectangleShape,
                             )
+                            ReaderDivider()
                             SettingsToggleTile(
                                 title = "Cho phép Cookies",
                                 subtitle = "Lưu phiên đăng nhập và tuỳ chọn trang web",
                                 checked = ui.browserAllowCookies,
                                 onCheckedChange = { vm.setBrowserPermissions(allowCookies = it) },
-                                shape = nbGroupedTileShape(1, 3),
+                                shape = RectangleShape,
                             )
+                            ReaderDivider()
                             SettingsToggleTile(
                                 title = "Cho phép cửa sổ bật lên (Popups)",
                                 subtitle = "Tắt để ngăn trang web mở tab quảng cáo ngoài ý muốn",
                                 checked = ui.browserAllowPopups,
                                 onCheckedChange = { vm.setBrowserPermissions(allowPopups = it) },
-                                shape = nbGroupedTileShape(2, 3),
+                                shape = RectangleShape,
                             )
                         }
                     }
@@ -1411,12 +1423,13 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                     "dns" -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsPreferenceGroup {
                             AppDns.Provider.entries.forEachIndexed { idx, provider ->
+                                if (idx > 0) ReaderDivider()
                                 SettingsRadioTile(
                                     title = provider.label,
                                     selected = dnsProvider == provider,
-                                    shape = nbGroupedTileShape(idx, AppDns.Provider.entries.size),
+                                    shape = RectangleShape,
                                     onClick = {
                                         vm.selectDnsPreset(provider)
                                         activeSheet = null

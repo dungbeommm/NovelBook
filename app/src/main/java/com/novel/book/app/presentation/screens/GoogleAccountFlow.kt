@@ -42,6 +42,7 @@ import com.novel.book.app.presentation.completeGoogleAccountPick
 import com.novel.book.app.presentation.completeNativeGoogleSignIn
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
@@ -264,6 +265,7 @@ internal fun rememberGoogleAccountFlow(
         val hasCloudOAuth = GoogleAuthCoordinator.hasOAuthClientId(context) ||
             GoogleAuthCoordinator.hasWebClientId(context)
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             title = "Tài khoản Google",

@@ -66,10 +66,12 @@ import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.importNovelBookZipUri
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.loadMoreNovelBookExplore
@@ -89,7 +91,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -313,6 +314,7 @@ internal fun NovelBookImportExtensionSheet(
     onDismiss: () -> Unit,
 ) {
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         insideMargin = DpSize.Zero,
         title = "Nhập tiện ích mở rộng",
@@ -414,6 +416,7 @@ internal fun NovelBookCatalogDownloadSheet(
     }
 
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
@@ -971,7 +974,7 @@ private fun NovelBookInstalledExtensionCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HorizontalDivider(thickness = 0.5.dp, color = cs.dividerLine.copy(alpha = 0.4f))
+            ReaderDivider(Modifier)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1552,6 +1555,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
     }
 
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = { vm.closeNovelBookExplore() },
@@ -1612,7 +1616,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
             }
 
             Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = cs.dividerLine)
+            ReaderDivider()
             Spacer(Modifier.height(10.dp))
 
             when {

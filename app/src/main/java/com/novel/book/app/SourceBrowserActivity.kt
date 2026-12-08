@@ -76,6 +76,7 @@ import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
@@ -615,6 +616,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     ) {
         val cs = MiuixTheme.colorScheme
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = onDismiss,

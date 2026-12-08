@@ -38,8 +38,10 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.SpeakerAvatar
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
@@ -48,7 +50,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -276,6 +277,7 @@ fun VoiceManagerPage(
 
     if (filtersOpen) {
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             title = "Bộ lọc giọng đọc",
             onDismissRequest = { filtersOpen = false },
@@ -288,13 +290,13 @@ fun VoiceManagerPage(
             ) {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     SwitchPreference(
                         title = "Chỉ gói tải về có một giọng",
                         checked = singleVoiceDownloads,
@@ -460,7 +462,7 @@ private fun NamedVoiceCard(
                 Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
                     versions.forEach { variant ->
                         key(variant.key) {
-                            HorizontalDivider()
+                            ReaderDivider(Modifier)
                             VoiceVariantRow(variant, selectedVoice, runtimeReady, vm, onDelete)
                         }
                     }

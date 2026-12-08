@@ -50,9 +50,11 @@ import com.novel.book.app.presentation.addBrowserAccount
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.removeBrowserAccount
@@ -68,7 +70,6 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
@@ -526,7 +527,7 @@ internal fun SettingsAccountPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
+                        ReaderDivider()
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -748,7 +749,7 @@ internal fun SettingsAccountPage(
                             .padding(top = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
+                        ReaderDivider()
                         SettingsSwitchRow(
                             title = "Tự động gợi ý Google trên web",
                             subtitle = "Dùng ${profile.email.ifBlank { "tài khoản Google" }} khi mở trang nguồn truyện",
@@ -883,6 +884,7 @@ internal fun SettingsAccountPage(
         var domainError by remember { mutableStateOf<String?>(null) }
 
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             title = "Thêm phiên đăng nhập web",

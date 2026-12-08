@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +70,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -554,12 +556,14 @@ internal fun SettingsPageFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val scrollState = scrollBehavior.state
+    val reportOverscroll = remember(scrollState) {
+        { offset: Float -> scrollState.overscrollOffset = offset }
+    }
     val surface = MiuixTheme.colorScheme.surface
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
-            modifier = Modifier.fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             containerColor = surface,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
@@ -579,7 +583,12 @@ internal fun SettingsPageFrame(
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().then(backdropModifier)) {
+            Box(
+                Modifier.fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .then(backdropModifier)
+                    .overScrollVertical(onOffsetChanged = reportOverscroll),
+            ) {
                 CompositionLocalProvider(LocalSettingsHeaderInset provides padding.calculateTopPadding()) {
                     content()
                 }
@@ -619,11 +628,9 @@ private fun SettingsRootPage(
             item(key = "group_${group.title}") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSubHeader(group.title)
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(0.dp),
-                    ) {
-                        group.items.forEach { category ->
+                    SettingsPreferenceGroup {
+                        group.items.forEachIndexed { index, category ->
+                            if (index > 0) ReaderDivider()
                             ArrowPreference(
                                 title = category.title,
                                 summary = category.subtitle,
@@ -869,6 +876,15 @@ internal fun nbGroupedTileShape(
         topEnd = top,
         bottomStart = bottom,
         bottomEnd = bottom,
+    )
+}
+
+@Composable
+internal fun SettingsPreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
+        content = content,
     )
 }
 

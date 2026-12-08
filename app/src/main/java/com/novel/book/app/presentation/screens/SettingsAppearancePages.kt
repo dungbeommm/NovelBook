@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
@@ -57,6 +58,7 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
@@ -76,7 +78,6 @@ import com.novel.book.app.presentation.theme.hex
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -144,14 +145,14 @@ internal fun SettingsAppearancePage(
                             }
                         },
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     SwitchPreference(
                         title = "Đen tuyền AMOLED",
                         summary = "Dùng nền đen tuyệt đối trong chế độ tối",
                         checked = ui.amoledDark,
                         onCheckedChange = vm::setAmoledDark,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     WindowDropdownPreference(
                         title = "Bảng màu",
                         items = colorSources.map { it.second },
@@ -215,14 +216,14 @@ internal fun SettingsAppearancePage(
                         checked = ui.smoothAnimations,
                         onCheckedChange = vm::setSmoothAnimations,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     SwitchPreference(
                         title = "Giữ màn hình luôn sáng",
                         summary = "Giữ màn hình sáng khi đang mở lời truyện",
                         checked = ui.keepScreenAwake,
                         onCheckedChange = vm::setKeepScreenAwake,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     WindowDropdownPreference(
                         title = "Tần số quét màn hình",
                         items = frameRates.map { it.second },
@@ -321,12 +322,13 @@ internal fun SettingsAppearanceLayoutPage(
         item("layout_custom") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Tuỳ biến giao diện")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     subItems.forEachIndexed { idx, (id, title, meta) ->
+                        if (idx > 0) ReaderDivider()
                         SettingsGroupedTile(
                             title = title,
                             subtitle = meta.first,
-                            shape = nbGroupedTileShape(idx, subItems.size),
+                            shape = RectangleShape,
                             leadingContent = {
                                 Box(
                                     modifier = Modifier
@@ -356,12 +358,10 @@ internal fun SettingsAppearanceLayoutPage(
         item("layout_cover") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Ảnh bìa & danh sách")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val topShape = nbGroupedTileShape(0, 2)
+                SettingsPreferenceGroup {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(topShape).background(cs.surfaceContainer)
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -385,12 +385,13 @@ internal fun SettingsAppearanceLayoutPage(
                         }
                     }
 
+                    ReaderDivider()
                     SettingsToggleTile(
                         title = "Hiển thị tiến độ trên bìa truyện",
                         subtitle = "Hiện thanh phần trăm chương đã nghe ngay trên ảnh bìa",
                         checked = ui.showCoverProgress,
                         onCheckedChange = { vm.setShowCoverProgress(it) },
-                        shape = nbGroupedTileShape(1, 2),
+                        shape = RectangleShape,
                     )
                 }
             }
@@ -697,14 +698,15 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
         item("player_layout_section") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Bố cục màn hình Player")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     val entries = PlayerLayoutStyle.entries
                     entries.forEachIndexed { idx, style ->
+                        if (idx > 0) ReaderDivider()
                         SettingsRadioTile(
                             title = style.label,
                             subtitle = style.description,
                             selected = ui.playerLayoutStyle == style,
-                            shape = nbGroupedTileShape(idx, entries.size),
+                            shape = RectangleShape,
                             leadingContent = { PlayerLayoutSchematic(style) },
                             onClick = { vm.setPlayerLayoutStyle(style) },
                         )
@@ -716,14 +718,15 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
         item("player_seek_section") {
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Bìa trình phát")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     val entries = listOf(PlayerSeekStyle.LINEAR, PlayerSeekStyle.VINYL)
                     entries.forEachIndexed { idx, style ->
+                        if (idx > 0) ReaderDivider()
                         SettingsRadioTile(
                             title = style.label,
                             subtitle = style.description,
                             selected = ui.playerSeekStyle == style,
-                            shape = nbGroupedTileShape(idx, entries.size),
+                            shape = RectangleShape,
                             onClick = { vm.setPlayerSeekStyle(style) },
                         )
                     }

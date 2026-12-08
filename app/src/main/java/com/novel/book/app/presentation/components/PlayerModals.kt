@@ -93,7 +93,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -137,6 +136,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     }
 
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         title = title,
         startAction = if (sheet in setOf("reading", "playback", "story_actions")) {
@@ -174,7 +174,7 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                 startAction = { Icon(ReaderIcons.Refresh, null, Modifier.padding(end = 12.dp)) },
                 onClick = { vm.openSheet("playback") },
             )
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            ReaderDivider()
             ArrowPreference(
                 title = "Hiển thị truyện",
                 summary = "Bìa, phông chữ và cuộn lời",
@@ -182,7 +182,7 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                 onClick = { vm.openSheet("reading") },
             )
             if (ui.activeStory != null) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ReaderDivider()
                 ArrowPreference(
                     title = "Truyện và ngoại tuyến",
                     summary = "Lưu truyện, tải chương và liên kết",
@@ -411,10 +411,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                         if (!item.isCurrent) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 46.dp, end = 12.dp),
-                                color = cs.dividerLine.copy(alpha = 0.25f),
-                            )
+                            ReaderDivider(Modifier.padding(start = 46.dp, end = 12.dp))
                         }
                     }
                 }
@@ -592,7 +589,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                     showValue = false,
                     onSelectedIndexChange = { selectedGroupIndex = it },
                 )
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ReaderDivider()
                 SwitchPreference(
                     title = "Nhớ giọng theo truyện",
                     checked = ui.voiceProfileEnabled,
@@ -658,7 +655,7 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
                 onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
                 insideMargin = PaddingValues(vertical = 8.dp),
             )
-            HorizontalDivider()
+            ReaderDivider(Modifier)
             Text(
                 "Cỡ chữ · ${ui.karaokeFontSize} sp",
                 modifier = Modifier.padding(top = 12.dp),
@@ -670,7 +667,7 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
                 valueRange = 14f..34f,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
-            HorizontalDivider()
+            ReaderDivider(Modifier)
             SwitchPreference(
                 title = "Cuộn theo lời đọc",
                 summary = "Tự động cuộn tới câu đang phát",
@@ -692,7 +689,7 @@ private fun PlaybackOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                 checked = ui.autoNextChapter,
                 onCheckedChange = { vm.toggleAutoNext() },
             )
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            ReaderDivider()
             SwitchPreference(
                 title = "Lặp chương",
                 summary = "Phát lại từ đầu khi kết thúc",
@@ -1025,6 +1022,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
     }
 
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         title = "Mở từ liên kết",
         insideMargin = DpSize(0.dp, 8.dp),
@@ -1156,6 +1154,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
 
     WindowBottomSheet(
+        backgroundColor = readerSheetBackground(),
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = { if (!e.importing) vm.clearEpubImport() },

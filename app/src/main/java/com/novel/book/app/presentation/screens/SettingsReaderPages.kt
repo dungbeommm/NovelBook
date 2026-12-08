@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,16 +52,17 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -145,7 +147,7 @@ internal fun SettingsReaderVoicePage(
                         selectedIndex = ui.readerFontFamily.ordinal,
                         onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             "Cỡ chữ · ${fontDraft.roundToInt()} sp",
@@ -185,7 +187,7 @@ internal fun SettingsReaderVoicePage(
                         checked = ui.karaokeAutoScroll,
                         onCheckedChange = vm::setKaraokeAutoScroll,
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ReaderDivider()
                     SwitchPreference(
                         title = "Tự động chuyển chương",
                         summary = "Phát tiếp khi hết chương hiện tại",
@@ -249,13 +251,14 @@ internal fun SettingsReaderVoicePage(
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsPreferenceGroup {
                     modes.forEachIndexed { idx, (mode, meta) ->
+                        if (idx > 0) ReaderDivider()
                         SettingsRadioTile(
                             title = meta.first,
                             subtitle = meta.second,
                             selected = ui.contentExtractionMode == mode.name,
-                            shape = nbGroupedTileShape(idx, modes.size),
+                            shape = RectangleShape,
                             onClick = { vm.setContentExtractionMode(mode.name) },
                         )
                     }
@@ -459,6 +462,7 @@ internal fun SettingsReaderVoicePage(
         val allEnabled = enabledSourceCount == AVAILABLE_TTS_SOURCES.size
 
         WindowBottomSheet(
+            backgroundColor = readerSheetBackground(),
             show = true,
             insideMargin = DpSize.Zero,
             title = "Nguồn đọc khả dụng",
@@ -528,11 +532,7 @@ internal fun SettingsReaderVoicePage(
                                     items.forEachIndexed { idx, src ->
                                         val checked = src.key !in ui.disabledTtsSources
                                         if (idx > 0) {
-                                            HorizontalDivider(
-                                                thickness = 0.5.dp,
-                                                color = cs.dividerLine.copy(alpha = 0.4f),
-                                                modifier = Modifier.padding(horizontal = 14.dp),
-                                            )
+                                            ReaderDivider(Modifier.padding(horizontal = 14.dp))
                                         }
                                         Row(
                                             modifier = Modifier
@@ -637,11 +637,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                 )
                             }
                             if (showGemini && showZalo) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = cs.dividerLine.copy(alpha = 0.45f),
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
+                                ReaderDivider()
                             }
                             if (showZalo) {
                                 ApiCredentialRow(
@@ -691,11 +687,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                 group.voices.forEachIndexed { idx, voice ->
                                     val selected = voice.id == ui.selectedVoice
                                     if (idx > 0) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = cs.dividerLine.copy(alpha = 0.4f),
-                                            modifier = Modifier.padding(horizontal = 14.dp),
-                                        )
+                                        ReaderDivider(Modifier.padding(horizontal = 14.dp))
                                     }
                                     Row(
                                         modifier = Modifier
