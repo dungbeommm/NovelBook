@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
+import top.yukonga.miuix.kmp.icon.symbol.PageDown
 import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Phone
@@ -59,6 +60,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Read
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Remove1
+import top.yukonga.miuix.kmp.icon.symbol.SpeedConversion
+import top.yukonga.miuix.kmp.icon.symbol.SubtractSetCircleBottom
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Save
@@ -118,6 +121,9 @@ internal object ReaderIcons {
     val Info by lazy { MiuixIcons.Symbol.Info.toImageVector() }
     val JumpNext by lazy { MiuixIcons.Symbol.JumpNext.toImageVector() }
     val JumpPrevious by lazy { MiuixIcons.Symbol.JumpPrevious.toImageVector() }
+    // The rc04 Jump symbols point in the opposite directions in LTR.
+    val PreviousPlayback get() = JumpNext
+    val NextPlayback get() = JumpPrevious
     val Key by lazy { MiuixIcons.Symbol.Key.toImageVector() }
     val Link by lazy { MiuixIcons.Symbol.Link.toImageVector() }
     val ListView by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
@@ -128,6 +134,7 @@ internal object ReaderIcons {
     val Notes by lazy { MiuixIcons.Symbol.Notes.toImageVector() }
     val Ok by lazy { MiuixIcons.Symbol.Ok.toImageVector() }
     val OpenWithOtherApp by lazy { MiuixIcons.Symbol.OpenWithOtherApp.toImageVector() }
+    val PageDown by lazy { MiuixIcons.Symbol.PageDown.toImageVector() }
     val Paste by lazy { MiuixIcons.Symbol.Paste.toImageVector() }
     val Pause by lazy { MiuixIcons.Symbol.Pause.toImageVector() }
     val Phone by lazy { MiuixIcons.Symbol.Phone.toImageVector() }
@@ -140,6 +147,8 @@ internal object ReaderIcons {
     val Recent by lazy { MiuixIcons.Symbol.Recent.toImageVector() }
     val Refresh by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
     val Remove1 by lazy { MiuixIcons.Symbol.Remove1.toImageVector() }
+    val SpeedConversion by lazy { MiuixIcons.Symbol.SpeedConversion.toImageVector() }
+    val Minus by lazy { MiuixIcons.Symbol.SubtractSetCircleBottom.toImageVector() }
     val Reset by lazy { MiuixIcons.Symbol.Reset.toImageVector() }
     val RotateLeft by lazy { MiuixIcons.Symbol.RotateLeft.toImageVector() }
     val Save by lazy { MiuixIcons.Symbol.Save.toImageVector() }
