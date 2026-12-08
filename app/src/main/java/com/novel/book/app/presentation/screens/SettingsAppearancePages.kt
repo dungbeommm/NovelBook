@@ -75,6 +75,7 @@ import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -276,24 +277,30 @@ internal fun SettingsAppearancePage(
                             checked = appearance.scrollEndHaptic,
                             onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
                         )
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                "Cường độ rung · ${intensityDraft.roundToInt()}%",
-                                style = MiuixTheme.textStyles.body2,
-                                color = cs.onSurfaceVariantSummary,
-                            )
-                            Slider(
-                                value = intensityDraft,
-                                onValueChange = { intensityDraft = it },
-                                onValueChangeFinished = {
-                                    val level = intensityDraft.roundToInt().coerceIn(1, 100)
-                                    vm.setHapticIntensity(level)
-                                    haptics.preview(level)
-                                },
-                                valueRange = 1f..100f,
-                                steps = 9,
-                            )
-                        }
+                        BasicComponent(
+                            title = "Cường độ rung",
+                            endActions = {
+                                Text(
+                                    "${intensityDraft.roundToInt()}%",
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
+                                )
+                            },
+                            bottomAction = {
+                                Slider(
+                                    value = intensityDraft,
+                                    onValueChange = { intensityDraft = it },
+                                    onValueChangeFinished = {
+                                        val level = intensityDraft.roundToInt().coerceIn(1, 100)
+                                        vm.setHapticIntensity(level)
+                                        haptics.preview(level)
+                                    },
+                                    valueRange = 1f..100f,
+                                    steps = 9,
+                                    showKeyPoints = true,
+                                )
+                            },
+                        )
                     }
                 }
             }

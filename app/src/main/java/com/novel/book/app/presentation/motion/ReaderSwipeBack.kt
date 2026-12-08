@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -18,10 +19,12 @@ import kotlin.math.abs
 internal fun Modifier.readerSwipeBack(
     enabled: Boolean,
     onBack: () -> Unit,
-    onProgress: (Float) -> Unit = {},
+    onStart: (Offset) -> Unit = {},
+    onProgress: (Float, Offset) -> Unit = { _, _ -> },
     onCancel: () -> Unit = {},
 ): Modifier {
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val start by rememberUpdatedState(onStart)
     val back by rememberUpdatedState(onBack)
     val progress by rememberUpdatedState(onProgress)
     val cancel by rememberUpdatedState(onCancel)
@@ -52,6 +55,7 @@ internal fun Modifier.readerSwipeBack(
                         if (claimed && (distance >= minDistance ||
                                 (distance >= minDistance / 2 && velocity.calculateVelocity().x * direction >= flickVelocity))
                         ) {
+                            progress((distance / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), change.position)
                             committed = true
                             back()
                         }
@@ -64,8 +68,9 @@ internal fun Modifier.readerSwipeBack(
                         if (distance < -slop) break
                         if (distance < slop || distance <= abs(delta.y)) continue
                         claimed = true
+                        start(down.position)
                     }
-                    progress((distance / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    progress((distance / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), change.position)
                     change.consume()
                 }
             } finally {

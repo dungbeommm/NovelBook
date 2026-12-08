@@ -83,6 +83,7 @@ import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,6 +113,7 @@ internal class PlayerRevealState {
     var dragging by mutableStateOf(false)
     var draggingClosed by mutableStateOf(false)
     var released by mutableStateOf(false)
+    var backReleaseFraction by mutableStateOf<Float?>(null)
     var fromDock by mutableStateOf(false)
 }
 
@@ -147,7 +149,9 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     var localPreviewProgress by remember { mutableStateOf<Float?>(null) }
     var previewFromRight by remember { mutableStateOf(false) }
     var previewDeltaY by remember { mutableFloatStateOf(0f) }
+    var swipeStartY by remember { mutableFloatStateOf(0f) }
     val backScope = rememberCoroutineScope()
+    var previewReset by remember { mutableStateOf<Job?>(null) }
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
     var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
     val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -163,8 +167,8 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     suspend fun commitPreview(target: BackPreviewTarget) {
         if (target == BackPreviewTarget.PLAYER) {
             reveal.fromDock = reveal.dockBounds != null
+            if (previewLayer == target) reveal.backReleaseFraction = 1f - backPreview.value
             vm.closePlayer()
-            backPreview.animateTo(0f, tween(140))
             previewLayer = null
             return
         }
@@ -183,11 +187,13 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     PredictiveBackHandler(enabled = predictiveBack) { events ->
         val target = previewTarget ?: return@PredictiveBackHandler
         var initialY: Float? = null
+        previewReset?.cancel()
         localPreviewProgress = null
         backSettle.snapTo(0f)
         backPreview.snapTo(0f)
         try {
             events.collect { event ->
+                if (target == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
                 previewLayer = target
                 previewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                 val startY = initialY ?: event.touchY.also { initialY = it }
@@ -196,7 +202,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
             }
             commitPreview(target)
         } catch (cancelled: CancellationException) {
-            backScope.launch {
+            previewReset = backScope.launch {
                 backPreview.animateTo(0f, readerTravelSpring)
                 previewLayer = null
             }
@@ -207,11 +213,16 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     @Composable
     fun Modifier.swipeBackFrom(target: BackPreviewTarget): Modifier = readerSwipeBack(
         enabled = ui.miuixAppearance.swipeBack && previewTarget == target,
-        onProgress = { fraction ->
+        onStart = { touch ->
+            previewReset?.cancel()
+            swipeStartY = touch.y
+        },
+        onProgress = { fraction, touch ->
             if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                if (target == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
                 previewLayer = target
                 previewFromRight = previewRtl
-                previewDeltaY = 0f
+                previewDeltaY = touch.y - swipeStartY
                 localPreviewProgress = fraction
             }
         },
@@ -225,7 +236,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
         },
         onCancel = {
             if (previewLayer == target && localPreviewProgress != null) {
-                backScope.launch {
+                previewReset = backScope.launch {
                     backSettle.snapTo(0f)
                     backPreview.snapTo(localPreviewProgress ?: 0f)
                     localPreviewProgress = null
@@ -284,7 +295,11 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
         }
 
         ReaderPlayerLayer(
-            vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER).then(previewModifier(BackPreviewTarget.PLAYER)),
+            vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
+            backProgress = {
+                if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
+                else null
+            },
         )
     }
 
@@ -416,7 +431,13 @@ private class PlayerPanelShape(private val bounds: Rect, private val radius: Flo
 }
 
 @Composable
-private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRevealState, backPreview: Modifier) {
+private fun ReaderPlayerLayer(
+    vm: PlayerViewModel,
+    ui: UiState,
+    reveal: PlayerRevealState,
+    swipeBack: Modifier,
+    backProgress: () -> Float?,
+) {
     val story = ui.activeStory
     val open = ui.isPlayerOpen && story != null
     val density = LocalDensity.current
@@ -442,6 +463,12 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
                 fraction.snapTo(dragFraction)
                 reveal.released = false
             }
+            if (!open) {
+                reveal.backReleaseFraction?.let { releasedFraction ->
+                    fraction.snapTo(releasedFraction)
+                    reveal.backReleaseFraction = null
+                }
+            }
             val destination = if (open) 1f else 0f
             when (ui.backPreviewStyle) {
                 BackPreviewStyle.OFF -> fraction.snapTo(destination)
@@ -454,7 +481,9 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
             }
         }
     }
-    val progress = if (dragging || reveal.released) dragFraction else fraction.value.coerceIn(0f, 1f)
+    val progress = reveal.backReleaseFraction
+        ?: backProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
+        ?: if (dragging || reveal.released) dragFraction else fraction.value.coerceIn(0f, 1f)
     LaunchedEffect(open, dragging, progress == 0f) {
         if (!open && !dragging && progress == 0f) reveal.fromDock = false
     }
@@ -490,8 +519,8 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
             Box(
                 Modifier.fillMaxSize()
                     .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
+                    .then(swipeBack)
                     .then(panelModifier)
-                    .then(backPreview)
                     .background(rememberPlayerBackdrop(story)),
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
