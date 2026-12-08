@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
@@ -311,24 +314,26 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 internal fun NovelBookImportExtensionSheet(
     vm: PlayerViewModel,
     ui: UiState,
+    show: Boolean,
     onDismiss: () -> Unit,
 ) {
     ReaderBottomSheet(
-        show = true,
+        show = show,
         insideMargin = DpSize.Zero,
         title = "Nhập tiện ích mở rộng",
+        sheetMaxWidth = 440.dp,
+        translucent = true,
         onDismissRequest = onDismiss,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NovelBookImporterCard(vm = vm, ui = ui)
-        }
+        NovelBookImporterForm(
+            vm = vm,
+            ui = ui,
+            modifier = Modifier.fillMaxWidth()
+                .imePadding()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+        )
     }
 }
 
@@ -707,99 +712,96 @@ private fun NovelBookBannerCard(
 
 @Composable
 private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MiuixTheme.colorScheme.surfaceVariant,
+    ) {
+        NovelBookImporterForm(vm, ui, Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun NovelBookImporterForm(
+    vm: PlayerViewModel,
+    ui: UiState,
+    modifier: Modifier = Modifier,
+) {
     val cs = MiuixTheme.colorScheme
     val novelbook = ui.novelbook
     var urlInput by remember { mutableStateOf("") }
     val busy = novelbook.installingUrl != null
-
-    val zipPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+    val inputFill = cs.onSurface.copy(alpha = 0.10f)
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importNovelBookZipUri(uri)
     }
+    val submit = {
+        if (urlInput.isNotBlank() && !busy) vm.addOrDownloadNovelBookUrl(urlInput.trim())
+    }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "Thêm kho hoặc gói Extension",
-                    style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
-                )
-                Text(
-                    "Dán link plugin.json / plugin.zip hoặc chọn tệp .zip",
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-            }
-
-            TextField(
-                value = urlInput,
-                onValueChange = { urlInput = it },
-                singleLine = true,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = if (urlInput.isNotBlank()) {
-                    {
-                        IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(44.dp)) {
-                            Icon(ReaderIcons.Close1, "Xoá link", modifier = Modifier.size(16.dp))
-                        }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Dán liên kết plugin.json, plugin.zip hoặc chọn tệp ZIP trên thiết bị.",
+            style = MiuixTheme.textStyles.body2,
+            color = cs.onSurfaceSecondary,
+        )
+        TextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 22.dp,
+            insideMargin = DpSize(14.dp, 10.dp),
+            textStyle = MiuixTheme.textStyles.body2,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = inputFill,
+                labelColor = cs.onSurfaceSecondary,
+            ),
+            trailingIcon = if (urlInput.isBlank()) null else {
+                {
+                    IconButton(onClick = { urlInput = "" }, enabled = !busy, modifier = Modifier.size(44.dp)) {
+                        Icon(ReaderIcons.Close1, "Xoá liên kết", modifier = Modifier.size(16.dp))
                     }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (urlInput.isNotBlank() && !busy) {
-                            vm.addOrDownloadNovelBookUrl(urlInput)
-                        }
-                    },
-                ),
-                label = "https://.../plugin.json",
-                useLabelAsPlaceholder = true,
-            )
-
-            if (busy) {
-                if (novelbook.installProgress in 0..100) {
-                    LinearProgressIndicator(
-                        progress = { novelbook.installProgress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            label = "Liên kết tiện ích",
+            useLabelAsPlaceholder = true,
+        )
+        if (busy) {
+            if (novelbook.installProgress in 0..100) {
+                LinearProgressIndicator(
+                    progress = { novelbook.installProgress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = {
+                    zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(color = inputFill, contentColor = cs.onSurface),
             ) {
-                Button(
-                    onClick = { vm.addOrDownloadNovelBookUrl(urlInput) },
-                    enabled = !busy && urlInput.isNotBlank(),
-                    modifier = Modifier.weight(1f).height(40.dp),
-                ) {
-                    Text(if (busy) "Đang tải..." else "Tải / Thêm", maxLines = 1)
-                }
-                Button(
-                    onClick = {
-                        zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.height(40.dp),
-                ) {
-                    Icon(ReaderIcons.Folder, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Chọn ZIP", maxLines = 1)
-                }
+                Text("Chọn ZIP", style = MiuixTheme.textStyles.body2)
+            }
+            Button(
+                onClick = submit,
+                enabled = !busy && urlInput.isNotBlank(),
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(if (busy) "Đang tải…" else "Thêm từ link", style = MiuixTheme.textStyles.body2)
             }
         }
     }

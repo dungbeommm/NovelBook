@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.readerGlassPanel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
@@ -39,6 +40,7 @@ internal fun ReaderSearchField(
     modifier: Modifier = Modifier,
     onSearch: (String) -> Unit = {},
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    glass: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -63,7 +65,10 @@ internal fun ReaderSearchField(
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .heightIn(min = 44.dp)
-                    .background(background, CircleShape)
+                    .then(
+                        if (glass) Modifier.readerGlassPanel(24.dp, fill = background, tintOpacity = 0.82f)
+                        else Modifier.background(background, CircleShape),
+                    )
                     .padding(start = 16.dp, end = if (query.isEmpty()) 16.dp else 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -104,6 +109,7 @@ internal fun ReaderFilterTabs(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    glass: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val accentLuminance = colors.primary.luminance()
@@ -120,10 +126,11 @@ internal fun ReaderFilterTabs(
         tabs = tabs,
         selectedTabIndex = selectedTabIndex,
         onTabSelected = onTabSelected,
-        modifier = modifier.clip(RoundedCornerShape(15.dp)),
+        modifier = if (glass) modifier.readerGlassPanel(15.dp) else modifier.clip(RoundedCornerShape(15.dp)),
         cornerRadius = 10.dp,
         colors = TabRowDefaults.tabRowColors(
-            backgroundColor = colors.onBackground.copy(alpha = 0.08f).compositeOver(colors.background),
+            backgroundColor = if (glass) Color.Transparent else
+                colors.onBackground.copy(alpha = 0.08f).compositeOver(colors.background),
             contentColor = colors.onBackground,
             selectedBackgroundColor = colors.primary,
             selectedContentColor = selectedText,

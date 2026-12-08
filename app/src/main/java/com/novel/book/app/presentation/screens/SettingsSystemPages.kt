@@ -1553,13 +1553,12 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             )
         }
 
-        if (showImportSheet) {
-            NovelBookImportExtensionSheet(
-                vm = vm,
-                ui = ui,
-                onDismiss = { showImportSheet = false },
-            )
-        }
+        NovelBookImportExtensionSheet(
+            vm = vm,
+            ui = ui,
+            show = showImportSheet,
+            onDismiss = { showImportSheet = false },
+        )
 
         if (showCatalogSheet) {
             NovelBookCatalogDownloadSheet(
