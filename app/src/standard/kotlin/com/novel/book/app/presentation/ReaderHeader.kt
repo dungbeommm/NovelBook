@@ -17,8 +17,8 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun ReaderPageBackdrop(enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
-    content(Modifier)
+internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+    content(Modifier.background(MiuixTheme.colorScheme.surface))
 }
 
 @Composable
@@ -29,7 +29,6 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    useGlass: Boolean = true,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)

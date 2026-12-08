@@ -386,8 +386,9 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                     return@SaveableStateProvider
                 }
                 val topBarScrollBehavior = MiuixScrollBehavior()
-                val nativeHeader = route == SettingsRoute.VOICE_MODELS || route == SettingsRoute.READER_VOICE
-                ReaderPageBackdrop(enabled = !nativeHeader) { backdropModifier ->
+                val expandableHeader = route == null || route == SettingsRoute.APPEARANCE ||
+                    route == SettingsRoute.VOICE_MODELS || route == SettingsRoute.READER_VOICE
+                ReaderPageBackdrop { backdropModifier ->
                     Scaffold(
                         modifier = Modifier
                             .fillMaxSize()
@@ -398,8 +399,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                         topBar = {
                             ReaderTopAppBar(
                                 title = routeTitle(route),
-                                expandable = route == null || nativeHeader,
-                                useGlass = !nativeHeader,
+                                expandable = expandableHeader,
                                 color = cs.surface,
                                 navigationIcon = {
                                     if (route != null) {

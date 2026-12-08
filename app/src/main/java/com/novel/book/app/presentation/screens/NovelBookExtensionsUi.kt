@@ -87,6 +87,7 @@ import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -97,6 +98,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -934,59 +936,41 @@ private fun NovelBookInstalledExtensionCard(
     var showConfigDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Surface(
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceVariant,
+        insideMargin = PaddingValues(0.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        SwitchPreference(
+            title = ext.metadata.name,
+            summary = buildString {
+                append("v${ext.metadata.version}")
+                if (domain.isNotBlank()) append(" · $domain")
+                if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
+            },
+            checked = ext.enabled,
+            onCheckedChange = onToggle,
+            startAction = {
                 ExtensionIconBox(
                     localIconFile = ext.localIconFile(),
                     iconUrl = ext.iconUrl,
                     fallbackLabel = ext.metadata.name,
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        ext.metadata.name,
-                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = buildString {
-                        append("v${ext.metadata.version}")
-                        if (domain.isNotBlank()) append(" · $domain")
-                        if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
-                    }
-                    Text(
-                        subtitle,
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (ext.metadata.description.isNotBlank()) {
-                        Text(
-                            ext.metadata.description,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = cs.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                ReaderSwitch(
-                    checked = ext.enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-
+            },
+        )
+        if (ext.metadata.description.isNotBlank()) {
+            Text(
+                ext.metadata.description,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                style = MiuixTheme.textStyles.footnote2,
+                color = cs.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             HorizontalDivider(thickness = 0.5.dp, color = cs.dividerLine.copy(alpha = 0.4f))
 
             Row(

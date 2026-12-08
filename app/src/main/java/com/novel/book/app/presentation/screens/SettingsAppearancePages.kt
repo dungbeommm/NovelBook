@@ -75,11 +75,15 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.hex
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -105,96 +109,75 @@ internal fun SettingsAppearancePage(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Chủ đề & màu sắc
         item("appearance_theme_colors") {
-            Column(Modifier.fillMaxWidth()) {
+            val themeModes = listOf(
+                UiTheme.SYSTEM to "Theo hệ thống",
+                UiTheme.LIGHT to "Sáng",
+                UiTheme.DARK to "Tối",
+            )
+            val colorSources = listOf(
+                ColorMode.MIUIX_DEFAULT to "Miuix mặc định",
+                ColorMode.SYSTEM_WALLPAPER to "Monet theo hình nền",
+                ColorMode.CUSTOM_SEED to "Monet theo màu chọn",
+                ColorMode.COVER_ART to "Monet theo ảnh bìa",
+            )
+            var themeOrigin by remember { mutableStateOf(Offset.Zero) }
+
+            Column {
                 SettingsSubHeader("Chủ đề & màu sắc")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val themeModes = listOf(
-                        UiTheme.SYSTEM to "Theo hệ thống",
-                        UiTheme.LIGHT to "Sáng",
-                        UiTheme.DARK to "Tối",
-                    )
-                    var themeOrigin by remember { mutableStateOf(Offset.Zero) }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = nbGroupedTileShape(0, 3),
-                        color = cs.surfaceContainer,
-                    ) {
-                        WindowDropdownPreference(
-                            title = "Chủ đề",
-                            items = themeModes.map { it.second },
-                            selectedIndex = themeModes.indexOfFirst { it.first == ui.uiTheme },
-                            modifier = Modifier.onGloballyPositioned { themeOrigin = it.boundsInWindow().center },
-                            onSelectedIndexChange = { index ->
-                                val mode = themeModes[index].first
-                                if (ui.uiTheme != mode) {
-                                    val reveal = themeReveal
-                                    if (reveal == null) vm.setUiTheme(mode)
-                                    else scope.launch {
-                                        reveal.reveal(themeOrigin, cs.surface, smooth = ui.smoothAnimations) {
-                                            vm.setUiTheme(mode)
-                                        }
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    WindowDropdownPreference(
+                        title = "Chủ đề",
+                        items = themeModes.map { it.second },
+                        selectedIndex = themeModes.indexOfFirst { it.first == ui.uiTheme },
+                        modifier = Modifier.onGloballyPositioned { themeOrigin = it.boundsInWindow().center },
+                        onSelectedIndexChange = { index ->
+                            val mode = themeModes[index].first
+                            if (ui.uiTheme != mode) {
+                                val reveal = themeReveal
+                                if (reveal == null) vm.setUiTheme(mode)
+                                else scope.launch {
+                                    reveal.reveal(themeOrigin, cs.surface, smooth = ui.smoothAnimations) {
+                                        vm.setUiTheme(mode)
                                     }
                                 }
-                            },
-                        )
-                    }
-
-                    // Đen tuyền AMOLED
-                    SettingsToggleTile(
+                            }
+                        },
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
                         title = "Đen tuyền AMOLED",
-                        subtitle = "Dùng nền đen tuyệt đối khi bật chế độ tối để tiết kiệm pin",
+                        summary = "Dùng nền đen tuyệt đối trong chế độ tối",
                         checked = ui.amoledDark,
-                        onCheckedChange = { vm.setAmoledDark(it) },
-                        shape = nbGroupedTileShape(1, 3),
+                        onCheckedChange = vm::setAmoledDark,
                     )
-
-                    val colorSources = listOf(
-                        ColorMode.MIUIX_DEFAULT to "Miuix mặc định",
-                        ColorMode.SYSTEM_WALLPAPER to "Monet theo hình nền",
-                        ColorMode.CUSTOM_SEED to "Monet theo màu chọn",
-                        ColorMode.COVER_ART to "Monet theo ảnh bìa",
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    WindowDropdownPreference(
+                        title = "Bảng màu",
+                        items = colorSources.map { it.second },
+                        selectedIndex = colorSources.indexOfFirst { it.first == ui.colorMode },
+                        onSelectedIndexChange = { vm.setColorMode(colorSources[it].first) },
                     )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = nbGroupedTileShape(2, 3),
-                        color = cs.surfaceContainer,
+                    AnimatedVisibility(
+                        visible = ui.colorMode == ColorMode.CUSTOM_SEED,
+                        enter = Motion.expandFadeEnter(ui.smoothAnimations),
+                        exit = Motion.shrinkFadeExit(ui.smoothAnimations),
                     ) {
-                        Column {
-                            WindowDropdownPreference(
-                                title = "Bảng màu",
-                                items = colorSources.map { it.second },
-                                selectedIndex = colorSources.indexOfFirst { it.first == ui.colorMode },
-                                onSelectedIndexChange = { vm.setColorMode(colorSources[it].first) },
-                            )
-
-                            AnimatedVisibility(
-                                visible = ui.colorMode == ColorMode.CUSTOM_SEED,
-                                enter = Motion.expandFadeEnter(ui.smoothAnimations),
-                                exit = Motion.shrinkFadeExit(ui.smoothAnimations),
+                        Column(
+                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Màu gốc Monet", style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        "Chọn màu gốc (${MONET.size} màu Monet)",
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = cs.onSurfaceVariantSummary,
+                                MONET.entries.forEach { (name, colorHex) ->
+                                    ColorSeedDot(
+                                        color = hex(colorHex),
+                                        selected = name == ui.monetSeed,
+                                        onClick = { vm.setSeed(name) },
                                     )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        MONET.entries.forEach { (name, colorHex) ->
-                                            ColorSeedDot(
-                                                color = hex(colorHex),
-                                                selected = name == ui.monetSeed,
-                                                onClick = { vm.setSeed(name) },
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -203,66 +186,49 @@ internal fun SettingsAppearancePage(
             }
         }
 
-        // 2. Bố cục & hiển thị
         item("appearance_layout_nav") {
-            Column(Modifier.fillMaxWidth()) {
+            Column {
                 SettingsSubHeader("Bố cục & hiển thị")
-                SettingsGroupedTile(
-                    title = "Tuỳ chỉnh bố cục & hiển thị",
-                    subtitle = "Bo góc: ${ui.coverRadius.label} · Tiến độ bìa: ${if (ui.showCoverProgress) "Bật" else "Tắt"}",
-                    shape = nbGroupedTileShape(0, 1),
-                    trailingContent = {
-                        Icon(
-                            ReaderIcons.ChevronForward,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = onOpenLayout,
-                )
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    ArrowPreference(
+                        title = "Tuỳ chỉnh bố cục & hiển thị",
+                        summary = "Bo góc: ${ui.coverRadius.label} · Tiến độ bìa: ${if (ui.showCoverProgress) "Bật" else "Tắt"}",
+                        onClick = onOpenLayout,
+                    )
+                }
             }
         }
 
-        // 3. Trình phát & hiệu ứng
         item("appearance_effects") {
-            Column(Modifier.fillMaxWidth()) {
+            val frameRates = listOf(
+                FrameRateMode.AUTO to "Tự động",
+                FrameRateMode.FPS_60 to "60 Hz",
+                FrameRateMode.FPS_90 to "90 Hz",
+                FrameRateMode.FPS_120 to "120 Hz",
+            )
+            Column {
                 SettingsSubHeader("Trình phát & hiệu ứng")
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SettingsToggleTile(
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    SwitchPreference(
                         title = "Hiệu ứng chuyển cảnh mượt",
-                        subtitle = "Bật chuyển động ở những màn hình có hiệu ứng tùy chọn",
+                        summary = "Bật chuyển động ở những màn hình có hiệu ứng tùy chọn",
                         checked = ui.smoothAnimations,
-                        onCheckedChange = { vm.setSmoothAnimations(it) },
-                        shape = nbGroupedTileShape(0, 3),
+                        onCheckedChange = vm::setSmoothAnimations,
                     )
-
-                    SettingsToggleTile(
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
                         title = "Giữ màn hình luôn sáng",
-                        subtitle = "Không tự tắt màn hình khi đang mở lời truyện Karaoke",
+                        summary = "Giữ màn hình sáng khi đang mở lời truyện",
                         checked = ui.keepScreenAwake,
-                        onCheckedChange = { vm.setKeepScreenAwake(it) },
-                        shape = nbGroupedTileShape(1, 3),
+                        onCheckedChange = vm::setKeepScreenAwake,
                     )
-
-                    val frameRates = listOf(
-                        FrameRateMode.AUTO to "Tự động",
-                        FrameRateMode.FPS_60 to "60 Hz",
-                        FrameRateMode.FPS_90 to "90 Hz",
-                        FrameRateMode.FPS_120 to "120 Hz",
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    WindowDropdownPreference(
+                        title = "Tần số quét màn hình",
+                        items = frameRates.map { it.second },
+                        selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
+                        onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
                     )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = nbGroupedTileShape(2, 3),
-                        color = cs.surfaceContainer,
-                    ) {
-                        WindowDropdownPreference(
-                            title = "Tần số quét màn hình",
-                            items = frameRates.map { it.second },
-                            selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
-                            onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
-                        )
-                    }
                 }
             }
         }

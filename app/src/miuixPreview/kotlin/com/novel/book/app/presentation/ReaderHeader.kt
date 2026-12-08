@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -20,21 +21,23 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
-internal fun ReaderPageBackdrop(enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
+internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val surface = MiuixTheme.colorScheme.surface
-    val backdrop = if (enabled && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(onDrawUnderlay = { drawRect(surface) })
+    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+        rememberLayerBackdrop(backgroundColor = surface)
     } else {
         null
     }
     CompositionLocalProvider(LocalHeaderBackdrop provides backdrop) {
-        content(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+        val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
+        content(scene.clipToBounds())
     }
 }
 
@@ -46,18 +49,18 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    useGlass: Boolean = true,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
-    if (useGlass && backdrop != null) {
+    if (backdrop != null) {
         GlassTopAppBar(
             contentModifier = Modifier.windowInsetsPadding(statusInsets),
             title = title,
             expandable = expandable,
             progressiveBlur = true,
             backdrop = backdrop,
+            bandBrush = GlassTopAppBarDefaults.bandBrush(color),
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = false,
             navigationIcon = navigationIcon,

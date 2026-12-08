@@ -68,6 +68,9 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
@@ -131,25 +134,21 @@ internal fun SettingsReaderVoicePage(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Đọc truyện
         item("reader_reading") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Đọc truyện")
-                val cardShape = RoundedCornerShape(24.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape).background(cs.surfaceContainer)
-                        .padding(SettingsCardPadding),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column {
+                SettingsSubHeader("Phông chữ & cỡ chữ")
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    val fonts = ReaderFontFamily.entries
+                    WindowDropdownPreference(
+                        title = "Phông chữ",
+                        items = fonts.map { it.label },
+                        selectedIndex = ui.readerFontFamily.ordinal,
+                        onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "Phông chữ & cỡ chữ",
-                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                        )
-                        Text(
-                            "Cỡ chữ đọc / Karaoke: ${fontDraft.roundToInt()}px",
+                            "Cỡ chữ · ${fontDraft.roundToInt()} sp",
                             style = MiuixTheme.textStyles.body2,
                             color = cs.onSurfaceVariantSummary,
                         )
@@ -160,71 +159,39 @@ internal fun SettingsReaderVoicePage(
                             valueRange = 14f..34f,
                             steps = 19,
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cs.surfaceContainer)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Text(
-                                text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
-                                fontSize = fontDraft.sp,
-                                lineHeight = (fontDraft * 1.4f).sp,
-                                fontFamily = previewFontFamily,
-                                color = cs.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ReaderFontFamily.entries.forEach { font ->
-                                val selected = ui.readerFontFamily == font
-                                Surface(
-                                    onClick = { vm.setReaderFontFamily(font) },
-                                    modifier = Modifier.weight(1f).height(40.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) cs.secondaryContainer else cs.surface,
-                                    border = BorderStroke(1.dp, if (selected) cs.primary else cs.dividerLine),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = font.label,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            "Cuộn trang & chuyển chương",
-                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                        )
-                        SettingsSwitchRow(
-                            title = "Cuộn mượt theo câu đang đọc",
-                            subtitle = "Tự canh giữa dòng hiện tại trong chế độ đọc",
-                            checked = ui.karaokeAutoScroll,
-                            onCheckedChange = { vm.setKaraokeAutoScroll(it) },
-                        )
-                        SettingsSwitchRow(
-                            title = "Tự động chuyển sang chương tiếp theo",
-                            subtitle = "Đọc liên tục khi hết chương hiện tại",
-                            checked = ui.autoNextChapter,
-                            onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
+                            text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(12.dp),
+                            fontSize = fontDraft.sp,
+                            lineHeight = (fontDraft * 1.4f).sp,
+                            fontFamily = previewFontFamily,
+                            color = cs.onSurfaceContainerHigh,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+
+        item("reader_autoplay") {
+            Column {
+                SettingsSubHeader("Cuộn trang & chuyển chương")
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    SwitchPreference(
+                        title = "Cuộn theo câu đang đọc",
+                        summary = "Tự cuộn tới lời truyện đang phát",
+                        checked = ui.karaokeAutoScroll,
+                        onCheckedChange = vm::setKaraokeAutoScroll,
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SwitchPreference(
+                        title = "Tự động chuyển chương",
+                        summary = "Phát tiếp khi hết chương hiện tại",
+                        checked = ui.autoNextChapter,
+                        onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
+                    )
                 }
             }
         }
@@ -407,21 +374,10 @@ internal fun SettingsReaderVoicePage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                val isDark = LocalUiStyleConfig.current.isDark
                                 Surface(
                                     shape = CircleShape,
-                                    color = when {
-                                        apiConnected && isDark -> Color(0xFF14432E)
-                                        apiConnected -> Color(0xFFDCFCE7)
-                                        isDark -> Color(0xFF4A3512)
-                                        else -> Color(0xFFFEF3C7)
-                                    },
-                                    contentColor = when {
-                                        apiConnected && isDark -> Color(0xFF86EFAC)
-                                        apiConnected -> Color(0xFF15803D)
-                                        isDark -> Color(0xFFFCD34D)
-                                        else -> Color(0xFFB45309)
-                                    },
+                                    color = if (apiConnected) cs.primaryContainer else cs.surfaceContainerHigh,
+                                    contentColor = if (apiConnected) cs.onPrimaryContainer else cs.onSurfaceContainerHigh,
                                 ) {
                                     Text(
                                         text = if (apiConnected) "Đã kết nối" else "Chưa cấu hình",

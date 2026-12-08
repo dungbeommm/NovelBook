@@ -1479,15 +1479,15 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
     SettingsStatusToastEffect(message = ui.backupStatus)
-    ReaderPageBackdrop(enabled = false) { backdropModifier ->
+    ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = cs.surface,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = "Tiện ích mở rộng",
                     expandable = true,
-                    useGlass = false,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(ReaderIcons.Back, "Quay lại") }
@@ -1570,9 +1570,9 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(backdropModifier)) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().then(backdropModifier),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = SettingsOuterPadding,
                         top = padding.calculateTopPadding() + 4.dp,
