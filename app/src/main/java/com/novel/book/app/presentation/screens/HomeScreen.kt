@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
@@ -50,8 +55,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     val library = remember(ui.historyItems, ui.libraryItems) { vm.allStories() }
     val history = remember(ui.historyItems, ui.libraryItems) { vm.historyStories() }
-    val resume = ui.activeStory?.takeUnless { it.id == placeholderStory.id }
-        ?: history.firstOrNull() ?: library.firstOrNull()
+    val resumeStories = remember(ui.activeStory, history, library) {
+        (listOfNotNull(ui.activeStory) + history + library)
+            .asSequence()
+            .filterNot { it.id == placeholderStory.id }
+            .distinctBy { it.id }
+            .take(6)
+            .toList()
+    }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
@@ -79,7 +90,10 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().consumeWindowInsets(padding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = 16.dp + LocalBottomBarInset.current,
+            ),
         ) {
             clipboardLink?.let { link ->
                 item(key = "clipboard") {
@@ -101,11 +115,43 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 }
             }
 
-            if (resume != null) {
+            if (resumeStories.isNotEmpty()) {
                 item(key = "resume") {
                     SmallTitle("Tiếp tục nghe")
-                    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-                        StoryRow(resume, onOpen = { vm.openStoryDetail(resume) }, onPlay = { vm.openPlayer(resume) })
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val coverWidth = (maxWidth * 0.68f).coerceAtMost(228.dp)
+                        val pagerState = rememberPagerState { resumeStories.size }
+                        HorizontalPager(
+                            state = pagerState,
+                            pageSize = PageSize.Fixed(coverWidth),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            pageSpacing = 10.dp,
+                            key = { resumeStories[it].id },
+                        ) { index ->
+                            val story = resumeStories[index]
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(0.dp),
+                                onClick = { vm.openStoryDetail(story) },
+                            ) {
+                                CoverArt(
+                                    story,
+                                    modifier = Modifier.fillMaxWidth().height(coverWidth),
+                                    corner = 0.dp,
+                                    sizeHintPx = 480,
+                                )
+                                BasicComponent(
+                                    title = story.title,
+                                    summary = "Chương ${story.currentChapter}",
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    endActions = {
+                                        IconButton(onClick = { vm.openPlayer(story) }) {
+                                            Icon(Icons.Filled.PlayArrow, "Nghe ${story.title}")
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             } else {

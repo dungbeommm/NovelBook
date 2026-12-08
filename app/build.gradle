@@ -4,9 +4,19 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
+def miuixPreview = providers.gradleProperty("miuixPreview").map { it.toBoolean() }.getOrElse(false)
+def miuixVersion = "0.9.4"
+
 android {
     namespace = "com.novel.book.app"
     compileSdk = 37
+
+    sourceSets.named("main") {
+        kotlin.directories.add(miuixPreview ? "src/miuixPreview/kotlin" : "src/standard/kotlin")
+        if (miuixPreview) {
+            assets.srcDir("src/miuixPreview/assets")
+        }
+    }
 
     // Release signing is supplied only by local/GitHub environment variables.
     // No key or password is committed to the repository.
@@ -25,7 +35,7 @@ android {
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
         applicationId = "com.novel.book.app"
-        minSdk = 26
+        minSdk = miuixPreview ? 33 : 26
         targetSdk = 36
         versionCode = 111
         versionName = "0.16"
@@ -69,7 +79,7 @@ android {
 
     buildTypes {
         debug {
-            if (providers.gradleProperty("miuixPreview").map { it.toBoolean() }.getOrElse(false)) {
+            if (miuixPreview) {
                 applicationIdSuffix = ".miuix.ci"
             }
         }
@@ -136,7 +146,10 @@ dependencies {
     implementation "androidx.compose.ui:ui-graphics"
     implementation "androidx.compose.ui:ui-tooling-preview"
     implementation "androidx.compose.material3:material3"
-    implementation "top.yukonga.miuix.kmp:miuix-ui:0.9.3"
+    implementation "top.yukonga.miuix.kmp:miuix-ui:${miuixVersion}"
+    if (miuixPreview) {
+        implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
+    }
     implementation "androidx.compose.material:material-icons-extended"
     implementation "androidx.activity:activity-compose:1.13.0"
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"
@@ -144,7 +157,7 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
 
     // Dynamic color (Material You / Monet) + tai anh bia
-    implementation "com.materialkolor:material-kolor:4.1.1"
+    implementation "com.materialkolor:material-kolor:5.0.1"
     implementation "io.coil-kt:coil-compose:2.7.0"
     // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
     implementation "io.github.kyant0:backdrop:1.0.6"

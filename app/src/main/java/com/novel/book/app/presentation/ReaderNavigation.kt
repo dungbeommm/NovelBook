@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
-import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.PasteSheetModal
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.Motion
@@ -34,7 +33,6 @@ import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
@@ -59,11 +57,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
         onBack = vm::goBack,
     )
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = { NbFloatingDock(vm, ui, ui.currentTab, vm::setTab) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
+    ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             tabs.SaveableStateProvider(ui.currentTab.name) {
                 when (ui.currentTab) {
