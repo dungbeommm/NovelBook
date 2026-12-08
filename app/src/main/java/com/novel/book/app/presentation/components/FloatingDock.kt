@@ -261,7 +261,13 @@ internal fun ReaderFloatingMiniPlayer(
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
-                        Icon(ReaderIcons.PreviousPlayback, "Chương trước", Modifier.size(20.dp))
+                        val colors = MiuixTheme.colorScheme
+                        ReaderChapterSkipIcon(
+                            previous = true,
+                            size = 20.dp,
+                            tint = if (ui.playback.hasPrevious) colors.onSurfaceContainer else colors.disabledOnSurface,
+                            contentDescription = "Chương trước",
+                        )
                     }
                     ReaderPlayPauseButton(
                         playing = ui.isPlaying,
@@ -278,7 +284,13 @@ internal fun ReaderFloatingMiniPlayer(
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
-                        Icon(ReaderIcons.NextPlayback, "Chương sau", Modifier.size(20.dp))
+                        val colors = MiuixTheme.colorScheme
+                        ReaderChapterSkipIcon(
+                            previous = false,
+                            size = 20.dp,
+                            tint = if (ui.playback.hasNext) colors.onSurfaceContainer else colors.disabledOnSurface,
+                            contentDescription = "Chương sau",
+                        )
                     }
                 }
             } else {

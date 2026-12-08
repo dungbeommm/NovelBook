@@ -67,7 +67,6 @@ import com.novel.book.app.presentation.components.GoogleSignInButton
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.presentation.installNovelBookRepoItem
@@ -102,7 +101,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -112,9 +110,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 // =============================================================================
 // 1. Stats Page (`stats`, 13_thong_ke.png)
@@ -993,7 +991,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
 
     if (exportDialogOpen) {
         val anySelected = includeLibrary || includeHistory || includeProgress || includeSettings
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Xuất dữ liệu sao lưu",
             onDismissRequest = { exportDialogOpen = false },
@@ -1032,8 +1030,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (restoreSheetOpen) {
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Bản sao lưu cục bộ",
@@ -1272,8 +1269,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (activeSheet != null) {
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
@@ -1500,68 +1496,65 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(ReaderIcons.More, "Tuỳ chọn tiện ích")
-                }
-                WindowListPopup(
-                    onDismissRequest = { showMoreMenu = false },
-                    show = showMoreMenu,
-                    enableWindowDim = false,
-                    maxHeight = 200.dp,
-                ) {
-                    ListPopupColumn {
-                        BasicComponent(
-                            title = "Nhập tiện ích mở rộng",
-                            onClick = {
-                                showMoreMenu = false
-                                showImportSheet = true
-                            },
-                            startAction = {
-                                Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
-                            },
-                        )
-                        BasicComponent(
-                            title = "Kiểm tra tiện ích",
-                            onClick = {
-                                showMoreMenu = false
-                                vm.refreshExtensionStatus()
-                                novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
-                                actionFeedback = if (novelbook.repos.isEmpty()) {
-                                    "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
-                                } else if (updatableItems.isNotEmpty()) {
-                                    "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                                } else {
-                                    "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
-                                }
-                            },
-                            startAction = {
-                                Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
-                            },
-                        )
-                        BasicComponent(
-                            onClick = {
-                                showMoreMenu = false
-                                if (updatableItems.isEmpty()) {
-                                    actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
-                                } else {
-                                    updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
-                                    actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
-                                }
-                            },
-                            startAction = {
-                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
-                            },
-                        ) {
-                                val label = if (updatableItems.isNotEmpty()) {
-                                    "Cập nhật tất cả (${updatableItems.size})"
-                                } else {
-                                    "Cập nhật tất cả"
-                                }
-                                Text(label)
-                            }
+            ReaderAnchoredPopup(
+                show = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+                maxHeight = 220.dp,
+                anchor = {
+                    IconButton(onClick = { showMoreMenu = true }) {
+                        Icon(ReaderIcons.More, "Tuỳ chọn tiện ích")
                     }
-                }
+                },
+            ) {
+                BasicComponent(
+                    title = "Nhập tiện ích mở rộng",
+                    onClick = {
+                        showMoreMenu = false
+                        showImportSheet = true
+                    },
+                    startAction = {
+                        Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
+                    },
+                )
+                BasicComponent(
+                    title = "Kiểm tra tiện ích",
+                    onClick = {
+                        showMoreMenu = false
+                        vm.refreshExtensionStatus()
+                        novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
+                        actionFeedback = if (novelbook.repos.isEmpty()) {
+                            "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                        } else if (updatableItems.isNotEmpty()) {
+                            "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                        } else {
+                            "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
+                        }
+                    },
+                    startAction = {
+                        Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
+                    },
+                )
+                BasicComponent(
+                    onClick = {
+                        showMoreMenu = false
+                        if (updatableItems.isEmpty()) {
+                            actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+                        } else {
+                            updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
+                            actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
+                        }
+                    },
+                    startAction = {
+                        Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
+                    },
+                ) {
+                        val label = if (updatableItems.isNotEmpty()) {
+                            "Cập nhật tất cả (${updatableItems.size})"
+                        } else {
+                            "Cập nhật tất cả"
+                        }
+                        Text(label)
+                    }
             }
         },
     ) {
@@ -1863,7 +1856,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (confirmReset) {
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Khôi phục cài đặt mặc định?",
             onDismissRequest = { confirmReset = false },

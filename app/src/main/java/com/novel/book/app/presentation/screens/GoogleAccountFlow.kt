@@ -42,7 +42,6 @@ import com.novel.book.app.presentation.completeGoogleAccountPick
 import com.novel.book.app.presentation.completeNativeGoogleSignIn
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
@@ -54,7 +53,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import com.novel.book.app.presentation.ReaderBottomSheet
 
 private enum class DrivePendingAction {
     SYNC,
@@ -264,8 +263,7 @@ internal fun rememberGoogleAccountFlow(
         val profile = ui.googleProfile
         val hasCloudOAuth = GoogleAuthCoordinator.hasOAuthClientId(context) ||
             GoogleAuthCoordinator.hasWebClientId(context)
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Tài khoản Google",

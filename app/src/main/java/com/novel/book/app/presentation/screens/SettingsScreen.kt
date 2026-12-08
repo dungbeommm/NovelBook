@@ -115,7 +115,7 @@ import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
 internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
@@ -562,7 +562,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (confirmResetAll) {
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Xoá bộ nhớ đệm & đặt lại?",
             onDismissRequest = { confirmResetAll = false },
@@ -795,7 +795,7 @@ private fun ProfileEditPopup(
         }
     }
 
-    WindowDialog(
+    ReaderDialog(
         show = true,
         title = "Hồ sơ",
         onDismissRequest = onDismiss,

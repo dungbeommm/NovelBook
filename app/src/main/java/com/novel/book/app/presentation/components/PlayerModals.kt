@@ -107,10 +107,10 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
@@ -135,8 +135,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         else -> return
     }
 
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         title = title,
         startAction = if (sheet in setOf("reading", "playback", "story_actions")) {
@@ -589,7 +588,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
         } else {
             val group = groups[selectedGroupIndex.coerceIn(groups.indices)]
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                WindowDropdownPreference(
+                ReaderDropdownPreference(
                     title = "Nguồn giọng",
                     summary = group.name,
                     items = groups.map { "${it.name} (${it.voices.size})" },
@@ -647,7 +646,7 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
     PlayerSheetColumn {
         Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
             val styles = PlayerSeekStyle.entries
-            WindowDropdownPreference(
+            ReaderDropdownPreference(
                 title = "Bìa trình phát",
                 items = styles.map { it.label },
                 selectedIndex = ui.playerSeekStyle.ordinal,
@@ -656,7 +655,7 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
         }
         SheetSectionCard("Lời truyện") {
             val fonts = ReaderFontFamily.entries
-            WindowDropdownPreference(
+            ReaderDropdownPreference(
                 title = "Phông chữ",
                 items = fonts.map { it.label },
                 selectedIndex = ui.readerFontFamily.ordinal,
@@ -1029,8 +1028,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
         else vm.markClipboardEmpty()
     }
 
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         title = "Mở từ liên kết",
         insideMargin = DpSize(0.dp, 8.dp),
@@ -1161,8 +1159,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
 
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = { if (!e.importing) vm.clearEpubImport() },
@@ -1370,7 +1367,7 @@ fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
     val story = ui.storyToDelete
     val cs = MiuixTheme.colorScheme
     val storyToDelete = story ?: return
-    WindowDialog(
+    ReaderDialog(
         show = true,
         title = "Xoá toàn bộ dữ liệu truyện?",
         summary = "Bạn có chắc chắn muốn xóa truyện “${storyToDelete.title}”? Thao tác sẽ xoá lịch sử, tiến độ, lịch sử chương, dữ liệu tải trước, cache và tệp EPUB trong app. Không thể hoàn tác.",

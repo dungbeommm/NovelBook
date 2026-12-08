@@ -121,6 +121,13 @@ internal class PlayerRevealState {
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel) {
     val ui by vm.contentUi.collectAsStateSafe()
+    ReaderOverlayHost(blurEnabled = ui.appBlur > 0) {
+        ReaderNavigationContent(vm, ui)
+    }
+}
+
+@Composable
+private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     val snackbar = remember { SnackbarHostState() }
     val reveal = remember { PlayerRevealState() }
     LaunchedEffect(ui.errorMessage) {

@@ -71,7 +71,6 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.importNovelBookZipUri
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.loadMoreNovelBookExplore
@@ -101,8 +100,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -313,8 +312,7 @@ internal fun NovelBookImportExtensionSheet(
     ui: UiState,
     onDismiss: () -> Unit,
 ) {
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
         title = "Nhập tiện ích mở rộng",
@@ -415,8 +413,7 @@ internal fun NovelBookCatalogDownloadSheet(
         }
     }
 
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
@@ -1060,7 +1057,7 @@ private fun NovelBookInstalledExtensionCard(
             loadingFields = false
         }
 
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Cấu hình ${ext.metadata.name}",
             onDismissRequest = { showConfigDialog = false },
@@ -1214,7 +1211,7 @@ private fun NovelBookInstalledExtensionCard(
     }
 
     if (confirmDelete) {
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Xoá extension?",
             onDismissRequest = { confirmDelete = false },
@@ -1554,8 +1551,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
         novelbook.exploreTabs + novelbook.exploreGenreTabs
     }
 
-    WindowBottomSheet(
-        backgroundColor = readerSheetBackground(),
+    ReaderBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
         onDismissRequest = { vm.closeNovelBookExplore() },

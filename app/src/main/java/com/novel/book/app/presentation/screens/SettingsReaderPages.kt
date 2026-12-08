@@ -56,7 +56,6 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -75,9 +74,9 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import com.novel.book.app.presentation.ReaderBottomSheet
 
 private data class ReaderSourceDescriptor(
     val key: String,
@@ -144,7 +143,7 @@ internal fun SettingsReaderVoicePage(
                 SettingsSubHeader("Phông chữ & cỡ chữ")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     val fonts = ReaderFontFamily.entries
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Phông chữ",
                         items = fonts.map { it.label },
                         selectedIndex = ui.readerFontFamily.ordinal,
@@ -338,8 +337,7 @@ internal fun SettingsReaderVoicePage(
         }
         val allEnabled = enabledSourceCount == AVAILABLE_TTS_SOURCES.size
 
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Nguồn đọc khả dụng",

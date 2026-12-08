@@ -81,8 +81,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
@@ -396,64 +395,61 @@ private fun BookCard(
                 }
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Tuỳ chọn truyện"
-                        }
-                        .noGrayClick(onClick = { menuExpanded = true }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        ReaderIcons.More,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                WindowListPopup(
-                    onDismissRequest = { menuExpanded = false },
+                ReaderAnchoredPopup(
                     show = menuExpanded,
-                    enableWindowDim = false,
-                    alignment = PopupPositionProvider.Align.End,
-                    maxHeight = 200.dp,
+                    onDismissRequest = { menuExpanded = false },
+                    maxHeight = 220.dp,
+                    minWidth = 216.dp,
+                    anchor = {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "Tuỳ chọn truyện"
+                                }
+                                .noGrayClick(onClick = { menuExpanded = true }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                ReaderIcons.More,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
                 ) {
-                    Column(
-                        Modifier.width(216.dp).verticalScroll(rememberScrollState()),
-                    ) {
-                        BasicComponent(
-                            title = "Thông tin truyện",
-                            onClick = {
-                                haptics.tap()
-                                menuExpanded = false
-                                onClick()
-                            },
-                            startAction = { Icon(ReaderIcons.Read, null) },
-                        )
-                        BasicComponent(
-                            title = "Nghe tiếp",
-                            onClick = {
-                                haptics.tap()
-                                menuExpanded = false
-                                onPlay()
-                            },
-                            startAction = { Icon(ReaderIcons.Play, null) },
-                        )
-                        BasicComponent(
-                            title = "Xoá khỏi tủ",
-                            onClick = {
-                                haptics.tick()
-                                menuExpanded = false
-                                onDelete()
-                            },
-                            titleColor = BasicComponentDefaults.titleColor(cs.error),
-                            startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
-                        )
-                    }
+                    BasicComponent(
+                        title = "Thông tin truyện",
+                        onClick = {
+                            haptics.tap()
+                            menuExpanded = false
+                            onClick()
+                        },
+                        startAction = { Icon(ReaderIcons.Read, null) },
+                    )
+                    BasicComponent(
+                        title = "Nghe tiếp",
+                        onClick = {
+                            haptics.tap()
+                            menuExpanded = false
+                            onPlay()
+                        },
+                        startAction = { Icon(ReaderIcons.Play, null) },
+                    )
+                    BasicComponent(
+                        title = "Xoá khỏi tủ",
+                        onClick = {
+                            haptics.tick()
+                            menuExpanded = false
+                            onDelete()
+                        },
+                        titleColor = BasicComponentDefaults.titleColor(cs.error),
+                        startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
+                    )
                 }
             }
         }

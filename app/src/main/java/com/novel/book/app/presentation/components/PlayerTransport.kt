@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -59,6 +60,21 @@ internal fun ReaderPlayPauseButton(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun ReaderChapterSkipIcon(
+    previous: Boolean,
+    size: Dp,
+    tint: Color,
+    contentDescription: String? = null,
+) {
+    val bar = if (previous) R.drawable.melox_player_previous_bar else R.drawable.melox_player_next_bar
+    val triangle = if (previous) R.drawable.melox_player_previous_triangle else R.drawable.melox_player_next_triangle
+    Box(Modifier.size(size)) {
+        Icon(painterResource(bar), null, Modifier.fillMaxSize(), tint)
+        Icon(painterResource(triangle), contentDescription, Modifier.fillMaxSize(), tint)
     }
 }
 

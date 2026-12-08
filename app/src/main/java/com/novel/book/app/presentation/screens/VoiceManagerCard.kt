@@ -41,7 +41,6 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.SpeakerAvatar
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
@@ -58,10 +57,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
 
 /** Compatibility wrapper for legacy references; delegates to [VoiceManagerPage]. */
 @Composable
@@ -276,8 +275,7 @@ fun VoiceManagerPage(
     }
 
     if (filtersOpen) {
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             title = "Bộ lọc giọng đọc",
             onDismissRequest = { filtersOpen = false },
@@ -329,7 +327,7 @@ fun VoiceManagerPage(
     val pending = catalog.models.firstOrNull { it.model.id == deleteModelId && it.installed }
     if (pending != null) {
         val selected = ui.selectedVoice.startsWith("novelbook:${pending.model.id}:")
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?",
             onDismissRequest = { deleteModelId = null },
@@ -595,7 +593,7 @@ private fun VoiceFilterPreference(
     options: List<String>,
     onSelected: (String) -> Unit,
 ) {
-    WindowDropdownPreference(
+    ReaderDropdownPreference(
         title = title,
         items = options,
         selectedIndex = options.indexOf(selected).coerceAtLeast(0),

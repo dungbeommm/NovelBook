@@ -76,8 +76,8 @@ import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
+import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
@@ -104,10 +104,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 /** Browser MD3/Monet, bố cục gọn theo mẫu Via và dùng chung WebView tải truyện ngầm. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
@@ -204,7 +203,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 uiStyle = uiStyle,
                 amoledDark = amoledDark,
             ) {
-                BrowserScreen()
+                ReaderOverlayHost { BrowserScreen() }
             }
         }
     }
@@ -319,39 +318,39 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 }
                             }
 
-                            Box {
-                                BrowserIconButton(
-                                    icon = ReaderIcons.More,
-                                    description = "Menu trình duyệt",
-                                    enabled = true,
-                                    size = 48,
-                                    iconSize = 26,
-                                ) { menuOpen = true }
-                                BrowserMenu(
-                                    expanded = menuOpen,
-                                    onDismiss = { menuOpen = false },
-                                    canGoBack = canGoBackState,
-                                    canGoForward = canGoForwardState,
-                                    desktopMode = desktopMode,
-                                    onHistory = {
-                                        menuOpen = false
-                                        historyOpen = true
-                                    },
-                                    onFindInPage = {
-                                        menuOpen = false
-                                        findOpen = true
-                                    },
-                                    onDesktopMode = { enabled ->
-                                        menuOpen = false
-                                        desktopMode = enabled
-                                        setDesktopPage(enabled)
-                                    },
-                                    onCloseBrowser = {
-                                        menuOpen = false
-                                        finish()
-                                    },
-                                )
-                            }
+                            BrowserMenu(
+                                expanded = menuOpen,
+                                onDismiss = { menuOpen = false },
+                                canGoBack = canGoBackState,
+                                canGoForward = canGoForwardState,
+                                desktopMode = desktopMode,
+                                onHistory = {
+                                    menuOpen = false
+                                    historyOpen = true
+                                },
+                                onFindInPage = {
+                                    menuOpen = false
+                                    findOpen = true
+                                },
+                                onDesktopMode = { enabled ->
+                                    menuOpen = false
+                                    desktopMode = enabled
+                                    setDesktopPage(enabled)
+                                },
+                                onCloseBrowser = {
+                                    menuOpen = false
+                                    finish()
+                                },
+                                anchor = {
+                                    BrowserIconButton(
+                                        icon = ReaderIcons.More,
+                                        description = "Menu trình duyệt",
+                                        enabled = true,
+                                        size = 48,
+                                        iconSize = 26,
+                                    ) { menuOpen = true }
+                                },
+                            )
                         }
                         if (loadProgress in 0..99) {
                             LinearProgressIndicator(
@@ -466,78 +465,77 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
         onCloseBrowser: () -> Unit,
+        anchor: @Composable () -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
-        WindowListPopup(
-            onDismissRequest = onDismiss,
-            popupModifier = Modifier.widthIn(min = 290.dp),
+        ReaderAnchoredPopup(
             show = expanded,
-            enableWindowDim = false,
+            onDismissRequest = onDismiss,
+            minWidth = 288.dp,
             maxHeight = 432.dp,
+            anchor = anchor,
         ) {
-            ListPopupColumn {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
-                        onDismiss()
-                        goBackPage()
-                    }
-                    BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
-                        onDismiss()
-                        goForwardPage()
-                    }
-                    BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
-                        onDismiss()
-                        reloadPage()
-                    }
-                    BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
-                        onDismiss()
-                        openBrowserHome()
-                    }
-                }
-                HorizontalDivider()
-                BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
                     onDismiss()
-                    listenCurrentChapter()
+                    goBackPage()
                 }
-                BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
-                BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
-                BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
+                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
                     onDismiss()
-                    copyUrl()
+                    goForwardPage()
                 }
-                BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
+                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
                     onDismiss()
-                    shareUrl()
+                    reloadPage()
                 }
-                BasicComponent(
-                    title = "Trang web cho máy tính",
-                    onClick = { onDesktopMode(!desktopMode) },
-                    startAction = { Icon(ReaderIcons.Computer, null) },
-                    endActions = {
-                        Switch(
-                            checked = desktopMode,
-                            onCheckedChange = onDesktopMode,
-                        )
-                    },
-                )
-                BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
+                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
                     onDismiss()
-                    openExternal()
+                    openBrowserHome()
                 }
-                HorizontalDivider()
-                BasicComponent(
-                    title = "Đóng trình duyệt",
-                    onClick = onCloseBrowser,
-                    titleColor = BasicComponentDefaults.titleColor(cs.error),
-                    startAction = {
-                        Icon(ReaderIcons.Close1, null, tint = cs.error)
-                    },
-                )
             }
+            HorizontalDivider()
+            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
+                onDismiss()
+                listenCurrentChapter()
+            }
+            BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
+            BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
+            BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
+                onDismiss()
+                copyUrl()
+            }
+            BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
+                onDismiss()
+                shareUrl()
+            }
+            BasicComponent(
+                title = "Trang web cho máy tính",
+                onClick = { onDesktopMode(!desktopMode) },
+                startAction = { Icon(ReaderIcons.Computer, null) },
+                endActions = {
+                    Switch(
+                        checked = desktopMode,
+                        onCheckedChange = onDesktopMode,
+                    )
+                },
+            )
+            BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
+                onDismiss()
+                openExternal()
+            }
+            HorizontalDivider()
+            BasicComponent(
+                title = "Đóng trình duyệt",
+                onClick = onCloseBrowser,
+                titleColor = BasicComponentDefaults.titleColor(cs.error),
+                startAction = {
+                    Icon(ReaderIcons.Close1, null, tint = cs.error)
+                },
+            )
         }
     }
 
@@ -558,7 +556,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onNext: () -> Unit,
         onDismiss: () -> Unit,
     ) {
-        WindowDialog(
+        ReaderDialog(
             show = true,
             title = "Tìm trong trang",
             onDismissRequest = onDismiss,
@@ -615,8 +613,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onClear: () -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             onDismissRequest = onDismiss,

@@ -54,7 +54,6 @@ import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.components.readerSheetBackground
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.removeBrowserAccount
@@ -79,7 +78,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import com.novel.book.app.presentation.ReaderBottomSheet
 
 private val QUICK_WEB_DOMAINS = listOf(
     "metruyenchu.com.vn",
@@ -883,8 +882,7 @@ internal fun SettingsAccountPage(
         var username by remember(addWebOpen) { mutableStateOf(profile.email.ifBlank { "" }) }
         var domainError by remember { mutableStateOf<String?>(null) }
 
-        WindowBottomSheet(
-            backgroundColor = readerSheetBackground(),
+        ReaderBottomSheet(
             show = true,
             insideMargin = DpSize.Zero,
             title = "Thêm phiên đăng nhập web",

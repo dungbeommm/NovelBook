@@ -57,7 +57,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -270,7 +270,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-        WindowDropdownPreference(
+        ReaderDropdownPreference(
             title = "Nguồn truyện",
             items = labels,
             selectedIndex = sources.indexOf(ui.selectedWebSearchSource),
@@ -291,7 +291,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (tabs.isNotEmpty()) {
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Danh mục",
                         items = tabs.map { it.title },
                         selectedIndex = tabs.indexOf(explore.selectedTab),

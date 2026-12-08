@@ -45,10 +45,10 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val LocalPageMenus =
+internal val LocalPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
 
-private val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
 internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {

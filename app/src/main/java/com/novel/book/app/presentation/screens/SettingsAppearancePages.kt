@@ -65,6 +65,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.Motion
@@ -90,7 +91,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -132,7 +133,7 @@ internal fun SettingsAppearancePage(
             Column {
                 SettingsSubHeader("Chủ đề & màu sắc")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Chủ đề",
                         items = themeModes.map { it.second },
                         selectedIndex = themeModes.indexOfFirst { it.first == ui.uiTheme },
@@ -158,7 +159,7 @@ internal fun SettingsAppearancePage(
                         onCheckedChange = vm::setAmoledDark,
                     )
                     ReaderDivider()
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Bảng màu",
                         items = colorSources.map { it.second },
                         selectedIndex = colorSources.indexOfFirst { it.first == ui.colorMode },
@@ -222,7 +223,7 @@ internal fun SettingsAppearancePage(
                         onCheckedChange = vm::setSmoothAnimations,
                     )
                     ReaderDivider()
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Quay lại có xem trước",
                         items = BackPreviewStyle.entries.map { it.label },
                         selectedIndex = ui.backPreviewStyle.ordinal,
@@ -236,7 +237,7 @@ internal fun SettingsAppearancePage(
                         onCheckedChange = vm::setKeepScreenAwake,
                     )
                     ReaderDivider()
-                    WindowDropdownPreference(
+                    ReaderDropdownPreference(
                         title = "Tần số quét màn hình",
                         items = frameRates.map { it.second },
                         selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
@@ -639,10 +640,10 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
                     Text("Chương 1", style = MiuixTheme.textStyles.footnote2, maxLines = 1, color = colors.onSurfaceVariantSummary)
                 }
             }
-            if (compact) Icon(ReaderIcons.PreviousPlayback, null, Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
+            if (compact) ReaderChapterSkipIcon(previous = true, size = 16.dp, tint = colors.onSurface)
             Icon(ReaderIcons.Play, null, Modifier.size(18.dp), tint = colors.onSurface)
             if (compact) {
-                Icon(ReaderIcons.NextPlayback, null, Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
+                ReaderChapterSkipIcon(previous = false, size = 16.dp, tint = colors.onSurface)
             } else {
                 Icon(ReaderIcons.Playlist, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
             }

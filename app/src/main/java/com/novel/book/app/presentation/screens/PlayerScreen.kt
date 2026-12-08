@@ -103,6 +103,7 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.TransportButton
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
@@ -119,13 +120,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 private fun fmtMs(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
@@ -552,66 +552,64 @@ private fun KaraokeLyricsList(
             )
 
             Box(Modifier.fillMaxWidth()) {
-                Text(
-                    text = line,
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(nbControlShape(16.dp))
-                        .background(if (active) cs.onSurface.copy(alpha = 0.055f) else Color.Transparent)
-                        .noGrayCombinedClick(
-                            onClick = {
-                                if (active) onActiveLineClick() else vm.seekToSentence(i)
-                            },
-                            onLongClick = {
-                                haptics.tick()
-                                menuSentenceIndex = i
-                            },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    fontFamily = fontFamily,
-                    fontSize = ui.karaokeFontSize.sp,
-                    lineHeight = (ui.karaokeFontSize * 1.44f).sp,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = lineColor,
-                )
-
-                WindowListPopup(
-                    onDismissRequest = { menuSentenceIndex = null },
+                ReaderAnchoredPopup(
                     show = menuSentenceIndex == i,
-                    enableWindowDim = false,
+                    onDismissRequest = { menuSentenceIndex = null },
                     maxHeight = 200.dp,
+                    anchor = {
+                        Text(
+                            text = line,
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(nbControlShape(16.dp))
+                                .background(if (active) cs.onSurface.copy(alpha = 0.055f) else Color.Transparent)
+                                .noGrayCombinedClick(
+                                    onClick = {
+                                        if (active) onActiveLineClick() else vm.seekToSentence(i)
+                                    },
+                                    onLongClick = {
+                                        haptics.tick()
+                                        menuSentenceIndex = i
+                                    },
+                                )
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            fontFamily = fontFamily,
+                            fontSize = ui.karaokeFontSize.sp,
+                            lineHeight = (ui.karaokeFontSize * 1.44f).sp,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                            color = lineColor,
+                        )
+                    },
                 ) {
-                    ListPopupColumn {
-                        BasicComponent(
-                            title = "Đọc từ câu này",
-                            onClick = {
-                                menuSentenceIndex = null
-                                vm.seekToSentence(i)
-                            },
-                            startAction = { Icon(ReaderIcons.Play, null, Modifier.size(18.dp)) },
-                        )
-                        BasicComponent(
-                            title = "Sao chép câu",
-                            onClick = {
-                                menuSentenceIndex = null
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
-                                Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
-                            },
-                            startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
-                        )
-                        BasicComponent(
-                            title = "Sửa phát âm",
-                            onClick = {
-                                menuSentenceIndex = null
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
-                                Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
-                                vm.closePlayer()
-                                vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
-                            },
-                            startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },
-                        )
-                    }
+                    BasicComponent(
+                        title = "Đọc từ câu này",
+                        onClick = {
+                            menuSentenceIndex = null
+                            vm.seekToSentence(i)
+                        },
+                        startAction = { Icon(ReaderIcons.Play, null, Modifier.size(18.dp)) },
+                    )
+                    BasicComponent(
+                        title = "Sao chép câu",
+                        onClick = {
+                            menuSentenceIndex = null
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
+                            Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
+                        },
+                        startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
+                    )
+                    BasicComponent(
+                        title = "Sửa phát âm",
+                        onClick = {
+                            menuSentenceIndex = null
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
+                            Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
+                            vm.closePlayer()
+                            vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
+                        },
+                        startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },
+                    )
                 }
             }
         }
@@ -913,18 +911,8 @@ private fun PlayerTransportRow(
 @Composable
 private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val bar = if (previous) R.drawable.melox_player_previous_bar else R.drawable.melox_player_next_bar
-    val triangle = if (previous) R.drawable.melox_player_previous_triangle else R.drawable.melox_player_next_triangle
     val tint = if (enabled) colors.onSurface else colors.disabledOnSurface
     TransportButton(54.dp, smooth, enabled, onClick) {
-        Box(Modifier.size(25.dp)) {
-            MiuixIcon(painterResource(bar), null, Modifier.fillMaxSize(), tint)
-            MiuixIcon(
-                painterResource(triangle),
-                if (previous) "Chương trước" else "Chương sau",
-                Modifier.fillMaxSize(),
-                tint,
-            )
-        }
+        ReaderChapterSkipIcon(previous, 25.dp, tint, if (previous) "Chương trước" else "Chương sau")
     }
 }
