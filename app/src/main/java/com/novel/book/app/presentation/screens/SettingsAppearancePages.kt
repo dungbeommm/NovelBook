@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.FrameRateMode
-import com.novel.book.app.model.MONET
+import com.novel.book.app.model.MIUIX_MONET
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
@@ -57,7 +57,6 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
-import com.novel.book.app.presentation.MiuixPagerGesture
 import com.novel.book.app.presentation.MiuixTransition
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
@@ -178,13 +177,17 @@ internal fun SettingsAppearancePage(
                             selectedIndex = sources.indexOfFirst { it.first == ui.colorMode }.coerceAtLeast(0),
                             onSelectedIndexChange = { vm.setColorMode(sources[it].first) },
                         )
-                        if (ui.colorMode == ColorMode.CUSTOM_SEED) {
-                            val seeds = MONET.keys.toList()
+                        if (ui.colorMode != ColorMode.COVER_ART) {
+                            val seeds = MIUIX_MONET.keys.toList()
                             ReaderDropdownPreference(
                                 title = "Màu gốc",
-                                items = seeds.map { it.replaceFirstChar { char -> char.titlecase() } },
-                                selectedIndex = seeds.indexOf(ui.monetSeed).coerceAtLeast(0),
-                                onSelectedIndexChange = { vm.setSeed(seeds[it]) },
+                                items = listOf("Mặc định", "Xanh dương", "Xanh lá", "Tím", "Vàng", "Cam", "Hồng", "Xanh ngọc"),
+                                selectedIndex = if (ui.colorMode == ColorMode.SYSTEM_WALLPAPER) 0
+                                    else (seeds.indexOf(ui.monetSeed) + 1).coerceAtLeast(0),
+                                onSelectedIndexChange = { index ->
+                                    if (index == 0) vm.setColorMode(ColorMode.SYSTEM_WALLPAPER)
+                                    else vm.setSeed(seeds[index - 1])
+                                },
                             )
                         }
                         if (ui.colorMode != ColorMode.SYSTEM_WALLPAPER) {
@@ -239,16 +242,6 @@ internal fun SettingsAppearancePage(
                         checked = appearance.swipePages,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipePages = value) } },
                     )
-                    if (appearance.swipePages) {
-                        ReaderDropdownPreference(
-                            title = "Kiểu cử chỉ đổi trang",
-                            items = MiuixPagerGesture.entries.map { it.label },
-                            selectedIndex = appearance.pagerGesture.ordinal,
-                            onSelectedIndexChange = { index ->
-                                vm.updateMiuixAppearance { it.copy(pagerGesture = MiuixPagerGesture.entries[index]) }
-                            },
-                        )
-                    }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -274,18 +267,15 @@ internal fun SettingsAppearancePage(
 
         item("appearance_navigation") {
             val appearance = ui.miuixAppearance
-            val previewStyles = listOf(BackPreviewStyle.MIUIX, BackPreviewStyle.AOSP)
-            var lastPreviewStyle by remember { mutableStateOf(BackPreviewStyle.MIUIX) }
             Column {
                 SettingsSubHeader("Điều hướng")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ReaderDropdownPreference(
                         title = "Kiểu chuyển trang",
-                        summary = if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
-                            "Kiểu xem trước AOSP đang điều khiển hiệu ứng của trang con"
-                        } else {
-                            "Áp dụng cho các trang con trong Cài đặt"
-                        },
+                        summary = if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
+                            "Xem trước đang dùng chung hiệu ứng Miuix trên mọi trang"
+                        } else "Áp dụng cho các trang con trong Cài đặt",
+                        enabled = ui.backPreviewStyle == BackPreviewStyle.OFF,
                         items = MiuixTransition.entries.map { it.label },
                         selectedIndex = appearance.transition.ordinal,
                         onSelectedIndexChange = { index ->
@@ -318,18 +308,9 @@ internal fun SettingsAppearancePage(
                         summary = "Xem trước trang đích khi vuốt từ mép màn hình",
                         checked = ui.backPreviewStyle != BackPreviewStyle.OFF,
                         onCheckedChange = { enabled ->
-                            if (!enabled) lastPreviewStyle = ui.backPreviewStyle
-                            vm.setBackPreviewStyle(if (enabled) lastPreviewStyle else BackPreviewStyle.OFF)
+                            vm.setBackPreviewStyle(if (enabled) BackPreviewStyle.MIUIX else BackPreviewStyle.OFF)
                         },
                     )
-                    if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
-                        ReaderDropdownPreference(
-                            title = "Kiểu xem trước",
-                            items = previewStyles.map { it.label },
-                            selectedIndex = previewStyles.indexOf(ui.backPreviewStyle).coerceAtLeast(0),
-                            onSelectedIndexChange = { vm.setBackPreviewStyle(previewStyles[it]) },
-                        )
-                    }
                 }
             }
         }

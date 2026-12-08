@@ -15,9 +15,8 @@ import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
 import java.io.File
 import com.novel.book.app.model.DEFAULT_ACCENT
-import com.novel.book.app.model.DEFAULT_SEED
 import com.novel.book.app.model.FrameRateMode
-import com.novel.book.app.model.MONET
+import com.novel.book.app.model.miuixMonetSeed
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -153,7 +152,7 @@ class SettingsStore(private val context: Context) {
         return PersistedSettings(
             uiTheme = runCatching { UiTheme.valueOf(p[Keys.theme] ?: "SYSTEM") }.getOrDefault(UiTheme.SYSTEM),
             colorMode = colorMode,
-            monetSeed = (p[Keys.seed] ?: DEFAULT_SEED).takeIf { it in MONET } ?: DEFAULT_SEED,
+            monetSeed = miuixMonetSeed(p[Keys.seed]),
             accentColor = p[Keys.accent] ?: DEFAULT_ACCENT,
             selectedVoice = com.novel.book.app.engine.speech.TtsVoicePolicy.migrate(p[Keys.voice]),
             autoNextChapter = p[Keys.autoNext] ?: true,
@@ -212,7 +211,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.theme] = s.uiTheme.name
             e[Keys.colorMode] = s.colorMode.name
             e[Keys.monet] = true // legacy key; mọi mode hiện tại đều dùng màu động
-            e[Keys.seed] = s.monetSeed.takeIf { it in MONET } ?: DEFAULT_SEED
+            e[Keys.seed] = miuixMonetSeed(s.monetSeed)
             e[Keys.accent] = s.accentColor
             e[Keys.voice] = s.selectedVoice
             e[Keys.autoNext] = s.autoNextChapter

@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.novel.book.app.engine.auth.DriveAuthOutcome
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
+import com.novel.book.app.engine.auth.GoogleAccountHelpers
 import com.novel.book.app.engine.auth.GoogleSignInOutcome
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -52,8 +57,11 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
 
 private enum class DrivePendingAction {
     SYNC,
@@ -88,6 +96,8 @@ internal fun rememberGoogleAccountFlow(
     val latestUi by rememberUpdatedState(ui)
 
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showAccountPicker by remember { mutableStateOf(false) }
+    var visibleAccounts by remember { mutableStateOf(emptyList<String>()) }
     var isBusy by remember { mutableStateOf(false) }
     var pendingDriveActionName by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -253,8 +263,10 @@ internal fun rememberGoogleAccountFlow(
                     }
                 }
             }
-            // Fallback cuối: Trình chọn tài khoản hệ thống nếu chưa cấu hình Client ID
-            else -> launchSystemAccountPicker(alwaysShowPicker = true)
+            else -> {
+                visibleAccounts = GoogleAuthCoordinator.visibleGoogleAccounts(context)
+                showAccountPicker = true
+            }
         }
     }
 
@@ -373,6 +385,42 @@ internal fun rememberGoogleAccountFlow(
                     Text("Đăng xuất")
                 }
             }
+        }
+    }
+
+    ReaderDialog(
+        show = showAccountPicker,
+        title = "Chọn tài khoản Google",
+        onDismissRequest = { showAccountPicker = false },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            visibleAccounts.forEach { email ->
+                ArrowPreference(
+                    title = email,
+                    onClick = {
+                        showAccountPicker = false
+                        val outcome = GoogleAccountHelpers.parsePickedAccountValues(Activity.RESULT_OK, email)
+                        vm.completeGoogleAccountPick(outcome)?.let(latestOnFeedback)
+                    },
+                )
+            }
+            TextButton(
+                text = if (visibleAccounts.isEmpty()) "Chọn tài khoản trên thiết bị" else "Chọn tài khoản khác",
+                onClick = {
+                    showAccountPicker = false
+                    launchSystemAccountPicker(alwaysShowPicker = true)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+            TextButton(
+                text = "Huỷ",
+                onClick = { showAccountPicker = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 

@@ -577,10 +577,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun currentSeedColor(): Color = when (s.colorMode) {
         ColorMode.MIUIX_DEFAULT,
         ColorMode.CUSTOM_SEED,
-        ColorMode.SYSTEM_WALLPAPER -> hex(MONET[s.monetSeed] ?: DEFAULT_ACCENT)
+        ColorMode.SYSTEM_WALLPAPER -> hex(MIUIX_MONET[s.monetSeed] ?: DEFAULT_ACCENT)
         ColorMode.COVER_ART -> hex(
             s.activeStory?.color?.takeIf { it.isNotBlank() }
-                ?: (MONET[s.monetSeed] ?: DEFAULT_ACCENT)
+                ?: (MIUIX_MONET[s.monetSeed] ?: DEFAULT_ACCENT)
         )
     }
 

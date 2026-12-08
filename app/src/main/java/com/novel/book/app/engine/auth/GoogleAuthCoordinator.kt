@@ -778,6 +778,13 @@ object GoogleAuthCoordinator {
         }
     }
 
+    fun visibleGoogleAccounts(context: Context): List<String> = runCatching {
+        AccountManager.get(context).getAccountsByType(GOOGLE_ACCOUNT_TYPE)
+            .map { it.name }
+            .filter(GoogleAccountHelpers::isValidEmailAddress)
+            .distinctBy { it.lowercase() }
+    }.getOrDefault(emptyList())
+
     @Suppress("DEPRECATION")
     fun buildGoogleAccountPickerIntent(
         context: Context,

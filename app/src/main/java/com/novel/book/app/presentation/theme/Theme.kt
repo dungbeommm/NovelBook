@@ -87,22 +87,18 @@ fun ReaderTheme(
         LocalDensity provides scaledDensity,
     ) {
         MiuixTheme(controller = controller) {
-            if (useAmoled) {
-                val colors = MiuixTheme.colorScheme
-                MiuixTheme(
-                    colors = colors.copy(
-                        background = AmoledSurfacePalette.Background,
-                        surface = AmoledSurfacePalette.Surface,
-                        surfaceVariant = AmoledSurfacePalette.SurfaceContainerLow,
-                        surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
-                        surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
-                        surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
-                    ),
-                    content = content,
+            val colors = MiuixTheme.colorScheme
+            val surfaceColors = if (useAmoled) {
+                colors.copy(
+                    background = AmoledSurfacePalette.Background,
+                    surface = AmoledSurfacePalette.Surface,
+                    surfaceVariant = AmoledSurfacePalette.SurfaceContainerLow,
+                    surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
+                    surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
+                    surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
                 )
-            } else {
-                content()
-            }
+            } else colors
+            MiuixTheme(colors = surfaceColors, content = content)
         }
     }
 }

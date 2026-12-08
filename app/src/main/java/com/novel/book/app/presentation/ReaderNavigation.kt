@@ -1,14 +1,13 @@
 package com.novel.book.app.presentation
 
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
@@ -25,11 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -65,8 +65,7 @@ import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.applyReaderBackPose
-import com.novel.book.app.presentation.motion.horizontalPageSwipe
+import com.novel.book.app.presentation.motion.applyMiuixBackSlide
 import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
@@ -77,11 +76,8 @@ import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -142,43 +138,44 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     }
     val predictiveBack = previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
     val backPreview = remember { Animatable(0f) }
-    val backSettle = remember { Animatable(0f) }
     val backScope = rememberCoroutineScope()
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
     var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
     val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var previewFromRight by remember { mutableStateOf(false) }
-    var previewDeltaY by remember { mutableFloatStateOf(0f) }
 
     BackHandler(
         enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
             ui.storyDetail.isOpen || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
-        onBack = vm::goBack,
+        onBack = {
+            if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
+            vm.goBack()
+        },
     )
     PredictiveBackHandler(enabled = predictiveBack) { events ->
         val target = previewTarget ?: return@PredictiveBackHandler
-        var initialTouchY: Float? = null
-        backSettle.snapTo(0f)
         backPreview.snapTo(0f)
         try {
             events.collect { event ->
                 previewLayer = target
-                previewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                val startY = initialTouchY ?: event.touchY.also { initialTouchY = it }
-                previewDeltaY = event.touchY - startY
                 backPreview.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            if (previewLayer == target && backPreview.value > 0f) {
-                if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
-                    backSettle.animateTo(0.25f, tween(90))
-                } else {
-                    backPreview.animateTo(1f, tween(110))
-                }
-                // Keep the outgoing composition hidden until its normal disposal.
-                completedPreview = target
+            if (target == BackPreviewTarget.PLAYER) {
+                reveal.fromDock = reveal.dockBounds != null
+                vm.closePlayer()
+                backPreview.animateTo(0f, tween(140))
                 previewLayer = null
+            } else {
+                if (previewLayer == target && backPreview.value > 0f) {
+                    backPreview.animateTo(1f, tween(110))
+                    completedPreview = target
+                    previewLayer = null
+                }
+                when (target) {
+                    BackPreviewTarget.DETAIL -> vm.closeStoryDetail()
+                    BackPreviewTarget.SEARCH -> vm.goBack()
+                    BackPreviewTarget.PLAYER -> Unit
+                }
             }
-            vm.goBack()
         } catch (cancelled: CancellationException) {
             backScope.launch {
                 backPreview.animateTo(0f, readerTravelSpring)
@@ -192,12 +189,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     }
     fun previewModifier(layer: BackPreviewTarget): Modifier = Modifier.graphicsLayer {
         if (previewLayer == layer) {
-            val fraction = backPreview.value
-            applyReaderBackPose(
-                ui.backPreviewStyle, fraction, previewRtl, previewFromRight, previewDeltaY,
-                settled = backSettle.value,
-                cornerClip = ui.miuixAppearance.cornerClip,
-            )
+            applyMiuixBackSlide(-backPreview.value, previewRtl)
         }
         if (completedPreview == layer) alpha = 0f
     }
@@ -211,8 +203,6 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
                 ReaderTabs(vm, ui, previewModifier(BackPreviewTarget.SEARCH))
             }
         }
-
-        ReaderPlayerLayer(vm, ui, reveal, previewModifier(BackPreviewTarget.PLAYER))
 
         AnimatedVisibility(
             visible = ui.storyDetail.isOpen,
@@ -229,6 +219,17 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
                 StoryDetailScreen(vm, ui)
             }
         }
+
+        ReaderPlayerLayer(
+            vm, ui, reveal, previewModifier(BackPreviewTarget.PLAYER)
+                .readerSwipeBack(
+                    enabled = ui.isPlayerOpen && ui.sheet == null && !ui.pasteOpen && ui.miuixAppearance.swipeBack,
+                    onBack = {
+                        reveal.fromDock = reveal.dockBounds != null
+                        vm.closePlayer()
+                    },
+                ),
+        )
     }
 
     if (ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters")) {
@@ -253,22 +254,32 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val searchDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
-    val density = LocalDensity.current
-    val minSwipe = with(density) { 52.dp.toPx() }
-    val flingSpeed = with(density) { 650.dp.toPx() }
-    var settleRequest by remember { mutableIntStateOf(0) }
-    val gestureScope = rememberCoroutineScope()
-    var dragDeltas by remember { mutableStateOf<Channel<Float>?>(null) }
-    var dragJob by remember { mutableStateOf<Job?>(null) }
+    var settingsSubpage by remember { mutableStateOf(false) }
+    val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
+        ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
+        !(ui.currentTab == Tab.SETTINGS && settingsSubpage)
+    val selectedIndex by rememberUpdatedState(tabIndex)
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(tabIndex, settleRequest) {
-        dragJob?.join()
-        if (tabIndex < 0 || (pager.currentPage == tabIndex && abs(pager.currentPageOffsetFraction) < 0.001f)) {
-            return@LaunchedEffect
+    LaunchedEffect(tabIndex) {
+        if (tabIndex >= 0 && pager.settledPage != tabIndex) {
+            withContext(ReaderGestureDurationScale) {
+                pager.animateScrollToPage(tabIndex, animationSpec = readerTravelSpring)
+            }
         }
-        withContext(ReaderGestureDurationScale) {
-            pager.animateScrollToPage(tabIndex, animationSpec = readerTravelSpring)
-        }
+    }
+
+    LaunchedEffect(pager, swipeEnabled) {
+        if (!swipeEnabled) return@LaunchedEffect
+        var userDrag = false
+        snapshotFlow { Triple(dragging, pager.isScrollInProgress, pager.settledPage) }
+            .collect { (draggingNow, scrolling, page) ->
+                if (draggingNow) userDrag = true
+                if (!draggingNow && !scrolling && userDrag) {
+                    userDrag = false
+                    if (selectedIndex >= 0 && page != selectedIndex) vm.setTab(readerTabs[page])
+                }
+            }
     }
 
     val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
@@ -282,47 +293,8 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
             state = pager,
             modifier = Modifier.fillMaxSize().then(
                 if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
-            ).horizontalPageSwipe(
-                lockCrossAxis = ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS,
-                enabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen && ui.sheet == null &&
-                    !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null,
-                canStart = { delta ->
-                    val next = if (delta * searchDirection < 0f) tabIndex + 1 else tabIndex - 1
-                    dragDeltas == null && dragJob?.isActive != true &&
-                        !pager.isScrollInProgress && next in readerTabs.indices
-                },
-                onDrag = { delta ->
-                    val deltas = dragDeltas ?: Channel<Float>(Channel.UNLIMITED).also { channel ->
-                        dragDeltas = channel
-                        dragJob = gestureScope.launch {
-                            pager.scroll(MutatePriority.UserInput) {
-                                for (drag in channel) {
-                                    val pageSize = pager.layoutInfo.pageSize.toFloat()
-                                    if (pageSize <= 0f) continue
-                                    val position = pager.currentPage + pager.currentPageOffsetFraction
-                                    val lower = (tabIndex - 1).coerceAtLeast(0).toFloat()
-                                    val upper = (tabIndex + 1).coerceAtMost(readerTabs.lastIndex).toFloat()
-                                    val next = (position + drag / pageSize).coerceIn(lower, upper)
-                                    scrollBy((next - position) * pageSize)
-                                }
-                            }
-                        }
-                    }
-                    deltas.trySend(-delta * searchDirection)
-                },
-                onFinish = { distance, velocity ->
-                    dragDeltas?.close()
-                    dragDeltas = null
-                    val threshold = maxOf(minSwipe, pager.layoutInfo.pageSize * 0.23f)
-                    val fling = abs(distance) >= minSwipe / 2 && abs(velocity) >= flingSpeed && distance * velocity > 0f
-                    if (abs(distance) >= threshold || fling) {
-                        val step = if (distance * searchDirection < 0f) 1 else -1
-                        readerTabs.getOrNull(tabIndex + step)?.let(vm::setTab)
-                    }
-                    settleRequest++
-                },
             ),
-            userScrollEnabled = false,
+            userScrollEnabled = swipeEnabled,
             beyondViewportPageCount = 1,
             key = { readerTabs[it].name },
         ) { index ->
@@ -331,7 +303,7 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
                 when (tab) {
                     Tab.HOME -> HomeScreen(vm, ui)
                     Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui)
+                    Tab.SETTINGS -> SettingsScreen(vm, ui, onSubpageChanged = { settingsSubpage = it })
                     Tab.SEARCH -> Unit
                 }
             }

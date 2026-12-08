@@ -65,7 +65,7 @@ import com.novel.book.app.engine.sources.BrowserSession
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.DEFAULT_SEED
-import com.novel.book.app.model.MONET
+import com.novel.book.app.model.MIUIX_MONET
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
@@ -120,7 +120,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
-    private var seedColor by mutableStateOf(hex(MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
+    private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
     private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)
     private var appearance by mutableStateOf(MiuixAppearance())
@@ -137,7 +137,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             loadedSettings?.let { settings ->
                 uiTheme = settings.uiTheme
                 colorMode = settings.colorMode
-                seedColor = hex(MONET[settings.monetSeed] ?: settings.accentColor)
+                seedColor = hex(MIUIX_MONET[settings.monetSeed] ?: settings.accentColor)
                 uiStyle = settings.uiStyle
                 amoledDark = settings.amoledDark
                 appearance = settings.miuixAppearance

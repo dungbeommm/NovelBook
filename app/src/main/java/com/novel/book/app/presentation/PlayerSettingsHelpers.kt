@@ -110,6 +110,9 @@ fun PlayerViewModel.setKaraokeAutoScroll(enabled: Boolean) {
 fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome): String? {
     return when (outcome) {
         is GoogleAccountPickOutcome.Picked -> {
+            if (!currentUi().googleProfile.email.equals(outcome.email, ignoreCase = true)) {
+                GoogleAuthCoordinator.clearSavedOAuthTokens(appCtx())
+            }
             updateUiState { st ->
                 st.copy(
                     googleProfile = GoogleProfile(

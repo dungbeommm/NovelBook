@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -238,13 +239,14 @@ private fun routeTitle(route: String?): String = when (route) {
 }
 
 @Composable
-fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
+fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean) -> Unit = {}) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val styleConfig = LocalUiStyleConfig.current
 
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedId) { onSubpageChanged(selectedId != null) }
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
