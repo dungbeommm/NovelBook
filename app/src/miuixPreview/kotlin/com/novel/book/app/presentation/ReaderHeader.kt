@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -78,6 +81,13 @@ internal fun ReaderTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
 ) {
+    val spacedActions: @Composable RowScope.() -> Unit = {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
+    }
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
@@ -91,7 +101,7 @@ internal fun ReaderTopAppBar(
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = false,
             navigationIcon = navigationIcon,
-            actions = actions,
+            actions = spacedActions,
             bottomContent = bottomContent,
         )
     } else {
@@ -103,7 +113,7 @@ internal fun ReaderTopAppBar(
             defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
-            actions = actions,
+            actions = spacedActions,
             bottomContent = bottomContent,
         )
     }

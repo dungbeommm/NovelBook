@@ -4035,7 +4035,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      *
      * Neu nguon chinh loi, tu dong thu cac nguon du phong (mirrors) cua cung bo truyen.
      */
-    fun playFirstChapter(hit: WebSearchHit) {
+    fun playFirstChapter(hit: WebSearchHit, fromDetailStoryId: String? = null) {
         openFirstChapterJob?.cancel()
         _ui.update { it.copy(webOpeningUrl = hit.url, webError = null) }
         openFirstChapterJob = viewModelScope.launch {
@@ -4076,6 +4076,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
                     )
+                    if (fromDetailStoryId != null) {
+                        if (!s.storyDetail.isOpen || s.storyDetail.story?.id != fromDetailStoryId) {
+                            _ui.update { it.copy(webOpeningUrl = null) }
+                            return@launch
+                        }
+                        closeStoryDetail()
+                    }
                     persistProgress()
                     _ui.update {
                         it.copy(
@@ -4101,11 +4108,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             val failMsg = lastError ?: "Không mở được chương 1 của truyện này."
             _ui.update { cur ->
+                if (fromDetailStoryId != null && (!cur.storyDetail.isOpen || cur.storyDetail.story?.id != fromDetailStoryId)) {
+                    return@update cur.copy(webOpeningUrl = null)
+                }
                 cur.copy(
                     webOpeningUrl = null,
                     webError = failMsg,
                     errorMessage = failMsg,
-                    storyDetail = if (cur.storyDetail.isOpen) {
+                    storyDetail = if (fromDetailStoryId != null && cur.storyDetail.isOpen) {
                         cur.storyDetail.copy(errorMessage = failMsg)
                     } else cur.storyDetail,
                 )

@@ -14,16 +14,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -217,15 +212,13 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
 
         ReaderPlayerLayer(vm, ui, reveal, previewModifier(BackPreviewTarget.PLAYER))
 
-        val detailTopInset = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-            .asPaddingValues().calculateTopPadding()
         AnimatedVisibility(
             visible = ui.storyDetail.isOpen,
             enter = Motion.storyDetailEnter(ui.smoothAnimations, ui.uiStyle),
             exit = Motion.storyDetailExit(ui.smoothAnimations, ui.uiStyle),
         ) {
             Box(Modifier.fillMaxSize().then(previewModifier(BackPreviewTarget.DETAIL))) {
-                StoryDetailScreen(vm, ui, topBarInset = detailTopInset)
+                StoryDetailScreen(vm, ui)
             }
         }
     }

@@ -17,8 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +25,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +74,6 @@ import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
-import com.novel.book.app.presentation.motion.BouncyOverscrollContainer
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
@@ -97,9 +92,10 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
@@ -108,7 +104,6 @@ private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 fun StoryDetailScreen(
     vm: PlayerViewModel,
     ui: UiState,
-    topBarInset: Dp = 0.dp,
 ) {
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
@@ -120,16 +115,7 @@ fun StoryDetailScreen(
     var descExpanded by remember(story.id) { mutableStateOf(false) }
     var selectedTab by remember(story.id) { mutableStateOf(StoryDetailTab.CHAPTERS) }
 
-    val resolvedTopInset = maxOf(
-        topBarInset,
-        WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding(),
-    )
-    val collapseOffset = with(LocalDensity.current) { 110.dp.roundToPx() }
-    val isScrolled by remember(listState, collapseOffset) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= collapseOffset
-        }
-    }
+    val scrollBehavior = MiuixScrollBehavior()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var showMenu by remember(story.id) { mutableStateOf(false) }
 
@@ -175,11 +161,12 @@ fun StoryDetailScreen(
         story.sentenceIndex > 0 ||
         story.currentChapter > 1 ||
         !story.chapterUrl.isNullOrBlank()
-    val isCurrentlyPlayingThis = ui.activeStory?.id == story.id
-    val activeChapterNum = if (isCurrentlyPlayingThis) ui.chapterNumber else story.currentChapter
+    val isActiveStory = ui.activeStory?.let { vm.isSameStory(it, story) } == true
+    val activeChapterNum = if (isActiveStory) ui.chapterNumber else story.currentChapter
+    val playerHasChapter = ui.sentences.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
     val playLabel = when {
-        isCurrentlyPlayingThis && ui.sentences.isNotEmpty() -> "Mở trình phát"
+        isActiveStory && playerHasChapter -> "Mở trình phát"
         hasListeningProgress -> "Nghe tiếp"
         else -> "Nghe từ đầu"
     }
@@ -223,7 +210,59 @@ fun StoryDetailScreen(
     }
 
     ReaderPageBackdrop { backdropModifier ->
-        BouncyOverscrollContainer(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = cs.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Chi tiết truyện",
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        ReaderGlassHeaderButton(onClick = {
+                            haptics.back()
+                            vm.closeStoryDetail()
+                        }) {
+                            Icon(ReaderIcons.Back, "Quay lại", tint = cs.onSurface)
+                        }
+                    },
+                    actions = {
+                        val menu = buildList {
+                            if (story.sourceType == StorySourceType.ONLINE) {
+                                add(ReaderMenuAction(
+                                    if (detail.refreshingChapters) "Đang cập nhật chương…" else "Cập nhật chương mới",
+                                    ReaderIcons.Refresh,
+                                ) {
+                                    if (!detail.refreshingChapters) {
+                                        haptics.tick()
+                                        vm.refreshStoryDetail()
+                                    }
+                                })
+                                if (detail.storyUrl.isNotBlank()) {
+                                    add(ReaderMenuAction("Mở trang nguồn", ReaderIcons.HtmlViewer) {
+                                        openInBrowser(detail.storyUrl)
+                                    })
+                                }
+                            }
+                            val copyTarget = detail.readingChapterUrl.ifBlank { detail.storyUrl }
+                            if (copyTarget.isNotBlank()) {
+                                add(ReaderMenuAction("Sao chép liên kết", ReaderIcons.Link) {
+                                    copyUrlToClipboard(copyTarget, "liên kết")
+                                })
+                            }
+                        }
+                        if (menu.isNotEmpty()) {
+                            ReaderOverflowMenu(
+                                description = "Tùy chọn truyện",
+                                show = showMenu,
+                                onShowChange = { showMenu = it },
+                                actions = menu,
+                            )
+                        }
+                    },
+                )
+            },
+        ) { padding ->
             ReaderGlassScene(
                 modifier = Modifier.fillMaxSize().then(backdropModifier),
                 background = {
@@ -238,9 +277,12 @@ fun StoryDetailScreen(
             ) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().imePadding(),
+                    modifier = Modifier.fillMaxSize()
+                        .consumeWindowInsets(padding)
+                        .imePadding()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(
-                        top = resolvedTopInset + TopAppBarDefaults.SmallTopAppBarCenterHeight + 12.dp,
+                        top = padding.calculateTopPadding() + 8.dp,
                         bottom = 28.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -708,53 +750,6 @@ fun StoryDetailScreen(
                     }
                 }
             }
-
-            ReaderTopAppBar(
-                title = if (isScrolled) story.title.ifBlank { "Chi tiết truyện" } else "Chi tiết truyện",
-                expandable = false,
-                navigationIcon = {
-                    ReaderGlassHeaderButton(onClick = {
-                        haptics.back()
-                        vm.closeStoryDetail()
-                    }) {
-                        Icon(ReaderIcons.Back, "Quay lại", tint = cs.onSurface)
-                    }
-                },
-                actions = {
-                    val menu = buildList {
-                        if (story.sourceType == StorySourceType.ONLINE) {
-                            add(ReaderMenuAction(
-                                if (detail.refreshingChapters) "Đang cập nhật chương…" else "Cập nhật chương mới",
-                                ReaderIcons.Refresh,
-                            ) {
-                                if (!detail.refreshingChapters) {
-                                    haptics.tick()
-                                    vm.refreshStoryDetail()
-                                }
-                            })
-                            if (detail.storyUrl.isNotBlank()) {
-                                add(ReaderMenuAction("Mở trang nguồn", ReaderIcons.HtmlViewer) {
-                                    openInBrowser(detail.storyUrl)
-                                })
-                            }
-                        }
-                        val copyTarget = detail.readingChapterUrl.ifBlank { detail.storyUrl }
-                        if (copyTarget.isNotBlank()) {
-                            add(ReaderMenuAction("Sao chép liên kết", ReaderIcons.Link) {
-                                copyUrlToClipboard(copyTarget, "liên kết")
-                            })
-                        }
-                    }
-                    if (menu.isNotEmpty()) {
-                        ReaderOverflowMenu(
-                            description = "Tùy chọn truyện",
-                            show = showMenu,
-                            onShowChange = { showMenu = it },
-                            actions = menu,
-                        )
-                    }
-                },
-            )
         }
     }
 }
