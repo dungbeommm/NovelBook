@@ -780,6 +780,8 @@ private fun InteractiveArtworkStage(
     }
 }
 
+private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
+
 @Composable
 private fun VinylProgressRing(
     vm: PlayerViewModel,
