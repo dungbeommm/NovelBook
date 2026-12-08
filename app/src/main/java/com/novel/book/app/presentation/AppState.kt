@@ -99,6 +99,8 @@ data class PlaybackProgressState(
     val progress: Float = 0f,
 )
 
+internal const val SETTINGS_HOME_ROUTE = "settings_home"
+
 @Immutable
 data class UiState(
     val currentTab: Tab = Tab.HOME,

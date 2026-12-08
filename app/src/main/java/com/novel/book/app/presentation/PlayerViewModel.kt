@@ -646,7 +646,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- navigation ----------
     fun setTab(tab: Tab) = _ui.update {
-        it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))
+        when {
+            tab == it.currentTab && tab == Tab.SETTINGS -> it.copy(pendingSettingsRoute = SETTINGS_HOME_ROUTE)
+            tab == it.currentTab -> it
+            else -> it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))
+        }
     }
 
     fun setLibFilter(f: String) = _ui.update { it.copy(libFilter = f) }

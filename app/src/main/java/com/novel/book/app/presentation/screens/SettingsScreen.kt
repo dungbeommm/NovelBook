@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +68,7 @@ import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -263,24 +263,29 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     val haptics = rememberHaptics()
     val styleConfig = LocalUiStyleConfig.current
 
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
     var profilePopupOpen by remember { mutableStateOf(false) }
     var rootResetStatus by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(ui.pendingSettingsRoute) {
+    val settingsSelected = ui.currentTab == Tab.SETTINGS
+    LaunchedEffect(settingsSelected, ui.pendingSettingsRoute) {
         val pending = ui.pendingSettingsRoute
-        if (!pending.isNullOrBlank()) {
-            selectedId = pending
+        if (!settingsSelected) {
+            selectedId = null
+            pronMenuOpen = false
+            profilePopupOpen = false
+        } else if (!pending.isNullOrBlank()) {
+            selectedId = pending.takeUnless { it == SETTINGS_HOME_ROUTE }
             vm.consumePendingSettingsRoute()
         }
     }
 
     val pageStateHolder = rememberSaveableStateHolder()
     val pageTransition = updateTransition(targetState = selectedId, label = "settingsPage")
-    val navigationActive = ui.currentTab == Tab.SETTINGS &&
+    val navigationActive = settingsSelected &&
         !ui.isPlayerOpen && ui.sheet == null && !ui.pasteOpen
 
     val navigateTo: (String) -> Unit = { nextId ->

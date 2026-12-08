@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -13,9 +15,10 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,14 +29,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
+import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteSheetModal
@@ -46,25 +62,30 @@ import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
+import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
+
+private val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
 
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 internal class PlayerRevealState {
-    var dockTop by mutableFloatStateOf(Float.NaN)
-    var rootTop by mutableFloatStateOf(0f)
+    var dockBounds by mutableStateOf<Rect?>(null)
+    var dockCover by mutableStateOf<Rect?>(null)
     var dragDistance by mutableFloatStateOf(0f)
     var dragging by mutableStateOf(false)
+    var draggingClosed by mutableStateOf(false)
     var fromDock by mutableStateOf(false)
 }
 
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel) {
     val ui by vm.contentUi.collectAsStateSafe()
-    val tabs = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     val reveal = remember { PlayerRevealState() }
     LaunchedEffect(ui.errorMessage) {
@@ -86,14 +107,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     ) {
         ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                tabs.SaveableStateProvider(ui.currentTab.name) {
-                    when (ui.currentTab) {
-                        Tab.HOME -> HomeScreen(vm, ui)
-                        Tab.LIBRARY -> LibraryScreen(vm, ui)
-                        Tab.SEARCH -> SearchScreen(vm, ui, onBack = vm::goBack)
-                        Tab.SETTINGS -> SettingsScreen(vm, ui)
-                    }
-                }
+                ReaderTabs(vm, ui)
             }
         }
 
@@ -124,17 +138,106 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 }
 
 @Composable
+private fun ReaderTabs(vm: PlayerViewModel, ui: UiState) {
+    val holder = rememberSaveableStateHolder()
+    val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
+    val searchOpen = ui.currentTab == Tab.SEARCH
+    var movingToTab by remember { mutableStateOf<Tab?>(null) }
+
+    LaunchedEffect(ui.currentTab, ui.smoothAnimations) {
+        val index = readerTabs.indexOf(ui.currentTab)
+        if (index < 0 || (pager.settledPage == index && !pager.isScrollInProgress)) return@LaunchedEffect
+        movingToTab = ui.currentTab
+        try {
+            if (ui.smoothAnimations) {
+                pager.animateScrollToPage(index, animationSpec = spring(dampingRatio = 0.90f, stiffness = 460f))
+            } else {
+                pager.scrollToPage(index)
+            }
+        } finally {
+            movingToTab = null
+        }
+    }
+    LaunchedEffect(pager, searchOpen) {
+        if (searchOpen) return@LaunchedEffect
+        snapshotFlow { pager.settledPage }.drop(1).collect { index ->
+            if (movingToTab == null) {
+                val tab = readerTabs[index]
+                if (vm.currentUi().currentTab != tab) vm.setTab(tab)
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize().then(
+                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+            ),
+            userScrollEnabled = !searchOpen && !ui.isPlayerOpen &&
+                ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null,
+            beyondViewportPageCount = 1,
+            key = { readerTabs[it].name },
+        ) { index ->
+            val tab = readerTabs[index]
+            holder.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    Tab.HOME -> HomeScreen(vm, ui)
+                    Tab.LIBRARY -> LibraryScreen(vm, ui)
+                    Tab.SETTINGS -> SettingsScreen(vm, ui)
+                    Tab.SEARCH -> Unit
+                }
+            }
+        }
+        if (searchOpen) {
+            holder.SaveableStateProvider(Tab.SEARCH.name) {
+                SearchScreen(vm, ui, onBack = vm::goBack)
+            }
+        }
+    }
+}
+
+internal fun LayoutCoordinates.readerBounds(): Rect {
+    val origin = positionInRoot()
+    return Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
+}
+
+private fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Rect(
+    from.left + (to.left - from.left) * fraction,
+    from.top + (to.top - from.top) * fraction,
+    from.right + (to.right - from.right) * fraction,
+    from.bottom + (to.bottom - from.bottom) * fraction,
+)
+
+private class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
+}
+
+@Composable
 private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRevealState) {
-    val open = ui.isPlayerOpen && ui.activeStory != null
-    var heightPx by remember { mutableFloatStateOf(0f) }
-    val dockDistance = (reveal.dockTop - reveal.rootTop)
-        .takeIf { reveal.fromDock && it.isFinite() && it > 0f } ?: heightPx
-    val travel = dockDistance.coerceAtLeast(1f)
+    val story = ui.activeStory
+    val open = ui.isPlayerOpen && story != null
+    val density = LocalDensity.current
+    var viewport by remember { mutableStateOf<Rect?>(null) }
+    var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
+    val host = viewport
+    val dock = reveal.dockBounds
+    val frame = if (host != null && dock != null && reveal.fromDock) {
+        Rect(dock.left - host.left, dock.top - host.top, dock.right - host.left, dock.bottom - host.top)
+            .takeIf { it.width > 0f && it.height > 0f && it.top > 0f && it.top < host.height }
+    } else null
+    val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
     val dragging = reveal.dragging && ui.smoothAnimations
-    val dragFraction = if (dragging) (reveal.dragDistance / travel).coerceIn(0f, 1f) else 0f
+    val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
+    val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount
     val fraction by animateFloatAsState(
-        targetValue = if (open) 1f else dragFraction,
-        animationSpec = if (dragging || !ui.smoothAnimations) snap() else spring(0.92f, 400f),
+        targetValue = when {
+            dragging -> dragFraction
+            open -> 1f
+            else -> 0f
+        },
+        animationSpec = if (dragging || !ui.smoothAnimations) snap() else spring(0.90f, 380f),
         label = "playerReveal",
     )
     val progress = if (dragging) dragFraction else fraction.coerceIn(0f, 1f)
@@ -142,27 +245,55 @@ private fun ReaderPlayerLayer(vm: PlayerViewModel, ui: UiState, reveal: PlayerRe
         if (!open && !dragging && progress == 0f) reveal.fromDock = false
     }
 
-    Box(
-        Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
-            heightPx = coordinates.size.height.toFloat()
-            reveal.rootTop = coordinates.positionInRoot().y
-        },
-    ) {
-        if (open || progress > 0f) {
-            if (reveal.fromDock && progress < 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = progress * 0.16f)))
+    Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
+        if ((open || progress > 0f) && story != null) {
+            val morphing = frame != null && host != null && progress < 1f
+            val panelModifier = if (morphing && frame != null && host != null) {
+                val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), progress)
+                val corner = with(density) { 26.dp.toPx() } * (1f - progress)
+                Modifier.graphicsLayer {
+                    shape = PlayerPanelShape(bounds, corner)
+                    clip = true
+                }
+            } else {
+                Modifier.graphicsLayer { translationY = (1f - progress) * travel }
             }
+
+            val miniCover = reveal.dockCover?.takeIf { dock != null && dock.contains(it.center) }
+            val hero = if (morphing && miniCover != null && host != null) {
+                val destination = fullCover ?: miniCover
+                val rect = interpolateBounds(miniCover, destination, progress)
+                Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
+            } else null
+            val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
+            val fullCoverAlpha = if (hero != null) ((progress - 0.76f) / 0.24f).coerceIn(0f, 1f) else 1f
+
             Box(
                 Modifier.fillMaxSize()
                     .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-                    .graphicsLayer {
-                        translationY = (1f - progress) * travel
-                        val corner = (26 * (1f - progress)).dp
-                        shape = RoundedCornerShape(topStart = corner, topEnd = corner)
-                        clip = true
-                    },
+                    .then(panelModifier)
+                    .background(rememberPlayerBackdrop(story)),
             ) {
-                PlayerScreen(vm, ui)
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
+                    PlayerScreen(
+                        vm,
+                        ui,
+                        Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
+                            .graphicsLayer { alpha = fullCoverAlpha },
+                    )
+                }
+                if (hero != null) {
+                    val corner = (6f + 16f * progress).dp
+                    CoverArt(
+                        story,
+                        modifier = Modifier
+                            .offset { IntOffset(hero.left.roundToInt(), hero.top.roundToInt()) }
+                            .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() })
+                            .graphicsLayer { alpha = 1f - fullCoverAlpha },
+                        corner = corner,
+                        sizeHintPx = 640,
+                    )
+                }
             }
         }
     }

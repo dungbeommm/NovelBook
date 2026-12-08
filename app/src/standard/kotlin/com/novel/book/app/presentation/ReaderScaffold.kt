@@ -50,7 +50,7 @@ internal fun ReaderScaffold(
                                 selected = ui.currentTab == tab,
                                 icon = item.icon,
                                 label = item.label,
-                                onClick = { if (tab != ui.currentTab) vm.setTab(tab) },
+                                onClick = { vm.setTab(tab) },
                             )
                         }
                     }

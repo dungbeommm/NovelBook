@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -46,6 +45,7 @@ import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.readerBounds
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -121,6 +121,7 @@ fun NbFloatingDock(
 @Composable
 private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit) {
     val colors = MiuixTheme.colorScheme
+    val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val canGoBack = ui.playback.hasPrevious
@@ -164,7 +165,12 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(story, modifier = Modifier.size(36.dp), corner = 6.dp, sizeHintPx = 128)
+            CoverArt(
+                story,
+                modifier = Modifier.size(36.dp).onGloballyPositioned { reveal?.dockCover = it.readerBounds() },
+                corner = 6.dp,
+                sizeHintPx = 128,
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     story.title,
@@ -215,7 +221,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
         (ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null)
     var distance by remember { mutableFloatStateOf(0f) }
     return onGloballyPositioned { coordinates ->
-        reveal?.dockTop = coordinates.positionInRoot().y
+        reveal?.dockBounds = coordinates.readerBounds()
     }.draggable(
         state = rememberDraggableState { delta ->
             distance = (distance - delta).coerceAtLeast(0f)
@@ -228,6 +234,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
             if (canPreview && reveal != null) {
                 reveal.fromDock = true
                 reveal.dragDistance = 0f
+                reveal.draggingClosed = false
                 reveal.dragging = true
             }
         },

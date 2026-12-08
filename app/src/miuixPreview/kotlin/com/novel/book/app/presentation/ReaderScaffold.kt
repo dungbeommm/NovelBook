@@ -76,7 +76,7 @@ internal fun ReaderScaffold(
                     selectedIndex = readerNavigationItems.indexOfFirst { it.first == navTab }.coerceAtLeast(0),
                     onSelect = { index ->
                         val tab = readerNavigationItems[index].first
-                        if (tab != ui.currentTab) vm.setTab(tab)
+                        vm.setTab(tab)
                     },
                     backdrop = if (glass) backdrop else null,
                     defaultWindowInsetsPadding = false,

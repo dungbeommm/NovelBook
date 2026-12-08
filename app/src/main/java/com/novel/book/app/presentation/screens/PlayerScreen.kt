@@ -97,6 +97,7 @@ import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
+import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
@@ -142,12 +143,11 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
 }
 
 @Composable
-fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
-    val story = ui.activeStory ?: return
+internal fun rememberPlayerBackdrop(story: Story): Brush {
     val colors = MiuixTheme.colorScheme
     val dark = LocalUiStyleConfig.current.isDark
     val seed = rememberCoverSeedColor(story.coverUrl, colors.primary)
-    val backdrop = remember(colors.surface, colors.primaryContainer, seed, dark) {
+    return remember(colors.surface, colors.primaryContainer, seed, dark) {
         Brush.verticalGradient(
             listOf(
                 lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
@@ -156,11 +156,15 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
             ),
         )
     }
+}
 
+@Composable
+internal fun PlayerScreen(vm: PlayerViewModel, ui: UiState, dockArtwork: Modifier = Modifier) {
+    val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
 
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(backdrop)
+        Modifier.fillMaxSize()
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -178,13 +182,13 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight())
+                    PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight(), dockArtwork)
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         ImmersivePlayerControls(vm, ui, lyrics, compact = true)
                     }
                 }
             } else {
-                PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth())
+                PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(), dockArtwork)
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
         }
@@ -199,9 +203,10 @@ private fun PlayerModeTransition(
     story: Story,
     lyrics: Boolean,
     modifier: Modifier,
+    dockArtwork: Modifier,
 ) {
     if (!ui.smoothAnimations) {
-        PlayerModeContent(vm, ui, story, lyrics, modifier)
+        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork)
         return
     }
 
@@ -225,7 +230,7 @@ private fun PlayerModeTransition(
                     animatedVisibilityScope = visibility,
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 )
-                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork, title)
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title)
             }
         }
     }
@@ -241,17 +246,31 @@ private fun PlayerModeContent(
     sharedArtwork: Modifier = Modifier,
     sharedTitle: Modifier = Modifier,
 ) {
+    val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     var dragDistance by remember { mutableFloatStateOf(0f) }
     Column(modifier) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .draggable(
-                    state = rememberDraggableState { dragDistance += it },
+                    state = rememberDraggableState { delta ->
+                        dragDistance = (dragDistance + delta).coerceAtLeast(0f)
+                        if (reveal?.draggingClosed == true) reveal.dragDistance = dragDistance
+                    },
                     orientation = Orientation.Vertical,
-                    onDragStarted = { dragDistance = 0f },
+                    enabled = ui.isPlayerOpen,
+                    onDragStarted = {
+                        dragDistance = 0f
+                        if (ui.smoothAnimations && reveal != null && reveal.dockBounds != null) {
+                            reveal.fromDock = true
+                            reveal.dragDistance = 0f
+                            reveal.draggingClosed = true
+                            reveal.dragging = true
+                        }
+                    },
                     onDragStopped = {
                         if (dragDistance > threshold) vm.closePlayer()
+                        reveal?.dragging = false
                         dragDistance = 0f
                     },
                 )
