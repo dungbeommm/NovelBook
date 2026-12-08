@@ -5,28 +5,35 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +43,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,12 +62,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -70,7 +76,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +90,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -106,7 +115,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
@@ -146,39 +154,6 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
-    val compactCover = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
-    val body: @Composable (Modifier) -> Unit = { modifier ->
-        if (lyrics) {
-            KaraokeLyricsList(
-                vm = vm,
-                ui = ui,
-                modifier = modifier,
-                contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp),
-                onActiveLineClick = vm::togglePlay,
-            )
-        } else {
-            Column(
-                modifier,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val artSize = minOf(
-                        maxWidth * (if (compactCover) 0.70f else 0.94f),
-                        maxHeight,
-                        if (compactCover) 280.dp else 440.dp,
-                    )
-                    if (artSize > 0.dp) InteractiveArtworkStage(vm, story, ui, artSize)
-                }
-                PlayerTitle(
-                    vm = vm,
-                    ui = ui,
-                    story = story,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
-            }
-        }
-    }
 
     BoxWithConstraints(
         Modifier.fillMaxSize().background(backdrop)
@@ -191,7 +166,6 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
                 .fillMaxSize().padding(horizontal = 24.dp),
         ) {
-            ImmersivePlayerHeader(vm, ui, story, showCover = lyrics)
             PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
 
             if (wide) {
@@ -200,52 +174,151 @@ fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    body(Modifier.weight(1f).fillMaxHeight())
+                    PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight())
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         ImmersivePlayerControls(vm, ui, lyrics, compact = true)
                     }
                 }
             } else {
-                body(Modifier.weight(1f).fillMaxWidth())
+                PlayerModeTransition(vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth())
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
         }
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun ImmersivePlayerHeader(vm: PlayerViewModel, ui: UiState, story: Story, showCover: Boolean) {
+private fun PlayerModeTransition(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    lyrics: Boolean,
+    modifier: Modifier,
+) {
+    if (!ui.smoothAnimations) {
+        PlayerModeContent(vm, ui, story, lyrics, modifier)
+        return
+    }
+
+    SharedTransitionLayout(modifier) {
+        val sharedScope = this
+        AnimatedContent(
+            targetState = lyrics,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(230, delayMillis = 40)) togetherWith fadeOut(tween(150)) },
+            label = "playerCoverAndLyrics",
+        ) { showLyrics ->
+            val visibility = this
+            with(sharedScope) {
+                val artwork = Modifier.sharedBounds(
+                    rememberSharedContentState("player-cover-${story.id}"),
+                    animatedVisibilityScope = visibility,
+                    zIndexInOverlay = 1f,
+                )
+                val title = Modifier.sharedBounds(
+                    rememberSharedContentState("player-title-${story.id}"),
+                    animatedVisibilityScope = visibility,
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                )
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork, title)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerModeContent(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    lyrics: Boolean,
+    modifier: Modifier,
+    sharedArtwork: Modifier = Modifier,
+    sharedTitle: Modifier = Modifier,
+) {
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     var dragDistance by remember { mutableFloatStateOf(0f) }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .draggable(
-                state = rememberDraggableState { dragDistance += it },
-                orientation = Orientation.Vertical,
-                onDragStarted = { dragDistance = 0f },
-                onDragStopped = {
-                    if (dragDistance > threshold) vm.closePlayer()
-                    dragDistance = 0f
-                },
-            )
-            .padding(top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (showCover) {
-            CoverArt(
-                story,
-                modifier = Modifier.size(60.dp).clip(nbControlShape(14.dp))
-                    .clickable { vm.openStoryDetail(story) },
-                corner = 14.dp,
-                sizeHintPx = 192,
-            )
-            PlayerTitle(vm, ui, story, Modifier.weight(1f))
-        } else {
-            Spacer(Modifier.weight(1f))
+    Column(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .draggable(
+                    state = rememberDraggableState { dragDistance += it },
+                    orientation = Orientation.Vertical,
+                    onDragStarted = { dragDistance = 0f },
+                    onDragStopped = {
+                        if (dragDistance > threshold) vm.closePlayer()
+                        dragDistance = 0f
+                    },
+                )
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (lyrics) {
+                CoverArt(
+                    story,
+                    modifier = Modifier.size(56.dp).then(sharedArtwork).clip(nbControlShape(12.dp))
+                        .clickable { vm.openStoryDetail(story) },
+                    corner = 12.dp,
+                    sizeHintPx = 640,
+                )
+                PlayerTitle(vm, ui, story, Modifier.weight(1f).then(sharedTitle))
+            }
+            Box(
+                modifier = if (lyrics) Modifier else Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                MiuixIconButton(onClick = vm::closePlayer, modifier = Modifier.size(44.dp)) {
+                    MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
+                }
+            }
         }
-        MiuixIconButton(onClick = vm::closePlayer, modifier = Modifier.size(44.dp)) {
-            MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
+
+        if (lyrics) {
+            KaraokeLyricsList(
+                vm = vm,
+                ui = ui,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                onActiveLineClick = vm::togglePlay,
+            )
+        } else {
+            val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val compact = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
+            BoxWithConstraints(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val artWidth = minOf(
+                    maxWidth * if (compact) 0.72f else 0.92f,
+                    maxHeight * if (vinyl) 1f else 0.74f,
+                    if (vinyl) 390.dp else 320.dp,
+                )
+                if (artWidth > 0.dp) {
+                    if (vinyl) {
+                        VinylDiscArtwork(
+                            story = story,
+                            isRotating = ui.isPlaying && ui.smoothAnimations,
+                            sharedArtwork = sharedArtwork,
+                            modifier = Modifier.size(artWidth).clickable(onClick = vm::togglePlay),
+                        )
+                    } else {
+                        val shape = nbControlShape(24.dp)
+                        CoverArt(
+                            story,
+                            modifier = Modifier.size(artWidth, artWidth / 0.74f).then(sharedArtwork)
+                                .shadow(12.dp, shape).clip(shape).clickable(onClick = vm::togglePlay),
+                            corner = 24.dp,
+                            sizeHintPx = 640,
+                        )
+                    }
+                }
+            }
+            PlayerTitle(
+                vm, ui, story,
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).then(sharedTitle),
+            )
         }
     }
 }
@@ -285,7 +358,7 @@ private fun ImmersivePlayerControls(vm: PlayerViewModel, ui: UiState, lyrics: Bo
     ) {
         MiuixIconButton(onClick = vm::toggleKaraoke) {
             MiuixIcon(
-                ReaderIcons.Notes,
+                if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
                 if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
                 tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
             )
@@ -309,15 +382,13 @@ private fun ImmersivePlayerControls(vm: PlayerViewModel, ui: UiState, lyrics: Bo
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerAction(ReaderIcons.Refresh, "Lặp chương", active = ui.loop, onClick = vm::toggleLoop)
-        PlayerAction(ReaderIcons.SpeedConversion, "Tốc độ đọc", active = abs(ui.speed - 1f) > 0.02f) {
+        PlayerLoopButton(ui.loop, vm::toggleLoop)
+        PlayerAction(ReaderIcons.SpeedConversion, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
-        PlayerAction(ReaderIcons.Tune, "Âm thanh và lời truyện") { vm.openSheet("audio") }
+        PlayerAction(ReaderIcons.Sleep, "Hẹn giờ ngủ", active = sleepActive) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
-        PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát", active = sleepActive) {
-            vm.openSheet("player_options")
-        }
+        PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
     }
 }
 
@@ -356,7 +427,11 @@ private fun KaraokeLyricsList(
             else -> listOf(ui.chapterLoadError ?: "Không có nội dung chương")
         }
     }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (ui.karaokeAutoScroll) {
+            (ui.activeSentenceIndex - 1).coerceIn(0, lines.lastIndex)
+        } else 0,
+    )
 
     LaunchedEffect(ui.activeSentenceIndex, ui.isPlaying, ui.karaokeAutoScroll) {
         if (!ui.karaokeAutoScroll || !ui.isPlaying) return@LaunchedEffect
@@ -492,154 +567,52 @@ private fun rememberVinylRotationAngle(
     return rotation.asState()
 }
 
-@Composable
-private fun InteractiveArtworkStage(
-    vm: PlayerViewModel,
-    story: Story,
-    ui: UiState,
-    artSize: Dp,
-) {
-    Card(
-        modifier = Modifier.size(artSize),
-        insideMargin = PaddingValues(0.dp),
-        onClick = vm::togglePlay,
-    ) {
-        if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
-            VinylDiscArtwork(
-                vm = vm,
-                story = story,
-                modifier = Modifier.fillMaxSize(),
-                isPlaying = ui.isPlaying,
-            )
-        } else {
-            CoverArt(story, modifier = Modifier.fillMaxSize(), corner = 0.dp, sizeHintPx = 640)
-        }
-    }
-}
-
 private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
 
 @Composable
-private fun VinylProgressRing(
-    vm: PlayerViewModel,
-    trackColor: Color,
-    progressColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val liveProgress by vm.progressUi.collectAsStateSafe()
-    val density = LocalDensity.current
-    val strokePx = remember(density) { with(density) { 4.dp.toPx() } }
-    val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
-
-    Canvas(modifier) {
-        val inset = strokePx / 2f
-        val arcSize = size.copy(width = size.width - strokePx, height = size.height - strokePx)
-        drawArc(
-            color = trackColor,
-            startAngle = -90f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = stroke,
-        )
-        val p = liveProgress.progress.coerceIn(0f, 1f)
-        if (p > 0f) {
-            drawArc(
-                color = progressColor,
-                startAngle = -90f,
-                sweepAngle = 360f * p,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = stroke,
-            )
-        }
-    }
-}
-
-@Composable
 private fun VinylDiscArtwork(
-    vm: PlayerViewModel,
     story: Story,
-    isPlaying: Boolean,
+    isRotating: Boolean,
+    sharedArtwork: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val angleState = rememberVinylRotationAngle(isPlaying = isPlaying, cycleDurationMs = 12_000)
-    val density = LocalDensity.current
-    val grooveStroke = remember(density) { Stroke(width = with(density) { 1.2.dp.toPx() }) }
-    val accentGrooveStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
-
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        // Outer circular progress track around the vinyl disc
-        VinylProgressRing(
-            vm = vm,
-            trackColor = cs.surfaceVariant.copy(alpha = 0.65f),
-            progressColor = cs.primary,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        // Spinning dark vinyl platter + grooves + circular center cover art + spindle hole
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.92f)
-                .graphicsLayer { rotationZ = angleState.value }
-                .clip(CircleShape)
-                .background(Color(0xFF141418)),
-            contentAlignment = Alignment.Center,
+    val colors = MiuixTheme.colorScheme
+    val angle = rememberVinylRotationAngle(isRotating)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .shadow(14.dp, CircleShape)
+                .background(Color(0xFF151519), CircleShape),
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val radius = size.minDimension / 2f
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val grooveColor = Color.White.copy(alpha = 0.08f)
-                VINYL_GROOVE_FACTORS.forEach { factor ->
-                    drawCircle(
-                        color = grooveColor,
-                        radius = radius * factor,
-                        center = center,
-                        style = grooveStroke,
-                    )
-                }
-                drawCircle(
-                    color = cs.primary.copy(alpha = 0.28f),
-                    radius = radius * 0.69f,
-                    center = center,
-                    style = accentGrooveStroke,
-                )
+            val radius = size.minDimension / 2f
+            val groove = Stroke(width = 1.dp.toPx())
+            VINYL_GROOVE_FACTORS.forEach { factor ->
+                drawCircle(Color.White.copy(alpha = 0.09f), radius = radius * factor, style = groove)
             }
-
-            CoverArt(
-                colorHex = story.color,
-                imageUrl = story.coverUrl,
-                modifier = Modifier.fillMaxSize(0.66f),
-                corner = 200.dp,
-                label = null,
-                sizeHintPx = 600,
-                fallbackKey = story.id,
-                shape = CircleShape,
-            )
-
-            // Vinyl center spindle ring & hole
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF1C1C22).copy(alpha = 0.92f))
-                    .border(2.dp, cs.surface.copy(alpha = 0.85f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(cs.surface),
-                )
-            }
+            drawCircle(colors.primary.copy(alpha = 0.24f), radius = radius * 0.69f, style = groove)
         }
+
+        CoverArt(
+            colorHex = story.color,
+            imageUrl = story.coverUrl,
+            modifier = Modifier.fillMaxSize(0.67f).then(sharedArtwork)
+                .graphicsLayer {
+                    rotationZ = angle.value
+                    shape = CircleShape
+                    clip = true
+                },
+            corner = 200.dp,
+            label = null,
+            sizeHintPx = 640,
+            fallbackKey = story.id,
+            shape = CircleShape,
+        )
+        Box(
+            Modifier.size(14.dp)
+                .background(colors.surface, CircleShape)
+                .padding(3.dp)
+                .background(Color(0xFF151519), CircleShape),
+        )
     }
 }
 
@@ -811,6 +784,19 @@ private fun HyperProgressBar(
 }
 
 @Composable
+private fun PlayerLoopButton(loop: Boolean, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    MiuixIconButton(onClick = onClick) {
+        MiuixIcon(
+            painterResource(if (loop) R.drawable.melox_player_repeat_one else R.drawable.melox_player_repeat_all),
+            if (loop) "Tắt lặp chương" else "Lặp chương",
+            modifier = Modifier.size(23.dp),
+            tint = if (loop) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+        )
+    }
+}
+
+@Composable
 private fun PlayerTransportRow(
     vm: PlayerViewModel,
     ui: UiState,
@@ -823,18 +809,12 @@ private fun PlayerTransportRow(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiuixIconButton(onClick = vm::prevChapter, enabled = ui.playback.hasPrevious, modifier = Modifier.size(54.dp)) {
-            MiuixIcon(
-                ReaderIcons.PreviousPlayback,
-                "Chương trước",
-                tint = if (ui.playback.hasPrevious) colors.onSurface else colors.disabledOnSurface,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        MiuixIconButton(onClick = vm::togglePlay, modifier = Modifier.size(if (compact) 60.dp else 76.dp)) {
+        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, vm::prevChapter)
+
+        TransportButton(if (compact) 60.dp else 76.dp, ui.smoothAnimations, onClick = vm::togglePlay) {
             if (ui.isBuffering) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(28.dp),
                     strokeWidth = 2.dp,
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = colors.onSurface),
                 )
@@ -845,21 +825,71 @@ private fun PlayerTransportRow(
                     label = "playerPlayPause",
                 ) { playing ->
                     MiuixIcon(
-                        if (playing) ReaderIcons.Pause else ReaderIcons.Play,
+                        painterResource(if (playing) R.drawable.melox_player_pause else R.drawable.melox_player_play),
                         if (playing) "Tạm dừng" else "Phát",
                         tint = colors.onSurface,
-                        modifier = Modifier.size(if (compact) 36.dp else 44.dp),
+                        modifier = Modifier.size(if (compact) 32.dp else 40.dp),
                     )
                 }
             }
         }
-        MiuixIconButton(onClick = vm::nextChapter, enabled = ui.playback.hasNext, modifier = Modifier.size(54.dp)) {
+
+        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, vm::nextChapter)
+    }
+}
+
+@Composable
+private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val bar = if (previous) R.drawable.melox_player_previous_bar else R.drawable.melox_player_next_bar
+    val triangle = if (previous) R.drawable.melox_player_previous_triangle else R.drawable.melox_player_next_triangle
+    val tint = if (enabled) colors.onSurface else colors.disabledOnSurface
+    TransportButton(54.dp, smooth, enabled, onClick) {
+        Box(Modifier.size(25.dp)) {
+            MiuixIcon(painterResource(bar), null, Modifier.fillMaxSize(), tint)
             MiuixIcon(
-                ReaderIcons.NextPlayback,
-                "Chương sau",
-                tint = if (ui.playback.hasNext) colors.onSurface else colors.disabledOnSurface,
-                modifier = Modifier.size(28.dp),
+                painterResource(triangle),
+                if (previous) "Chương trước" else "Chương sau",
+                Modifier.fillMaxSize(),
+                tint,
             )
+        }
+    }
+}
+
+@Composable
+private fun TransportButton(
+    size: Dp,
+    smooth: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (smooth && enabled && pressed) 0.94f else 1f,
+        animationSpec = if (smooth) tween(130) else snap(),
+        label = "playerTransportPress",
+    )
+    Box(
+        Modifier.size(size).clip(CircleShape).clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
         }
     }
 }
