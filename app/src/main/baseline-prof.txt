@@ -57,7 +57,6 @@ Lcom/novel/book/app/presentation/components/CommonKt;
 Lcom/novel/book/app/presentation/components/CoverDefaults;
 Lcom/novel/book/app/presentation/components/PressModifiersKt;
 Lcom/novel/book/app/presentation/components/Radii;
-Lcom/novel/book/app/presentation/components/WaveSeekBarKt;
 Lcom/novel/book/app/presentation/screens/HomeScreenKt;
 Lcom/novel/book/app/presentation/screens/LibraryScreenKt;
 Lcom/novel/book/app/presentation/screens/PlayerScreenKt;

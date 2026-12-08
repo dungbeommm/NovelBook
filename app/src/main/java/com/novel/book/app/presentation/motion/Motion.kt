@@ -252,18 +252,18 @@ object Motion {
 
     // ---- Style-aware & Reduced-motion spec selectors ----
 
-    fun morphSpring(style: UiStyle = UiStyle.MD3): AnimationSpec<Float> = MorphSpring
+    fun morphSpring(style: UiStyle = UiStyle.MIUIX): AnimationSpec<Float> = MorphSpring
 
-    fun tabIndicatorSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+    fun tabIndicatorSpring(style: UiStyle = UiStyle.MIUIX, smooth: Boolean = true): FiniteAnimationSpec<Float> =
         if (smooth) TabIndicatorSpring else snap()
 
-    fun pressSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+    fun pressSpring(style: UiStyle = UiStyle.MIUIX, smooth: Boolean = true): FiniteAnimationSpec<Float> =
         if (smooth) PressSpring else snap()
 
-    fun controlThumbSpring(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Float> =
+    fun controlThumbSpring(style: UiStyle = UiStyle.MIUIX, smooth: Boolean = true): FiniteAnimationSpec<Float> =
         if (smooth) ExpressiveBounce else snap()
 
-    fun controlThumbSpringDp(style: UiStyle = UiStyle.MD3, smooth: Boolean = true): FiniteAnimationSpec<Dp> =
+    fun controlThumbSpringDp(style: UiStyle = UiStyle.MIUIX, smooth: Boolean = true): FiniteAnimationSpec<Dp> =
         if (smooth) ExpressiveBounceDp else snap()
 
     fun spatialFloat(smooth: Boolean): FiniteAnimationSpec<Float> =
@@ -306,40 +306,26 @@ object Motion {
         } + fadeOut(animationSpec = EffectsFast)
     }
 
-    /**
-     * Parallax Shared-Axis X transform cho AnimatedContent (Material 3 Expressive).
-     */
-    fun sharedAxisXTransform(forward: Boolean = true, smooth: Boolean = true): ContentTransform {
-        if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
-        val enter = slideInHorizontally(
-            animationSpec = PageSlideSpring,
-        ) { width ->
-            if (forward) (width * 0.14f).toInt() else -(width * 0.07f).toInt()
-        } + fadeIn(animationSpec = PageFadeSpring)
-
-        val exit = slideOutHorizontally(
-            animationSpec = PageSlideSpring,
-        ) { width ->
-            if (forward) -(width * 0.07f).toInt() else (width * 0.14f).toInt()
-        } + fadeOut(animationSpec = EffectsDefault)
-
-        return ContentTransform(
-            targetContentEnter = enter,
-            initialContentExit = exit,
-            targetContentZIndex = if (forward) 1f else 0f,
-        )
-    }
-
-    /**
-     * Style-aware page push/pop transform (Mornye 5.4):
-     *  - `MORNYE`: Apple HIG parallax push/pop trên lò xo `MornyeSpatialIntOffset`, sắc nét không bật ngược.
-     *  - `MD3` / `MINIMALIST`: M3 Expressive Shared-Axis X.
-     */
+    /** A full-width page push with the covered page offset by a quarter of the viewport. */
     fun pageTransition(
         forward: Boolean = true,
         smooth: Boolean = true,
-        style: UiStyle = UiStyle.MD3,
-    ): ContentTransform = sharedAxisXTransform(forward = forward, smooth = smooth)
+        rtl: Boolean = false,
+    ): ContentTransform {
+        if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
+        val direction = if (rtl) -1 else 1
+        val enter = slideInHorizontally(PageSlideSpring) { width ->
+            direction * if (forward) width else -width / 4
+        }
+        val exit = slideOutHorizontally(PageSlideSpring) { width ->
+            direction * if (forward) -width / 4 else width
+        }
+        return ContentTransform(
+            targetContentEnter = if (forward) enter else enter + fadeIn(PageFadeSpring, initialAlpha = 0.9f),
+            initialContentExit = if (forward) exit + fadeOut(EffectsDefault, targetAlpha = 0.9f) else exit,
+            targetContentZIndex = if (forward) 1f else -1f,
+        )
+    }
 
     fun overlayScaleFadeEnter(smooth: Boolean = true): EnterTransition {
         if (!smooth) return fadeIn(snap())
@@ -393,7 +379,7 @@ object Motion {
      */
     fun pageFadeThroughEnter(
         smooth: Boolean = true,
-        style: UiStyle = UiStyle.MD3,
+        style: UiStyle = UiStyle.MIUIX,
     ): EnterTransition {
         if (!smooth) return fadeIn(snap())
         return fadeIn(animationSpec = PageFadeSpring) +
@@ -402,7 +388,7 @@ object Motion {
 
     fun pageFadeThroughExit(
         smooth: Boolean = true,
-        style: UiStyle = UiStyle.MD3,
+        style: UiStyle = UiStyle.MIUIX,
     ): ExitTransition {
         if (!smooth) return fadeOut(snap())
         return fadeOut(animationSpec = EffectsDefault)
@@ -410,7 +396,7 @@ object Motion {
 
     fun tabFadeThroughTransform(
         smooth: Boolean = true,
-        style: UiStyle = UiStyle.MD3,
+        style: UiStyle = UiStyle.MIUIX,
     ): ContentTransform {
         if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
         return ContentTransform(
@@ -420,10 +406,10 @@ object Motion {
     }
 
     /** Chuyển cảnh mở/đóng màn Chi tiết truyện chuẩn M3 Expressive Fade-Through. */
-    fun storyDetailEnter(smooth: Boolean = true, style: UiStyle = UiStyle.MD3): EnterTransition =
+    fun storyDetailEnter(smooth: Boolean = true, style: UiStyle = UiStyle.MIUIX): EnterTransition =
         pageFadeThroughEnter(smooth = smooth, style = style)
 
-    fun storyDetailExit(smooth: Boolean = true, style: UiStyle = UiStyle.MD3): ExitTransition =
+    fun storyDetailExit(smooth: Boolean = true, style: UiStyle = UiStyle.MIUIX): ExitTransition =
         pageFadeThroughExit(smooth = smooth, style = style)
 
     /** Chuyển đổi biểu tượng Play/Pause đồng nhất giữa MiniPlayer, PlayerScreen và KaraokeView. */

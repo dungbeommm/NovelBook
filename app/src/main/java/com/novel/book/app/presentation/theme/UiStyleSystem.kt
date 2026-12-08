@@ -40,7 +40,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 @Immutable
 data class UiStyleConfig(
-    val style: UiStyle = UiStyle.MD3,
+    val style: UiStyle = UiStyle.MIUIX,
     val isDark: Boolean = false,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
@@ -121,7 +121,7 @@ fun nbCardShape(defaultCorner: Dp = CardDefaults.CornerRadius): Shape {
 fun nbControlShape(defaultCorner: Dp = 50.dp): Shape = RoundedCornerShape(defaultCorner)
 
 private fun cardCornerForStyle(style: UiStyle, corner: Dp): Dp = when (style) {
-    UiStyle.MD3 -> corner
+    UiStyle.MIUIX -> corner
     UiStyle.MINIMALIST -> minOf(corner, 18.dp)
 }
 
@@ -243,7 +243,7 @@ private data class SurfaceRenderSpec(
 private fun resolveBackgroundSpec(config: UiStyleConfig, cs: Colors): BackgroundSpec {
     val amoled = config.amoledDark && config.isDark
     return when (config.style) {
-        UiStyle.MD3 -> BackgroundSpec(
+        UiStyle.MIUIX -> BackgroundSpec(
             solidColor = if (amoled) Color.Black else cs.surface,
         )
 
@@ -268,7 +268,7 @@ private fun resolveCardSpec(
     val amoled = config.amoledDark && isDark
 
     return when (config.style) {
-        UiStyle.MD3 -> {
+        UiStyle.MIUIX -> {
             val fill = when {
                 containerColor != null && containerColor.alpha == 0f -> Color.Transparent
                 containerColor != null && active -> lerp(containerColor, cs.secondaryContainer, 0.35f)
@@ -328,7 +328,7 @@ private fun resolvePillSpec(
         )
 
     return when (config.style) {
-        UiStyle.MD3 -> SurfaceRenderSpec(
+        UiStyle.MIUIX -> SurfaceRenderSpec(
             fillColor = containerColor,
             borderTopColor = borderColor ?: Color.Transparent,
             borderBottomColor = borderColor ?: Color.Transparent,

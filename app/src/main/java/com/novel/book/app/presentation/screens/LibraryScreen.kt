@@ -58,6 +58,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -78,9 +79,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
@@ -124,7 +125,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         }
                     },
                     bottomContent = {
-                        TabRow(
+                        ReaderFilterTabs(
                             tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
                             selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                             onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
@@ -419,34 +420,36 @@ private fun BookCard(
                     show = menuExpanded,
                     enableWindowDim = false,
                 ) {
-                    BasicComponent(
-                        title = "Thông tin truyện",
-                        onClick = {
-                            haptics.tap()
-                            menuExpanded = false
-                            onClick()
-                        },
-                        startAction = { Icon(ReaderIcons.Read, null) },
-                    )
-                    BasicComponent(
-                        title = "Nghe tiếp",
-                        onClick = {
-                            haptics.tap()
-                            menuExpanded = false
-                            onPlay()
-                        },
-                        startAction = { Icon(ReaderIcons.Play, null) },
-                    )
-                    BasicComponent(
-                        title = "Xoá khỏi tủ",
-                        onClick = {
-                            haptics.tick()
-                            menuExpanded = false
-                            onDelete()
-                        },
-                        titleColor = BasicComponentDefaults.titleColor(cs.error),
-                        startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
-                    )
+                    ListPopupColumn {
+                        BasicComponent(
+                            title = "Thông tin truyện",
+                            onClick = {
+                                haptics.tap()
+                                menuExpanded = false
+                                onClick()
+                            },
+                            startAction = { Icon(ReaderIcons.Read, null) },
+                        )
+                        BasicComponent(
+                            title = "Nghe tiếp",
+                            onClick = {
+                                haptics.tap()
+                                menuExpanded = false
+                                onPlay()
+                            },
+                            startAction = { Icon(ReaderIcons.Play, null) },
+                        )
+                        BasicComponent(
+                            title = "Xoá khỏi tủ",
+                            onClick = {
+                                haptics.tick()
+                                menuExpanded = false
+                                onDelete()
+                            },
+                            titleColor = BasicComponentDefaults.titleColor(cs.error),
+                            startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
+                        )
+                    }
                 }
             }
         }

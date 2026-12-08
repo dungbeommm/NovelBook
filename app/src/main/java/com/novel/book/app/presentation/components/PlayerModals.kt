@@ -104,7 +104,6 @@ import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -286,7 +285,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
         TextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            label = "Tìm theo tên hoặc số chương",
+            label = "Tên hoặc số chương",
             useLabelAsPlaceholder = true,
             singleLine = true,
             cornerRadius = 28.dp,
@@ -308,7 +307,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 }
             },
         )
-        TabRow(
+        ReaderFilterTabs(
             tabs = listOf("Tất cả", "Đang nghe", "Đã nghe"),
             selectedTabIndex = filters.indexOf(ui.chapterFilter),
             onTabSelected = { vm.setChapterFilter(filters[it]) },
@@ -1048,7 +1047,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
 
     WindowBottomSheet(
         show = true,
-        title = "Mở truyện từ liên kết",
+        title = "Mở từ liên kết",
         insideMargin = DpSize(0.dp, 8.dp),
         onDismissRequest = vm::closePaste,
     ) {
@@ -1141,7 +1140,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         textStyle = MiuixTheme.textStyles.body1,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { if (validUrl) vm.analyzeLink(url) }),
-                        label = "Liên kết truyện hoặc chương",
+                        label = "Nhập hoặc dán liên kết",
                         useLabelAsPlaceholder = true,
                     )
                     val message = when {

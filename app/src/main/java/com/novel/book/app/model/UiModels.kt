@@ -8,7 +8,7 @@ enum class UiStyle(
     val subtitle: String,
     val badge: String,
 ) {
-    MD3(
+    MIUIX(
         id = "md3",
         title = "Miuix",
         subtitle = "Thẻ bo góc, tiêu đề lớn và điều khiển theo kiểu Miuix",
@@ -24,7 +24,7 @@ enum class UiStyle(
 
     companion object {
         fun fromId(raw: String?): UiStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: MD3
+            entries.firstOrNull { it.id == raw || it.name == raw || (it == MIUIX && raw == "MD3") } ?: MIUIX
     }
 }
 

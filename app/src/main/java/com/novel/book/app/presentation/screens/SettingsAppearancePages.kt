@@ -464,7 +464,7 @@ private fun UiStylePreviewCard(style: UiStyle) {
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
-            UiStyle.MD3 -> {
+            UiStyle.MIUIX -> {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()

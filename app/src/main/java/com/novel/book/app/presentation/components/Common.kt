@@ -34,6 +34,8 @@ import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.hex
 import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -293,4 +295,27 @@ internal fun ReaderSwitch(
             enabled = enabled,
         )
     }
+}
+
+
+@Composable
+internal fun ReaderFilterTabs(
+    tabs: List<String>,
+    selectedTabIndex: Int,
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MiuixTheme.colorScheme
+    TabRowWithContour(
+        tabs = tabs,
+        selectedTabIndex = selectedTabIndex,
+        onTabSelected = onTabSelected,
+        modifier = modifier,
+        colors = TabRowDefaults.tabRowColors(
+            backgroundColor = colors.surfaceContainerHigh,
+            contentColor = colors.onSurfaceContainerHigh,
+            selectedBackgroundColor = colors.primaryContainer,
+            selectedContentColor = colors.onPrimaryContainer,
+        ),
+    )
 }

@@ -39,6 +39,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -54,7 +55,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
@@ -269,7 +269,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
         explore.homeTabs.ifEmpty { explore.genreTabs }
     }
 
-    Card {
+    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         WindowDropdownPreference(
             title = "Nguồn truyện",
             items = labels,
@@ -279,11 +279,11 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
         if (showExplore) {
             HorizontalDivider()
             if (showGroups) {
-                TabRow(
+                ReaderFilterTabs(
                     tabs = listOf("Khám phá", "Thể loại"),
                     selectedTabIndex = if (explore.showGenres) 1 else 0,
                     onTabSelected = { vm.switchSearchExploreSection(it == 1) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
             Row(
@@ -331,9 +331,9 @@ private fun SearchResultRow(
         if (hit.exact) "Đúng tên" else hit.matchLabel.takeIf { it.isNotBlank() },
         hit.mirrors.size.takeIf { it > 0 }?.let { "+$it nguồn" },
     ).joinToString(" · ")
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         BasicComponent(
-            insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            insideMargin = PaddingValues(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
             onClick = onOpen,
             startAction = {
                 CoverArt(
@@ -358,7 +358,7 @@ private fun SearchResultRow(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     hit.title,
-                    style = MiuixTheme.textStyles.main,
+                    style = MiuixTheme.textStyles.body1,
                     color = colors.onSurfaceContainer,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

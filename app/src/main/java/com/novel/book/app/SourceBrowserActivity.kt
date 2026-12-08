@@ -105,6 +105,7 @@ import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /** Browser MD3/Monet, bố cục gọn theo mẫu Via và dùng chung WebView tải truyện ngầm. */
@@ -121,7 +122,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
     private var seedColor by mutableStateOf(hex(MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
-    private var uiStyle by mutableStateOf(UiStyle.MD3)
+    private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -472,67 +473,69 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             show = expanded,
             enableWindowDim = false,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
-                    onDismiss()
-                    goBackPage()
+            ListPopupColumn {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
+                        onDismiss()
+                        goBackPage()
+                    }
+                    BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
+                        onDismiss()
+                        goForwardPage()
+                    }
+                    BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
+                        onDismiss()
+                        reloadPage()
+                    }
+                    BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
+                        onDismiss()
+                        openBrowserHome()
+                    }
                 }
-                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
+                HorizontalDivider()
+                BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
                     onDismiss()
-                    goForwardPage()
+                    listenCurrentChapter()
                 }
-                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
+                BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
+                BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
+                BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
                     onDismiss()
-                    reloadPage()
+                    copyUrl()
                 }
-                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
+                BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
                     onDismiss()
-                    openBrowserHome()
+                    shareUrl()
                 }
+                BasicComponent(
+                    title = "Trang web cho máy tính",
+                    onClick = { onDesktopMode(!desktopMode) },
+                    startAction = { Icon(ReaderIcons.Computer, null) },
+                    endActions = {
+                        Switch(
+                            checked = desktopMode,
+                            onCheckedChange = onDesktopMode,
+                        )
+                    },
+                )
+                BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
+                    onDismiss()
+                    openExternal()
+                }
+                HorizontalDivider()
+                BasicComponent(
+                    title = "Đóng trình duyệt",
+                    onClick = onCloseBrowser,
+                    titleColor = BasicComponentDefaults.titleColor(cs.error),
+                    startAction = {
+                        Icon(ReaderIcons.Close1, null, tint = cs.error)
+                    },
+                )
             }
-            HorizontalDivider()
-            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
-                onDismiss()
-                listenCurrentChapter()
-            }
-            BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
-            BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
-            BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
-                onDismiss()
-                copyUrl()
-            }
-            BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
-                onDismiss()
-                shareUrl()
-            }
-            BasicComponent(
-                title = "Trang web cho máy tính",
-                onClick = { onDesktopMode(!desktopMode) },
-                startAction = { Icon(ReaderIcons.Computer, null) },
-                endActions = {
-                    Switch(
-                        checked = desktopMode,
-                        onCheckedChange = onDesktopMode,
-                    )
-                },
-            )
-            BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
-                onDismiss()
-                openExternal()
-            }
-            HorizontalDivider()
-            BasicComponent(
-                title = "Đóng trình duyệt",
-                onClick = onCloseBrowser,
-                titleColor = BasicComponentDefaults.titleColor(cs.error),
-                startAction = {
-                    Icon(ReaderIcons.Close1, null, tint = cs.error)
-                },
-            )
         }
     }
 
