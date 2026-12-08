@@ -9,9 +9,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -75,13 +78,13 @@ internal fun Modifier.readerGlassPanel(
 }
 
 @Composable
-internal fun ReaderGlassHeaderButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+internal fun ReaderGlassHeaderButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     GlassIconButton(
-        onClick = onClick,
-        size = 42.dp,
-        backdrop = LocalHeaderBackdrop.current,
-        fill = colors.surfaceContainer,
-        material = GlassNavigationBarDefaults.material(),
+        onClick = { if (enabled) onClick() },
+        modifier = if (enabled) Modifier else Modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
     ) { content() }
 }

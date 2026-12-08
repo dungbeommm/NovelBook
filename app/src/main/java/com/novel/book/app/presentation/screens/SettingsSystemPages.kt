@@ -54,6 +54,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -1488,7 +1489,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     }
                 },
             ) {
-                IconButton(onClick = { showCatalogSheet = true }) {
+                ReaderGlassHeaderButton(onClick = { showCatalogSheet = true }) {
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }

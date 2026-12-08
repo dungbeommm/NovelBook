@@ -233,7 +233,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
     if (ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters")) {
         PlayerSheetModal(vm, ui)
     }
-    if (ui.pasteOpen) PasteSheetModal(vm, ui)
+    PasteSheetModal(vm, ui)
     if (ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen) {
         NovelBookExploreModal(vm, ui)
     }

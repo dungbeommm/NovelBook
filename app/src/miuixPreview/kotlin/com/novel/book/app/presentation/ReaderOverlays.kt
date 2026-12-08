@@ -139,9 +139,10 @@ internal fun ReaderBottomSheet(
 ) {
     val surface = readerSheetBackground()
     val baseMaterial = GlassMaterials.dialogGlass(surface.luminance() < 0.5f)
-    val tintAlpha = if (translucent) 0.60f else 0.94f
-    val material = remember(baseMaterial, surface, tintAlpha) {
-        baseMaterial.copy(third = GlassColorLayer(surface.copy(alpha = tintAlpha), GlassColorBlendMode.SrcOver))
+    val material = remember(baseMaterial, surface, translucent) {
+        if (translucent) baseMaterial else baseMaterial.copy(
+            third = GlassColorLayer(surface.copy(alpha = 0.94f), GlassColorBlendMode.SrcOver),
+        )
     }
     GlassBottomSheet(
         show = show,

@@ -52,6 +52,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -75,7 +76,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
@@ -116,10 +116,10 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(onClick = openEpubPicker) {
+                        ReaderGlassHeaderButton(onClick = openEpubPicker) {
                             Icon(ReaderIcons.Import, "Nhập EPUB")
                         }
-                        IconButton(onClick = vm::openPaste) {
+                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Paste, "Dán liên kết")
                         }
                     },

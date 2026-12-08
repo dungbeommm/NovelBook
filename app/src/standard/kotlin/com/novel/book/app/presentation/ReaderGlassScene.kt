@@ -34,9 +34,14 @@ internal fun Modifier.readerGlassPanel(
 ): Modifier = clip(RoundedCornerShape(corner)).background(fill.copy(alpha = tintOpacity))
 
 @Composable
-internal fun ReaderGlassHeaderButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun ReaderGlassHeaderButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         minWidth = 42.dp,
         minHeight = 42.dp,
         backgroundColor = MiuixTheme.colorScheme.surfaceContainer,

@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.engine.UrlPolicy
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -83,8 +86,14 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        clipboardLink = clipboard.getText()?.text?.trim()?.takeIf { vm.isLinkQuery(it) }
+    var dismissedLink by remember { mutableStateOf<String?>(null) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) {
+        if (windowFocused) {
+            val link = clipboard.getText()?.text?.trim()?.takeIf { UrlPolicy.isHttpOrHttpsAllowed(it) }
+            clipboardLink = link?.takeUnless { it == dismissedLink }
+            if (link != null && link != dismissedLink) dismissedLink = null
+        }
     }
     val openLibrary = {
         vm.setLibFilter("all")
@@ -100,8 +109,35 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     title = "Trang chủ",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(onClick = vm::openPaste) {
+                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
+                        }
+                    },
+                    bottomContent = {
+                        clipboardLink?.let { link ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = ReaderPageGutter, vertical = 6.dp),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                BasicComponent(
+                                    title = "Mở liên kết đã sao chép",
+                                    startAction = { Icon(ReaderIcons.Link, null, Modifier.padding(end = 8.dp)) },
+                                    endActions = {
+                                        IconButton(onClick = {
+                                            dismissedLink = link
+                                            clipboardLink = null
+                                        }) {
+                                            Icon(ReaderIcons.Close1, "Bỏ qua")
+                                        }
+                                    },
+                                    onClick = {
+                                        dismissedLink = link
+                                        clipboardLink = null
+                                        vm.analyzeFromSearch(link)
+                                    },
+                                )
+                            }
                         }
                     },
                 )
@@ -116,26 +152,6 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                clipboardLink?.let { link ->
-                    item(key = "clipboard") {
-                        Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                            BasicComponent(
-                                title = "Mở liên kết đã sao chép",
-                                startAction = { Icon(ReaderIcons.Link, null, Modifier.padding(end = 8.dp)) },
-                                endActions = {
-                                    IconButton(onClick = { clipboardLink = null }) {
-                                        Icon(ReaderIcons.Close1, "Bỏ qua")
-                                    }
-                                },
-                                onClick = {
-                                    clipboardLink = null
-                                    vm.analyzeFromSearch(link)
-                                },
-                            )
-                        }
-                    }
-                }
-
                 if (resumeStories.isNotEmpty()) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {

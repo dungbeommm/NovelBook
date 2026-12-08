@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -93,12 +94,12 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     title = "Tìm kiếm",
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        ReaderGlassHeaderButton(onClick = onBack) {
                             Icon(ReaderIcons.Back, "Quay lại")
                         }
                     },
                     actions = {
-                        IconButton(onClick = {
+                        ReaderGlassHeaderButton(onClick = {
                             keyboard?.hide()
                             context.startActivity(
                                 Intent(context, SourceBrowserActivity::class.java)
@@ -107,7 +108,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }) {
                             Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
                         }
-                        IconButton(onClick = {
+                        ReaderGlassHeaderButton(onClick = {
                             keyboard?.hide()
                             vm.openExtensionsSettings()
                         }) {

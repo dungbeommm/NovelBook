@@ -49,9 +49,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -104,6 +106,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -994,11 +997,12 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
  */
 @Composable
 fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
-    if (!ui.pasteOpen) return
     val cs = MiuixTheme.colorScheme
     val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
     val p = ui.paste
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val controlFill = cs.onSurface.copy(alpha = 0.10f)
     val url = p.url.trim()
     val validUrl = UrlPolicy.isHttpOrHttpsAllowed(url)
     val host = url.substringAfter("://", "").substringBefore('/').removePrefix("www.")
@@ -1009,17 +1013,32 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
         else vm.markClipboardEmpty()
     }
 
+    fun submitLink() {
+        if (!validUrl) return
+        focusManager.clearFocus()
+        vm.analyzeLink(url)
+    }
+
     ReaderBottomSheet(
-        show = true,
+        show = ui.pasteOpen,
         title = "Mở từ liên kết",
-        insideMargin = DpSize(0.dp, 8.dp),
+        insideMargin = DpSize.Zero,
+        sheetMaxWidth = 440.dp,
+        translucent = true,
         onDismissRequest = vm::closePaste,
     ) {
-        PlayerSheetColumn {
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             when {
                 p.result != null -> {
                     val result = p.result
-                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().clip(nbControlShape(18.dp)).background(controlFill).padding(12.dp),
+                    ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1035,7 +1054,7 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                                 Text(
                                     result.story.author.ifBlank { result.source },
                                     style = MiuixTheme.textStyles.body2,
-                                    color = cs.onSurfaceVariantSummary,
+                                    color = cs.onSurfaceSecondary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1071,13 +1090,16 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                     }
                 }
                 p.analyzing -> {
-                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(nbControlShape(18.dp)).background(controlFill).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             PASTE_STEPS.getOrNull(p.step - 1) ?: "Đang tìm nội dung truyện",
                             style = MiuixTheme.textStyles.body1,
                         )
                         if (host.isNotBlank()) {
-                            Text(host, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+                            Text(host, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceSecondary)
                         }
                         LinearProgressIndicator(
                             progress = { (p.step.toFloat() / PASTE_STEPS.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
@@ -1099,11 +1121,15 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp,
-                        insideMargin = DpSize(12.dp, 10.dp),
-                        textStyle = MiuixTheme.textStyles.body1,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { if (validUrl) vm.analyzeLink(url) }),
+                        cornerRadius = 24.dp,
+                        insideMargin = DpSize(10.dp, 10.dp),
+                        textStyle = MiuixTheme.textStyles.body2,
+                        colors = TextFieldDefaults.textFieldColors(
+                            backgroundColor = controlFill,
+                            labelColor = cs.onSurfaceSecondary,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
+                        keyboardActions = KeyboardActions(onGo = { submitLink() }),
                         label = "Nhập hoặc dán liên kết",
                         useLabelAsPlaceholder = true,
                     )
@@ -1118,10 +1144,15 @@ fun PasteSheetModal(vm: PlayerViewModel, ui: UiState) {
                     }
                     TextButton(
                         text = "Mở truyện",
-                        onClick = { vm.analyzeLink(url) },
+                        onClick = ::submitLink,
                         enabled = validUrl,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        minHeight = 48.dp,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.textButtonColorsPrimary(
+                            disabledColor = controlFill,
+                            disabledTextColor = cs.onSurface.copy(alpha = 0.62f),
+                        ),
                     )
                 }
             }

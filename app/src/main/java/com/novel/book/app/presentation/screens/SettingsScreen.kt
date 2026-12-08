@@ -54,6 +54,7 @@ import coil.compose.AsyncImage
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
@@ -86,7 +87,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -510,7 +510,7 @@ internal fun SettingsPageFrame(
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         if (onBack != null) {
-                            IconButton(onClick = onBack, enabled = navigationEnabled) {
+                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
                                 Icon(ReaderIcons.Back, "Quay lại")
                             }
                         }
