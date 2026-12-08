@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -181,6 +182,27 @@ internal fun PlayerScreen(
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
                 .fillMaxSize().padding(horizontal = 24.dp),
         ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    when {
+                        ui.isBuffering -> "Đang tải"
+                        ui.isPlaying -> "Đang phát"
+                        else -> "Đang tạm dừng"
+                    },
+                    modifier = Modifier.padding(horizontal = 48.dp),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                MiuixIconButton(onClick = vm::closePlayer, modifier = Modifier.align(Alignment.CenterEnd).size(44.dp)) {
+                    MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
+                }
+            }
             PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
 
             if (wide) {
@@ -325,12 +347,12 @@ private fun PlayerModeContent(
     animateVinyl: Boolean,
 ) {
     Column(modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (lyrics) {
+        if (lyrics) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 CoverArt(
                     story,
                     modifier = Modifier.size(56.dp).then(sharedArtwork).clip(nbControlShape(12.dp))
@@ -340,17 +362,6 @@ private fun PlayerModeContent(
                 )
                 PlayerTitle(vm, ui, story, Modifier.weight(1f).then(sharedTitle))
             }
-            Box(
-                modifier = if (lyrics) Modifier else Modifier.weight(1f),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                MiuixIconButton(onClick = vm::closePlayer, modifier = Modifier.size(44.dp)) {
-                    MiuixIcon(ReaderIcons.PageDown, "Thu nhỏ trình phát", Modifier.size(24.dp))
-                }
-            }
-        }
-
-        if (lyrics) {
             KaraokeLyricsList(
                 vm = vm,
                 ui = ui,

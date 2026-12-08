@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,20 +43,17 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
-import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.MONET
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
-import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -71,14 +67,12 @@ import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setAmoledDark
-import com.novel.book.app.presentation.setCoverRadius
 import com.novel.book.app.presentation.setKeepScreenAwake
 import com.novel.book.app.presentation.setPlayerLayoutStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
-import com.novel.book.app.presentation.setUiStyle
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.hex
 import kotlin.math.roundToInt
@@ -87,7 +81,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -199,7 +192,7 @@ internal fun SettingsAppearancePage(
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ArrowPreference(
                         title = "Tuỳ chỉnh bố cục & hiển thị",
-                        summary = "Bo góc: ${ui.coverRadius.label} · Tiến độ bìa: ${if (ui.showCoverProgress) "Bật" else "Tắt"}",
+                        summary = "Mini Player, trình phát và tiến độ trên bìa",
                         onClick = onOpenLayout,
                     )
                 }
@@ -313,7 +306,6 @@ internal fun SettingsAppearanceLayoutPage(
 ) {
     val cs = MiuixTheme.colorScheme
     val subItems = listOf(
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_UI, "Kiểu Giao Diện", Pair(ui.uiStyle.title, ReaderIcons.Theme)),
         Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", Pair(ui.taskbarStyle.title, ReaderIcons.Earphones)),
         Triple(
             SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
@@ -372,33 +364,6 @@ internal fun SettingsAppearanceLayoutPage(
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Ảnh bìa & danh sách")
                 SettingsPreferenceGroup {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Bo góc ảnh bìa", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                CoverRadiusStyle.SOFT to "Vừa phải",
-                                CoverRadiusStyle.ROUND to "Tròn mềm",
-                                CoverRadiusStyle.SHARP to "Vuông gọn",
-                            ).forEach { (style, label) ->
-                                OptionPillButton(
-                                    label = label,
-                                    selected = ui.coverRadius == style,
-                                    onClick = { vm.setCoverRadius(style) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-
-                    ReaderDivider()
                     SettingsToggleTile(
                         title = "Hiển thị tiến độ trên bìa truyện",
                         subtitle = "Hiện thanh phần trăm chương đã nghe ngay trên ảnh bìa",
@@ -406,143 +371,6 @@ internal fun SettingsAppearanceLayoutPage(
                         onCheckedChange = { vm.setShowCoverProgress(it) },
                         shape = RectangleShape,
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item("ui_style_hdr") {
-            SettingsSubHeader("Ngôn ngữ thiết kế toàn ứng dụng (${UiStyle.entries.size} kiểu)")
-        }
-        items(UiStyle.entries.size, key = { UiStyle.entries[it].id }) { idx ->
-            val style = UiStyle.entries[idx]
-            val selected = ui.uiStyle == style
-            val shape = RoundedCornerShape(24.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape).background(if (selected) cs.secondaryContainer else cs.surface)
-                    .clip(shape)
-                    .noGrayClick { vm.setUiStyle(style) }
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                UiStylePreviewCard(style = style)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = style.title,
-                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                            color = if (selected) cs.onSecondaryContainer else cs.onSurface,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = style.subtitle,
-                            style = MiuixTheme.textStyles.body2,
-                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariantSummary,
-                        )
-                    }
-                    RadioButton(selected = selected, onClick = null)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UiStylePreviewCard(style: UiStyle) {
-    val cs = MiuixTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(84.dp)
-            .clip(RoundedCornerShape(16.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (style) {
-            UiStyle.MIUIX -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(cs.surfaceContainer)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.fillMaxWidth(0.7f).height(9.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.8f)))
-                        Box(Modifier.fillMaxWidth(0.45f).height(7.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(CircleShape)
-                            .background(cs.primary)
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("Miuix", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimary)
-                    }
-                }
-            }
-            UiStyle.MINIMALIST -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFFF3F7EC))
-                        .padding(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .border(1.5.dp, Color(0xFF18181B), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF9CCF54))
-                                .border(1.dp, Color(0xFF18181B), RoundedCornerShape(8.dp)),
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.fillMaxWidth(0.6f).height(9.dp).clip(CircleShape).background(Color(0xFF18181B)))
-                            Box(Modifier.fillMaxWidth(0.4f).height(7.dp).clip(CircleShape).background(Color(0xFFA1A1AA)))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .height(24.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF18181B))
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Min", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC9F086))
-                        }
-                    }
                 }
             }
         }
@@ -796,33 +624,6 @@ private fun ColorSeedDot(
         if (selected) {
             val checkTint = if (color.luminance() > 0.55f) Color.Black else Color.White
             Icon(ReaderIcons.Ok, "Đã chọn", tint = checkTint, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun OptionPillButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MiuixTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(38.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) cs.secondaryContainer else cs.surface,
-        border = BorderStroke(1.dp, if (selected) cs.primary else cs.dividerLine),
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Text(
-                text = label,
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

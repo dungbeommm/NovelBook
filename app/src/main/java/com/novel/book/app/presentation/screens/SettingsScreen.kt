@@ -125,7 +125,6 @@ internal object SettingsRoute {
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
     const val APPEARANCE_LAYOUT = "appearance_layout"
-    const val APPEARANCE_LAYOUT_UI = "appearance_layout_ui"
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
     const val APPEARANCE_LAYOUT_PLAYER = "appearance_layout_player"
     const val READER_VOICE = "reader_voice"
@@ -165,7 +164,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
                 "Trình đọc & giọng AI",
-                "Phông chữ, trích xuất chương, giọng & phát âm",
+                "Phông chữ, giọng đọc và phát âm",
                 ReaderIcons.Read,
             ),
             SettingsCategory(
@@ -229,14 +228,12 @@ private fun routeDepth(route: String?): Int = when (route) {
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
     SettingsRoute.PRONUNCIATION -> 2
-    SettingsRoute.APPEARANCE_LAYOUT_UI,
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> 3
     else -> 1
 }
 
 private fun parentRoute(route: String?): String? = when (route) {
-    SettingsRoute.APPEARANCE_LAYOUT_UI,
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
@@ -251,7 +248,6 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
-    SettingsRoute.APPEARANCE_LAYOUT_UI -> "Kiểu Giao Diện"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
@@ -511,7 +507,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                 ui = ui,
                                 onNavigate = navigateTo,
                             )
-                            SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
                             SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
                             SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
                             SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(

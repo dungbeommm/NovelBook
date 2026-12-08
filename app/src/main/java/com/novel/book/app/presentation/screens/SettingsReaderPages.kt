@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novel.book.app.engine.ContentExtractionMode
-import com.novel.book.app.engine.ReadingLanguage
 import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
@@ -103,7 +98,6 @@ private val AVAILABLE_TTS_SOURCES = listOf(
     ReaderSourceDescriptor("zalo", "Zalo AI TTS", "api", "API", "Cần API key Zalo AI", ReaderIcons.Key),
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsReaderVoicePage(
     vm: PlayerViewModel,
@@ -196,74 +190,6 @@ internal fun SettingsReaderVoicePage(
                         checked = ui.autoNextChapter,
                         onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
                     )
-                }
-            }
-        }
-
-        // 2. Ngôn ngữ & trích xuất chương
-        item("reader_extraction") {
-            val languages = remember {
-                listOf(
-                    ReadingLanguage.AUTO to "Tự động",
-                    ReadingLanguage.VIETNAMESE to "Tiếng Việt",
-                    ReadingLanguage.ENGLISH to "English",
-                    ReadingLanguage.CHINESE to "中文",
-                )
-            }
-            val modes = remember {
-                listOf(
-                    ContentExtractionMode.SMART to Pair(
-                        "Chính xác tự động",
-                        "So sánh parser nguồn với DOM và chọn nội dung sạch, đầy đủ hơn",
-                    ),
-                    ContentExtractionMode.SOURCE_FIRST to Pair(
-                        "Ưu tiên nguồn",
-                        "Dùng selector riêng của website; fallback khi nội dung bị rỗng",
-                    ),
-                    ContentExtractionMode.GENERIC_FIRST to Pair(
-                        "Ưu tiên DOM",
-                        "Phân tích trang đã render; phù hợp link lạ hoặc website đổi giao diện",
-                    ),
-                )
-            }
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Trích xuất chương")
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    languages.forEach { (lang, label) ->
-                        val selected = ui.contentLanguage == lang.name
-                        Button(
-                            onClick = { vm.setContentLanguage(lang.name) },
-                            colors = if (selected) {
-                                ButtonDefaults.buttonColorsPrimary()
-                            } else {
-                                ButtonDefaults.buttonColors()
-                            },
-                            minHeight = 36.dp,
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            if (selected) {
-                                Icon(ReaderIcons.Ok, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(label)
-                        }
-                    }
-                }
-                SettingsPreferenceGroup {
-                    modes.forEachIndexed { idx, (mode, meta) ->
-                        if (idx > 0) ReaderDivider()
-                        SettingsRadioTile(
-                            title = meta.first,
-                            subtitle = meta.second,
-                            selected = ui.contentExtractionMode == mode.name,
-                            shape = RectangleShape,
-                            onClick = { vm.setContentExtractionMode(mode.name) },
-                        )
-                    }
                 }
             }
         }

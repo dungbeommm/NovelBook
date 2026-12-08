@@ -88,6 +88,7 @@ internal fun ReaderAnchoredPopup(
     onDismissRequest: () -> Unit,
     maxHeight: Dp,
     minWidth: Dp = 200.dp,
+    sampleBackdrop: Boolean = true,
     anchor: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {

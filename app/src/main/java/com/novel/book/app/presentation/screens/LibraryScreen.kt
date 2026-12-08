@@ -400,6 +400,7 @@ private fun BookCard(
                     onDismissRequest = { menuExpanded = false },
                     maxHeight = 220.dp,
                     minWidth = 216.dp,
+                    sampleBackdrop = false,
                     anchor = {
                         Box(
                             modifier = Modifier

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -26,6 +27,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -37,10 +39,19 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
+import top.yukonga.miuix.kmp.material.GlassColorLayer
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+private val LocalRootPageMenus =
+    staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>?> { null }
+
+private class ReaderPopupAnchor {
+    var bounds = Rect.Zero
+}
 
 @Composable
 internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
@@ -53,6 +64,7 @@ internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable
         LocalOverlayBackdrop provides backdrop,
         LocalHeaderBackdrop provides backdrop,
         LocalPageMenus provides menus,
+        LocalRootPageMenus provides menus,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -123,6 +135,11 @@ internal fun ReaderBottomSheet(
     defaultWindowInsetsPadding: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val surface = readerSheetBackground()
+    val baseMaterial = GlassMaterials.dialogGlass(surface.luminance() < 0.5f)
+    val material = remember(baseMaterial, surface) {
+        baseMaterial.copy(third = GlassColorLayer(surface.copy(alpha = 0.94f), GlassColorBlendMode.SrcOver))
+    }
     GlassBottomSheet(
         show = show,
         title = title,
@@ -131,7 +148,8 @@ internal fun ReaderBottomSheet(
         backdrop = LocalOverlayBackdrop.current,
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-        containerColor = readerSheetBackground(),
+        containerColor = surface,
+        material = material,
     ) { content() }
 }
 
@@ -141,16 +159,23 @@ internal fun ReaderAnchoredPopup(
     onDismissRequest: () -> Unit,
     maxHeight: Dp,
     minWidth: Dp = 200.dp,
+    sampleBackdrop: Boolean = true,
     anchor: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val menus = LocalPageMenus.current
-    val backdrop = LocalHeaderBackdrop.current
-    val key = remember { Any() }
+    val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
+    val rootBackdrop = LocalOverlayBackdrop.current
+    val backdrop = if (sampleBackdrop) rootBackdrop else null
+    val position = remember { ReaderPopupAnchor() }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     var opened by remember { mutableStateOf(false) }
-    if (show) opened = true
-    Box(Modifier.onGloballyPositioned { bounds = it.boundsInWindow() }) { anchor() }
+    Box(Modifier.onGloballyPositioned { position.bounds = it.boundsInWindow() }) { anchor() }
+    LaunchedEffect(show) {
+        if (show && position.bounds != Rect.Zero) {
+            bounds = position.bounds
+            opened = true
+        }
+    }
     if (!opened) return
     val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
         GlassPopup(
@@ -162,8 +187,8 @@ internal fun ReaderAnchoredPopup(
             content = content,
         )
     }
-    DisposableEffect(menus, key) {
-        menus[key] = { popup() }
-        onDispose { menus.remove(key) }
+    DisposableEffect(menus, position) {
+        menus[position] = { popup() }
+        onDispose { menus.remove(position) }
     }
 }

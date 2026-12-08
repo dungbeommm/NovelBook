@@ -102,9 +102,11 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -264,6 +266,10 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             value = searchQuery,
             onValueChange = { searchQuery = it },
             label = "Tên hoặc số chương",
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = cs.surfaceContainer,
+                labelColor = cs.onSurfaceVariantSummary,
+            ),
             useLabelAsPlaceholder = true,
             singleLine = true,
             cornerRadius = 28.dp,
@@ -287,6 +293,11 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
         )
         TabRow(
             tabs = listOf("Tất cả", "Đang nghe", "Đã nghe"),
+            colors = TabRowDefaults.tabRowColors(
+                backgroundColor = Color.Transparent,
+                selectedBackgroundColor = cs.secondaryContainer,
+                selectedContentColor = cs.onSurface,
+            ),
             selectedTabIndex = filters.indexOf(ui.chapterFilter),
             onTabSelected = { vm.setChapterFilter(filters[it]) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -544,19 +555,13 @@ private fun VoiceAdjustment(
         ) {
             Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Slider(
-                value = value,
-                onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
-                valueRange = min..max,
-                height = 24.dp,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatter.format(min.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-                Text(formatter.format(max.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-            }
-        }
+        Slider(
+            value = value,
+            onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
+            valueRange = min..max,
+            height = 24.dp,
+            modifier = Modifier.weight(1f),
+        )
         IconButton(
             onClick = { onValueChange(snapIncrement(value + increment, 0.05f, min, max)) },
             enabled = value < max,
@@ -565,6 +570,13 @@ private fun VoiceAdjustment(
         ) {
             Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp))
         }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 52.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(formatter.format(min.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
+        Text(formatter.format(max.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
     }
 }
 
