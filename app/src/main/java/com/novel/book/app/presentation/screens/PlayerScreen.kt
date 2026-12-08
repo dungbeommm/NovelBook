@@ -193,9 +193,9 @@ internal fun PlayerScreen(
                         else -> "Đang tạm dừng"
                     },
                     modifier = Modifier.padding(horizontal = 48.dp),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.title4,
                     color = MiuixTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -680,7 +680,6 @@ private fun VinylDiscArtwork(
     platterModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MiuixTheme.colorScheme
     val angle = rememberVinylRotationAngle(isRotating)
     Box(modifier, contentAlignment = Alignment.Center) {
         VinylPlatter(Modifier.fillMaxSize().then(platterModifier))
@@ -700,12 +699,7 @@ private fun VinylDiscArtwork(
             fallbackKey = story.id,
             shape = CircleShape,
         )
-        Box(
-            Modifier.size(14.dp).then(platterModifier)
-                .background(colors.surface, CircleShape)
-                .padding(3.dp)
-                .background(Color(0xFF151519), CircleShape),
-        )
+
     }
 }
 

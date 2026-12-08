@@ -1,16 +1,9 @@
 package com.novel.book.app.presentation.screens
 
 import android.widget.Toast
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,15 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.novel.book.app.model.BackPreviewStyle
@@ -80,8 +69,6 @@ import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
-import com.novel.book.app.presentation.motion.Motion
-import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -90,9 +77,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -222,17 +207,6 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
     ),
 )
 
-private fun routeDepth(route: String?): Int = when (route) {
-    null -> 0
-    SettingsRoute.APPEARANCE_LAYOUT,
-    SettingsRoute.VOICE_MODELS,
-    SettingsRoute.VOICE_API,
-    SettingsRoute.PRONUNCIATION -> 2
-    SettingsRoute.APPEARANCE_LAYOUT_DOCK,
-    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> 3
-    else -> 1
-}
-
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
@@ -269,7 +243,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val styleConfig = LocalUiStyleConfig.current
-    val settingsRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var pronMenuOpen by remember { mutableStateOf(false) }
@@ -291,32 +264,14 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    val pageStateHolder = rememberSaveableStateHolder()
-    val pageState = remember { SeekableTransitionState<String?>(null) }
-    val pageTransition = rememberTransition(pageState, label = "settingsPage")
     val navigationActive = settingsSelected && !ui.isPlayerOpen && ui.sheet == null &&
         !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null
-    var backPreviewRoute by remember { mutableStateOf<String?>(null) }
-    var backPreviewFromRight by remember { mutableStateOf(false) }
-    var backPreviewDeltaY by remember { mutableStateOf(0f) }
-    val backTravel = remember { Animatable(0f) }
-    val backSettle = remember { Animatable(0f) }
-    var restorePreview by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedId, restorePreview) {
-        if (restorePreview && backPreviewRoute == selectedId) {
-            backTravel.animateTo(0f, tween(170))
-            pageState.snapTo(selectedId)
-        } else if (!styleConfig.smoothAnimations) {
-            pageState.snapTo(selectedId)
-        } else {
-            pageState.animateTo(selectedId)
-        }
-        backPreviewRoute = null
-        restorePreview = false
+    val routes = remember(selectedId) {
+        listOf<String?>(null) + generateSequence(selectedId, ::parentRoute).toList().asReversed()
     }
 
     val navigateTo: (String) -> Unit = { nextId ->
-        if (navigationActive && backPreviewRoute == null && selectedId != nextId) {
+        if (navigationActive && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
             selectedId = nextId
@@ -324,7 +279,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val navigateBack: () -> Unit = {
-        if (navigationActive && backPreviewRoute == null) {
+        if (navigationActive) {
             haptics.back()
             pronMenuOpen = false
             if (selectedId == null) {
@@ -335,46 +290,8 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    val predictiveBack = ui.backPreviewStyle != BackPreviewStyle.OFF
     val pageCanGoBack = navigationActive && selectedId != null && !pronMenuOpen
-    BackHandler(enabled = pageCanGoBack && !predictiveBack, onBack = navigateBack)
-    PredictiveBackHandler(enabled = pageCanGoBack && predictiveBack) { events ->
-        val route = selectedId ?: return@PredictiveBackHandler
-        if (backPreviewRoute != null) return@PredictiveBackHandler
-        val parent = parentRoute(route)
-        backTravel.snapTo(0f)
-        backSettle.snapTo(0f)
-        var initialTouchY: Float? = null
-        try {
-            events.collect { event ->
-                if (selectedId != route || pageState.currentState != route) return@collect
-                if (backPreviewRoute == null) {
-                    backPreviewRoute = route
-                    // Mount the parent once. Only the layer pose follows the input after this.
-                    pageState.seekTo(0.001f, parent)
-                }
-                backPreviewFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                val startY = initialTouchY ?: event.touchY.also { initialTouchY = it }
-                backPreviewDeltaY = event.touchY - startY
-                backTravel.snapTo(event.progress.coerceIn(0f, 1f))
-            }
-            if (selectedId == route) {
-                if (backPreviewRoute == route) {
-                    if (ui.backPreviewStyle == BackPreviewStyle.AOSP) {
-                        backSettle.animateTo(1f, tween(260))
-                    } else {
-                        backTravel.animateTo(1f, tween(160))
-                    }
-                    pageState.snapTo(parent)
-                    backPreviewRoute = null
-                }
-                navigateBack()
-            }
-        } catch (cancelled: CancellationException) {
-            if (backPreviewRoute == route) restorePreview = true
-            throw cancelled
-        }
-    }
+    BackHandler(enabled = pageCanGoBack && ui.backPreviewStyle == BackPreviewStyle.OFF, onBack = navigateBack)
 
     val pronScope = rememberCoroutineScope()
     val pronImportLauncher = rememberLauncherForActivityResult(
@@ -426,112 +343,87 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
             .fillMaxSize()
             .background(cs.surface),
     ) {
-        pageTransition.AnimatedContent(
+        SettingsNavigationHost(
+            routes = routes,
+            previewStyle = ui.backPreviewStyle,
+            backEnabled = pageCanGoBack,
+            smooth = styleConfig.smoothAnimations,
+            background = cs.surface,
             modifier = Modifier.fillMaxSize().clipToBounds(),
-            transitionSpec = {
-                val returning = routeDepth(targetState) < routeDepth(initialState)
-                if (returning && backPreviewRoute == initialState && backPreviewRoute != null) {
-                    Motion.interactiveBackTransition()
-                } else {
-                    Motion.pageTransition(
-                        forward = !returning,
-                        smooth = styleConfig.smoothAnimations || backPreviewRoute != null,
-                        rtl = settingsRtl,
-                    )
-                }
-            },
-            contentKey = { route -> route ?: "settings_root" },
+            onBack = navigateBack,
         ) { route ->
-            val outgoing = backPreviewRoute == route && backPreviewRoute != null
-            val incoming = backPreviewRoute != null && parentRoute(backPreviewRoute) == route
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                if (outgoing || incoming) {
-                    applyReaderBackPose(
-                        style = ui.backPreviewStyle,
-                        progress = backTravel.value,
-                        rtl = settingsRtl,
-                        fromRight = backPreviewFromRight,
-                        touchDeltaY = backPreviewDeltaY,
-                        covered = incoming,
-                        settled = backSettle.value,
+            if (route == SettingsRoute.EXTENSIONS) {
+                SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                return@SettingsNavigationHost
+            }
+            SettingsPageFrame(
+                title = routeTitle(route),
+                onBack = if (route != null) navigateBack else null,
+                navigationEnabled = navigationActive,
+                actions = {
+                    if (route == SettingsRoute.PRONUNCIATION) {
+                        ReaderOverflowMenu(
+                            description = "Tuỳ chọn quy tắc phát âm",
+                            show = pronMenuOpen,
+                            onShowChange = { pronMenuOpen = it },
+                            actions = listOf(
+                                ReaderMenuAction("Nhập JSON", ReaderIcons.Download) {
+                                    pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                },
+                                ReaderMenuAction("Xuất JSON", ReaderIcons.Import) {
+                                    pronExportLauncher.launch("novelbook-pronunciation.json")
+                                },
+                            ),
+                        )
+                    }
+                },
+            ) {
+                when (route) {
+                    null -> SettingsRootPage(
+                        profile = ui.googleProfile,
+                        onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
+                        onNavigate = navigateTo,
+                        statusMsg = rootResetStatus,
+                        onAskResetAll = { confirmResetAll = true },
                     )
-                }
-            }) {
-                pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
-                    if (route == SettingsRoute.EXTENSIONS) {
-                        SettingsExtensionsPage(vm, ui, onBack = navigateBack)
-                        return@SaveableStateProvider
-                    }
-                    SettingsPageFrame(
-                        title = routeTitle(route),
-                        onBack = if (route != null) navigateBack else null,
-                        navigationEnabled = navigationActive,
-                        actions = {
-                            if (route == SettingsRoute.PRONUNCIATION) {
-                                ReaderOverflowMenu(
-                                    description = "Tuỳ chọn quy tắc phát âm",
-                                    show = pronMenuOpen,
-                                    onShowChange = { pronMenuOpen = it },
-                                    actions = listOf(
-                                        ReaderMenuAction("Nhập JSON", ReaderIcons.Download) {
-                                            pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                        },
-                                        ReaderMenuAction("Xuất JSON", ReaderIcons.Import) {
-                                            pronExportLauncher.launch("novelbook-pronunciation.json")
-                                        },
-                                    ),
-                                )
-                            }
-                        },
-                    ) {
-                        when (route) {
-                            null -> SettingsRootPage(
-                                profile = ui.googleProfile,
-                                onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
-                                onNavigate = navigateTo,
-                                statusMsg = rootResetStatus,
-                                onAskResetAll = { confirmResetAll = true },
-                            )
-                            SettingsRoute.ACCOUNT -> SettingsAccountPage(
-                                vm = vm,
-                                ui = ui,
-                                onEditProfile = { profilePopupOpen = true },
-                            )
-                            SettingsRoute.APPEARANCE -> SettingsAppearancePage(
-                                vm = vm,
-                                ui = ui,
-                                onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
-                            )
-                            SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
-                                vm = vm,
-                                ui = ui,
-                                onNavigate = navigateTo,
-                            )
-                            SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
-                            SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
-                            SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
-                                vm = vm,
-                                ui = ui,
-                                onNavigate = navigateTo,
-                            )
-                            SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                            SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
-                            SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
-                                vm = vm,
-                                ui = ui,
-                                externalFeedback = pronFeedback,
-                                onClearExternalFeedback = { pronFeedback = null },
-                            )
-                            SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
-                            SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
-                                navigateTo(SettingsRoute.VOICE_MODELS)
-                            })
-                            SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
-                            SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                            SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
-                            else -> Unit
-                        }
-                    }
+                    SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                        vm = vm,
+                        ui = ui,
+                        onEditProfile = { profilePopupOpen = true },
+                    )
+                    SettingsRoute.APPEARANCE -> SettingsAppearancePage(
+                        vm = vm,
+                        ui = ui,
+                        onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                    )
+                    SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
+                        vm = vm,
+                        ui = ui,
+                        onNavigate = navigateTo,
+                    )
+                    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
+                    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
+                    SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
+                        vm = vm,
+                        ui = ui,
+                        onNavigate = navigateTo,
+                    )
+                    SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
+                    SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
+                    SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
+                        vm = vm,
+                        ui = ui,
+                        externalFeedback = pronFeedback,
+                        onClearExternalFeedback = { pronFeedback = null },
+                    )
+                    SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
+                    SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
+                        navigateTo(SettingsRoute.VOICE_MODELS)
+                    })
+                    SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
+                    SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
+                    SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
+                    else -> Unit
                 }
             }
         }

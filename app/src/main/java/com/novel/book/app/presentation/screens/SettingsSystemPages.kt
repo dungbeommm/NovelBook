@@ -112,7 +112,8 @@ import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
-import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.ReaderOverflowMenu
+import com.novel.book.app.presentation.components.ReaderMenuAction
 
 // =============================================================================
 // 1. Stats Page (`stats`, 13_thong_ke.png)
@@ -1496,47 +1497,29 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            ReaderAnchoredPopup(
+            ReaderOverflowMenu(
+                description = "Tuỳ chọn tiện ích",
                 show = showMoreMenu,
-                onDismissRequest = { showMoreMenu = false },
-                maxHeight = 220.dp,
-                anchor = {
-                    IconButton(onClick = { showMoreMenu = true }) {
-                        Icon(ReaderIcons.More, "Tuỳ chọn tiện ích")
-                    }
-                },
-            ) {
-                BasicComponent(
-                    title = "Nhập tiện ích mở rộng",
-                    onClick = {
-                        showMoreMenu = false
+                onShowChange = { showMoreMenu = it },
+                actions = listOf(
+                    ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
                         showImportSheet = true
                     },
-                    startAction = {
-                        Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
-                    },
-                )
-                BasicComponent(
-                    title = "Kiểm tra tiện ích",
-                    onClick = {
-                        showMoreMenu = false
+                    ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
                         vm.refreshExtensionStatus()
                         novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
-                        actionFeedback = if (novelbook.repos.isEmpty()) {
-                            "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
-                        } else if (updatableItems.isNotEmpty()) {
-                            "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                        } else {
-                            "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
+                        actionFeedback = when {
+                            novelbook.repos.isEmpty() ->
+                                "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                            updatableItems.isNotEmpty() ->
+                                "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                            else -> "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
                         }
                     },
-                    startAction = {
-                        Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
-                    },
-                )
-                BasicComponent(
-                    onClick = {
-                        showMoreMenu = false
+                    ReaderMenuAction(
+                        if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
+                        ReaderIcons.Download,
+                    ) {
                         if (updatableItems.isEmpty()) {
                             actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         } else {
@@ -1544,18 +1527,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                             actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
                         }
                     },
-                    startAction = {
-                        Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
-                    },
-                ) {
-                        val label = if (updatableItems.isNotEmpty()) {
-                            "Cập nhật tất cả (${updatableItems.size})"
-                        } else {
-                            "Cập nhật tất cả"
-                        }
-                        Text(label)
-                    }
-            }
+                ),
+            )
         },
     ) {
         LazyColumn(

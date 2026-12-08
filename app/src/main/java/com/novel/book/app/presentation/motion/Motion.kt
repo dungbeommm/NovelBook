@@ -22,7 +22,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -306,34 +305,6 @@ object Motion {
             if (forward) -(width * 0.10f).toInt() else (width * 0.22f).toInt()
         } + fadeOut(animationSpec = EffectsFast)
     }
-
-    /** A full-width page push with the covered page offset by a quarter of the viewport. */
-    fun pageTransition(
-        forward: Boolean = true,
-        smooth: Boolean = true,
-        rtl: Boolean = false,
-    ): ContentTransform {
-        if (!smooth) return fadeIn(snap()) togetherWith fadeOut(snap())
-        val direction = if (rtl) -1 else 1
-        val enter = slideInHorizontally(PageSlideSpring) { width ->
-            direction * if (forward) width else -width / 4
-        }
-        val exit = slideOutHorizontally(PageSlideSpring) { width ->
-            direction * if (forward) -width / 4 else width
-        }
-        return ContentTransform(
-            targetContentEnter = if (forward) enter else enter + fadeIn(PageFadeSpring, initialAlpha = 0.9f),
-            initialContentExit = if (forward) exit + fadeOut(EffectsDefault, targetAlpha = 0.9f) else exit,
-            targetContentZIndex = if (forward) 1f else -1f,
-        )
-    }
-
-    // Keep both scenes composed while the shared back pose drives their layers.
-    fun interactiveBackTransition(): ContentTransform = ContentTransform(
-        targetContentEnter = fadeIn(tween(300), initialAlpha = 1f),
-        initialContentExit = fadeOut(tween(300), targetAlpha = 1f),
-        targetContentZIndex = -1f,
-    )
 
     fun overlayScaleFadeEnter(smooth: Boolean = true): EnterTransition {
         if (!smooth) return fadeIn(snap())

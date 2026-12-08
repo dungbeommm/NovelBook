@@ -44,7 +44,6 @@ import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
@@ -270,6 +269,14 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        if (showExplore && showGroups) {
+            TabRowWithContour(
+                tabs = listOf("Khám phá", "Thể loại"),
+                selectedTabIndex = if (explore.showGenres) 1 else 0,
+                onTabSelected = { vm.switchSearchExploreSection(it == 1) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         ReaderDropdownPreference(
             title = "Nguồn truyện",
             items = labels,
@@ -277,15 +284,6 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             onSelectedIndexChange = { index -> sources.getOrNull(index)?.let(vm::selectWebSearchSource) },
         )
         if (showExplore) {
-            HorizontalDivider()
-            if (showGroups) {
-                TabRowWithContour(
-                    tabs = listOf("Khám phá", "Thể loại"),
-                    selectedTabIndex = if (explore.showGenres) 1 else 0,
-                    onTabSelected = { vm.switchSearchExploreSection(it == 1) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

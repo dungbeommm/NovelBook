@@ -407,14 +407,18 @@ internal fun NovelBookCatalogDownloadSheet(
     val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
     val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
-    LaunchedEffect(updatableCount) {
-        if (selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) {
+    LaunchedEffect(updatableCount, addonCount, webNovelCount) {
+        if ((selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) ||
+            (selectedTab == CatalogFilterTab.ADDON && addonCount == 0) ||
+            (selectedTab == CatalogFilterTab.WEB_NOVEL && (addonCount == 0 || webNovelCount == 0))
+        ) {
             selectedTab = CatalogFilterTab.ALL
         }
     }
 
     ReaderBottomSheet(
         show = true,
+        title = "Kho tiện ích",
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
     ) {
@@ -427,97 +431,45 @@ internal fun NovelBookCatalogDownloadSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header gọn gàng: tiêu đề + thống kê + nút làm mới / nhập / đóng
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Tải tiện ích mở rộng",
-                        style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = when {
-                        syncingInitial -> "Đang đồng bộ danh sách nguồn truyện…"
-                        rawItems.isNotEmpty() -> buildString {
-                            append("${rawItems.size} nguồn truyện")
-                            if (installedCount > 0) append(" · $installedCount đã cài")
-                            if (updatableCount > 0) append(" · $updatableCount cập nhật")
-                        }
-                        else -> "Duyệt và cài nguồn đọc truyện trực tiếp"
-                    }
-                    Text(
-                        text = subtitle,
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val summary = when {
+                    syncingInitial -> "Đang đồng bộ kho…"
+                    rawItems.isEmpty() -> "Nguồn đọc truyện"
+                    else -> "${rawItems.size} nguồn · $installedCount đã cài"
                 }
-
+                Text(
+                    summary,
+                    modifier = Modifier.weight(1f),
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
+                )
                 if (activeRepo != null) {
-                    Surface(
-                        onClick = { if (!repoBusy) vm.refreshNovelBookRepo(activeRepo.url) },
-                        shape = CircleShape,
-                        color = cs.surfaceContainerHigh,
-                        modifier = Modifier.size(38.dp),
+                    IconButton(
+                        onClick = { vm.refreshNovelBookRepo(activeRepo.url) },
+                        enabled = !repoBusy,
+                        minHeight = 44.dp,
+                        minWidth = 44.dp,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (repoBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.primary),
-                                )
-                            } else {
-                                Icon(
-                                    ReaderIcons.Refresh,
-                                    contentDescription = "Làm mới danh sách",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
+                        if (repoBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(ReaderIcons.Refresh, "Làm mới kho", Modifier.size(21.dp))
                         }
                     }
                 }
-
-                Surface(
+                IconButton(
                     onClick = {
                         onDismiss()
                         onOpenImport()
                     },
-                    shape = CircleShape,
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp),
+                    minHeight = 44.dp,
+                    minWidth = 44.dp,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            ReaderIcons.Link,
-                            contentDescription = "Nhập tiện ích thủ công",
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            ReaderIcons.Close1,
-                            contentDescription = "Đóng",
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(ReaderIcons.Link, "Nhập tiện ích thủ công", Modifier.size(21.dp))
                 }
             }
 
@@ -620,7 +572,7 @@ internal fun NovelBookCatalogDownloadSheet(
                         } else {
                             null
                         },
-                        label = "Tìm trong ${rawItems.size} nguồn truyện…",
+                        label = "Tên tiện ích hoặc địa chỉ web",
                         useLabelAsPlaceholder = true,
                     )
                 }
@@ -696,64 +648,24 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
 
-                // Bộ lọc nhanh: Tất cả, Bổ sung, Web truyện
                 if (rawItems.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item("filter_all") {
-                            Button(
-                                onClick = { selectedTab = CatalogFilterTab.ALL },
-                                colors = if (selectedTab == CatalogFilterTab.ALL) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minHeight = 36.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text("Tất cả (${rawItems.size})")
-                            }
-                        }
-                        item("filter_addon") {
-                            Button(
-                                onClick = { selectedTab = CatalogFilterTab.ADDON },
-                                colors = if (selectedTab == CatalogFilterTab.ADDON) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minHeight = 36.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text("Bổ sung ($addonCount)")
-                            }
-                        }
-                        item("filter_web_novel") {
-                            Button(
-                                onClick = { selectedTab = CatalogFilterTab.WEB_NOVEL },
-                                colors = if (selectedTab == CatalogFilterTab.WEB_NOVEL) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minHeight = 36.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text("Web truyện ($webNovelCount)")
-                            }
-                        }
-                        if (updatableCount > 0) {
-                            item("filter_updatable") {
+                    val filters = buildList {
+                        add(CatalogFilterTab.ALL to "Tất cả")
+                        if (addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
+                        if (addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
+                        if (updatableCount > 0) add(CatalogFilterTab.UPDATABLE to "Cập nhật ($updatableCount)")
+                    }
+                    if (filters.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(filters, key = { it.first.name }) { (filter, title) ->
                                 Button(
-                                    onClick = { selectedTab = CatalogFilterTab.UPDATABLE },
-                                    colors = if (selectedTab == CatalogFilterTab.UPDATABLE) {
-                                        ButtonDefaults.buttonColorsPrimary()
-                                    } else {
-                                        ButtonDefaults.buttonColors()
-                                    },
+                                    onClick = { selectedTab = filter },
+                                    colors = if (selectedTab == filter) ButtonDefaults.buttonColorsPrimary()
+                                    else ButtonDefaults.buttonColors(),
                                     minHeight = 36.dp,
                                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Text("Cập nhật ($updatableCount)")
+                                    Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
                                 }
                             }
                         }
@@ -1360,8 +1272,8 @@ private fun NovelBookRepoCatalogItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)).background(cs.surface)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainer)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
