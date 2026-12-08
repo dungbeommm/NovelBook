@@ -4,14 +4,19 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme as materialDarkColorScheme
+import androidx.compose.material3.lightColorScheme as materialLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import com.materialkolor.PaletteStyle
-import com.materialkolor.rememberDynamicColorScheme
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.dynamiccolor.DynamicScheme
+import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.SchemeTonalSpot
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
@@ -62,13 +67,8 @@ fun ReaderTheme(
         ColorMode.CUSTOM_SEED -> seedColor
         ColorMode.COVER_ART -> coverSeed
     }
-    val baseScheme: ColorScheme = rememberDynamicColorScheme(
-        seedColor = activeSeed,
-        isDark = dark,
-        isAmoled = useAmoled,
-        style = PaletteStyle.TonalSpot,
-    )
-    val colorScheme: ColorScheme = remember(baseScheme, useAmoled) {
+    val colorScheme = remember(activeSeed, dark, useAmoled) {
+        val baseScheme = materialColorsFromSeed(activeSeed, dark)
         if (useAmoled) {
             baseScheme.copy(
                 background = AmoledSurfacePalette.Background,
@@ -117,4 +117,53 @@ fun ReaderTheme(
             MiuixTheme(colors = miuixColors, content = content)
         }
     }
+}
+
+private fun materialColorsFromSeed(seed: Color, dark: Boolean): ColorScheme {
+    val palette = SchemeTonalSpot(
+        sourceColorHct = Hct.fromInt(seed.toArgb()),
+        isDark = dark,
+        contrastLevel = 0.0,
+        specVersion = ColorSpec.SpecVersion.SPEC_2021,
+        platform = DynamicScheme.Platform.PHONE,
+    )
+    val defaults = if (dark) materialDarkColorScheme() else materialLightColorScheme()
+    return defaults.copy(
+        primary = Color(palette.primary),
+        onPrimary = Color(palette.onPrimary),
+        primaryContainer = Color(palette.primaryContainer),
+        onPrimaryContainer = Color(palette.onPrimaryContainer),
+        inversePrimary = Color(palette.inversePrimary),
+        secondary = Color(palette.secondary),
+        onSecondary = Color(palette.onSecondary),
+        secondaryContainer = Color(palette.secondaryContainer),
+        onSecondaryContainer = Color(palette.onSecondaryContainer),
+        tertiary = Color(palette.tertiary),
+        onTertiary = Color(palette.onTertiary),
+        tertiaryContainer = Color(palette.tertiaryContainer),
+        onTertiaryContainer = Color(palette.onTertiaryContainer),
+        background = Color(palette.background),
+        onBackground = Color(palette.onBackground),
+        surface = Color(palette.surface),
+        onSurface = Color(palette.onSurface),
+        surfaceVariant = Color(palette.surfaceVariant),
+        onSurfaceVariant = Color(palette.onSurfaceVariant),
+        surfaceTint = Color(palette.surfaceTint),
+        inverseSurface = Color(palette.inverseSurface),
+        inverseOnSurface = Color(palette.inverseOnSurface),
+        error = Color(palette.error),
+        onError = Color(palette.onError),
+        errorContainer = Color(palette.errorContainer),
+        onErrorContainer = Color(palette.onErrorContainer),
+        outline = Color(palette.outline),
+        outlineVariant = Color(palette.outlineVariant),
+        scrim = Color(palette.scrim),
+        surfaceBright = Color(palette.surfaceBright),
+        surfaceDim = Color(palette.surfaceDim),
+        surfaceContainer = Color(palette.surfaceContainer),
+        surfaceContainerHigh = Color(palette.surfaceContainerHigh),
+        surfaceContainerHighest = Color(palette.surfaceContainerHighest),
+        surfaceContainerLow = Color(palette.surfaceContainerLow),
+        surfaceContainerLowest = Color(palette.surfaceContainerLowest),
+    )
 }

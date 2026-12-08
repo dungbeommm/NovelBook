@@ -325,10 +325,11 @@ internal fun NovelBookImportExtensionSheet(
     ui: UiState,
     onDismiss: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
     WindowBottomSheet(
         show = true,
         insideMargin = DpSize.Zero,
+        title = "Nhập tiện ích mở rộng",
+        endAction = { SettingsSheetCloseButton(onDismiss) },
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -339,10 +340,6 @@ internal fun NovelBookImportExtensionSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsSheetHeader(
-                title = "Nhập tiện ích mở rộng",
-                onClose = onDismiss,
-            )
             NovelBookImporterCard(vm = vm, ui = ui)
         }
     }

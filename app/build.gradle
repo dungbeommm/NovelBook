@@ -9,7 +9,9 @@ def miuixVersion = "0.9.5-rc04"
 
 android {
     namespace = "com.novel.book.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     sourceSets.named("main") {
         kotlin.directories.add(miuixPreview ? "src/miuixPreview/kotlin" : "src/standard/kotlin")
@@ -155,8 +157,8 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
 
-    // Dynamic color (Material You / Monet) + tai anh bia
-    implementation "com.materialkolor:material-kolor:5.0.1"
+    // Share Miuix's Monet engine with the app's Material color roles.
+    implementation "com.materialkolor:material-color-utilities-android:6.1.0"
     implementation "io.coil-kt:coil-compose:2.7.0"
     // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
     implementation "io.github.kyant0:backdrop:1.0.6"

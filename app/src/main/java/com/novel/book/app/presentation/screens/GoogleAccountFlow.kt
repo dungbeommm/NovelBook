@@ -1,6 +1,4 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -21,16 +19,6 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -62,6 +50,14 @@ import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 private enum class DrivePendingAction {
     SYNC,
@@ -83,7 +79,6 @@ internal class GoogleAccountFlowController(
     fun restoreFromDrive() = onRestoreFromDrive()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberGoogleAccountFlow(
     vm: PlayerViewModel,
@@ -268,14 +263,16 @@ internal fun rememberGoogleAccountFlow(
     }
 
     if (showAccountSheet && ui.googleProfile.signedIn) {
-        val cs = MaterialTheme.colorScheme
+        val cs = MiuixTheme.colorScheme
         val profile = ui.googleProfile
         val hasCloudOAuth = GoogleAuthCoordinator.hasOAuthClientId(context) ||
             GoogleAuthCoordinator.hasWebClientId(context)
-        ModalBottomSheet(
+        WindowBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
+            title = "Tài khoản Google",
+            endAction = { SettingsSheetCloseButton { showAccountSheet = false } },
             onDismissRequest = { showAccountSheet = false },
-            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-            containerColor = cs.surface,
         ) {
             Column(
                 modifier = Modifier
@@ -286,10 +283,6 @@ internal fun rememberGoogleAccountFlow(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                SettingsSheetHeader(
-                    title = "Tài khoản Google",
-                    onClose = { showAccountSheet = false },
-                )
                 GoogleAvatar(
                     name = profile.name,
                     email = profile.email,
@@ -300,13 +293,13 @@ internal fun rememberGoogleAccountFlow(
                 )
                 Text(
                     text = profile.name.ifBlank { profile.email.substringBefore('@') },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                 )
                 Text(
                     text = profile.email,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
                 Surface(
                     shape = CircleShape,
@@ -318,7 +311,7 @@ internal fun rememberGoogleAccountFlow(
                         } else {
                             "Đã liên kết tài khoản Google trên thiết bị"
                         },
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = cs.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -335,19 +328,18 @@ internal fun rememberGoogleAccountFlow(
                                 requestDriveAction(DrivePendingAction.SYNC)
                             },
                             modifier = Modifier.weight(1f).height(46.dp),
-                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đồng bộ Drive", maxLines = 1)
                         }
-                        OutlinedButton(
+                        Button(
                             onClick = {
                                 showAccountSheet = false
                                 requestDriveAction(DrivePendingAction.RESTORE)
                             },
                             modifier = Modifier.weight(1f).height(46.dp),
-                            shape = CircleShape,
                         ) {
                             Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -356,32 +348,30 @@ internal fun rememberGoogleAccountFlow(
                     }
                 }
 
-                FilledTonalButton(
+                Button(
                     onClick = {
                         showAccountSheet = false
                         startGoogleSignIn()
                     },
                     modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = CircleShape,
                 ) {
                     Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Đổi tài khoản Google")
                 }
 
-                FilledTonalButton(
+                Button(
                     onClick = {
                         showAccountSheet = false
                         scope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
                         vm.signOutGoogle()
                         latestOnFeedback("Đã đăng xuất tài khoản Google")
                     },
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cs.errorContainer,
+                    colors = ButtonDefaults.buttonColors(
+                        color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                     ),
                     modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = CircleShape,
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
