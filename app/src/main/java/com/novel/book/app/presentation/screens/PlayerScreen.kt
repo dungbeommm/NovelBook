@@ -16,6 +16,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -127,8 +128,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 private fun fmtMs(ms: Long): String {
-    val sec = (ms / 1000).toInt().coerceAtLeast(0)
-    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    val seconds = ms.coerceAtLeast(0) / 1000
+    val hours = seconds / 3600
+    val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
+    val remainder = (seconds % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:$minutes:$remainder" else "$minutes:$remainder"
 }
 
 private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
@@ -668,9 +672,9 @@ private fun PlayerProgressSection(vm: PlayerViewModel, ui: UiState) {
     var preview by remember(ui.activeStory?.id, ui.chapterNumber) { mutableStateOf<Float?>(null) }
     val shownProgress = (preview ?: liveProgress.progress).coerceIn(0f, 1f)
     val position = preview?.let { (it.toDouble() * duration).toLong() } ?: liveProgress.positionMs
-    val tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.60f)
 
-    Column(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth()) {
         HyperProgressBar(
             progress = shownProgress,
             enabled = duration > 0L,
@@ -680,11 +684,15 @@ private fun PlayerProgressSection(vm: PlayerViewModel, ui: UiState) {
             onPreview = { preview = it },
             onSeek = vm::seekTo,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(fmtMs(position), style = MiuixTheme.textStyles.footnote1, color = tint)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 23.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val timeStyle = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
+            Text(fmtMs(position), style = timeStyle, color = tint)
             Text(
                 if (duration > 0L) fmtMs(duration) else "–:–",
-                style = MiuixTheme.textStyles.footnote1,
+                style = timeStyle,
                 color = tint,
             )
         }
@@ -706,15 +714,15 @@ private fun HyperProgressBar(
     val preview by rememberUpdatedState(onPreview)
     val seek by rememberUpdatedState(onSeek)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val tint = MiuixTheme.colorScheme.onSurface
+    val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.60f)
     val trackHeight by animateDpAsState(
         targetValue = if (seeking) 12.dp else 6.dp,
-        animationSpec = if (smoothAnimations) tween(160) else snap(),
+        animationSpec = if (smoothAnimations) spring(0.85f, 550f) else snap(),
         label = "playerTrackHeight",
     )
 
     Canvas(
-        Modifier.fillMaxWidth().height(36.dp)
+        Modifier.fillMaxWidth().height(24.dp)
             .semantics {
                 contentDescription = "Tiến trình phát"
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
@@ -767,19 +775,17 @@ private fun HyperProgressBar(
                 }
             },
     ) {
-        val height = trackHeight.toPx().coerceAtMost(size.width)
-        val top = (size.height - height) / 2f
+        val height = trackHeight.roundToPx().toFloat().coerceAtMost(size.width)
+        val top = ((size.height - height) / 2f).roundToInt().toFloat()
         val corner = CornerRadius(height / 2f)
         val fillWidth = height + (size.width - height) * progress
-        drawRoundRect(tint.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, height), corner)
-        if (enabled) {
-            drawRoundRect(
-                color = tint.copy(alpha = if (seeking) 0.90f else 0.76f),
-                topLeft = Offset(if (rtl) size.width - fillWidth else 0f, top),
-                size = Size(fillWidth, height),
-                cornerRadius = corner,
-            )
-        }
+        drawRoundRect(tint.copy(alpha = tint.alpha * 0.30f), Offset(0f, top), Size(size.width, height), corner)
+        drawRoundRect(
+            color = if (enabled) tint else tint.copy(alpha = tint.alpha * 0.6f),
+            topLeft = Offset(if (rtl) size.width - fillWidth else 0f, top),
+            size = Size(fillWidth, height),
+            cornerRadius = corner,
+        )
     }
 }
 

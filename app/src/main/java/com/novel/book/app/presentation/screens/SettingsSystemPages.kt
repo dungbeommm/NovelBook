@@ -764,20 +764,22 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     ) {
                         Button(
                             onClick = { exportDialogOpen = true },
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(ReaderIcons.Import, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Xuất dữ liệu", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Xuất dữ liệu", style = MiuixTheme.textStyles.body2)
                         }
                         Button(
                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Icon(ReaderIcons.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Nhập dữ liệu", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Nhập dữ liệu", style = MiuixTheme.textStyles.body2)
                         }
                     }
                 }
@@ -838,15 +840,15 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { googleFlow.pickAccount() },
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (signedIn) "Đổi tài khoản" else "Tiếp tục với Google",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                style = MiuixTheme.textStyles.body2,
                             )
                         }
                         if (signedIn) {
@@ -859,9 +861,10 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                     color = cs.errorContainer,
                                     contentColor = cs.onErrorContainer,
                                 ),
-                                modifier = Modifier.height(42.dp),
+                                modifier = Modifier.heightIn(min = 44.dp),
+                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             ) {
-                                Text("Đăng xuất")
+                                Text("Đăng xuất", style = MiuixTheme.textStyles.body2)
                             }
                         }
                     }
@@ -906,20 +909,22 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                         ) {
                             Button(
                                 onClick = { googleFlow.syncDriveNow() },
-                                modifier = Modifier.weight(1f).height(42.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Đồng bộ Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Đồng bộ Drive", style = MiuixTheme.textStyles.body2)
                             }
                             Button(
                                 onClick = { googleFlow.restoreFromDrive() },
-                                modifier = Modifier.weight(1f).height(42.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             ) {
                                 Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Khôi phục Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Khôi phục Drive", style = MiuixTheme.textStyles.body2)
                             }
                         }
                     }
@@ -936,21 +941,23 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                     includeSettings = includeSettings,
                                 )
                             },
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Lưu bản chụp", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Lưu bản chụp", style = MiuixTheme.textStyles.body2)
                         }
                         Button(
                             onClick = { restoreSheetOpen = true },
                             enabled = ui.driveBackups.isNotEmpty(),
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Khôi phục (${ui.driveBackups.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Khôi phục (${ui.driveBackups.size})", style = MiuixTheme.textStyles.body2)
                         }
                     }
                     HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))

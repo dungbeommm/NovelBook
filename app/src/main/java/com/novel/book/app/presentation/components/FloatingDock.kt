@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -41,6 +43,7 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import top.yukonga.miuix.kmp.basic.Card
@@ -72,6 +75,14 @@ fun NbFloatingDock(
     val story = ui.activeStory?.takeIf {
         it.id != placeholderStory.id && it.id != ui.hiddenMiniPlayerStoryId
     }
+    val reveal = LocalPlayerReveal.current
+    val openPlayer = {
+        story?.let {
+            reveal?.fromDock = it.chapterUrl != null || it.storyUrl != null
+            vm.openPlayer(it)
+        }
+        Unit
+    }
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -86,9 +97,9 @@ fun NbFloatingDock(
             if (story != null) {
                 if (ui.taskbarStyle == TaskbarStyle.PILL_CD) {
                     IconButton(
-                        onClick = { vm.openPlayer(story) },
+                        onClick = openPlayer,
                         modifier = Modifier.align(Alignment.End).padding(bottom = 8.dp)
-                            .swipeUpToOpen { vm.openPlayer(story) },
+                            .swipeUpToOpen(ui, openPlayer),
                     ) {
                         Icon(ReaderIcons.Earphones, "Mở trình phát")
                     }
@@ -98,7 +109,7 @@ fun NbFloatingDock(
                         cornerRadius = ReaderMiniPlayerCorner,
                         colors = CardDefaults.defaultColors(color = miniPlayerColor),
                     ) {
-                        ReaderMiniPlayer(vm, ui, story)
+                        ReaderMiniPlayer(vm, ui, story, openPlayer)
                     }
                 }
             }
@@ -108,7 +119,7 @@ fun NbFloatingDock(
 }
 
 @Composable
-private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
+private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -118,7 +129,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
 
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .swipeUpToOpen { vm.openPlayer(story) }
+            .swipeUpToOpen(ui, openPlayer)
             .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,7 +147,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
                         })
                     }
                 }
-                .clickable(onClickLabel = "Mở trình phát") { vm.openPlayer(story) }
+                .clickable(onClickLabel = "Mở trình phát", onClick = openPlayer)
                 .draggable(
                     state = rememberDraggableState { dragDistance += it },
                     orientation = Orientation.Horizontal,
@@ -195,15 +206,36 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story) {
 }
 
 @Composable
-private fun Modifier.swipeUpToOpen(onOpen: () -> Unit): Modifier {
-    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
+    val reveal = LocalPlayerReveal.current
+    val threshold = with(LocalDensity.current) { 32.dp.toPx() }
+    val flickDistance = with(LocalDensity.current) { 10.dp.toPx() }
+    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
+    val canPreview = ui.smoothAnimations &&
+        (ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null)
     var distance by remember { mutableFloatStateOf(0f) }
-    return draggable(
-        state = rememberDraggableState { distance += it },
+    return onGloballyPositioned { coordinates ->
+        reveal?.dockTop = coordinates.positionInRoot().y
+    }.draggable(
+        state = rememberDraggableState { delta ->
+            distance = (distance - delta).coerceAtLeast(0f)
+            if (canPreview && reveal != null) reveal.dragDistance = distance
+        },
         orientation = Orientation.Vertical,
-        onDragStarted = { distance = 0f },
-        onDragStopped = {
-            if (distance <= -threshold) onOpen()
+        enabled = !ui.isPlayerOpen,
+        onDragStarted = {
+            distance = 0f
+            if (canPreview && reveal != null) {
+                reveal.fromDock = true
+                reveal.dragDistance = 0f
+                reveal.dragging = true
+            }
+        },
+        onDragStopped = { velocity ->
+            if (distance >= threshold || (distance >= flickDistance && velocity <= -flickSpeed)) {
+                onOpen()
+            }
+            reveal?.dragging = false
             distance = 0f
         },
     )

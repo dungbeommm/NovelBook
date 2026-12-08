@@ -100,6 +100,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -734,6 +735,7 @@ private fun PlaybackOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
             TextButton(
                 text = "Nghe lại từ đầu chương",
+                textStyle = MiuixTheme.textStyles.body2,
                 onClick = {
                     vm.closeSheet()
                     vm.replay()
@@ -816,7 +818,7 @@ private fun StoryActionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                         Icon(ReaderIcons.Download, null, Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text("Tải chương", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Tải chương", style = MiuixTheme.textStyles.body2)
                 }
             }
             offlineStatus?.let { msg ->
@@ -929,7 +931,7 @@ private fun PlayerLinkInfoRow(
 @Composable
 private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
-    var customMinutes by remember(ui.sheet, ui.sleepTimer) {
+    var customMinutes by remember {
         mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180))
     }
 
@@ -971,46 +973,59 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(remaining, Modifier.weight(1f), color = cs.primary, style = MiuixTheme.textStyles.body2)
-                TextButton(text = "Tắt hẹn giờ", onClick = { vm.setSleepTimer(null) })
+                TextButton(
+                    text = "Tắt hẹn giờ",
+                    onClick = { vm.setSleepTimer(null) },
+                    textStyle = MiuixTheme.textStyles.body2,
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
     }
 
     SheetSectionCard("Hẹn giờ tuỳ chỉnh") {
+        val hours = customMinutes / 60
+        val minutes = customMinutes % 60
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            RoundStepperButton(
-                icon = ReaderIcons.Minus,
-                contentDescription = "Giảm phút",
-                enabled = customMinutes > 5,
-                onClick = { customMinutes = (customMinutes - 5).coerceAtLeast(5) },
+            NumberPicker(
+                value = hours,
+                onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
+                modifier = Modifier.weight(1f),
+                range = 0..3,
+                visibleItemCount = 3,
+                itemHeight = 44.dp,
+                label = { "$it giờ" },
+                textStyle = MiuixTheme.textStyles.title3,
             )
-            Column(Modifier.width(116.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$customMinutes", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Bold)
-                Text("phút", style = MiuixTheme.textStyles.footnote1, color = cs.onSurfaceVariantSummary)
-            }
-            RoundStepperButton(
-                icon = ReaderIcons.Add,
-                contentDescription = "Tăng phút",
-                enabled = customMinutes < 180,
-                onClick = { customMinutes = (customMinutes + 5).coerceAtMost(180) },
+            NumberPicker(
+                value = minutes,
+                onValueChange = { customMinutes = (hours * 60 + it).coerceAtMost(180) },
+                modifier = Modifier.weight(1f),
+                range = 0..59,
+                visibleItemCount = 3,
+                itemHeight = 44.dp,
+                enabled = hours < 3,
+                label = { "${it.toString().padStart(2, '0')} phút" },
+                textStyle = MiuixTheme.textStyles.title3,
             )
         }
 
-        Slider(
-            value = customMinutes.toFloat(),
-            onValueChange = { customMinutes = ((it / 5f).roundToInt() * 5).coerceIn(5, 180) },
-            valueRange = 5f..180f,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
+        if (customMinutes < 5) {
+            Text(
+                "Tối thiểu 5 phút",
+                style = MiuixTheme.textStyles.body2,
+                color = cs.onSurfaceVariantSummary,
+            )
+        }
         TextButton(
-            text = "Hẹn sau $customMinutes phút",
-            onClick = { vm.setSleepTimer(customMinutes) },
+            text = "Bắt đầu hẹn giờ",
+            onClick = { vm.setSleepTimer(customMinutes.coerceIn(5, 180)) },
+            enabled = customMinutes >= 5,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            textStyle = MiuixTheme.textStyles.body2,
             colors = ButtonDefaults.textButtonColorsPrimary(),
         )
     }
@@ -1528,28 +1543,6 @@ private fun SheetSectionCard(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(14.dp),
             content = content,
-        )
-    }
-}
-
-@Composable
-private fun RoundStepperButton(
-    icon: ImageVector,
-    contentDescription: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        backgroundColor = cs.secondaryContainer,
-    ) {
-        Icon(
-            icon,
-            contentDescription,
-            modifier = Modifier.size(20.dp),
-            tint = if (enabled) cs.onSecondaryContainer else cs.disabledOnSurface,
         )
     }
 }

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
@@ -198,8 +199,8 @@ fun StoryDetailScreen(
     val activeChapterNum = if (isCurrentlyPlayingThis) ui.chapterNumber else story.currentChapter
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
     val playLabel = when {
-        isCurrentlyPlayingThis && ui.sentences.isNotEmpty() -> "Mở trình phát · Ch. ${ui.chapterNumber}"
-        hasListeningProgress -> "Nghe tiếp · Ch. ${story.currentChapter}"
+        isCurrentlyPlayingThis && ui.sentences.isNotEmpty() -> "Mở trình phát"
+        hasListeningProgress -> "Nghe tiếp"
         else -> "Nghe từ đầu"
     }
     val listeningFraction = when {
@@ -440,7 +441,8 @@ fun StoryDetailScreen(
                                             Spacer(Modifier.width(6.dp))
                                             Text(
                                                 text = playLabel,
-                                                maxLines = 1,
+                                                style = MiuixTheme.textStyles.body2,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -463,7 +465,8 @@ fun StoryDetailScreen(
                                             Spacer(Modifier.width(6.dp))
                                             Text(
                                                 text = if (savedInLibrary) "Đã lưu" else "Lưu",
-                                                maxLines = 1,
+                                                style = MiuixTheme.textStyles.body2,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 fontWeight = FontWeight.Medium,
                                             )
@@ -765,10 +768,15 @@ fun StoryDetailScreen(
                                     TextField(
                                         value = detail.chapterSearchQuery,
                                         onValueChange = vm::setDetailChapterSearch,
-                                        leadingIcon = { Icon(ReaderIcons.Search, null, Modifier.size(18.dp)) },
+                                        leadingIcon = {
+                                            Icon(ReaderIcons.Search, null, Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp))
+                                        },
                                         trailingIcon = {
                                             if (detail.chapterSearchQuery.isNotEmpty()) {
-                                                IconButton(onClick = { vm.setDetailChapterSearch("") }) {
+                                                IconButton(
+                                                    onClick = { vm.setDetailChapterSearch("") },
+                                                    modifier = Modifier.padding(end = 4.dp),
+                                                ) {
                                                     Icon(ReaderIcons.Close1, "Xoá tìm kiếm", Modifier.size(18.dp))
                                                 }
                                             }
@@ -776,6 +784,9 @@ fun StoryDetailScreen(
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                         label = "Tìm theo tên hoặc số chương",
+                                        cornerRadius = 28.dp,
+                                        insideMargin = DpSize(12.dp, 10.dp),
+                                        textStyle = MiuixTheme.textStyles.body1,
                                         useLabelAsPlaceholder = true,
                                     )
                                 }
@@ -986,13 +997,17 @@ private fun DetailStatTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = value,
-            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(Modifier.fillMaxWidth().heightIn(min = 36.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = value,
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(
             text = label,
             style = MiuixTheme.textStyles.footnote2,
