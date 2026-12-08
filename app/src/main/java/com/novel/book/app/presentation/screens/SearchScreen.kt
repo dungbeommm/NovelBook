@@ -220,7 +220,6 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             onPlay = { vm.playFirstChapter(hit) },
                             onOpenLink = { vm.analyzeFromSearch(hit.url) },
                         )
-                        HorizontalDivider()
                     }
                     if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
                         item(key = "load_more") {
@@ -314,55 +313,62 @@ private fun SearchResultRow(
     onOpenLink: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val metadata = listOfNotNull(
-        hit.author.takeIf { it.isNotBlank() },
+    val source = listOfNotNull(
         hit.source.removePrefix("www.").takeIf { it.isNotBlank() },
-        when {
-            hit.exact -> "Đúng tên"
-            hit.matchLabel.isNotBlank() -> hit.matchLabel
-            else -> null
-        },
+        if (hit.exact) "Đúng tên" else hit.matchLabel.takeIf { it.isNotBlank() },
         hit.mirrors.size.takeIf { it > 0 }?.let { "+$it nguồn" },
-    )
-    BasicComponent(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-        onClick = onOpen,
-        enabled = !opening,
-        startAction = {
-            CoverArt(
-                colorHex = CoverDefaults.colorForKey(hit.url),
-                imageUrl = hit.coverUrl,
-                modifier = Modifier.width(46.dp).height(62.dp),
-                corner = 8.dp,
-                sizeHintPx = 160,
-                fallbackKey = hit.url,
-            )
-        },
-        endActions = {
-            IconButton(onClick = onOpenLink, minWidth = 40.dp) {
-                Icon(ReaderIcons.Link, "Xem liên kết", tint = colors.onSurfaceVariantActions)
+    ).joinToString(" · ")
+    Card(modifier = Modifier.fillMaxWidth()) {
+        BasicComponent(
+            insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            onClick = onOpen,
+            startAction = {
+                CoverArt(
+                    colorHex = CoverDefaults.colorForKey(hit.url),
+                    imageUrl = hit.coverUrl,
+                    modifier = Modifier.width(48.dp).height(66.dp),
+                    corner = 8.dp,
+                    sizeHintPx = 160,
+                    fallbackKey = hit.url,
+                )
+            },
+            endActions = {
+                IconButton(onClick = onOpenLink, minWidth = 36.dp) {
+                    Icon(ReaderIcons.Link, "Xem liên kết", tint = colors.onSurfaceVariantActions)
+                }
+                IconButton(onClick = onPlay, enabled = !opening, minWidth = 40.dp) {
+                    if (opening) CircularProgressIndicator(size = 18.dp)
+                    else Icon(ReaderIcons.Play, "Nghe chương 1", tint = colors.primary)
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    hit.title,
+                    style = MiuixTheme.textStyles.main,
+                    color = colors.onSurfaceContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (hit.author.isNotBlank()) {
+                    Text(
+                        hit.author,
+                        style = MiuixTheme.textStyles.body2,
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (source.isNotEmpty()) {
+                    Text(
+                        source,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            IconButton(onClick = onPlay, enabled = !opening, minWidth = 40.dp) {
-                if (opening) CircularProgressIndicator(size = 18.dp)
-                else Icon(ReaderIcons.Play, "Nghe chương 1", tint = colors.primary)
-            }
-        },
-    ) {
-        Text(
-            hit.title,
-            style = MiuixTheme.textStyles.main,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (metadata.isNotEmpty()) {
-            Text(
-                metadata.joinToString(" · "),
-                style = MiuixTheme.textStyles.body2,
-                color = colors.onSurfaceVariantSummary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

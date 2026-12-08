@@ -376,6 +376,10 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
             contentKey = { route -> route ?: "settings_root" },
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
+                if (route == SettingsRoute.EXTENSIONS) {
+                    SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                    return@SaveableStateProvider
+                }
                 val topBarScrollBehavior = MiuixScrollBehavior()
                 ReaderPageBackdrop { backdropModifier ->
                     Scaffold(
@@ -492,7 +496,6 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                     })
                                     SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
                                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                                    SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
                                     SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
                                 }
                             }

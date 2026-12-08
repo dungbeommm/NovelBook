@@ -70,7 +70,6 @@ internal fun ReaderScaffold(
         CompositionLocalProvider(LocalBottomBarInset provides padding.calculateBottomPadding()) {
             content(PaddingValues(
                 start = padding.calculateStartPadding(LocalLayoutDirection.current),
-                top = padding.calculateTopPadding(),
                 end = padding.calculateEndPadding(LocalLayoutDirection.current),
             ))
         }

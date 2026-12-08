@@ -11,8 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
@@ -29,9 +27,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassMaterial
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -51,9 +47,7 @@ internal fun ReaderScaffold(
     val glass = isRuntimeShaderSupported() && ui.appBlur > 0
     val searchOpen = ui.currentTab == Tab.SEARCH
     val navTab = if (searchOpen) ui.tabHistory.lastOrNull { it != Tab.SEARCH } else ui.currentTab
-    val miniPlayerTint = colors.surfaceContainer.copy(
-        alpha = if (colors.surface.luminance() < 0.5f) 0.82f else 0.74f,
-    )
+    val dockMaterial = GlassNavigationBarDefaults.material()
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
@@ -65,11 +59,10 @@ internal fun ReaderScaffold(
                     Modifier.glassPanel(
                         backdrop = backdrop,
                         shape = GlassShape(ReaderMiniPlayerCorner),
-                        material = GlassMaterial(
-                            blurRadius = 24.dp,
-                            first = GlassColorLayer(miniPlayerTint, GlassColorBlendMode.SrcOver),
-                        ),
+                        material = dockMaterial,
+                        shading = false,
                         stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
                     )
                 } else {
                     Modifier
@@ -77,6 +70,7 @@ internal fun ReaderScaffold(
             ) {
                 GlassNavigationBar(
                     items = glassNavigationItems,
+                    material = dockMaterial,
                     selectedColor = if (searchOpen) colors.onBackground else colors.primary,
                     indicatorColor = if (searchOpen) Color.Transparent else GlassNavigationBarDefaults.indicatorColor(),
                     selectedIndex = readerNavigationItems.indexOfFirst { it.first == navTab }.coerceAtLeast(0),
@@ -93,7 +87,7 @@ internal fun ReaderScaffold(
                             size = GlassNavigationBarDefaults.Height,
                             backdrop = if (glass) backdrop else null,
                             fill = colors.surfaceContainer,
-                            material = GlassNavigationBarDefaults.material(),
+                            material = dockMaterial,
                         ) {
                             Icon(
                                 ReaderIcons.Search,
@@ -117,7 +111,6 @@ internal fun ReaderScaffold(
                 content(
                     PaddingValues(
                         start = padding.calculateStartPadding(direction),
-                        top = padding.calculateTopPadding(),
                         end = padding.calculateEndPadding(direction),
                     ),
                 )

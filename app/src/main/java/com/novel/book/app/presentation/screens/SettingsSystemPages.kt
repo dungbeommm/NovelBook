@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,13 +35,16 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -54,6 +58,8 @@ import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
@@ -88,13 +94,19 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -1432,14 +1444,17 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // =============================================================================
 
 @Composable
-internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
+internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) { vm.refreshExtensionStatus() }
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
 
-    var searchQuery by remember { mutableStateOf("") }
+    val scrollBehavior = MiuixScrollBehavior()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
     var showCatalogSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -1457,256 +1472,207 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
     SettingsStatusToastEffect(message = ui.backupStatus)
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = SettingsOuterPadding,
-                top = LocalSettingsHeaderInset.current + 4.dp,
-                end = SettingsOuterPadding,
-                bottom = (if (floatingError != null) 96.dp else 28.dp) + LocalBottomBarInset.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Top bar: Search pill + Download Store button + 3-dot Popup Menu
-            item("ext_search_actions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .clip(CircleShape),
-                        leadingIcon = {
-                            Icon(
-                                ReaderIcons.Search,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariantSummary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotBlank()) {
-                            {
-                                IconButton(
-                                    onClick = { searchQuery = "" },
-                                    modifier = Modifier.size(32.dp),
+    ReaderPageBackdrop { backdropModifier ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Tiện ích mở rộng",
+                    expandable = false,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(ReaderIcons.Back, "Quay lại") }
+                    },
+                    actions = {
+                        BadgedBox(
+                            badge = {
+                                if (updatableItems.isNotEmpty()) {
+                                    Badge { Text(updatableItems.size.coerceAtMost(99).toString()) }
+                                }
+                            },
+                        ) {
+                            IconButton(onClick = { showCatalogSheet = true }) {
+                                Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(ReaderIcons.More, "Tuỳ chọn tiện ích")
+                            }
+                            WindowListPopup(
+                                onDismissRequest = { showMoreMenu = false },
+                                show = showMoreMenu,
+                                enableWindowDim = false,
+                            ) {
+                                BasicComponent(
+                                    title = "Nhập tiện ích mở rộng",
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showImportSheet = true
+                                    },
+                                    startAction = {
+                                        Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
+                                    },
+                                )
+                                BasicComponent(
+                                    title = "Kiểm tra tiện ích",
+                                    onClick = {
+                                        showMoreMenu = false
+                                        vm.refreshExtensionStatus()
+                                        novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
+                                        actionFeedback = if (novelbook.repos.isEmpty()) {
+                                            "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                                        } else if (updatableItems.isNotEmpty()) {
+                                            "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                                        } else {
+                                            "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
+                                        }
+                                    },
+                                    startAction = {
+                                        Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
+                                    },
+                                )
+                                BasicComponent(
+                                    onClick = {
+                                        showMoreMenu = false
+                                        if (updatableItems.isEmpty()) {
+                                            actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+                                        } else {
+                                            updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
+                                            actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
+                                        }
+                                    },
+                                    startAction = {
+                                        Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
+                                    },
                                 ) {
-                                    Icon(
-                                        ReaderIcons.Close1,
+                                        val label = if (updatableItems.isNotEmpty()) {
+                                            "Cập nhật tất cả (${updatableItems.size})"
+                                        } else {
+                                            "Cập nhật tất cả"
+                                        }
+                                        Text(label)
+                                    }
+                            }
+                        }
+                    },
+                    bottomContent = {
+                        InputField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            onSearch = {
+                                searchFocused = false
+                                keyboard?.hide()
+                            },
+                            expanded = searchFocused,
+                            onExpandedChange = { searchFocused = it },
+                            label = "Tìm tiện ích mở rộng",
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = SettingsOuterPadding, vertical = 8.dp),
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    SearchClearButton(
+                                        onClick = { searchQuery = "" },
                                         contentDescription = "Xoá tìm kiếm",
-                                        modifier = Modifier.size(16.dp),
                                     )
                                 }
-                            }
-                        } else {
-                            null
-                        },
-                        label = "Tìm kiếm tiện ích mở rộng",
-                        useLabelAsPlaceholder = true,
-                    )
-
-                    // Button to open Extension Download / Catalog sheet (with update badge)
-                    Box {
-                        Surface(
-                            onClick = { showCatalogSheet = true },
-                            shape = CircleShape,
-                            color = cs.surfaceContainerHigh,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    ReaderIcons.Download,
-                                    contentDescription = "Tải tiện ích mở rộng",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-                        if (updatableItems.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(19.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.error),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = updatableItems.size.coerceAtMost(99).toString(),
-                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onError,
-                                )
-                            }
-                        }
-                    }
-
-                    // 3-dot More button with compact popup menu
-                    Box {
-                        Surface(
-                            onClick = { showMoreMenu = true },
-                            shape = CircleShape,
-                            color = cs.surfaceContainerHigh,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    ReaderIcons.More,
-                                    contentDescription = "Tùy chọn tiện ích",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-
-                        WindowListPopup(
-                            onDismissRequest = { showMoreMenu = false },
-                            show = showMoreMenu,
-                            enableWindowDim = false,
-                        ) {
-                            BasicComponent(
-                                title = "Nhập tiện ích mở rộng",
-                                onClick = {
-                                    showMoreMenu = false
-                                    showImportSheet = true
-                                },
-                                startAction = {
-                                    Icon(ReaderIcons.Link, null, modifier = Modifier.size(19.dp))
-                                },
-                            )
-                            BasicComponent(
-                                title = "Kiểm tra tiện ích",
-                                onClick = {
-                                    showMoreMenu = false
-                                    vm.refreshExtensionStatus()
-                                    novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
-                                    actionFeedback = if (novelbook.repos.isEmpty()) {
-                                        "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
-                                    } else if (updatableItems.isNotEmpty()) {
-                                        "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                                    } else {
-                                        "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
-                                    }
-                                },
-                                startAction = {
-                                    Icon(ReaderIcons.Update, null, modifier = Modifier.size(19.dp))
-                                },
-                            )
-                            BasicComponent(
-                                onClick = {
-                                    showMoreMenu = false
-                                    if (updatableItems.isEmpty()) {
-                                        actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
-                                    } else {
-                                        updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
-                                        actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
-                                    }
-                                },
-                                startAction = {
-                                    Icon(ReaderIcons.Download, null, modifier = Modifier.size(19.dp))
-                                },
-                            ) {
-                                    val label = if (updatableItems.isNotEmpty()) {
-                                        "Cập nhật tất cả (${updatableItems.size})"
-                                    } else {
-                                        "Cập nhật tất cả"
-                                    }
-                                    Text(label)
-                                }
-                        }
-                    }
-                }
-            }
-
-            // Thông báo trạng thái được hiển thị bằng Toast ở đầu trang để không tạo khoảng trống thừa.
-
-            // Installed Extensions (filtered by searchQuery)
-            novelbookInstalledExtensionsItems(
-                vm = vm,
-                ui = ui,
-                searchQuery = searchQuery,
-                onOpenStore = { showCatalogSheet = true },
-                onOpenImport = { showImportSheet = true },
-            )
-        }
-
-        if (showImportSheet) {
-            NovelBookImportExtensionSheet(
-                vm = vm,
-                ui = ui,
-                onDismiss = { showImportSheet = false },
-            )
-        }
-
-        if (showCatalogSheet) {
-            NovelBookCatalogDownloadSheet(
-                vm = vm,
-                ui = ui,
-                onOpenImport = { showImportSheet = true },
-                onDismiss = { showCatalogSheet = false },
-            )
-        }
-
-        if (!floatingError.isNullOrBlank()) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(
-                        start = SettingsOuterPadding,
-                        end = SettingsOuterPadding,
-                        bottom = 12.dp + LocalBottomBarInset.current,
-                    ),
-                shape = RoundedCornerShape(18.dp),
-                color = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.35f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        ReaderIcons.Error1,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = floatingError,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onErrorContainer,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(
-                        onClick = { vm.clearNovelBookBanner() },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            ReaderIcons.Close1,
-                            contentDescription = "Đóng",
-                            tint = cs.onErrorContainer,
-                            modifier = Modifier.size(16.dp),
+                            },
                         )
+                    },
+                )
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().then(backdropModifier),
+                    contentPadding = PaddingValues(
+                        start = SettingsOuterPadding,
+                        top = padding.calculateTopPadding() + 4.dp,
+                        end = SettingsOuterPadding,
+                        bottom = (if (floatingError != null) 96.dp else 28.dp) + LocalBottomBarInset.current,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    novelbookInstalledExtensionsItems(
+                        vm = vm,
+                        ui = ui,
+                        searchQuery = searchQuery,
+                        onOpenStore = { showCatalogSheet = true },
+                        onOpenImport = { showImportSheet = true },
+                    )
+                }
+
+                if (showImportSheet) {
+                    NovelBookImportExtensionSheet(
+                        vm = vm,
+                        ui = ui,
+                        onDismiss = { showImportSheet = false },
+                    )
+                }
+
+                if (showCatalogSheet) {
+                    NovelBookCatalogDownloadSheet(
+                        vm = vm,
+                        ui = ui,
+                        onOpenImport = { showImportSheet = true },
+                        onDismiss = { showCatalogSheet = false },
+                    )
+                }
+
+                if (!floatingError.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                start = SettingsOuterPadding,
+                                end = SettingsOuterPadding,
+                                bottom = 12.dp + LocalBottomBarInset.current,
+                            ),
+                        shape = RoundedCornerShape(18.dp),
+                        color = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.35f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                ReaderIcons.Error1,
+                                contentDescription = null,
+                                tint = cs.onErrorContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = floatingError,
+                                modifier = Modifier.weight(1f),
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onErrorContainer,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(
+                                onClick = { vm.clearNovelBookBanner() },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    ReaderIcons.Close1,
+                                    contentDescription = "Đóng",
+                                    tint = cs.onErrorContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
-
 
 // =============================================================================
 // 6. About & Support Page (`about`)

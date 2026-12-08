@@ -913,7 +913,6 @@ fun StoryDetailScreen(
                         }
                     },
             ) {
-                Spacer(Modifier.height(resolvedTopInset))
                 ReaderTopAppBar(
                     title = if (isScrolled) story.title.ifBlank { "Thông tin truyện" } else "",
                     expandable = false,
