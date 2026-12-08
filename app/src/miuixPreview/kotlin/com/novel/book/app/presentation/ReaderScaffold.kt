@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -16,16 +18,21 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.readerNavigationItems
-import component.liquid.IosLiquidGlassNavigationBar
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val glassNavigationItems = readerNavigationItems.map { (_, item) ->
+    GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
+}
 
 @Composable
 internal fun ReaderScaffold(
@@ -57,13 +64,14 @@ internal fun ReaderScaffold(
                     Modifier
                 },
             ) {
-                IosLiquidGlassNavigationBar(
-                    items = readerNavigationItems.map { it.second },
+                GlassNavigationBar(
+                    items = glassNavigationItems,
                     selectedIndex = readerNavigationItems.indexOfFirst { it.first == ui.currentTab }.coerceAtLeast(0),
-                    onItemClick = { vm.setTab(readerNavigationItems[it].first) },
+                    onSelect = { vm.setTab(readerNavigationItems[it].first) },
                     backdrop = if (glass) backdrop else null,
-                    isBlurActive = glass,
-                    modifier = Modifier.widthIn(max = 440.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        .widthIn(max = 440.dp)
+                        .fillMaxWidth(),
                 )
             }
         },

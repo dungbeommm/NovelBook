@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.novel.book.app.presentation.screens
 
 import android.widget.Toast
@@ -58,26 +57,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.novel.book.app.presentation.updateLocalProfile
 import java.io.File
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -123,18 +105,35 @@ import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.cardCornerForStyle
-import com.novel.book.app.presentation.theme.nbCardSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonLocation
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.RadioButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import androidx.compose.ui.unit.DpSize
 
 internal val SettingsOuterPadding = 16.dp
 internal val SettingsCardPadding = 16.dp
@@ -287,7 +286,7 @@ private fun routeTitle(route: String?): String = when (route) {
 
 @Composable
 fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val styleConfig = LocalUiStyleConfig.current
@@ -384,7 +383,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface),
+            .background(cs.background),
     ) {
         pageTransition.AnimatedContent(
             modifier = Modifier
@@ -406,31 +405,22 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
         ) { route ->
             pageStateHolder.SaveableStateProvider(route ?: "settings_root") {
                 val topBarScrollBehavior = MiuixScrollBehavior()
-                BouncyOverscrollContainer(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MiuixTheme.colorScheme.surface),
-                ) {
                 Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
+                        .overScrollVertical()
                         .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
                         TopAppBar(
                             title = routeTitle(route),
-                            color = MiuixTheme.colorScheme.surface,
+                            color = cs.background,
                             defaultWindowInsetsPadding = false,
                             navigationIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = 12.dp, end = 6.dp)
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(cs.surfaceContainerHigh)
-                                        .noGrayClick(enabled = navigationActive, onClick = navigateBack),
-                                    contentAlignment = Alignment.Center,
+                                IconButton(
+                                    onClick = navigateBack,
+                                    enabled = navigationActive,
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -450,28 +440,29 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                                                 tint = cs.onSurface,
                                             )
                                         }
-                                        DropdownMenu(
-                                            expanded = pronMenuOpen,
+                                        WindowListPopup(
                                             onDismissRequest = { pronMenuOpen = false },
+                                            show = pronMenuOpen,
+                                            enableWindowDim = false,
                                         ) {
-                                            DropdownMenuItem(
-                                                leadingIcon = {
-                                                    Icon(Icons.Outlined.Download, null, tint = cs.primary)
-                                                },
-                                                text = { Text("Nhập JSON") },
+                                            BasicComponent(
+                                                title = "Nhập JSON",
                                                 onClick = {
                                                     pronMenuOpen = false
                                                     pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
                                                 },
-                                            )
-                                            DropdownMenuItem(
-                                                leadingIcon = {
-                                                    Icon(Icons.Outlined.Upload, null, tint = cs.primary)
+                                                startAction = {
+                                                    Icon(Icons.Outlined.Download, null, tint = cs.primary)
                                                 },
-                                                text = { Text("Xuất JSON") },
+                                            )
+                                            BasicComponent(
+                                                title = "Xuất JSON",
                                                 onClick = {
                                                     pronMenuOpen = false
                                                     pronExportLauncher.launch("novelbook-pronunciation.json")
+                                                },
+                                                startAction = {
+                                                    Icon(Icons.Outlined.Upload, null, tint = cs.primary)
                                                 },
                                             )
                                         }
@@ -483,56 +474,55 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
                     },
                 ) { innerPad ->
                     Box(Modifier.fillMaxSize().padding(innerPad)) {
-                    when (route) {
-                        null -> SettingsRootPage(
-                            profile = ui.googleProfile,
-                            onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
-                            onNavigate = navigateTo,
-                            statusMsg = rootResetStatus,
-                            onAskResetAll = { confirmResetAll = true },
-                        )
-                        SettingsRoute.ACCOUNT -> SettingsAccountPage(
-                            vm = vm,
-                            ui = ui,
-                            onEditProfile = { profilePopupOpen = true },
-                        )
-                        SettingsRoute.APPEARANCE -> SettingsAppearancePage(
-                            vm = vm,
-                            ui = ui,
-                            onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
-                        )
-                        SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
-                            vm = vm,
-                            ui = ui,
-                            onNavigate = navigateTo,
-                        )
-                        SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
-                        SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsTaskbarStylePage(vm, ui)
-                        SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
-                        SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
-                            vm = vm,
-                            ui = ui,
-                            onNavigate = navigateTo,
-                        )
-                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                        SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
-                        SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
-                            vm = vm,
-                            ui = ui,
-                            externalFeedback = pronFeedback,
-                            onClearExternalFeedback = { pronFeedback = null },
-                        )
-                        SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
-                        SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
-                            navigateTo(SettingsRoute.VOICE_MODELS)
-                        })
-                        SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
-                        SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                        SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
-                        SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
+                        when (route) {
+                            null -> SettingsRootPage(
+                                profile = ui.googleProfile,
+                                onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
+                                onNavigate = navigateTo,
+                                statusMsg = rootResetStatus,
+                                onAskResetAll = { confirmResetAll = true },
+                            )
+                            SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                                vm = vm,
+                                ui = ui,
+                                onEditProfile = { profilePopupOpen = true },
+                            )
+                            SettingsRoute.APPEARANCE -> SettingsAppearancePage(
+                                vm = vm,
+                                ui = ui,
+                                onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                            )
+                            SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
+                                vm = vm,
+                                ui = ui,
+                                onNavigate = navigateTo,
+                            )
+                            SettingsRoute.APPEARANCE_LAYOUT_UI -> SettingsUiStylePage(vm, ui)
+                            SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsTaskbarStylePage(vm, ui)
+                            SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
+                            SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
+                                vm = vm,
+                                ui = ui,
+                                onNavigate = navigateTo,
+                            )
+                            SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
+                            SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
+                            SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
+                                vm = vm,
+                                ui = ui,
+                                externalFeedback = pronFeedback,
+                                onClearExternalFeedback = { pronFeedback = null },
+                            )
+                            SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
+                            SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
+                                navigateTo(SettingsRoute.VOICE_MODELS)
+                            })
+                            SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
+                            SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
+                            SettingsRoute.EXTENSIONS -> SettingsExtensionsPage(vm, ui)
+                            SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
+                        }
                     }
-                    }
-                }
                 }
             }
         }
@@ -558,77 +548,37 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (confirmResetAll) {
-        AlertDialog(
+        WindowDialog(
+            show = true,
+            title = "Xoá bộ nhớ đệm & đặt lại?",
             onDismissRequest = { confirmResetAll = false },
-            title = { Text("Xoá bộ nhớ đệm & đặt lại?") },
-            text = {
-                Text(
+        ) {
+            Text(
                     "Thao tác này sẽ dọn bộ nhớ đệm âm thanh, ảnh bìa, lịch sử/cookie trình duyệt " +
                         "và khôi phục các thiết lập giao diện về mặc định. Sách trong thư viện vẫn được giữ nguyên.",
                 )
-            },
-            confirmButton = {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 TextButton(
-                    onClick = {
-                        confirmResetAll = false
-                        vm.clearAudioAndCoverCache()
-                        vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
-                        vm.resetReadingPreferencesToDefault()
-                        rootResetStatus = "Đã dọn dữ liệu đệm và khôi phục cài đặt mặc định"
-                    },
-                ) {
-                    Text("Xác nhận", color = cs.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmResetAll = false }) { Text("Huỷ") }
-            },
-        )
-    }
-}
-
-@Composable
-private fun SettingsTopBar(
-    title: String,
-    isRoot: Boolean,
-    onBack: () -> Unit,
-    backEnabled: Boolean,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .bouncyTitleHeader()
-            .padding(horizontal = SettingsOuterPadding, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(cs.surfaceContainerHigh)
-                .noGrayClick(enabled = backEnabled, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = "Quay lại",
-                tint = cs.onSurface,
-                modifier = Modifier.size(20.dp),
-            )
+                        text = "Huỷ",
+                        onClick = { confirmResetAll = false },
+                    )
+                TextButton(
+                        text = "Xác nhận",
+                        onClick = {
+                            confirmResetAll = false
+                            vm.clearAudioAndCoverCache()
+                            vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
+                            vm.resetReadingPreferencesToDefault()
+                            rootResetStatus = "Đã dọn dữ liệu đệm và khôi phục cài đặt mặc định"
+                        },
+                        colors = ButtonDefaults.textButtonColors(textColor = cs.error),
+                    )
+            }
         }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = title,
-            style = if (isRoot) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
-            fontWeight = if (isRoot) FontWeight.Bold else FontWeight.SemiBold,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.invoke()
     }
 }
 
@@ -640,7 +590,7 @@ private fun SettingsRootPage(
     statusMsg: String?,
     onAskResetAll: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     SettingsStatusToastEffect(message = statusMsg)
     LazyColumn(
         state = rememberLazyListState(),
@@ -663,22 +613,20 @@ private fun SettingsRootPage(
             item(key = "group_${group.title}") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSubHeader(group.title)
-                    Column(
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        insideMargin = PaddingValues(0.dp),
                     ) {
-                        group.items.forEachIndexed { index, category ->
-                            SettingsGroupedTile(
+                        group.items.forEach { category ->
+                            ArrowPreference(
                                 title = category.title,
-                                subtitle = category.subtitle,
-                                leadingIcon = category.icon,
-                                shape = nbGroupedTileShape(index, group.items.size),
-                                trailingContent = {
+                                summary = category.subtitle,
+                                startAction = {
                                     Icon(
-                                        Icons.Outlined.ChevronRight,
+                                        imageVector = category.icon,
                                         contentDescription = null,
-                                        tint = cs.onSurfaceVariant.copy(alpha = 0.55f),
-                                        modifier = Modifier.size(18.dp),
+                                        tint = cs.onSurfaceVariantActions,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 onClick = { onNavigate(category.id) },
@@ -690,14 +638,17 @@ private fun SettingsRootPage(
         }
 
         item(key = "root_reset") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGroupedTile(
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(0.dp),
+            ) {
+                ArrowPreference(
                     title = "Xoá dữ liệu đệm & đặt lại",
-                    subtitle = "Dọn cache âm thanh, trình duyệt và khôi phục giao diện gốc",
-                    leadingIcon = Icons.Outlined.Restore,
-                    titleColor = cs.error,
-                    iconTint = cs.error,
-                    shape = nbGroupedTileShape(0, 1),
+                    summary = "Dọn cache âm thanh, trình duyệt và khôi phục giao diện gốc",
+                    titleColor = BasicComponentDefaults.titleColor(cs.error),
+                    startAction = {
+                        Icon(Icons.Outlined.Restore, null, Modifier.size(24.dp), tint = cs.error)
+                    },
                     onClick = onAskResetAll,
                 )
             }
@@ -711,81 +662,38 @@ private fun SettingsProfileHeroCard(
     profile: GoogleProfile,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val cardShape = RoundedCornerShape(24.dp)
-    val title = profile.name.ifBlank {
-        if (profile.signedIn) "Tài khoản Google" else "Thiết lập hồ sơ của bạn"
-    }
-    val subtitle = "Hồ sơ và quản lý tài khoản"
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .nbCardSurface(shape = cardShape)
-            .clip(cardShape)
-            .noGrayClick {
-                haptics.tap()
-                onClick()
-            }
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    val cs = MiuixTheme.colorScheme
+    val title = profile.name.ifBlank { "Tài khoản" }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(58.dp)
-                .clip(CircleShape)
-                .background(cs.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (profile.photoUrl.isNotBlank()) {
-                AsyncImage(
-                    model = profile.photoUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineBreak = LineBreak.Heading,
-                ),
-                color = cs.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    lineBreak = LineBreak.Heading,
-                ),
-                color = cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = Icons.Outlined.ChevronRight,
-            contentDescription = null,
-            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(22.dp),
+        ArrowPreference(
+            title = title,
+            summary = "Hồ sơ và quản lý tài khoản",
+            startAction = {
+                Box(
+                    modifier = Modifier.size(52.dp).clip(CircleShape).background(cs.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (profile.photoUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = profile.photoUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            },
+            onClick = onClick,
         )
     }
 }
@@ -797,7 +705,7 @@ private fun ProfileEditPopup(
     onSave: (String, String) -> Unit,
     onOpenGoogleAccount: (() -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -825,193 +733,115 @@ private fun ProfileEditPopup(
         }
     }
 
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val enterScale = remember { Animatable(if (smooth) 0.90f else 1f) }
-    val enterAlpha = remember { Animatable(if (smooth) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (smooth) {
-            launch { enterScale.animateTo(1f, Motion.SpatialFast) }
-            launch { enterAlpha.animateTo(1f, Motion.EffectsDefault) }
-        }
-    }
-
-    Dialog(
+    WindowDialog(
+        show = true,
+        title = "Hồ sơ",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .graphicsLayer {
-                    scaleX = enterScale.value
-                    scaleY = enterScale.value
-                    alpha = enterAlpha.value
-                },
-            shape = RoundedCornerShape(28.dp),
-            color = cs.surface,
-            tonalElevation = 2.dp,
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainerHigh)
-                            .noGrayClick {
-                                haptics.back()
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Đóng",
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "Hồ sơ",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
-                    )
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(116.dp)
-                        .clip(CircleShape)
-                        .background(cs.primaryContainer)
-                        .noGrayClick {
-                            haptics.tap()
-                            imagePicker.launch("image/*")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (photoDraft.isNotBlank()) {
-                        AsyncImage(
-                            model = photoDraft,
-                            contentDescription = "Ảnh đại diện",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(56.dp),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                OutlinedButton(
-                    onClick = {
+                    .size(116.dp)
+                    .clip(CircleShape)
+                    .background(cs.primaryContainer)
+                    .noGrayClick {
                         haptics.tap()
                         imagePicker.launch("image/*")
                     },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoLibrary,
-                        contentDescription = null,
-                        tint = cs.onSurface,
-                        modifier = Modifier.size(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (photoDraft.isNotBlank()) {
+                    AsyncImage(
+                        model = photoDraft,
+                        contentDescription = "Ảnh đại diện",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Chọn ảnh",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.size(56.dp),
                     )
                 }
+            }
 
-                Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
 
-                TextField(
-                    value = nameDraft,
-                    onValueChange = { nameDraft = it },
-                    placeholder = {
-                        Text(
-                            text = "Tên",
-                            color = cs.onSurfaceVariant,
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(22.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = cs.surfaceContainerHigh,
-                        unfocusedContainerColor = cs.surfaceContainerHigh,
-                        disabledContainerColor = cs.surfaceContainerHigh,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        focusedTextColor = cs.onSurface,
-                        unfocusedTextColor = cs.onSurface,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp),
+            Button(
+                onClick = {
+                    haptics.tap()
+                    imagePicker.launch("image/*")
+                },
+                insideMargin = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoLibrary,
+                    contentDescription = null,
+                    tint = cs.onSurface,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Chọn ảnh",
+                    style = MiuixTheme.textStyles.subtitle,
+                    color = cs.onSurface,
+                )
+            }
 
-                Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(22.dp))
 
-                Button(
-                    onClick = {
-                        haptics.snap()
-                        onSave(nameDraft, photoDraft)
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Lưu",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
+            TextField(
+                value = nameDraft,
+                onValueChange = { nameDraft = it },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp),
+                label = "Tên",
+                useLabelAsPlaceholder = true,
+            )
 
-                if (onOpenGoogleAccount != null) {
-                    Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(18.dp))
 
-                    TextButton(onClick = onOpenGoogleAccount) {
-                        Text(
-                            text = "Quản lý tài khoản Google & đồng bộ",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.primary,
-                        )
-                    }
-                }
+            Button(
+                onClick = {
+                    haptics.snap()
+                    onSave(nameDraft, photoDraft)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    color = cs.primary,
+                    contentColor = cs.onPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Lưu",
+                    style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+
+            if (onOpenGoogleAccount != null) {
+                Spacer(Modifier.height(8.dp))
+
+                TextButton(
+                    text = "Quản lý tài khoản Google & đồng bộ",
+                    onClick = onOpenGoogleAccount,
+                    colors = ButtonDefaults.textButtonColors(textColor = cs.primary),
+                    textStyle = MiuixTheme.textStyles.subtitle,
+                )
             }
         }
     }
@@ -1020,16 +850,14 @@ private fun ProfileEditPopup(
 // Shared Settings Building Blocks (used across all 4 subpage files)
 // =============================================================================
 
-@Composable
 internal fun nbGroupedTileShape(
     index: Int,
     count: Int,
     outerCorner: Dp = 22.dp,
     innerCorner: Dp = 6.dp,
 ): RoundedCornerShape {
-    val resolvedOuter = cardCornerForStyle(LocalUiStyleConfig.current.style, outerCorner)
-    val top = if (index == 0) resolvedOuter else innerCorner
-    val bottom = if (index == count - 1) resolvedOuter else innerCorner
+    val top = if (index == 0) outerCorner else innerCorner
+    val bottom = if (index == count - 1) outerCorner else innerCorner
     return RoundedCornerShape(
         topStart = top,
         topEnd = top,
@@ -1059,73 +887,37 @@ internal fun SettingsGroupedTile(
     trailingContent: (@Composable () -> Unit)? = null,
     shape: Shape = nbGroupedTileShape(0, 1),
     active: Boolean = false,
-    elevated: Boolean = false,
     containerColor: Color? = null,
     titleColor: Color = Color.Unspecified,
     iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val lead = leadingContent ?: leadingIcon?.let { image ->
+    val cs = MiuixTheme.colorScheme
+    val startAction = leadingContent ?: leadingIcon?.let { image ->
         @Composable {
-            val smooth = LocalUiStyleConfig.current.smoothAnimations
-            val resolvedIconTint by animateColorAsState(
-                targetValue = iconTint ?: if (active) cs.primary else cs.onSurfaceVariant,
-                animationSpec = Motion.effectsColor(smooth),
-                label = "tileIconTint",
-            )
             Icon(
                 imageVector = image,
                 contentDescription = null,
-                tint = resolvedIconTint,
+                tint = iconTint ?: if (active) cs.primary else cs.onSurfaceVariantActions,
                 modifier = Modifier.size(24.dp),
             )
         }
     }
-    BasicComponent(
-        modifier = Modifier
-            .fillMaxWidth()
-            .nbCardSurface(
-                shape = shape,
-                elevated = elevated,
-                containerColor = containerColor ?: if (active) null else MiuixTheme.colorScheme.surfaceContainer,
-                active = active,
-            )
-            .clip(shape),
-        startAction = lead,
-        endActions = { trailingContent?.invoke() },
-        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-        onClick = {
-            haptics.tap()
-            onClick()
-        },
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor ?: if (active) cs.secondaryContainer else cs.surface,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            MiuixText(
-                text = title,
-                style = MiuixTheme.textStyles.headline1,
-                color = when {
-                    titleColor != Color.Unspecified -> titleColor
-                    active -> cs.onSecondaryContainer
-                    else -> cs.onSurface
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                MiuixText(
-                    text = subtitle,
-                    style = MiuixTheme.textStyles.body2,
-                    color = if (active) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        BasicComponent(
+            title = title,
+            summary = subtitle,
+            titleColor = BasicComponentDefaults.titleColor(
+                if (titleColor == Color.Unspecified) cs.onSurface else titleColor,
+            ),
+            startAction = startAction,
+            endActions = { trailingContent?.invoke() },
+            onClick = onClick,
+        )
     }
 }
 
@@ -1138,37 +930,15 @@ internal fun SettingsSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            MiuixText(
-                text = title,
-                style = MiuixTheme.textStyles.headline2,
-                color = cs.onSurface,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                MiuixText(
-                    text = subtitle,
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        }
-        ReaderSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-        )
-    }
+    SwitchPreference(
+        title = title,
+        summary = subtitle,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        insideMargin = PaddingValues(vertical = 12.dp),
+    )
 }
 
 @Composable
@@ -1181,38 +951,27 @@ internal fun SettingsToggleTile(
     leadingIcon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .nbCardSurface(shape = shape)
-            .clip(shape)
-            .noGrayClick(enabled = enabled) { onCheckedChange(!checked) },
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            SettingsSwitchRow(
-                title = title,
-                subtitle = subtitle,
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        SwitchPreference(
+            title = title,
+            summary = subtitle,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            startAction = leadingIcon?.let { image ->
+                @Composable {
+                    Icon(
+                        imageVector = image,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+            enabled = enabled,
+        )
     }
 }
 
@@ -1225,17 +984,19 @@ internal fun SettingsRadioTile(
     shape: Shape = nbGroupedTileShape(0, 1),
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
-    SettingsGroupedTile(
-        title = title,
-        subtitle = subtitle,
-        leadingContent = leadingContent,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        active = selected,
-        trailingContent = {
-            RadioButton(selected = selected, onClick = null)
-        },
-        onClick = onClick,
-    )
+    ) {
+        RadioButtonPreference(
+            title = title,
+            summary = subtitle,
+            selected = selected,
+            onClick = onClick,
+            startAction = leadingContent,
+            radioButtonLocation = RadioButtonLocation.End,
+        )
+    }
 }
 
 @Composable
@@ -1263,7 +1024,7 @@ internal fun SettingsSheetHeader(
     title: String,
     onClose: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1273,7 +1034,7 @@ internal fun SettingsSheetHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            style = MiuixTheme.textStyles.title2.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
             color = cs.onSurface,
             modifier = Modifier.weight(1f),
         )

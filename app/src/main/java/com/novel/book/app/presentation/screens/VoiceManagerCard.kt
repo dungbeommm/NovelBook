@@ -37,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -55,23 +54,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.novel.book.app.presentation.collectAsStateSafe
@@ -105,10 +87,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.tuckedCornerShape
 import java.util.Locale
 import java.util.UUID
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Compatibility wrapper for legacy references; delegates to [VoiceManagerPage]. */
 @Composable
@@ -125,7 +120,7 @@ fun VoiceManagerPage(
     vm: PlayerViewModel,
     ui: UiState,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val catalog by NovelBookTtsRuntime.state.collectAsStateSafe()
     var query by rememberSaveable { mutableStateOf("") }
@@ -224,23 +219,12 @@ fun VoiceManagerPage(
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = cs.surfaceContainerLow,
-                            unfocusedContainerColor = cs.surfaceContainerLow,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) },
-                        placeholder = {
-                            Text(
-                                if (groups.isEmpty()) "Tìm giọng đọc" else "Tìm trong ${groups.size} giọng đọc",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp)) },
                         trailingIcon = if (query.isEmpty()) null else {
                             { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Xóa tìm kiếm", modifier = Modifier.size(18.dp)) } }
                         },
+                        label = if (groups.isEmpty()) "Tìm giọng đọc" else "Tìm trong ${groups.size} giọng đọc",
+                        useLabelAsPlaceholder = true,
                     )
                 }
                 Row(
@@ -252,17 +236,14 @@ fun VoiceManagerPage(
                     VoiceFilterMenu("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
                     VoiceFilterMenu("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
                     VoiceFilterMenu("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
-                    FilterChip(
-                        selected = singleVoiceDownloads,
+                    Button(
                         onClick = { singleVoiceDownloads = !singleVoiceDownloads },
-                        label = { Text("Chỉ gói 1 giọng", style = MaterialTheme.typography.labelMedium) },
-                        shape = CircleShape,
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = singleVoiceDownloads,
-                            borderColor = cs.outlineVariant.copy(alpha = 0.5f),
-                        ),
-                    )
+                        colors = if (singleVoiceDownloads) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("Chỉ gói 1 giọng", style = MiuixTheme.textStyles.footnote1)
+                    }
                 }
             }
         }
@@ -271,8 +252,8 @@ fun VoiceManagerPage(
         if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
             item("status") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MaterialTheme.typography.bodySmall)
-                    if (!status.isNullOrBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
+                    if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
                     if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
@@ -305,7 +286,7 @@ fun VoiceManagerPage(
 
         if (visible.isEmpty() && !catalog.loadingCatalog) {
             item("empty") {
-                Text("Không tìm thấy giọng phù hợp.", color = cs.onSurfaceVariant)
+                Text("Không tìm thấy giọng phù hợp.", color = cs.onSurfaceVariantSummary)
             }
         }
     }
@@ -313,27 +294,35 @@ fun VoiceManagerPage(
     val pending = catalog.models.firstOrNull { it.model.id == deleteModelId && it.installed }
     if (pending != null) {
         val selected = ui.selectedVoice.startsWith("novelbook:${pending.model.id}:")
-        AlertDialog(
+        WindowDialog(
+            show = true,
+            title = if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?",
             onDismissRequest = { deleteModelId = null },
-            title = { Text(if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?") },
-            text = {
-                Text(
+        ) {
+            Text(
                     if (selected) "Chọn giọng khác trước khi xóa gói này."
                     else "Thao tác này xóa toàn bộ ${pending.voiceCount} giọng trong gói. Bạn có thể tải lại sau.",
                 )
-            },
-            confirmButton = {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (!selected) {
+                    TextButton(
+                        text = "Hủy",
+                        onClick = { deleteModelId = null },
+                    )
+                }
                 TextButton(
-                    onClick = {
-                        if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
-                        deleteModelId = null
-                    },
-                ) { Text(if (selected) "Đóng" else "Xóa gói") }
-            },
-            dismissButton = if (selected) null else {
-                { TextButton(onClick = { deleteModelId = null }) { Text("Hủy") } }
-            },
-        )
+                        text = if (selected) "Đóng" else "Xóa gói",
+                        onClick = {
+                            if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
+                            deleteModelId = null
+                        },
+                    )
+            }
+        }
     }
 }
 
@@ -384,8 +373,8 @@ private fun languageFlag(language: String): String = when (language.lowercase().
 private fun VoiceSectionTitle(title: String, count: Int) {
     Text(
         text = "$title · $count",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelLarge,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = MiuixTheme.textStyles.subtitle,
         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp),
     )
 }
@@ -401,7 +390,7 @@ private fun NamedVoiceCard(
     onToggle: () -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val versions = group.variants.sortedBy { if (it.availability == Installed) 0 else 1 }
     val primary = versions.first()
     val isSingle = versions.size == 1
@@ -409,7 +398,7 @@ private fun NamedVoiceCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = cs.surfaceContainerLow,
+        color = cs.surfaceVariant,
     ) {
         if (isSingle) {
             Row(
@@ -423,7 +412,7 @@ private fun NamedVoiceCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "${languageFlag(primary.language)} ${group.name}",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -433,8 +422,8 @@ private fun NamedVoiceCard(
                     ).joinToString(" · ")
                     Text(
                         text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -455,14 +444,14 @@ private fun NamedVoiceCard(
                     Column(Modifier.weight(1f)) {
                         Text(
                             "${languageFlag(primary.language)} ${group.name}",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             "${versions.size} phiên bản · ${versions.map { it.tool }.distinct().joinToString(", ")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -470,7 +459,7 @@ private fun NamedVoiceCard(
                     Icon(
                         if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = if (open) "Thu gọn" else "Mở phiên bản",
-                        tint = cs.onSurfaceVariant,
+                        tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -482,7 +471,7 @@ private fun NamedVoiceCard(
                     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 8.dp)) {
                         versions.forEach { variant ->
                             key(variant.key) {
-                                HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.4f))
+                                HorizontalDivider(thickness = 0.5.dp, color = cs.dividerLine.copy(alpha = 0.4f))
                                 VoiceVariantRow(variant, selectedVoice, runtimeReady, vm, onDelete)
                             }
                         }
@@ -501,7 +490,7 @@ private fun VoiceActionCluster(
     vm: PlayerViewModel,
     onDelete: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val row = variant.model
     val voice = variant.voice
     val current = voice?.id == selectedVoice
@@ -518,7 +507,7 @@ private fun VoiceActionCluster(
     ) {
         if (preview != null) {
             IconButton(onClick = preview, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.PlayArrow, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.PlayArrow, "Nghe thử ${variant.name}", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
             }
         }
         if (voice != null) {
@@ -529,7 +518,7 @@ private fun VoiceActionCluster(
                 Icon(
                     Icons.Filled.Check,
                     contentDescription = "Dùng ${variant.name}",
-                    tint = if (current) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (current) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.35f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -545,7 +534,7 @@ private fun VoiceActionCluster(
                     onClick = { onDelete(row.model.id) },
                     modifier = Modifier.size(32.dp),
                 ) {
-                    Icon(Icons.Outlined.DeleteOutline, "Xóa gói ${row.model.name}", tint = cs.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.DeleteOutline, "Xóa gói ${row.model.name}", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
                 else -> IconButton(
                     onClick = { if (runtimeReady) vm.updateVoiceModel(row.model.id, install = true) },
@@ -555,7 +544,7 @@ private fun VoiceActionCluster(
                     Icon(
                         Icons.Outlined.Download,
                         "Tải gói ${row.model.name}",
-                        tint = if (runtimeReady) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                        tint = if (runtimeReady) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.35f),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -572,7 +561,7 @@ private fun VoiceVariantRow(
     vm: PlayerViewModel,
     onDelete: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -581,7 +570,7 @@ private fun VoiceVariantRow(
         Column(Modifier.weight(1f)) {
             Text(
                 variant.label,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -593,8 +582,8 @@ private fun VoiceVariantRow(
             ).joinToString(" · ")
             Text(
                 details,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = cs.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -619,34 +608,35 @@ private fun VoiceFilterMenu(
     var expanded by remember { mutableStateOf(false) }
     val active = selected != AllVoices
     Box {
-        FilterChip(
-            selected = active,
+        Button(
             onClick = { expanded = true },
-            shape = CircleShape,
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
-                selected = active,
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            ),
-            label = {
-                Text(
+            colors = if (active) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+            minHeight = 36.dp,
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(
                     if (active) selected else label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
-            },
-            trailingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null, modifier = Modifier.size(16.dp)) },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Outlined.KeyboardArrowDown, null, modifier = Modifier.size(16.dp))
+        }
+        WindowListPopup(
+            onDismissRequest = { expanded = false },
+            show = expanded,
+            enableWindowDim = false,
+        ) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(if (option == AllVoices) "Tất cả $label" else option) },
-                    trailingIcon = { if (option == selected) Icon(Icons.Filled.Check, null) },
+                BasicComponent(
+                    title = if (option == AllVoices) "Tất cả $label" else option,
                     onClick = {
                         onSelected(option)
                         expanded = false
                     },
+                    startAction = null,
+                    endActions = { if (option == selected) Icon(Icons.Filled.Check, null) },
                 )
             }
         }

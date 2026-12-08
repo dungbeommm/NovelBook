@@ -40,21 +40,6 @@ import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,11 +77,24 @@ import com.novel.book.app.presentation.restoreLocalBackup
 import com.novel.book.app.presentation.saveLocalBackup
 import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.signOutGoogle
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val QUICK_WEB_DOMAINS = listOf(
     "metruyenchu.com.vn",
@@ -106,14 +104,14 @@ private val QUICK_WEB_DOMAINS = listOf(
     "truyennet.org",
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsAccountPage(
     vm: PlayerViewModel,
     ui: UiState,
     onEditProfile: () -> Unit = {},
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile = ui.googleProfile
@@ -173,7 +171,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = cardShape)
+                    .clip(cardShape).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -195,7 +193,7 @@ internal fun SettingsAccountPage(
                                 photoUrl = profile.photoUrl,
                                 size = 52.dp,
                                 showGoogleBadge = true,
-                                badgeBorderColor = cs.surfaceContainerLow,
+                                badgeBorderColor = cs.surfaceVariant,
                             )
                         }
                     } else {
@@ -217,7 +215,7 @@ internal fun SettingsAccountPage(
                     ) {
                         Text(
                             text = if (signedIn) displayName else "Đăng nhập Google",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -228,8 +226,8 @@ internal fun SettingsAccountPage(
                             } else {
                                 "Đồng bộ thư viện, tiến độ đọc và cài đặt giữa các thiết bị"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -241,8 +239,8 @@ internal fun SettingsAccountPage(
                             ) {
                                 Text(
                                     text = if (hasCloudOAuth) "Đã kết nối · Sẵn sàng đồng bộ" else "Chế độ thiết bị · Chưa cấu hình OAuth",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (hasCloudOAuth) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (hasCloudOAuth) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
@@ -261,21 +259,18 @@ internal fun SettingsAccountPage(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(
+                        Button(
                             onClick = { googleFlow.pickAccount() },
                             modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
                         ) {
                             Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Đổi tài khoản", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(
+                        Button(
                             onClick = { confirmSignOut = !confirmSignOut },
                             modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.buttonColors(contentColor = cs.error),
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.Logout, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -299,7 +294,7 @@ internal fun SettingsAccountPage(
                     ) {
                         Text(
                             text = "Đăng xuất khỏi ${profile.email.ifBlank { "tài khoản Google" }}? Dữ liệu cục bộ trên máy vẫn được giữ nguyên.",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                             color = cs.onErrorContainer,
                         )
                         Row(
@@ -307,9 +302,11 @@ internal fun SettingsAccountPage(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TextButton(onClick = { confirmSignOut = false }) {
-                                Text("Huỷ", color = cs.onErrorContainer)
-                            }
+                            TextButton(
+                                text = "Huỷ",
+                                onClick = { confirmSignOut = false },
+                                colors = ButtonDefaults.textButtonColors(textColor = cs.onErrorContainer),
+                            )
                             Spacer(Modifier.width(6.dp))
                             Button(
                                 onClick = {
@@ -320,10 +317,9 @@ internal fun SettingsAccountPage(
                                     feedback = "Đã đăng xuất tài khoản Google"
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = cs.error,
+                                    color = cs.error,
                                     contentColor = cs.onError,
                                 ),
-                                shape = CircleShape,
                             ) {
                                 Text("Đăng xuất")
                             }
@@ -338,7 +334,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = cardShape)
+                    .clip(cardShape).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -364,7 +360,7 @@ internal fun SettingsAccountPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Đồng bộ Google Drive",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                         )
                         Text(
@@ -373,8 +369,8 @@ internal fun SettingsAccountPage(
                                 ui.lastBackupAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastBackupAt)}"
                                 else -> "Chưa đồng bộ lên Drive · ${realStories.size} truyện trong thư viện"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -400,13 +396,13 @@ internal fun SettingsAccountPage(
                             },
                             enabled = !googleFlow.isBusy,
                             modifier = Modifier.weight(1f).height(44.dp),
-                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             if (googleFlow.isBusy) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = cs.onPrimary,
+                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
                                 )
                             } else {
                                 Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(17.dp))
@@ -414,11 +410,10 @@ internal fun SettingsAccountPage(
                             Spacer(Modifier.width(6.dp))
                             Text(if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        FilledTonalButton(
+                        Button(
                             onClick = { confirmDriveRestore = !confirmDriveRestore },
                             enabled = !googleFlow.isBusy,
                             modifier = Modifier.weight(1f).height(44.dp),
-                            shape = CircleShape,
                         ) {
                             Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -441,23 +436,25 @@ internal fun SettingsAccountPage(
                         ) {
                             Text(
                                 text = "Khôi phục dữ liệu từ Google Drive? Các cài đặt và tiến độ đọc hiện tại sẽ được cập nhật theo bản sao lưu trên Drive.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                 color = cs.onSecondaryContainer,
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
                             ) {
-                                TextButton(onClick = { confirmDriveRestore = false }) {
-                                    Text("Huỷ", color = cs.onSecondaryContainer)
-                                }
+                                TextButton(
+                                    text = "Huỷ",
+                                    onClick = { confirmDriveRestore = false },
+                                    colors = ButtonDefaults.textButtonColors(textColor = cs.onSecondaryContainer),
+                                )
                                 Spacer(Modifier.width(6.dp))
                                 Button(
                                     onClick = {
                                         confirmDriveRestore = false
                                         googleFlow.restoreFromDrive()
                                     },
-                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
                                 ) {
                                     Text("Khôi phục ngay")
                                 }
@@ -468,12 +465,12 @@ internal fun SettingsAccountPage(
                     Surface(
                         onClick = { googleFlow.pickAccount() },
                         shape = RoundedCornerShape(16.dp),
-                        color = cs.surfaceContainerLowest,
+                        color = cs.surface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             text = "Chạm để đăng nhập Google và bật đồng bộ Drive",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                             color = cs.primary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -488,7 +485,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = cardShape)
+                    .clip(cardShape).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -517,13 +514,13 @@ internal fun SettingsAccountPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Sao lưu cục bộ trên máy",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                         )
                         Text(
                             text = "${ui.driveBackups.size} bản chụp · ${formatByteSize(localBackupBytes)} · $epubCount tệp EPUB",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -531,7 +528,7 @@ internal fun SettingsAccountPage(
                     Icon(
                         imageVector = if (localBackupsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = if (localBackupsExpanded) "Thu gọn" else "Mở rộng",
-                        tint = cs.onSurfaceVariant,
+                        tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -545,19 +542,19 @@ internal fun SettingsAccountPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
+                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
+                            TextField(
                                 value = localBackupName,
                                 onValueChange = { localBackupName = it },
                                 singleLine = true,
-                                label = { Text("Tên bản sao lưu") },
                                 modifier = Modifier.weight(1f),
+                                label = "Tên bản sao lưu",
                             )
                             Button(
                                 onClick = {
@@ -565,8 +562,8 @@ internal fun SettingsAccountPage(
                                         name = localBackupName.trim().takeIf { it.isNotBlank() },
                                     )
                                 },
-                                shape = CircleShape,
                                 modifier = Modifier.height(48.dp),
+                                colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Icon(Icons.Outlined.Save, null, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(5.dp))
@@ -589,14 +586,17 @@ internal fun SettingsAccountPage(
                                     } else {
                                         "Xoá bản sao lưu \"${entry.name}\"?"
                                     },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                     color = if (actionType == "delete") cs.onErrorContainer else cs.onSecondaryContainer,
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    TextButton(onClick = { pendingLocalConfirm = null }) { Text("Huỷ") }
+                                    TextButton(
+                                        text = "Huỷ",
+                                        onClick = { pendingLocalConfirm = null },
+                                    )
                                     Spacer(Modifier.width(6.dp))
                                     Button(
                                         onClick = {
@@ -609,9 +609,8 @@ internal fun SettingsAccountPage(
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (actionType == "delete") cs.error else cs.primary,
+                                            color = if (actionType == "delete") cs.error else cs.primary,
                                         ),
-                                        shape = CircleShape,
                                     ) {
                                         Text("Xác nhận")
                                     }
@@ -624,13 +623,13 @@ internal fun SettingsAccountPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(cs.surfaceContainerLowest)
+                                    .background(cs.surface)
                                     .padding(14.dp),
                             ) {
                                 Text(
                                     text = "Chưa có bản sao lưu cục bộ nào. Nhập tên rồi bấm \"Lưu\" để tạo bản chụp ngay trên máy.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -642,7 +641,7 @@ internal fun SettingsAccountPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(cs.surfaceContainerLowest)
+                                            .background(cs.surface)
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -656,15 +655,15 @@ internal fun SettingsAccountPage(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = entry.name,
-                                                style = MaterialTheme.typography.labelLarge,
+                                                style = MiuixTheme.textStyles.subtitle,
                                                 color = cs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                color = cs.onSurfaceVariantSummary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -677,7 +676,7 @@ internal fun SettingsAccountPage(
                                         ) {
                                             Text(
                                                 "Khôi phục",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MiuixTheme.textStyles.footnote2,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             )
                                         }
@@ -706,7 +705,7 @@ internal fun SettingsAccountPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = cardShape)
+                    .clip(cardShape).background(cs.surface)
                     .padding(16.dp),
             ) {
                 Row(
@@ -734,14 +733,14 @@ internal fun SettingsAccountPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Tài khoản trình duyệt web",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                         )
                         Text(
                             text = "${ui.browserAccounts.size} trang đã lưu · " +
                                 if (ui.autoGoogleSignIn) "Tự gợi ý Google" else "Thủ công",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -749,7 +748,7 @@ internal fun SettingsAccountPage(
                     Icon(
                         imageVector = if (browserExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                         contentDescription = if (browserExpanded) "Thu gọn" else "Mở rộng",
-                        tint = cs.onSurfaceVariant,
+                        tint = cs.onSurfaceVariantSummary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -765,7 +764,7 @@ internal fun SettingsAccountPage(
                             .padding(top = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
+                        HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
                         SettingsSwitchRow(
                             title = "Tự động gợi ý Google trên web",
                             subtitle = "Dùng ${profile.email.ifBlank { "tài khoản Google" }} khi mở trang nguồn truyện",
@@ -791,7 +790,7 @@ internal fun SettingsAccountPage(
                                 ) {
                                     Icon(Icons.Outlined.Add, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Thêm web", style = MaterialTheme.typography.labelMedium)
+                                    Text("Thêm web", style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                             Surface(
@@ -813,7 +812,7 @@ internal fun SettingsAccountPage(
                                 ) {
                                     Icon(Icons.Outlined.ArrowOutward, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Mở trình duyệt", style = MaterialTheme.typography.labelMedium)
+                                    Text("Mở trình duyệt", style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                         }
@@ -829,16 +828,18 @@ internal fun SettingsAccountPage(
                             ) {
                                 Text(
                                     text = "Xoá phiên đăng nhập \"${target.domain}\"?",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                     color = cs.onErrorContainer,
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    TextButton(onClick = { pendingRemoveWeb = null }) {
-                                        Text("Huỷ", color = cs.onErrorContainer)
-                                    }
+                                    TextButton(
+                                        text = "Huỷ",
+                                        onClick = { pendingRemoveWeb = null },
+                                        colors = ButtonDefaults.textButtonColors(textColor = cs.onErrorContainer),
+                                    )
                                     Spacer(Modifier.width(6.dp))
                                     Button(
                                         onClick = {
@@ -847,10 +848,9 @@ internal fun SettingsAccountPage(
                                             feedback = "Đã xoá phiên ${target.domain}"
                                         },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = cs.error,
+                                            color = cs.error,
                                             contentColor = cs.onError,
                                         ),
-                                        shape = CircleShape,
                                     ) {
                                         Text("Xoá")
                                     }
@@ -863,13 +863,13 @@ internal fun SettingsAccountPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(cs.surfaceContainerLowest)
+                                    .background(cs.surface)
                                     .padding(14.dp),
                             ) {
                                 Text(
                                     text = "Chưa có phiên web nào được lưu. Chạm \"Thêm web\" hoặc mở trình duyệt để đăng nhập nguồn truyện.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -898,10 +898,10 @@ internal fun SettingsAccountPage(
         var username by remember(addWebOpen) { mutableStateOf(profile.email.ifBlank { "" }) }
         var domainError by remember { mutableStateOf<String?>(null) }
 
-        ModalBottomSheet(
+        WindowBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
             onDismissRequest = { addWebOpen = false },
-            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-            containerColor = cs.surface,
         ) {
             Column(
                 modifier = Modifier
@@ -920,30 +920,37 @@ internal fun SettingsAccountPage(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     QUICK_WEB_DOMAINS.forEach { d ->
-                        FilterChip(
-                            selected = domain.equals(d, ignoreCase = true),
+                        Button(
                             onClick = { domain = d; domainError = null },
-                            label = { Text(d, style = MaterialTheme.typography.labelSmall) },
-                        )
+                            colors = if (domain.equals(d, ignoreCase = true)) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(d, style = MiuixTheme.textStyles.footnote2)
+                        }
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = domain,
                     onValueChange = { domain = it; domainError = null },
-                    label = { Text("Tên miền (vd: metruyenchu.com.vn)") },
                     singleLine = true,
-                    isError = domainError != null,
                     modifier = Modifier.fillMaxWidth(),
+                    label = "Tên miền (vd: metruyenchu.com.vn)",
+                    colors = if (domainError != null) {
+                        TextFieldDefaults.textFieldColors(borderColor = cs.error, labelColor = cs.error)
+                    } else {
+                        TextFieldDefaults.textFieldColors()
+                    },
                 )
-                OutlinedTextField(
+                TextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Tài khoản / Email") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    label = "Tài khoản / Email",
                 )
                 domainError?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error)
+                    Text(it, style = MiuixTheme.textStyles.body2, color = cs.error)
                 }
                 Button(
                     onClick = {
@@ -958,7 +965,7 @@ internal fun SettingsAccountPage(
                         feedback = "Đã thêm phiên $clean"
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text("Lưu phiên web")
                 }
@@ -974,13 +981,13 @@ private fun BrowserAccountRow(
     onToggle: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val badgeColors = remember(session.domain, isDark) { domainBadgeColors(session.domain, isDark) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(cs.surfaceContainerLowest)
+            .background(cs.surface)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -994,7 +1001,7 @@ private fun BrowserAccountRow(
         ) {
             Text(
                 text = session.domain.firstOrNull()?.uppercaseChar()?.toString() ?: "W",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
                 color = badgeColors.second,
             )
         }
@@ -1004,7 +1011,7 @@ private fun BrowserAccountRow(
         ) {
             Text(
                 text = session.domain,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
                 color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1015,8 +1022,8 @@ private fun BrowserAccountRow(
                     val accountLabel = session.username.ifBlank { session.siteName }
                     if (accountLabel.isNotBlank()) append(" · $accountLabel")
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (session.signedIn) cs.onSurfaceVariant else cs.outline,
+                style = MiuixTheme.textStyles.body2,
+                color = if (session.signedIn) cs.onSurfaceVariantSummary else cs.outline,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1029,7 +1036,7 @@ private fun BrowserAccountRow(
             Icon(
                 Icons.Outlined.DeleteOutline,
                 contentDescription = "Xoá ${session.domain}",
-                tint = cs.onSurfaceVariant,
+                tint = cs.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),
             )
         }

@@ -44,22 +44,7 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextField
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -86,13 +71,23 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderSwitch
-import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.nbCardSurface
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class ReaderSourceDescriptor(
     val key: String,
@@ -119,14 +114,14 @@ private val AVAILABLE_TTS_SOURCES = listOf(
     ReaderSourceDescriptor("zalo", "Zalo AI TTS", "api", "API", "Cần API key Zalo AI", Icons.Outlined.Key),
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsReaderVoicePage(
     vm: PlayerViewModel,
     ui: UiState,
     onNavigate: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var fontDraft by remember(ui.karaokeFontSize) {
         mutableFloatStateOf(ui.karaokeFontSize.coerceIn(14, 34).toFloat())
     }
@@ -162,21 +157,21 @@ internal fun SettingsReaderVoicePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = cardShape)
+                        .clip(cardShape).background(cs.surface)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "Phông chữ & cỡ chữ",
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         )
                         Text(
                             "Cỡ chữ đọc / Karaoke: ${fontDraft.roundToInt()}px",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
-                        M3ExpressiveSlider(
+                        Slider(
                             value = fontDraft,
                             onValueChange = { fontDraft = it },
                             onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
@@ -187,7 +182,7 @@ internal fun SettingsReaderVoicePage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(cs.surfaceContainerLowest)
+                                .background(cs.surface)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Text(
@@ -211,14 +206,14 @@ internal fun SettingsReaderVoicePage(
                                     onClick = { vm.setReaderFontFamily(font) },
                                     modifier = Modifier.weight(1f).height(40.dp),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) cs.secondaryContainer else cs.surfaceContainerLowest,
-                                    border = BorderStroke(1.dp, if (selected) cs.primary else cs.outlineVariant),
+                                    color = if (selected) cs.secondaryContainer else cs.surface,
+                                    border = BorderStroke(1.dp, if (selected) cs.primary else cs.dividerLine),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = font.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -228,12 +223,12 @@ internal fun SettingsReaderVoicePage(
                         }
                     }
 
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
+                    HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "Cuộn trang & chuyển chương",
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         )
                         SettingsSwitchRow(
                             title = "Cuộn mượt theo câu đang đọc",
@@ -287,14 +282,18 @@ internal fun SettingsReaderVoicePage(
                 ) {
                     languages.forEach { (lang, label) ->
                         val selected = ui.contentLanguage == lang.name
-                        FilterChip(
-                            selected = selected,
+                        Button(
                             onClick = { vm.setContentLanguage(lang.name) },
-                            label = { Text(label) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
-                            } else null,
-                        )
+                            colors = if (selected) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(label)
+                        }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -353,14 +352,14 @@ internal fun SettingsReaderVoicePage(
                             ) {
                                 Text(
                                     text = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                             Icon(
                                 Icons.Outlined.ChevronRight,
                                 null,
-                                tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -388,7 +387,7 @@ internal fun SettingsReaderVoicePage(
                             Icon(
                                 Icons.Outlined.ChevronRight,
                                 null,
-                                tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -414,7 +413,7 @@ internal fun SettingsReaderVoicePage(
                                     .background(cs.tertiaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.Key, null, tint = cs.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Outlined.Key, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
                             }
                         },
                         trailingContent = {
@@ -440,14 +439,14 @@ internal fun SettingsReaderVoicePage(
                                 ) {
                                     Text(
                                         text = if (apiConnected) "Đã kết nối" else "Chưa cấu hình",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                        style = MiuixTheme.textStyles.footnote2.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     )
                                 }
                                 Icon(
                                     Icons.Outlined.ChevronRight,
                                     null,
-                                    tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                    tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -485,18 +484,18 @@ internal fun SettingsReaderVoicePage(
                             Surface(
                                 shape = CircleShape,
                                 color = cs.surfaceContainerHighest,
-                                contentColor = cs.onSurfaceVariant,
+                                contentColor = cs.onSurfaceVariantSummary,
                             ) {
                                 Text(
                                     text = ui.pronunciationRules.size.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                             Icon(
                                 Icons.Outlined.ChevronRight,
                                 null,
-                                tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -517,10 +516,10 @@ internal fun SettingsReaderVoicePage(
         }
         val allEnabled = enabledSourceCount == AVAILABLE_TTS_SOURCES.size
 
-        ModalBottomSheet(
+        WindowBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
             onDismissRequest = { sourcesSheetOpen = false },
-            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-            containerColor = cs.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier
@@ -540,10 +539,11 @@ internal fun SettingsReaderVoicePage(
                 ) {
                     Text(
                         text = "Đang bật $enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                     TextButton(
+                        text = if (allEnabled) "Chỉ giữ cơ bản" else "Bật tất cả",
                         onClick = {
                             if (allEnabled) {
                                 AVAILABLE_TTS_SOURCES.forEach { src ->
@@ -559,13 +559,9 @@ internal fun SettingsReaderVoicePage(
                                 }
                             }
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = if (allEnabled) "Chỉ giữ cơ bản" else "Bật tất cả",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        textStyle = MiuixTheme.textStyles.footnote1,
+                    )
                 }
 
                 Column(
@@ -580,14 +576,14 @@ internal fun SettingsReaderVoicePage(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = groupTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = cs.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
-                                color = cs.surfaceContainerLow,
+                                color = cs.surfaceVariant,
                             ) {
                                 Column {
                                     items.forEachIndexed { idx, src ->
@@ -595,7 +591,7 @@ internal fun SettingsReaderVoicePage(
                                         if (idx > 0) {
                                             HorizontalDivider(
                                                 thickness = 0.5.dp,
-                                                color = cs.outlineVariant.copy(alpha = 0.4f),
+                                                color = cs.dividerLine.copy(alpha = 0.4f),
                                                 modifier = Modifier.padding(horizontal = 14.dp),
                                             )
                                         }
@@ -610,15 +606,15 @@ internal fun SettingsReaderVoicePage(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = src.name,
-                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                                    style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
                                                     color = cs.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
                                                     text = src.desc,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = cs.onSurfaceVariant,
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = cs.onSurfaceVariantSummary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -636,10 +632,9 @@ internal fun SettingsReaderVoicePage(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                FilledTonalButton(
+                Button(
                     onClick = { sourcesSheetOpen = false },
                     modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = RoundedCornerShape(14.dp),
                 ) {
                     Text("Xong")
                 }
@@ -650,7 +645,7 @@ internal fun SettingsReaderVoicePage(
 
 @Composable
 internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var geminiVisible by remember { mutableStateOf(false) }
     var zaloVisible by remember { mutableStateOf(false) }
 
@@ -677,14 +672,14 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Khoá kết nối",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.subtitle,
+                        color = cs.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        color = cs.surfaceContainerLow,
+                        color = cs.surfaceVariant,
                     ) {
                         Column {
                             if (showGemini) {
@@ -705,7 +700,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                             if (showGemini && showZalo) {
                                 HorizontalDivider(
                                     thickness = 0.5.dp,
-                                    color = cs.outlineVariant.copy(alpha = 0.45f),
+                                    color = cs.dividerLine.copy(alpha = 0.45f),
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -734,8 +729,8 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
             item("api_voices_hdr") {
                 Text(
                     text = "Giọng đọc trực tuyến · ${onlineGroups.sumOf { it.voices.size }}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.subtitle,
+                    color = cs.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -744,14 +739,14 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = group.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = cs.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
-                            color = cs.surfaceContainerLow,
+                            color = cs.surfaceVariant,
                         ) {
                             Column {
                                 group.voices.forEachIndexed { idx, voice ->
@@ -759,7 +754,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                     if (idx > 0) {
                                         HorizontalDivider(
                                             thickness = 0.5.dp,
-                                            color = cs.outlineVariant.copy(alpha = 0.4f),
+                                            color = cs.dividerLine.copy(alpha = 0.4f),
                                             modifier = Modifier.padding(horizontal = 14.dp),
                                         )
                                     }
@@ -775,7 +770,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = voice.label,
-                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                style = MiuixTheme.textStyles.main.copy(
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                                 ),
                                                 color = if (selected) cs.primary else cs.onSurface,
@@ -786,8 +781,8 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                             if (sub.isNotBlank()) {
                                                 Text(
                                                     text = sub,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = cs.onSurfaceVariant,
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = cs.onSurfaceVariantSummary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -800,7 +795,7 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                                             Icon(
                                                 Icons.Outlined.PlayArrow,
                                                 contentDescription = "Nghe thử ${voice.label}",
-                                                tint = cs.onSurfaceVariant,
+                                                tint = cs.onSurfaceVariantSummary,
                                                 modifier = Modifier.size(18.dp),
                                             )
                                         }
@@ -837,7 +832,7 @@ private fun ApiCredentialRow(
     onSave: () -> Unit,
     onClear: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -851,23 +846,24 @@ private fun ApiCredentialRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
                 color = cs.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = if (connected) "Đã kết nối" else "Chưa kết nối",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (connected) cs.primary else cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = if (connected) cs.primary else cs.onSurfaceVariantSummary,
             )
             if (value.isNotBlank() && !checking) {
                 TextButton(
+                    text = "Xoá",
                     onClick = onClear,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     modifier = Modifier.height(26.dp),
-                ) {
-                    Text("Xoá", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                }
+                    insideMargin = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = cs.onSurfaceVariantSummary),
+                    textStyle = MiuixTheme.textStyles.footnote2,
+                )
             }
         }
         Row(
@@ -881,22 +877,6 @@ private fun ApiCredentialRow(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 enabled = !checking,
-                placeholder = {
-                    Text(
-                        placeholder,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.55f),
-                    unfocusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.4f),
-                    disabledContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.25f),
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
@@ -908,13 +888,14 @@ private fun ApiCredentialRow(
                         )
                     }
                 },
+                label = placeholder,
+                useLabelAsPlaceholder = true,
             )
-            FilledTonalButton(
+            Button(
                 onClick = onSave,
                 enabled = !checking && value.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.height(48.dp),
+                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             ) {
                 Text(if (checking) "..." else "Lưu", maxLines = 1)
             }
@@ -922,7 +903,7 @@ private fun ApiCredentialRow(
         if (!status.isNullOrBlank()) {
             Text(
                 text = status,
-                style = MaterialTheme.typography.bodySmall,
+                style = MiuixTheme.textStyles.body2,
                 color = if (connected) cs.primary else cs.error,
             )
         }
@@ -936,7 +917,7 @@ internal fun SettingsPronunciationPage(
     externalFeedback: Pair<String, Boolean>? = null,
     onClearExternalFeedback: () -> Unit = {},
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     var pronFrom by remember { mutableStateOf("") }
     var pronTo by remember { mutableStateOf("") }
     var storyOnly by remember { mutableStateOf(false) }
@@ -963,7 +944,7 @@ internal fun SettingsPronunciationPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -974,36 +955,37 @@ internal fun SettingsPronunciationPage(
                 ) {
                     Text(
                         text = if (editingId != null) "Sửa quy tắc phát âm" else "Thêm quy tắc phát âm",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        style = MiuixTheme.textStyles.title3.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     )
                     if (editingId != null) {
                         TextButton(
+                            text = "Huỷ",
                             onClick = {
                                 editingId = null
                                 pronFrom = ""
                                 pronTo = ""
                                 storyOnly = false
                             },
-                        ) { Text("Huỷ") }
+                        )
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    TextField(
                         value = pronFrom,
                         onValueChange = { pronFrom = it },
-                        label = { Text("Từ gốc") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
+                        label = "Từ gốc",
                     )
-                    OutlinedTextField(
+                    TextField(
                         value = pronTo,
                         onValueChange = { pronTo = it },
-                        label = { Text("Cách đọc thay thế") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
+                        label = "Cách đọc thay thế",
                     )
                 }
                 Row(
@@ -1023,8 +1005,8 @@ internal fun SettingsPronunciationPage(
                         )
                         Text(
                             text = "Chỉ áp dụng cho truyện đang đọc",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
                     }
                     Button(
@@ -1044,7 +1026,7 @@ internal fun SettingsPronunciationPage(
                             storyOnly = false
                         },
                         enabled = pronFrom.isNotBlank() && pronTo.isNotBlank(),
-                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Text(if (editingId != null) "Lưu" else "Thêm")
                     }
@@ -1060,12 +1042,12 @@ internal fun SettingsPronunciationPage(
             ) {
                 Text(
                     text = "Danh sách quy tắc",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    style = MiuixTheme.textStyles.subtitle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                     color = cs.primary,
                 )
                 Text(
                     text = ui.pronunciationRules.size.toString(),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    style = MiuixTheme.textStyles.subtitle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                     color = cs.primary,
                 )
             }
@@ -1076,13 +1058,13 @@ internal fun SettingsPronunciationPage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                         .padding(16.dp),
                 ) {
                     Text(
                         text = "Chưa có quy tắc phát âm nào.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -1093,7 +1075,7 @@ internal fun SettingsPronunciationPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = shape)
+                        .clip(shape).background(cs.surface)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1101,7 +1083,7 @@ internal fun SettingsPronunciationPage(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${rule.from} → ${rule.to}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
                             color = cs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1109,8 +1091,8 @@ internal fun SettingsPronunciationPage(
                         if (rule.storyId != null) {
                             Text(
                                 text = "Chỉ áp dụng cho truyện đang nghe",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = cs.onSurfaceVariantSummary,
                             )
                         }
                     }

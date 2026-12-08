@@ -63,26 +63,6 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -121,7 +101,6 @@ import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
-import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -143,9 +122,26 @@ import com.novel.book.app.presentation.setBrowserSearchEngine
 import com.novel.book.app.presentation.setBrowserTextZoom
 import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.signOutGoogle
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.toggleBrowserAdFilter
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.state.ToggleableState
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // =============================================================================
 // 1. Stats Page (`stats`, 13_thong_ke.png)
@@ -153,7 +149,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
 
     val stats = ui.readingStats
@@ -218,7 +214,7 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -229,13 +225,13 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                         Text(
                             "Phân bổ nguồn truyện",
                             modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MiuixTheme.textStyles.title3,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "${stats.webCount} Web · ${stats.epubCount} EPUB",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = cs.primary,
                         )
                     }
@@ -273,14 +269,14 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                             Text(
                                 domain,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "$count truyện",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = cs.onSurface,
                             )
                         }
@@ -293,16 +289,16 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Tiến độ theo truyện", style = MaterialTheme.typography.titleMedium)
+                Text("Tiến độ theo truyện", style = MiuixTheme.textStyles.title3)
                 if (topStories.isEmpty()) {
                     Text(
                         "Chưa có dữ liệu đọc truyện.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 } else {
                     topStories.forEach { story ->
@@ -315,7 +311,7 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 Text(
                                     text = story.title,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -323,8 +319,8 @@ internal fun SettingsStatsPage(vm: PlayerViewModel, ui: UiState) {
                                 )
                                 Text(
                                     text = "Ch.${story.currentChapter}/${if (story.totalChapters > 0) story.totalChapters else "?"} · $pct%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = cs.onSurfaceVariantSummary,
                                 )
                             }
                             LinearProgressIndicator(
@@ -346,10 +342,10 @@ private fun StatGridCard(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Column(
         modifier = modifier
-            .nbCardSurface(shape = RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp)).background(cs.surface)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -364,15 +360,15 @@ private fun StatGridCard(
         }
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+            style = MiuixTheme.textStyles.title3.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
             color = cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = cs.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -399,7 +395,7 @@ internal fun SettingsStoragePage(
     ui: UiState,
     onOpenVoiceModels: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
     val st = ui.storageStats
     var storageMsg by remember { mutableStateOf<String?>(null) }
@@ -462,7 +458,7 @@ internal fun SettingsStoragePage(
             title = "Dữ liệu đọc & thư viện",
             subtitle = "Tiến độ chương, tủ sách & quy tắc",
             bytes = st.databaseBytes,
-            color = cs.tertiary,
+            color = cs.primary,
             icon = Icons.Outlined.Cloud,
         ),
     )
@@ -485,7 +481,7 @@ internal fun SettingsStoragePage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -496,11 +492,11 @@ internal fun SettingsStoragePage(
                 ) {
                     Text(
                         "Bộ nhớ ứng dụng",
-                        style = MaterialTheme.typography.titleSmall.copy(color = cs.primary, fontWeight = FontWeight.SemiBold),
+                        style = MiuixTheme.textStyles.title4.copy(color = cs.primary, fontWeight = FontWeight.SemiBold),
                     )
                     Text(
                         formatByteSize(st.totalLocalBytes),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface,
                     )
                 }
@@ -533,7 +529,7 @@ internal fun SettingsStoragePage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = shape)
+                            .clip(shape).background(cs.surface)
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -550,13 +546,13 @@ internal fun SettingsStoragePage(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = spec.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
+                                style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp),
                                 color = cs.onSurface,
                             )
                             Text(
                                 text = "${spec.subtitle} · ${formatByteSize(spec.bytes)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -576,7 +572,7 @@ internal fun SettingsStoragePage(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     if (isClear) Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(14.dp))
-                                    Text(spec.actionLabel, style = MaterialTheme.typography.labelSmall)
+                                    Text(spec.actionLabel, style = MiuixTheme.textStyles.footnote2)
                                 }
                             }
                         }
@@ -590,29 +586,27 @@ internal fun SettingsStoragePage(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilledTonalButton(
+                Button(
                     onClick = {
                         vm.clearAudioAndCoverCache()
                         storageMsg = "Đã dọn sạch bộ nhớ đệm âm thanh & ảnh bìa"
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cs.errorContainer,
+                    colors = ButtonDefaults.buttonColors(
+                        color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                     ),
-                    shape = CircleShape,
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Xoá cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(
+                Button(
                     onClick = {
                         vm.refreshStatsAndStorage()
                         storageMsg = "Đã cập nhật dung lượng lưu trữ"
                     },
                     modifier = Modifier.weight(1f),
-                    shape = CircleShape,
                 ) {
                     Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -625,7 +619,7 @@ internal fun SettingsStoragePage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                     .padding(SettingsCardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -637,21 +631,21 @@ internal fun SettingsStoragePage(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surfaceContainerLowest),
+                            .background(cs.surface),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Cloud, null, tint = cs.primary, modifier = Modifier.size(20.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Tài khoản Google & Bản sao lưu", style = MaterialTheme.typography.titleMedium)
+                        Text("Tài khoản Google & Bản sao lưu", style = MiuixTheme.textStyles.title3)
                         Text(
                             text = if (ui.googleProfile.signedIn) {
                                 "${ui.googleProfile.email} · ${ui.driveBackups.size} bản cục bộ (${formatByteSize(st.driveUsedBytes)})"
                             } else {
                                 "${formatByteSize(st.driveUsedBytes)} · ${ui.driveBackups.size} bản sao lưu cục bộ"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -664,8 +658,8 @@ internal fun SettingsStoragePage(
                 } else {
                     Button(
                         onClick = { googleFlow.openAccountSheet() },
-                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -681,10 +675,9 @@ internal fun SettingsStoragePage(
 // 3. Backup & Sync Page (`backup`, 15_dong_bo_sao_luu.png)
 // =============================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
 
     var exportDialogOpen by remember { mutableStateOf(false) }
@@ -780,14 +773,14 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
                         text = "Sao lưu toàn bộ dữ liệu của bạn (kệ truyện, lịch sử, tiến độ, cài đặt) vào tệp JSON và khôi phục trên thiết bị bất kỳ.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -796,16 +789,15 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                         Button(
                             onClick = { exportDialogOpen = true },
                             modifier = Modifier.weight(1f).height(46.dp),
-                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(Icons.Outlined.Upload, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Xuất dữ liệu", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        FilledTonalButton(
+                        Button(
                             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
                             modifier = Modifier.weight(1f).height(46.dp),
-                            shape = CircleShape,
                         ) {
                             Icon(Icons.Outlined.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -829,7 +821,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -853,15 +845,15 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             Icon(Icons.Outlined.Cloud, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Tài khoản Google trên máy", style = MaterialTheme.typography.titleMedium)
+                            Text("Tài khoản Google trên máy", style = MiuixTheme.textStyles.title3)
                             Text(
                                 text = if (signedIn) {
                                     "Đã chọn · ${ui.googleProfile.email}"
                                 } else {
                                     "Chưa chọn tài khoản Google"
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (signedIn) cs.primary else cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = if (signedIn) cs.primary else cs.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -871,7 +863,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                         Button(
                             onClick = { googleFlow.pickAccount() },
                             modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -882,16 +874,15 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             )
                         }
                         if (signedIn) {
-                            FilledTonalButton(
+                            Button(
                                 onClick = {
                                     backupScope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
                                     vm.signOutGoogle()
                                 },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = cs.errorContainer,
+                                colors = ButtonDefaults.buttonColors(
+                                    color = cs.errorContainer,
                                     contentColor = cs.onErrorContainer,
                                 ),
-                                shape = CircleShape,
                                 modifier = Modifier.height(42.dp),
                             ) {
                                 Text("Đăng xuất")
@@ -904,7 +895,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp)).background(cs.surface)
                         .padding(SettingsCardPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -914,12 +905,12 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     ) {
                         Text(
                             "Sao lưu cục bộ gần nhất",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
                         Text(
                             text = formatRelativeTime(ui.lastBackupAt),
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                             color = cs.onSurface,
                         )
                     }
@@ -929,8 +920,8 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                         } else {
                             "Đăng nhập Google để đồng bộ trực tiếp lên Drive, hoặc dùng \"Xuất dữ liệu\" để lưu file thủ công."
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                     if (signedIn) {
                         Row(
@@ -940,16 +931,15 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             Button(
                                 onClick = { googleFlow.syncDriveNow() },
                                 modifier = Modifier.weight(1f).height(42.dp),
-                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Đồng bộ Drive", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            FilledTonalButton(
+                            Button(
                                 onClick = { googleFlow.restoreFromDrive() },
                                 modifier = Modifier.weight(1f).height(42.dp),
-                                shape = CircleShape,
                             ) {
                                 Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -971,27 +961,26 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 )
                             },
                             modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Icon(Icons.Outlined.CloudUpload, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Lưu bản chụp", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        FilledTonalButton(
+                        Button(
                             onClick = { restoreSheetOpen = true },
                             enabled = ui.driveBackups.isNotEmpty(),
                             modifier = Modifier.weight(1f).height(42.dp),
-                            shape = CircleShape,
                         ) {
                             Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Khôi phục (${ui.driveBackups.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.55f))
+                    HorizontalDivider(color = cs.dividerLine.copy(alpha = 0.55f))
                     Text(
                         "Số bản sao lưu giữ lại",
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        style = MiuixTheme.textStyles.title4.copy(fontSize = 14.sp),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1003,14 +992,14 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 onClick = { vm.setBackupRetention(count) },
                                 modifier = Modifier.weight(1f).height(38.dp),
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (active) cs.primaryContainer else cs.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
+                                color = if (active) cs.primaryContainer else cs.surface,
+                                border = BorderStroke(1.dp, if (active) cs.primary else cs.dividerLine),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = "$count bản",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1025,15 +1014,16 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
 
     if (exportDialogOpen) {
         val anySelected = includeLibrary || includeHistory || includeProgress || includeSettings
-        AlertDialog(
+        WindowDialog(
+            show = true,
+            title = "Xuất dữ liệu sao lưu",
             onDismissRequest = { exportDialogOpen = false },
-            title = { Text("Xuất dữ liệu sao lưu") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Chọn các thành phần cần lưu trữ vào tệp .json",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(6.dp))
                     BackupCheckboxRow("Kệ truyện", includeLibrary) { includeLibrary = it }
@@ -1041,27 +1031,32 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     BackupCheckboxRow("Tiến độ chương", includeProgress) { includeProgress = it }
                     BackupCheckboxRow("Cài đặt & giao diện", includeSettings) { includeSettings = it }
                 }
-            },
-            confirmButton = {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(
+                        text = "Huỷ",
+                        onClick = { exportDialogOpen = false },
+                    )
                 Button(
-                    onClick = {
-                        exportDialogOpen = false
-                        exportLauncher.launch("NovelBook-backup.json")
-                    },
-                    enabled = anySelected,
-                ) { Text("Xuất file") }
-            },
-            dismissButton = {
-                TextButton(onClick = { exportDialogOpen = false }) { Text("Huỷ") }
-            },
-        )
+                        onClick = {
+                            exportDialogOpen = false
+                            exportLauncher.launch("NovelBook-backup.json")
+                        },
+                        enabled = anySelected,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) { Text("Xuất file") }
+            }
+        }
     }
 
     if (restoreSheetOpen) {
-        ModalBottomSheet(
+        WindowBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
             onDismissRequest = { restoreSheetOpen = false },
-            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-            containerColor = cs.surface,
         ) {
             Column(
                 modifier = Modifier
@@ -1076,7 +1071,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                     onClose = { restoreSheetOpen = false },
                 )
                 if (ui.driveBackups.isEmpty()) {
-                    Text("Chưa có bản sao lưu nào.", color = cs.onSurfaceVariant)
+                    Text("Chưa có bản sao lưu nào.", color = cs.onSurfaceVariantSummary)
                 } else {
                     Column(
                         modifier = Modifier
@@ -1090,17 +1085,17 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(cs.surfaceContainerLow)
+                                    .background(cs.surfaceVariant)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.name, style = MiuixTheme.textStyles.title4, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = cs.onSurfaceVariantSummary,
                                     )
                                 }
                                 Button(
@@ -1109,7 +1104,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                                         vm.restoreLocalBackup(entry.id)
                                         localMsg = "Đã khôi phục từ \"${entry.name}\""
                                     },
-                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColorsPrimary(),
                                 ) { Text("Khôi phục") }
                                 IconButton(
                                     onClick = { vm.deleteLocalBackup(entry.id) },
@@ -1139,9 +1134,9 @@ private fun BackupCheckboxRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(state = ToggleableState(checked), onClick = { onCheckedChange(!checked) })
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MiuixTheme.textStyles.body1)
     }
 }
 
@@ -1149,10 +1144,9 @@ private fun BackupCheckboxRow(
 // 4. Browser & Connectivity Page (`browser`, 16_trinh_duyet_ket_noi.png)
 // =============================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val adBlock by AdBlockManager.state.collectAsStateSafe()
     val dnsProvider by AppDns.provider.collectAsStateSafe()
@@ -1185,7 +1179,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 subtitle = "Dùng chung trang và phiên đăng nhập với bộ tải truyện",
                 shape = RoundedCornerShape(20.dp),
                 trailingContent = {
-                    Icon(Icons.Outlined.OpenInNew, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.OpenInNew, null, tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     context.startActivity(
@@ -1205,14 +1199,14 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "Công cụ tìm kiếm",
                         subtitle = searchEngineLabel,
                         shape = nbGroupedTileShape(0, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "search" },
                     )
                     SettingsGroupedTile(
                         title = "Kích thước chữ",
                         subtitle = "${ui.browserTextZoom}%",
                         shape = nbGroupedTileShape(1, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "zoom" },
                     )
                     SettingsToggleTile(
@@ -1242,7 +1236,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "Bộ lọc quảng cáo",
                         subtitle = "Thêm và quản lý danh sách lọc (${ui.browserAdFilters.size} đang bật)",
                         shape = nbGroupedTileShape(1, 3),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "filters" },
                     )
                     SettingsToggleTile(
@@ -1269,7 +1263,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             if (ui.browserAllowPopups) add("Popups")
                         }.joinToString(" · ").ifBlank { "Đang tắt toàn bộ" },
                         shape = nbGroupedTileShape(0, 2),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "permissions" },
                     )
                     SettingsGroupedTile(
@@ -1293,7 +1287,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         title = "DNS tích hợp (Private DNS)",
                         subtitle = dnsProvider.label,
                         shape = nbGroupedTileShape(0, 1),
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariant) },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null, tint = cs.onSurfaceVariantSummary) },
                         onClick = { activeSheet = "dns" },
                     )
                 }
@@ -1302,10 +1296,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (activeSheet != null) {
-        ModalBottomSheet(
+        WindowBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
             onDismissRequest = { activeSheet = null },
-            modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-            containerColor = cs.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier
@@ -1340,10 +1334,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         SettingsSheetHeader("Kích thước chữ trình duyệt") { activeSheet = null }
                         Text(
                             text = "Tỉ lệ hiển thị: ${zoomDraft.roundToInt()}%",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MiuixTheme.textStyles.title4,
                             color = cs.primary,
                         )
-                        M3ExpressiveSlider(
+                        Slider(
                             value = zoomDraft,
                             onValueChange = { zoomDraft = it },
                             onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },
@@ -1363,11 +1357,11 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                     },
                                     modifier = Modifier.weight(1f).height(36.dp),
                                     shape = CircleShape,
-                                    color = if (active) cs.primary else cs.surfaceContainerLow,
+                                    color = if (active) cs.primary else cs.surfaceVariant,
                                     contentColor = if (active) cs.onPrimary else cs.onSurface,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("$pct%", style = MaterialTheme.typography.labelSmall)
+                                        Text("$pct%", style = MiuixTheme.textStyles.footnote2)
                                     }
                                 }
                             }
@@ -1435,11 +1429,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             },
                             enabled = clrHistory || clrCookies || clrCache,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.error,
+                                color = cs.error,
                                 contentColor = cs.onError,
                             ),
                             modifier = Modifier.fillMaxWidth().height(46.dp),
-                            shape = CircleShape,
                         ) {
                             Text("Xoá dữ liệu đã chọn")
                         }
@@ -1461,13 +1454,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             TextButton(
+                                text = "Mở cài đặt DNS riêng tư Android",
                                 onClick = {
                                     activeSheet = null
                                     runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
                                 },
-                            ) {
-                                Text("Mở cài đặt DNS riêng tư Android")
-                            }
+                            )
                         }
                     }
                 }
@@ -1482,7 +1474,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) { vm.refreshExtensionStatus() }
     val novelbook = ui.novelbook
@@ -1532,20 +1524,11 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                             .weight(1f)
                             .heightIn(min = 56.dp)
                             .clip(CircleShape),
-                        shape = CircleShape,
-                        placeholder = {
-                            Text(
-                                "Tìm kiếm tiện ích mở rộng",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.Search,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = cs.onSurfaceVariantSummary,
                                 modifier = Modifier.size(20.dp),
                             )
                         },
@@ -1565,13 +1548,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                         } else {
                             null
                         },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = cs.surfaceContainerHigh,
-                            unfocusedContainerColor = cs.surfaceContainerLow,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
+                        label = "Tìm kiếm tiện ích mở rộng",
+                        useLabelAsPlaceholder = true,
                     )
 
                     // Button to open Extension Download / Catalog sheet (with update badge)
@@ -1602,7 +1580,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 Text(
                                     text = updatableItems.size.coerceAtMost(99).toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
+                                    style = MiuixTheme.textStyles.footnote2.copy(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
@@ -1630,27 +1608,23 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
 
-                        DropdownMenu(
-                            expanded = showMoreMenu,
+                        WindowListPopup(
                             onDismissRequest = { showMoreMenu = false },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = cs.surfaceContainerHigh,
+                            show = showMoreMenu,
+                            enableWindowDim = false,
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Nhập tiện ích mở rộng") },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(19.dp))
-                                },
+                            BasicComponent(
+                                title = "Nhập tiện ích mở rộng",
                                 onClick = {
                                     showMoreMenu = false
                                     showImportSheet = true
                                 },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Kiểm tra tiện ích") },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Update, null, modifier = Modifier.size(19.dp))
+                                startAction = {
+                                    Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(19.dp))
                                 },
+                            )
+                            BasicComponent(
+                                title = "Kiểm tra tiện ích",
                                 onClick = {
                                     showMoreMenu = false
                                     vm.refreshExtensionStatus()
@@ -1663,19 +1637,11 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                         "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
                                     }
                                 },
+                                startAction = {
+                                    Icon(Icons.Outlined.Update, null, modifier = Modifier.size(19.dp))
+                                },
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    val label = if (updatableItems.isNotEmpty()) {
-                                        "Cập nhật tất cả (${updatableItems.size})"
-                                    } else {
-                                        "Cập nhật tất cả"
-                                    }
-                                    Text(label)
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(19.dp))
-                                },
+                            BasicComponent(
                                 onClick = {
                                     showMoreMenu = false
                                     if (updatableItems.isEmpty()) {
@@ -1685,7 +1651,17 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                                         actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
                                     }
                                 },
-                            )
+                                startAction = {
+                                    Icon(Icons.Outlined.CloudDownload, null, modifier = Modifier.size(19.dp))
+                                },
+                            ) {
+                                    val label = if (updatableItems.isNotEmpty()) {
+                                        "Cập nhật tất cả (${updatableItems.size})"
+                                    } else {
+                                        "Cập nhật tất cả"
+                                    }
+                                    Text(label)
+                                }
                         }
                     }
                 }
@@ -1750,7 +1726,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
                     Text(
                         text = floatingError,
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.body2,
                         color = cs.onErrorContainer,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
@@ -1779,7 +1755,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val versionName = remember(context) {
         runCatching {
@@ -1808,7 +1784,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1825,13 +1801,13 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "NovelBook Android",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSurface,
                     )
                     Text(
                         "Phiên bản $versionName · Nghe & đọc truyện thông minh",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
             }
@@ -1841,18 +1817,18 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Tính năng & hướng dẫn nhanh", style = MaterialTheme.typography.titleMedium)
+                Text("Tính năng & hướng dẫn nhanh", style = MiuixTheme.textStyles.title3)
                 Text(
                     "• Hỗ trợ 6 ngôn ngữ thiết kế UI và 9 kiểu Taskbar & Mini Player.\n" +
                         "• Nghe truyện AI ngoại tuyến (Piper, ViFast, VieNeu, Korva) và trực tuyến.\n" +
                         "• Chế độ Karaoke tự cuộn theo câu đang phát & nhớ giọng theo từng truyện.\n" +
                         "• Sao lưu, khôi phục JSON chọn lọc và đồng bộ Google Drive.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1861,16 +1837,16 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Ghi công & nguồn tham khảo", style = MaterialTheme.typography.titleMedium)
+                Text("Ghi công & nguồn tham khảo", style = MiuixTheme.textStyles.title3)
                 Text(
                     "• vBook (Darkrai9x): Chuẩn hệ sinh thái tiện ích mở rộng (extension) và danh mục mô hình giọng đọc AI ngoại tuyến.\n" +
                         "• Các thư viện & thành phần mã nguồn mở: Piper, ViFast, VieNeu, Korva, QuickJS và Jetpack Compose Material 3.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1879,11 +1855,11 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Báo lỗi & góp ý", style = MaterialTheme.typography.titleMedium)
+                Text("Báo lỗi & góp ý", style = MiuixTheme.textStyles.title3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Giọng đọc", "Tải chương", "Giao diện").forEach { tag ->
                         val active = bugType == tag
@@ -1891,24 +1867,25 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
                             onClick = { bugType = tag },
                             shape = CircleShape,
                             color = if (active) cs.secondaryContainer else Color.Transparent,
-                            border = BorderStroke(1.dp, if (active) Color.Transparent else cs.outlineVariant),
+                            border = BorderStroke(1.dp, if (active) Color.Transparent else cs.dividerLine),
                         ) {
                             Text(
                                 text = tag,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = if (active) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = bugText,
                     onValueChange = { bugText = it },
-                    placeholder = { Text("Mô tả lỗi bạn gặp hoặc tính năng muốn đề xuất…") },
                     minLines = 3,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth(),
+                    label = "Mô tả lỗi bạn gặp hoặc tính năng muốn đề xuất…",
+                    useLabelAsPlaceholder = true,
                 )
                 Button(
                     onClick = {
@@ -1932,7 +1909,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
                     },
                     enabled = bugText.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(44.dp),
-                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text("Gửi phản hồi")
                 }
@@ -1940,14 +1917,13 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
         }
 
         item("about_reset") {
-            FilledTonalButton(
+            Button(
                 onClick = { confirmReset = true },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = cs.errorContainer,
+                colors = ButtonDefaults.buttonColors(
+                    color = cs.errorContainer,
                     contentColor = cs.onErrorContainer,
                 ),
-                shape = CircleShape,
             ) {
                 Icon(Icons.Outlined.Restore, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -1957,21 +1933,30 @@ internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
     }
 
     if (confirmReset) {
-        AlertDialog(
+        WindowDialog(
+            show = true,
+            title = "Khôi phục cài đặt mặc định?",
             onDismissRequest = { confirmReset = false },
-            title = { Text("Khôi phục cài đặt mặc định?") },
-            text = { Text("Giao diện, phông chữ, hiệu ứng và chế độ hiển thị sẽ trở về thiết lập ban đầu.") },
-            confirmButton = {
+        ) {
+            Text("Giao diện, phông chữ, hiệu ứng và chế độ hiển thị sẽ trở về thiết lập ban đầu.")
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 TextButton(
-                    onClick = {
-                        confirmReset = false
-                        vm.resetReadingPreferencesToDefault()
-                    },
-                ) { Text("Khôi phục", color = cs.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text("Huỷ") }
-            },
-        )
+                        text = "Huỷ",
+                        onClick = { confirmReset = false },
+                    )
+                TextButton(
+                        text = "Khôi phục",
+                        onClick = {
+                            confirmReset = false
+                            vm.resetReadingPreferencesToDefault()
+                        },
+                        colors = ButtonDefaults.textButtonColors(textColor = cs.error),
+                    )
+            }
+        }
     }
 }

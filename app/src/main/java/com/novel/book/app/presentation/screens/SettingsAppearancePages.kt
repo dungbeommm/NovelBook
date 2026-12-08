@@ -37,11 +37,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,7 +79,6 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.M3ExpressiveSlider
 import com.novel.book.app.presentation.components.WallpaperFrameIcon
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
@@ -101,10 +95,15 @@ import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.setUiStyle
 import com.novel.book.app.presentation.theme.hex
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.nbCardSurface
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.RadioButton
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,7 +112,7 @@ internal fun SettingsAppearancePage(
     ui: UiState,
     onOpenLayout: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val themeReveal = LocalThemeRevealState.current
     val scope = rememberCoroutineScope()
@@ -138,11 +137,11 @@ internal fun SettingsAppearancePage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = topShape)
+                            .clip(topShape).background(cs.surface)
                             .padding(SettingsCardPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Sáng tối", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                        Text("Sáng tối", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
                         ThemeModeSelector(
                             selected = ui.uiTheme,
                             onSelect = { mode, origin ->
@@ -171,11 +170,11 @@ internal fun SettingsAppearancePage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = bottomShape)
+                            .clip(bottomShape).background(cs.surface)
                             .padding(SettingsCardPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Nguồn màu", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                        Text("Nguồn màu", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -211,8 +210,8 @@ internal fun SettingsAppearancePage(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
                                     "Chọn màu gốc (${MONET.size} màu Monet)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
                                 )
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -245,7 +244,7 @@ internal fun SettingsAppearancePage(
                         Icon(
                             Icons.Outlined.ChevronRight,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                            tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -279,11 +278,11 @@ internal fun SettingsAppearancePage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = fpsShape)
+                            .clip(fpsShape).background(cs.surface)
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Tần số quét màn hình", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                        Text("Tần số quét màn hình", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -317,7 +316,7 @@ internal fun SettingsAppearancePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = nbGroupedTileShape(0, 1))
+                        .clip(nbGroupedTileShape(0, 1)).background(cs.surface)
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -343,10 +342,10 @@ internal fun SettingsAppearancePage(
                             }
                             Text(
                                 "Cường độ: $label · ${intensityDraft.roundToInt()}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onSurfaceVariantSummary,
                             )
-                            M3ExpressiveSlider(
+                            Slider(
                                 value = intensityDraft,
                                 onValueChange = { intensityDraft = it },
                                 onValueChangeFinished = {
@@ -371,7 +370,7 @@ internal fun SettingsAppearanceLayoutPage(
     ui: UiState,
     onNavigate: (String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val subItems = listOf(
         Triple(SettingsRoute.APPEARANCE_LAYOUT_UI, "Kiểu Giao Diện", Pair(ui.uiStyle.title, Icons.Outlined.Palette)),
         Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu taskbar và Mini Player", Pair(ui.taskbarStyle.title, Icons.Outlined.Smartphone)),
@@ -416,7 +415,7 @@ internal fun SettingsAppearanceLayoutPage(
                                 Icon(
                                     Icons.Outlined.ChevronRight,
                                     null,
-                                    tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+                                    tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
@@ -435,11 +434,11 @@ internal fun SettingsAppearanceLayoutPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = topShape)
+                            .clip(topShape).background(cs.surface)
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Bo góc ảnh bìa", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                        Text("Bo góc ảnh bìa", style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -474,7 +473,7 @@ internal fun SettingsAppearanceLayoutPage(
 
 @Composable
 internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -495,7 +494,7 @@ internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = shape, active = selected)
+                    .clip(shape).background(if (selected) cs.secondaryContainer else cs.surface)
                     .clip(shape)
                     .noGrayClick { vm.setUiStyle(style) }
                     .padding(14.dp),
@@ -510,14 +509,14 @@ internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = style.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = if (selected) cs.onSecondaryContainer else cs.onSurface,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = style.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariantSummary,
                         )
                     }
                     RadioButton(selected = selected, onClick = null)
@@ -529,7 +528,7 @@ internal fun SettingsUiStylePage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun UiStylePreviewCard(style: UiStyle) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -550,7 +549,7 @@ private fun UiStylePreviewCard(style: UiStyle) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(cs.primaryContainer))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.fillMaxWidth(0.7f).height(9.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.8f)))
-                        Box(Modifier.fillMaxWidth(0.45f).height(7.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.45f)))
+                        Box(Modifier.fillMaxWidth(0.45f).height(7.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
                     }
                     Box(
                         modifier = Modifier
@@ -611,7 +610,7 @@ private fun UiStylePreviewCard(style: UiStyle) {
 
 @Composable
 internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -632,7 +631,7 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = shape, active = selected)
+                    .clip(shape).background(if (selected) cs.secondaryContainer else cs.surface)
                     .clip(shape)
                     .noGrayClick { vm.setTaskbarStyle(style) }
                     .padding(14.dp),
@@ -642,7 +641,7 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(cs.surfaceContainerLowest)
+                        .background(cs.surface)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -656,14 +655,14 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = style.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = if (selected) cs.onSecondaryContainer else cs.onSurface,
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = style.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (selected) cs.onSecondaryContainer.copy(alpha = 0.85f) else cs.onSurfaceVariantSummary,
                         )
                     }
                     RadioButton(selected = selected, onClick = null)
@@ -675,7 +674,7 @@ internal fun SettingsTaskbarStylePage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     when (style) {
         TaskbarStyle.FLOATING_PILL -> {
             Row(
@@ -697,8 +696,8 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                 ) {
                     Box(Modifier.size(9.dp).clip(CircleShape).background(cs.primary))
                 }
-                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.4f)))
-                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.4f)))
+                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
+                Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
             }
         }
         TaskbarStyle.PILL_CD -> {
@@ -713,7 +712,7 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                         .height(40.dp)
                         .clip(CircleShape)
                         .background(cs.surfaceContainer)
-                        .border(1.dp, cs.outlineVariant, CircleShape)
+                        .border(1.dp, cs.dividerLine, CircleShape)
                         .padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -722,16 +721,16 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(cs.surfaceContainerLowest),
+                            .background(cs.surface),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurface))
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.4f)))
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.4f)))
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.4f)))
                     }
                 }
                 Box(
@@ -739,14 +738,14 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(cs.primaryContainer)
-                        .border(1.5.dp, cs.outlineVariant, CircleShape),
+                        .border(1.5.dp, cs.dividerLine, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(cs.surfaceContainerLowest)
+                            .background(cs.surface)
                             .border(1.dp, cs.outline, CircleShape),
                     )
                 }
@@ -757,7 +756,7 @@ private fun TaskbarPreviewDiagram(style: TaskbarStyle) {
 
 @Composable
 internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -809,7 +808,7 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val isNight = false
     val frameBg = cs.surfaceContainerHighest
     val accent = cs.primary
@@ -818,7 +817,7 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
             .size(width = 42.dp, height = 56.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(frameBg)
-            .border(1.dp, cs.outlineVariant, RoundedCornerShape(10.dp))
+            .border(1.dp, cs.dividerLine, RoundedCornerShape(10.dp))
             .padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
@@ -836,8 +835,8 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(accent))
-                    Box(Modifier.fillMaxWidth(0.75f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.45f)))
-                    Box(Modifier.fillMaxWidth(0.85f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.45f)))
+                    Box(Modifier.fillMaxWidth(0.75f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
+                    Box(Modifier.fillMaxWidth(0.85f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
                 }
                 Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
             }
@@ -864,7 +863,7 @@ private fun ThemeModeSelector(
     selected: UiTheme,
     onSelect: (UiTheme, Offset) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val options = remember {
         listOf(
             Triple(UiTheme.DARK, Icons.Outlined.DarkMode, "Tối"),
@@ -923,11 +922,11 @@ private fun ThemeModeItem(
     modifier: Modifier = Modifier,
     onClick: (Offset) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var centerInWindow by remember { mutableStateOf(Offset.Zero) }
     val contentColor by animateColorAsState(
-        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
         animationSpec = Motion.effectsColor(smooth),
         label = "themeModeContent",
     )
@@ -957,7 +956,7 @@ private fun ThemeModeItem(
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MiuixTheme.textStyles.subtitle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = contentColor,
             maxLines = 1,
@@ -974,13 +973,13 @@ private fun ColorSourceCard(
     modifier: Modifier = Modifier,
     iconContent: @Composable (Color) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Surface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = if (selected) cs.secondaryContainer else cs.surfaceContainerLowest,
-        border = BorderStroke(1.5.dp, if (selected) cs.primary else cs.outlineVariant),
+        color = if (selected) cs.secondaryContainer else cs.surface,
+        border = BorderStroke(1.5.dp, if (selected) cs.primary else cs.dividerLine),
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
@@ -994,12 +993,12 @@ private fun ColorSourceCard(
                     .background(if (selected) cs.primary else cs.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                iconContent(if (selected) cs.onPrimary else cs.onSurfaceVariant)
+                iconContent(if (selected) cs.onPrimary else cs.onSurfaceVariantSummary)
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1013,7 +1012,7 @@ private fun ColorSeedDot(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val borderWidth by animateDpAsState(
         targetValue = if (selected) 3.dp else 1.dp,
@@ -1021,7 +1020,7 @@ private fun ColorSeedDot(
         label = "seedBorderWidth",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) cs.onSurface else cs.outlineVariant,
+        targetValue = if (selected) cs.onSurface else cs.dividerLine,
         animationSpec = Motion.effectsColor(smooth),
         label = "seedBorderColor",
     )
@@ -1057,19 +1056,19 @@ private fun OptionPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     Surface(
         onClick = onClick,
         modifier = modifier.height(38.dp),
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) cs.secondaryContainer else cs.surfaceContainerLowest,
-        border = BorderStroke(1.dp, if (selected) cs.primary else cs.outlineVariant),
+        color = if (selected) cs.secondaryContainer else cs.surface,
+        border = BorderStroke(1.dp, if (selected) cs.primary else cs.dividerLine),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

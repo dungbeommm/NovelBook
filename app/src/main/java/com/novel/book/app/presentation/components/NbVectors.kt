@@ -21,6 +21,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -284,12 +289,12 @@ fun GoogleSignInButton(
     label: String = "Tiếp tục với Google",
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val containerColor = if (isDark) Color(0xFF131314) else Color.White
     val contentColor = if (isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F)
     val borderColor = if (isDark) Color(0xFF8E918F) else Color(0xFF747775)
 
-    Surface(
+    MiuixSurface(
         onClick = onClick,
         enabled = !isLoading,
         shape = CircleShape,
@@ -304,18 +309,18 @@ fun GoogleSignInButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
+                MiuixProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = contentColor,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = contentColor),
                 )
             } else {
                 GoogleGLogo(size = 18.dp)
             }
             Spacer(Modifier.width(10.dp))
-            Text(
+            MiuixText(
                 text = if (isLoading) "Đang kết nối Google…" else label,
-                style = MaterialTheme.typography.labelLarge.copy(
+                style = MiuixTheme.textStyles.subtitle.copy(
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
                 ),

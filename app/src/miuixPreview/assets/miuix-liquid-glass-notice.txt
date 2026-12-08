@@ -1,6 +1,0 @@
-The Liquid Glass navigation component and its supporting example files are
-from compose-miuix-ui/miuix v0.9.4, commit 39c40f99844227b853f0049a0933b1f3ae6c00ba.
-https://github.com/compose-miuix-ui/miuix/tree/v0.9.4/example/shared/src/commonMain/kotlin
-
-The imported example files are distributed under Apache-2.0. Their original
-headers and attributions are retained. See miuix-liquid-glass-license.txt.
