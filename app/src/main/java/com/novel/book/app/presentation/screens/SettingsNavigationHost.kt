@@ -12,8 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.DirectNavigationEventInput
-import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -99,14 +97,23 @@ internal fun SettingsNavigationHost(
     }
     val navDispatcher = navOwner.navigationEventDispatcher
     val hasPreview = previewStyle != BackPreviewStyle.OFF
-    val swipeInput = remember(navDispatcher) { DirectNavigationEventInput() }
-    val swipeEdge = if (LocalLayoutDirection.current == LayoutDirection.Rtl) NavigationEvent.EDGE_RIGHT
-        else NavigationEvent.EDGE_LEFT
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val swipeEnabled = backEnabled && appearance.swipeBack
+    val swipeDirection = when {
+        !swipeEnabled || !hasPreview -> NavSwipeDirection.None
+        rtl -> NavSwipeDirection.RightToLeft
+        else -> NavSwipeDirection.LeftToRight
+    }
+    val popPage: () -> Unit = {
+        if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
+            stack.removeAt(stack.lastIndex)
+            onBack()
+        }
+    }
     SideEffect {
         navDispatcher.isEnabled = backEnabled && hasPreview
     }
-    DisposableEffect(navDispatcher, swipeInput) {
-        navDispatcher.addInput(swipeInput)
+    DisposableEffect(navDispatcher) {
         onDispose { navDispatcher.dispose() }
     }
     val currentContent = rememberUpdatedState(content)
@@ -120,29 +127,10 @@ internal fun SettingsNavigationHost(
         NavDisplay(
             backStack = stack,
             modifier = modifier.readerSwipeBack(
-                enabled = backEnabled && appearance.swipeBack && stack.size > 1,
-                onStart = { touch ->
-                    if (hasPreview) swipeInput.backStarted(
-                        NavigationEvent(touchX = touch.x, touchY = touch.y, progress = 0f, swipeEdge = swipeEdge),
-                    )
-                },
-                onProgress = { progress, touch ->
-                    if (hasPreview) swipeInput.backProgressed(
-                        NavigationEvent(touchX = touch.x, touchY = touch.y, progress = progress, swipeEdge = swipeEdge),
-                    )
-                },
-                onBack = {
-                    if (hasPreview) swipeInput.backCompleted()
-                    else if (stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) onBack()
-                },
-                onCancel = { if (hasPreview) swipeInput.backCancelled() },
+                enabled = swipeEnabled && !hasPreview,
+                onBack = popPage,
             ),
-            onBack = {
-                if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
-                    stack.removeAt(stack.lastIndex)
-                    onBack()
-                }
-            },
+            onBack = popPage,
             transition = transition,
             effects = NavDisplayEffects(
                 backdropColor = background,
@@ -153,7 +141,7 @@ internal fun SettingsNavigationHost(
             ),
         ) {
             entry<SettingsPageKey>(
-                swipeDismiss = NavSwipeDirection.None,
+                swipeDismiss = swipeDirection,
             ) { page ->
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides (owner ?: navOwner)) {
                     currentContent.value(page.route)

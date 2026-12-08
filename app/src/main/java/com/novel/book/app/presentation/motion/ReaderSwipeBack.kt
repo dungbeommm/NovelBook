@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -44,10 +45,12 @@ internal fun Modifier.readerSwipeBack(
             var committed = false
             try {
                 while (true) {
-                    // Let a nested horizontal scroller claim its gesture before the page does.
-                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    // Give descendants priority until navigation has claimed the pointer.
+                    val event = awaitPointerEvent(if (claimed) PointerEventPass.Initial else PointerEventPass.Final)
                     val change = event.changes.singleOrNull() ?: break
                     if (change.id != down.id) break
+                    if (!claimed && change.pressed && change.positionChangeIgnoreConsumed() == Offset.Zero) continue
+                    if (change.isConsumed) break
                     val delta = change.position - down.position
                     val distance = delta.x * direction
                     velocity.addPosition(change.uptimeMillis, change.position)
@@ -55,13 +58,13 @@ internal fun Modifier.readerSwipeBack(
                         if (claimed && (distance >= minDistance ||
                                 (distance >= minDistance / 2 && velocity.calculateVelocity().x * direction >= flickVelocity))
                         ) {
+                            change.consume()
                             progress((distance / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), change.position)
                             committed = true
                             back()
                         }
                         break
                     }
-                    if (change.isConsumed) break
                     if (!claimed) {
                         val slop = viewConfiguration.touchSlop
                         if (abs(delta.y) > slop && abs(delta.y) > abs(delta.x)) break
