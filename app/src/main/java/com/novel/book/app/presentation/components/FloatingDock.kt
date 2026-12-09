@@ -66,6 +66,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
+import com.novel.book.app.presentation.useMiuixGlass
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -111,14 +112,24 @@ fun NbFloatingDock(
             if (ui.taskbarStyle == TaskbarStyle.FIXED) {
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(bottom = if (navigation != null) 8.dp else 0.dp)
-                            .then(fixedPlayerModifier),
-                        cornerRadius = readerMiniPlayerCorner(wide),
-                        colors = CardDefaults.defaultColors(color = fixedPlayerColor),
-                    ) {
-                        ReaderMiniPlayer(vm, ui, story, openPlayer, wide)
+                    val modifier = Modifier.fillMaxWidth()
+                        .padding(bottom = if (navigation != null) 8.dp else 0.dp)
+                    val cornerRadius = readerMiniPlayerCorner(wide)
+                    val player: @Composable () -> Unit = { ReaderMiniPlayer(vm, ui, story, openPlayer, wide) }
+                    if (useMiuixGlass()) {
+                        Card(
+                            modifier = modifier.then(fixedPlayerModifier),
+                            cornerRadius = cornerRadius,
+                            colors = CardDefaults.defaultColors(color = fixedPlayerColor),
+                        ) { player() }
+                    } else {
+                        FloatingToolbar(
+                            modifier = modifier,
+                            color = fixedPlayerColor,
+                            cornerRadius = cornerRadius,
+                            outSidePadding = PaddingValues(0.dp),
+                            content = player,
+                        )
                     }
                 }
             }
@@ -171,7 +182,6 @@ internal fun ReaderFloatingMiniPlayer(
     bottomInset: Dp,
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
-    drawToolbarShadow: Boolean = color != Color.Transparent,
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
@@ -244,7 +254,7 @@ internal fun ReaderFloatingMiniPlayer(
             color = color,
             cornerRadius = readerMiniPlayerCorner(wide),
             outSidePadding = PaddingValues(0.dp),
-            shadowElevation = if (drawToolbarShadow) 4.dp else 0.dp,
+            shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
         ) {
             if (compact) {
                 Row(

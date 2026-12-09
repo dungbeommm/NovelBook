@@ -6,7 +6,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 
@@ -24,21 +26,21 @@ internal fun ReaderOverflowMenu(
     }
     Box {
         IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
-        StandardReaderListPopup(
+        WindowCascadingListPopup(
             show = show,
-            onDismissRequest = { onShowChange(false) },
-            maxHeight = 240.dp,
-        ) {
-            actions.forEach { action ->
-                BasicComponent(
-                    title = action.title,
-                    startAction = { Icon(action.icon, null) },
+            entries = listOf(DropdownEntry(actions.map { action ->
+                DropdownItem(
+                    text = action.title,
+                    icon = { modifier -> Icon(action.icon, null, modifier) },
                     onClick = {
                         onShowChange(false)
                         action.onClick()
                     },
                 )
-            }
-        }
+            })),
+            onDismissRequest = { onShowChange(false) },
+            enableWindowDim = false,
+            maxHeight = 240.dp,
+        )
     }
 }

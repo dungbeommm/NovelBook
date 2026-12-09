@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -17,6 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -26,21 +30,24 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.getRoundedCorner
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
@@ -104,20 +111,22 @@ internal fun ReaderDropdownPreference(
                 DropdownArrowEndAction(actionColor = actionColor)
             },
         )
-        StandardReaderListPopup(show = expanded && active, onDismissRequest = { expanded = false }) {
-            items.forEachIndexed { index, text ->
-                DropdownImpl(
-                    item = DropdownItem(text = text),
-                    optionSize = items.size,
-                    isSelected = index == selectedIndex,
-                    index = index,
-                    onSelectedIndexChange = {
+        WindowCascadingListPopup(
+            show = expanded && active,
+            entries = listOf(DropdownEntry(items.mapIndexed { index, text ->
+                DropdownItem(
+                    text = text,
+                    selected = index == selectedIndex,
+                    onClick = {
                         expanded = false
-                        onSelectedIndexChange(it)
+                        onSelectedIndexChange(index)
                     },
                 )
-            }
-        }
+            })),
+            onDismissRequest = { expanded = false },
+            enableWindowDim = false,
+            maxHeight = 432.dp,
+        )
     }
 }
 
@@ -133,7 +142,20 @@ internal fun ReaderDialog(
         GlassReaderDialog(show, title, onDismissRequest, summary, content)
         return
     }
-    WindowDialog(show = show, title = title, summary = summary, onDismissRequest = onDismissRequest, content = content)
+    val window = LocalWindowInfo.current.containerSize
+    val largeScreen = with(LocalDensity.current) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
+    val corner = if (largeScreen) DialogDefaults.CornerRadius
+        else (getRoundedCorner() - DialogDefaults.outsideMargin.width).coerceIn(32.dp, 48.dp)
+    WindowDialog(
+        show = show,
+        modifier = Modifier.standardWindowShadow(corner),
+        title = title,
+        summary = summary,
+        onDismissRequest = onDismissRequest,
+        largeScreen = largeScreen,
+        cornerRadius = corner,
+        content = content,
+    )
 }
 
 @Composable
@@ -162,6 +184,7 @@ internal fun ReaderBottomSheet(
     }
     WindowBottomSheet(
         show = show,
+        modifier = Modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,
@@ -194,7 +217,7 @@ internal fun ReaderAnchoredPopup(
 }
 
 @Composable
-internal fun StandardReaderListPopup(
+private fun StandardReaderListPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
     maxHeight: Dp = 432.dp,
@@ -231,15 +254,20 @@ internal fun StandardReaderListPopup(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        Card(
+        FloatingToolbar(
             modifier = Modifier.widthIn(min = minOf(minWidth, upperWidth), max = upperWidth)
                 .width(IntrinsicSize.Max)
                 .heightIn(max = minOf(maxHeight, availableHeight).coerceAtLeast(0.dp)),
             cornerRadius = 16.dp,
-            insideMargin = PaddingValues(0.dp),
-            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
+            outSidePadding = PaddingValues(8.dp),
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
         }
     }
 }
+
+private fun Modifier.standardWindowShadow(corner: Dp): Modifier = dropShadow(
+    shape = RoundedCornerShape(corner),
+    // Match the solid window menu shadow from Miuix CascadingMorphContent.
+    shadow = Shadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.18f), offset = DpOffset(0.dp, 6.dp)),
+)
