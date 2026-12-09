@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
@@ -29,6 +34,7 @@ import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
+import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
@@ -36,6 +42,8 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.getRoundedCorner
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
@@ -82,44 +90,77 @@ internal fun ReaderDropdownPreference(
     val active = enabled && items.isNotEmpty()
     val colors = MiuixTheme.colorScheme
     val actionColor = if (active) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
-    Box(modifier) {
-        BasicComponent(
-            title = title,
-            summary = summary,
-            insideMargin = insideMargin,
-            enabled = active,
-            onClick = { expanded = true },
-            endActions = {
-                if (showValue) {
-                    items.getOrNull(selectedIndex)?.let { value ->
-                        Text(
-                            value,
-                            modifier = Modifier.align(Alignment.CenterVertically).weight(1f, fill = false),
-                            color = actionColor,
-                            fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        )
+    BasicComponent(
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        insideMargin = insideMargin,
+        enabled = active,
+        onClick = { expanded = !expanded },
+        role = Role.DropdownList,
+        endActions = {
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showValue) {
+                        items.getOrNull(selectedIndex)?.let { value ->
+                            Text(
+                                text = value,
+                                modifier = Modifier.padding(end = 8.dp).weight(1f, fill = false),
+                                color = actionColor,
+                                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                    DropdownArrowEndAction(actionColor = actionColor)
                 }
-                DropdownArrowEndAction(actionColor = actionColor)
-            },
-        )
-        WindowCascadingListPopup(
-            show = expanded && active,
-            entries = listOf(DropdownEntry(items.mapIndexed { index, text ->
-                DropdownItem(
-                    text = text,
-                    selected = index == selectedIndex,
-                    onClick = {
-                        expanded = false
-                        onSelectedIndexChange(index)
-                    },
-                )
-            })),
-            onDismissRequest = { expanded = false },
-            enableWindowDim = false,
-            maxHeight = 432.dp,
-        )
-    }
+                if (items.isNotEmpty()) {
+                    StandardReaderMenu(
+                        show = expanded && active,
+                        entries = listOf(DropdownEntry(items.mapIndexed { index, text ->
+                            DropdownItem(
+                                text = text,
+                                selected = index == selectedIndex,
+                                onClick = { onSelectedIndexChange(index) },
+                            )
+                        })),
+                        onDismissRequest = { expanded = false },
+                        maxHeight = 432.dp,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun StandardReaderMenu(
+    show: Boolean,
+    entries: List<DropdownEntry>,
+    onDismissRequest: () -> Unit,
+    maxHeight: Dp,
+) {
+    val colors = MiuixTheme.colorScheme
+    val corner = 16.dp // WindowCascadingListPopup's squircle radius in Miuix rc05.
+    WindowCascadingListPopup(
+        show = show,
+        entries = entries,
+        onDismissRequest = onDismissRequest,
+        enableWindowDim = false,
+        maxHeight = maxHeight,
+        dropdownColors = DropdownDefaults.dropdownColors(
+            contentColor = colors.onSurface,
+            containerColor = Color.Transparent,
+            selectedContainerColor = colors.primary.copy(alpha = 0.08f),
+        ),
+        surface = {
+            Modifier.standardWindowShadow(corner)
+                .squircleBackground(color = colors.surfaceContainerHigh, cornerRadius = corner)
+                .squircleBorder(width = 1.dp, color = colors.onSurface.copy(alpha = 0.14f), cornerRadius = corner)
+        },
+    )
 }
 
 @Composable
