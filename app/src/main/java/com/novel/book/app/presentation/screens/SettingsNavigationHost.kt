@@ -6,7 +6,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,7 +20,6 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.presentation.MiuixAppearance
-import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
 import com.novel.book.app.presentation.motion.readerSwipeBack
@@ -79,9 +80,15 @@ internal fun SettingsNavigationHost(
 ) {
     val keys = remember(routes) { routes.map(::SettingsPageKey) }
     val stack = remember { navBackStackOf(*keys.toTypedArray()) }
+    val pageRevision = remember { mutableStateMapOf<NavKey, Int>() }
+    fun resetPage(key: NavKey) {
+        pageRevision[key] = (pageRevision[key] ?: 0) + 1
+    }
     SideEffect {
         if (stack.toList() != keys) {
             Snapshot.withMutableSnapshot {
+                val destination = keys.lastOrNull()
+                if (destination != null && destination != stack.lastOrNull()) resetPage(destination)
                 val common = stack.zip(keys).takeWhile { (current, next) -> current == next }.size
                 while (stack.size > common) stack.removeAt(stack.lastIndex)
                 stack.addAll(keys.drop(common))
@@ -108,7 +115,10 @@ internal fun SettingsNavigationHost(
     }
     val popPage: () -> Unit = {
         if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
-            stack.removeAt(stack.lastIndex)
+            Snapshot.withMutableSnapshot {
+                stack.removeAt(stack.lastIndex)
+                resetPage(stack.last())
+            }
             onBack()
         }
     }
@@ -119,7 +129,6 @@ internal fun SettingsNavigationHost(
         onDispose { navDispatcher.dispose() }
     }
     val currentContent = rememberUpdatedState(content)
-    val pageState = rememberSaveableStateHolder()
     val transition = remember(previewStyle, appearance.cornerClip) {
         if (previewStyle == BackPreviewStyle.OFF) NavTransitions.None
         else readerPageTransition(previewStyle, appearance.cornerClip)
@@ -147,8 +156,10 @@ internal fun SettingsNavigationHost(
                 swipeDismiss = swipeDirection,
             ) { page ->
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides (owner ?: navOwner)) {
-                    pageState.SaveableStateProvider(page.route ?: SETTINGS_HOME_ROUTE) {
-                        currentContent.value(page.route)
+                    key(pageRevision[page] ?: 0) {
+                        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                            currentContent.value(page.route)
+                        }
                     }
                 }
             }

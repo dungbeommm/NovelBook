@@ -38,7 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -316,7 +318,11 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
                 Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
                     .then(previewModifier(BackPreviewTarget.DETAIL)),
             ) {
-                StoryDetailScreen(vm, ui)
+                key(ui.storyDetail.story?.id) {
+                    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        StoryDetailScreen(vm, ui)
+                    }
+                }
             }
         }
 
@@ -356,7 +362,7 @@ private fun ReaderTabs(
     navigatingTabs: MutableState<Boolean>,
     searchPreview: Modifier,
 ) {
-    val holder = rememberSaveableStateHolder()
+    val pageRevision = remember { mutableStateMapOf<Tab, Int>() }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -408,6 +414,27 @@ private fun ReaderTabs(
             searchSlide.animateTo(destination, tween(duration))
         }
     }
+    val activeTab by rememberUpdatedState(ui.currentTab)
+    LaunchedEffect(pager, searchSlide) {
+        var lastVisibleTab: Tab? = null
+        snapshotFlow {
+            when {
+                activeTab == Tab.SEARCH && searchSlide.value == 1f -> Tab.SEARCH
+                activeTab != Tab.SEARCH && searchSlide.value == 0f &&
+                    !navigatingTabs.value && !pager.isScrollInProgress &&
+                    readerTabs.getOrNull(pager.settledPage) == activeTab -> activeTab
+                else -> null
+            }
+        }.collect { visibleTab ->
+            if (visibleTab != null && visibleTab != lastVisibleTab) {
+                lastVisibleTab?.takeIf { it != Tab.SEARCH }?.let { previous ->
+                    // Reset after the outgoing page is clear so a scroll to the top never flashes.
+                    pageRevision[previous] = (pageRevision[previous] ?: 0) + 1
+                }
+                lastVisibleTab = visibleTab
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pager,
@@ -423,12 +450,14 @@ private fun ReaderTabs(
             key = { readerTabs[it].name },
         ) { index ->
             val tab = readerTabs[index]
-            holder.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui)
-                    Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui, onSubpageChanged = { settingsSubpage = it })
-                    Tab.SEARCH -> Unit
+            key(tab, pageRevision[tab] ?: 0) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                    when (tab) {
+                        Tab.HOME -> HomeScreen(vm, ui)
+                        Tab.LIBRARY -> LibraryScreen(vm, ui)
+                        Tab.SETTINGS -> SettingsScreen(vm, ui, onSubpageChanged = { settingsSubpage = it })
+                        Tab.SEARCH -> Unit
+                    }
                 }
             }
         }
@@ -446,7 +475,7 @@ private fun ReaderTabs(
                     .then(searchPreview)
                     .background(MiuixTheme.colorScheme.surface),
             ) {
-                holder.SaveableStateProvider(Tab.SEARCH.name) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                     SearchScreen(vm, ui, onBack = vm::goBack)
                 }
             }

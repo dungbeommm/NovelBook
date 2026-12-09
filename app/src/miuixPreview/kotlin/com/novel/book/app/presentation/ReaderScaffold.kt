@@ -65,8 +65,6 @@ internal fun ReaderScaffold(
     val colors = MiuixTheme.colorScheme
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
-    // Navigation samples a fixed surface while the pager draws and moves adjacent pages.
-    val navigationBackdrop = if (backdrop != null) rememberLayerBackdrop(backgroundColor = colors.surface) else null
     val rail = rememberGlassNavigationRailState()
     val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail) }
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -84,9 +82,6 @@ internal fun ReaderScaffold(
     } else Modifier
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
-        if (navigationBackdrop != null) {
-            Box(Modifier.matchParentSize().layerBackdrop(navigationBackdrop).background(colors.surface))
-        }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
@@ -96,7 +91,7 @@ internal fun ReaderScaffold(
                     }
                 } else {
                     NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, navigationHandlesSwipe = true) {
-                        ReaderGlassBottomNavigation(vm, selectedPage, searchOpen, toggleSearch, navigationBackdrop, dockMaterial)
+                        ReaderGlassBottomNavigation(vm, selectedPage, searchOpen, toggleSearch, backdrop, dockMaterial)
                     }
                 }
             },
@@ -142,7 +137,7 @@ internal fun ReaderScaffold(
                         else -> vm.setTab(readerTabs[index])
                     }
                 },
-                backdrop = navigationBackdrop,
+                backdrop = backdrop,
                 state = rail,
                 expandContentDescription = "Mở rộng thanh điều hướng",
                 collapseContentDescription = "Thu gọn thanh điều hướng",

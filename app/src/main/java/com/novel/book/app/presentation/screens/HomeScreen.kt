@@ -57,7 +57,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -88,8 +89,8 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     var clipboardLink by remember { mutableStateOf<String?>(null) }
     var dismissedLink by remember { mutableStateOf<String?>(null) }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused) {
-        if (windowFocused) {
+    LaunchedEffect(windowFocused, ui.currentTab) {
+        if (windowFocused && ui.currentTab == Tab.HOME) {
             val link = clipboard.getText()?.text?.trim()?.takeIf { UrlPolicy.isHttpOrHttpsAllowed(it) }
             clipboardLink = link?.takeUnless { it == dismissedLink }
             if (link != null && link != dismissedLink) dismissedLink = null
@@ -115,38 +116,26 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     title = "Trang chủ",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                            Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
+                        ReaderGlassHeaderButton(onClick = {
+                            val copiedLink = clipboardLink
+                            if (copiedLink == null) {
+                                vm.openPaste()
+                            } else {
+                                dismissedLink = copiedLink
+                                clipboardLink = null
+                                vm.analyzeFromSearch(copiedLink)
+                            }
+                        }) {
+                            val hasCopiedLink = clipboardLink != null
+                            BadgedBox(badge = { if (hasCopiedLink) Badge() }) {
+                                Icon(
+                                    ReaderIcons.Link,
+                                    if (hasCopiedLink) "Mở liên kết đã sao chép" else "Mở truyện từ liên kết",
+                                )
+                            }
                         }
                         ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
                             Icon(ReaderIcons.Profile, "Quản lý tài khoản")
-                        }
-                    },
-                    bottomContent = {
-                        clipboardLink?.let { link ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = ReaderPageGutter, vertical = 6.dp),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                BasicComponent(
-                                    title = "Mở liên kết đã sao chép",
-                                    startAction = { Icon(ReaderIcons.Link, null, Modifier.padding(end = 8.dp)) },
-                                    endActions = {
-                                        IconButton(onClick = {
-                                            dismissedLink = link
-                                            clipboardLink = null
-                                        }) {
-                                            Icon(ReaderIcons.Close1, "Bỏ qua")
-                                        }
-                                    },
-                                    onClick = {
-                                        dismissedLink = link
-                                        clipboardLink = null
-                                        vm.analyzeFromSearch(link)
-                                    },
-                                )
-                            }
                         }
                     },
                 )
