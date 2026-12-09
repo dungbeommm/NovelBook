@@ -171,6 +171,7 @@ internal fun ReaderFloatingMiniPlayer(
     bottomInset: Dp,
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
+    drawToolbarShadow: Boolean = color != Color.Transparent,
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
@@ -243,7 +244,7 @@ internal fun ReaderFloatingMiniPlayer(
             color = color,
             cornerRadius = readerMiniPlayerCorner(wide),
             outSidePadding = PaddingValues(0.dp),
-            shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
+            shadowElevation = if (drawToolbarShadow) 4.dp else 0.dp,
         ) {
             if (compact) {
                 Row(

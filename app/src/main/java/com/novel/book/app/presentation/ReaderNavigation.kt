@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -141,13 +142,14 @@ internal class PlayerRevealState {
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel) {
     val ui by vm.contentUi.collectAsStateSafe()
+    val settingsRoute = rememberSaveable { mutableStateOf<String?>(null) }
     ReaderOverlayHost(blurEnabled = ui.appBlur > 0) {
-        ReaderNavigationContent(vm, ui)
+        ReaderNavigationContent(vm, ui, settingsRoute)
     }
 }
 
 @Composable
-private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
+private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRoute: MutableState<String?>) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigatingTabs = remember { mutableStateOf(false) }
     val requestedTab = readerTabs.indexOf(ui.currentTab)
@@ -297,7 +299,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
         ReaderScaffold(vm, ui, selectedPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 ReaderTabs(
-                    vm, ui, pager, navigatingTabs,
+                    vm, ui, pager, navigatingTabs, settingsRoute,
                     Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                 )
             }
@@ -360,16 +362,16 @@ private fun ReaderTabs(
     ui: UiState,
     pager: PagerState,
     navigatingTabs: MutableState<Boolean>,
+    settingsRoute: MutableState<String?>,
     searchPreview: Modifier,
 ) {
     val pageRevision = remember { mutableStateMapOf<Tab, Int>() }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var settingsSubpage by remember { mutableStateOf(false) }
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
-        !(ui.currentTab == Tab.SETTINGS && settingsSubpage)
+        !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -455,7 +457,7 @@ private fun ReaderTabs(
                     when (tab) {
                         Tab.HOME -> HomeScreen(vm, ui)
                         Tab.LIBRARY -> LibraryScreen(vm, ui)
-                        Tab.SETTINGS -> SettingsScreen(vm, ui, onSubpageChanged = { settingsSubpage = it })
+                        Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
                         Tab.SEARCH -> Unit
                     }
                 }

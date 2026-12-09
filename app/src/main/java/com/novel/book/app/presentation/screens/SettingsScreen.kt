@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -271,13 +272,12 @@ private fun routeTitle(route: String?): String = when (route) {
 }
 
 @Composable
-fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean) -> Unit = {}) {
+internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: MutableState<String?>) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
 
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(selectedId) { onSubpageChanged(selectedId != null) }
+    var selectedId by selectedRoute
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }

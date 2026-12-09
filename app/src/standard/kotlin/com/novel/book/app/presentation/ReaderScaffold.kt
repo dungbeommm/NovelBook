@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -28,6 +33,7 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
 import com.novel.book.app.presentation.components.miniPlayerInset
+import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
@@ -54,6 +60,8 @@ internal fun ReaderScaffold(
     }
     val wide = useReaderWideLayout()
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val playerShadow = Modifier.standardDockShadow(readerMiniPlayerCorner(wide))
+    val dockColor = MiuixTheme.colorScheme.surfaceContainer
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {
@@ -93,18 +101,20 @@ internal fun ReaderScaffold(
                 modifier = Modifier.fillMaxSize(),
                 bottomBar = {
                     if (wide) {
-                        NbFloatingDock(vm, ui, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, fixedPlayerModifier = playerShadow, fixedPlayerColor = dockColor, maxWidth = 720.dp)
                     } else {
-                        NbFloatingDock(vm, ui) {
+                        NbFloatingDock(vm, ui, fixedPlayerModifier = playerShadow, fixedPlayerColor = dockColor) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // The modifier on FloatingNavigationBar applies inside its Column.
                                 Box(Modifier.weight(1f)) {
                                     FloatingNavigationBar(
                                         defaultWindowInsetsPadding = false,
+                                        horizontalAlignment = Alignment.End,
+                                        color = dockColor,
                                         horizontalOutSidePadding = 0.dp,
                                     ) {
                                         readerNavigationItems.forEachIndexed { index, (tab, item) ->
@@ -119,9 +129,10 @@ internal fun ReaderScaffold(
                                 }
                                 IconButton(
                                     onClick = toggleSearch,
+                                    modifier = Modifier.standardDockShadow(27.dp),
                                     minWidth = 54.dp,
                                     minHeight = 54.dp,
-                                    backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+                                    backgroundColor = dockColor,
                                 ) {
                                     Icon(
                                         if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
@@ -144,9 +155,14 @@ internal fun ReaderScaffold(
                             end = padding.calculateEndPadding(direction),
                         ))
                     }
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset)
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, playerShadow, dockColor, drawToolbarShadow = false)
                 }
             }
         }
     }
 }
+
+private fun Modifier.standardDockShadow(corner: Dp): Modifier = dropShadow(
+    shape = RoundedCornerShape(corner),
+    shadow = Shadow(radius = 10.dp, color = Color.Black, alpha = 0.2f),
+)
