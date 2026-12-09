@@ -5,7 +5,7 @@ plugins {
 }
 
 def miuixPreview = providers.gradleProperty("miuixPreview").map { it.toBoolean() }.getOrElse(false)
-def miuixVersion = "0.9.5-rc04"
+def miuixVersion = "0.9.5-rc05"
 
 android {
     namespace = "com.novel.book.app"

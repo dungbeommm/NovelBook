@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -29,6 +30,9 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val scene = Modifier.background(MiuixTheme.colorScheme.surface)
     content(if (scrollFeedback) scene.scrollEndHaptic() else scene)
 }
+
+@Composable
+internal fun readerTopNavigationHeight(): Dp = 0.dp
 
 @Composable
 internal fun ReaderTopAppBar(

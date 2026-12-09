@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -45,7 +44,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun ReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
-    pager: PagerState,
+    selectedPage: Int,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -58,7 +57,7 @@ internal fun ReaderScaffold(
             NavigationRail(expanded = windowWidth >= 1200.dp) {
                 readerNavigationItems.forEachIndexed { index, (tab, item) ->
                     NavigationRailItem(
-                        selected = !searchOpen && pager.currentPage == index,
+                        selected = !searchOpen && selectedPage == index,
                         icon = item.icon,
                         label = item.label,
                         onClick = { vm.setTab(tab) },
@@ -105,7 +104,7 @@ internal fun ReaderScaffold(
                                 ) {
                                     readerNavigationItems.forEachIndexed { index, (tab, item) ->
                                         FloatingNavigationBarItem(
-                                            selected = !searchOpen && pager.currentPage == index,
+                                            selected = !searchOpen && selectedPage == index,
                                             icon = item.icon,
                                             label = item.label,
                                             onClick = { vm.setTab(tab) },

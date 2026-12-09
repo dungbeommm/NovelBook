@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -78,6 +80,15 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
     }
+}
+
+@Composable
+internal fun readerTopNavigationHeight(): Dp {
+    if (LocalReaderNavigationRail.current?.expanded != false) return 0.dp
+    val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+    return with(LocalDensity.current) {
+        insets.getTop(this).toDp()
+    } + GlassNavigationRailDefaults.CollapsedTop * 2 + GlassNavigationRailDefaults.CollapsedHeight
 }
 
 @Composable
@@ -151,8 +162,9 @@ internal fun ReaderOverflowMenu(
     triggerIcon: ImageVector = ReaderIcons.More,
 ) {
     val anchor = rememberGlassPopupAnchor()
-    val menus = LocalPageMenus.current
-    val backdrop = LocalHeaderBackdrop.current
+    val rootMenus = LocalRootPageMenus.current
+    val menus = rootMenus ?: LocalPageMenus.current
+    val backdrop = if (rootMenus == null) LocalHeaderBackdrop.current else LocalOverlayBackdrop.current
     val icon: @Composable () -> Unit = { Icon(triggerIcon, description) }
     GlassIconButton(
         onClick = { onShowChange(!show) },

@@ -43,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
-import com.novel.book.app.presentation.ReaderOverflowMenu
-import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.collapseHeaderOnScroll
 import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.components.CoverDefaults
@@ -86,7 +84,6 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var searchFieldExpanded by rememberSaveable { mutableStateOf(true) }
     var focusSearchField by remember { mutableStateOf(false) }
-    var showSearchActions by remember { mutableStateOf(false) }
     val queryFocusRequester = remember { FocusRequester() }
     LaunchedEffect(searchFieldExpanded, focusSearchField) {
         if (searchFieldExpanded && focusSearchField) {
@@ -122,6 +119,19 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val nextPage = if (isBrowsing) explore.nextPage else ui.webSearchNextPage
     val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
 
+    val collapsedSearch: @Composable (Modifier) -> Unit = { morph ->
+        ReaderGlassHeaderButton(
+            onClick = {
+                focusSearchField = true
+                searchFieldExpanded = true
+            },
+            modifier = morph,
+            enabled = !searchFieldExpanded,
+        ) {
+            Icon(ReaderIcons.Search, "Mở ô tìm kiếm")
+        }
+    }
+
     fun submitSearch(value: String) {
         if (value.isBlank()) return
         focusManager.clearFocus()
@@ -153,40 +163,24 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         title = "Tìm kiếm",
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            ReaderGlassHeaderButton(onClick = onBack) {
-                                Icon(ReaderIcons.Back, "Quay lại")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ReaderGlassHeaderButton(onClick = onBack) {
+                                    Icon(ReaderIcons.Back, "Quay lại")
+                                }
+                                if (wide) {
+                                    ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
+                                }
                             }
                         },
                         actions = {
-                            ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth) { morph ->
-                                ReaderGlassHeaderButton(
-                                    onClick = {
-                                        focusSearchField = true
-                                        searchFieldExpanded = true
-                                    },
-                                    modifier = morph,
-                                    enabled = !searchFieldExpanded,
-                                ) {
-                                    Icon(ReaderIcons.Search, "Mở ô tìm kiếm")
-                                }
+                            if (!wide) {
+                                ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                             }
-                            if (wide) {
-                                ReaderOverflowMenu(
-                                    description = "Thao tác tìm kiếm",
-                                    show = showSearchActions,
-                                    onShowChange = { showSearchActions = it },
-                                    actions = listOf(
-                                        ReaderMenuAction("Mở trình duyệt", ReaderIcons.HtmlViewer, openBrowser),
-                                        ReaderMenuAction("Tiện ích mở rộng", ReaderIcons.ThirdPartyAppsData, openExtensions),
-                                    ),
-                                )
-                            } else {
-                                ReaderGlassHeaderButton(onClick = openBrowser) {
-                                    Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
-                                }
-                                ReaderGlassHeaderButton(onClick = openExtensions) {
-                                    Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
-                                }
+                            ReaderGlassHeaderButton(onClick = openBrowser) {
+                                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                            }
+                            ReaderGlassHeaderButton(onClick = openExtensions) {
+                                Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
                             }
                         },
                         bottomContent = {

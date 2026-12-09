@@ -41,8 +41,8 @@ import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-private val LocalRootPageMenus =
+internal val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalRootPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>?> { null }
 
 private class ReaderPopupAnchor {

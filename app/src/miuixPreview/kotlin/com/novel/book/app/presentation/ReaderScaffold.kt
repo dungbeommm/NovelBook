@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -59,7 +58,7 @@ internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigatio
 internal fun ReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
-    pager: PagerState,
+    selectedPage: Int,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -97,7 +96,7 @@ internal fun ReaderScaffold(
                     }
                 } else {
                     NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, navigationHandlesSwipe = true) {
-                        ReaderGlassBottomNavigation(vm, pager, searchOpen, toggleSearch, navigationBackdrop, dockMaterial)
+                        ReaderGlassBottomNavigation(vm, selectedPage, searchOpen, toggleSearch, navigationBackdrop, dockMaterial)
                     }
                 }
             },
@@ -135,7 +134,7 @@ internal fun ReaderScaffold(
             GlassNavigationRail(
                 items = landscapeNavigationItems,
                 secondaryItems = landscapeShortcuts,
-                selectedIndex = if (searchOpen) glassNavigationItems.size else pager.currentPage,
+                selectedIndex = if (searchOpen) glassNavigationItems.size else selectedPage,
                 onSelect = { index ->
                     when (index) {
                         glassNavigationItems.size -> toggleSearch()
@@ -173,7 +172,7 @@ private class ReaderRailPadding(
 @Composable
 private fun ReaderGlassBottomNavigation(
     vm: PlayerViewModel,
-    pager: PagerState,
+    selectedPage: Int,
     searchOpen: Boolean,
     toggleSearch: () -> Unit,
     backdrop: Backdrop?,
@@ -183,7 +182,7 @@ private fun ReaderGlassBottomNavigation(
     val defaults = GlassNavigationBarDefaults
     GlassNavigationBar(
         items = glassNavigationItems,
-        selectedIndex = pager.currentPage,
+        selectedIndex = selectedPage,
         onSelect = { vm.setTab(readerTabs[it]) },
         backdrop = backdrop,
         material = material,

@@ -59,6 +59,7 @@ import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
+import com.novel.book.app.presentation.readerTopNavigationHeight
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -537,6 +538,7 @@ internal fun SettingsPageFrame(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val topNavigationHeight = readerTopNavigationHeight()
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
@@ -571,7 +573,9 @@ internal fun SettingsPageFrame(
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .overScrollVertical(onOffsetChanged = reportOverscroll),
             ) {
-                CompositionLocalProvider(LocalSettingsHeaderInset provides padding.calculateTopPadding()) {
+                CompositionLocalProvider(
+                    LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
+                ) {
                     content()
                 }
             }

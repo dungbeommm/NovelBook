@@ -57,8 +57,6 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
-import com.novel.book.app.presentation.ReaderOverflowMenu
-import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.collapseHeaderOnScroll
 import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -117,8 +115,17 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
     var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     val smooth = LocalUiStyleConfig.current.smoothAnimations
-    var showLibraryActions by remember { mutableStateOf(false) }
     val scrollBehavior = MiuixScrollBehavior()
+    val collapsedFilter: @Composable (Modifier) -> Unit = { morph ->
+        ReaderGlassHeaderButton(
+            onClick = { filtersExpanded = true },
+            enabled = !filtersExpanded,
+            modifier = morph,
+        ) {
+            Icon(ReaderIcons.Tune, "Mở bộ lọc thư viện")
+        }
+    }
+
     ReaderPageBackdrop { backdropModifier ->
         SharedTransitionLayout(Modifier.fillMaxSize()) {
             Scaffold(
@@ -133,33 +140,20 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                     ReaderTopAppBar(
                         title = "Thư viện",
                         scrollBehavior = scrollBehavior,
-                        actions = {
-                            ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth) { morph ->
-                                ReaderGlassHeaderButton(
-                                    onClick = { filtersExpanded = true },
-                                    enabled = !filtersExpanded,
-                                    modifier = morph,
-                                ) {
-                                    Icon(ReaderIcons.Tune, "Mở bộ lọc thư viện")
-                                }
-                            }
+                        navigationIcon = {
                             if (wide) {
-                                ReaderOverflowMenu(
-                                    description = "Thao tác thư viện",
-                                    show = showLibraryActions,
-                                    onShowChange = { showLibraryActions = it },
-                                    actions = listOf(
-                                        ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, openEpubPicker),
-                                        ReaderMenuAction("Dán liên kết", ReaderIcons.Paste, vm::openPaste),
-                                    ),
-                                )
-                            } else {
-                                ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                                    Icon(ReaderIcons.Import, "Nhập EPUB")
-                                }
-                                ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                                    Icon(ReaderIcons.Paste, "Dán liên kết")
-                                }
+                                ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth, content = collapsedFilter)
+                            }
+                        },
+                        actions = {
+                            if (!wide) {
+                                ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth, content = collapsedFilter)
+                            }
+                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
+                                Icon(ReaderIcons.Import, "Nhập EPUB")
+                            }
+                            ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                                Icon(ReaderIcons.Paste, "Dán liên kết")
                             }
                         },
                         bottomContent = {
