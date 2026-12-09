@@ -386,34 +386,40 @@ internal fun rememberGoogleAccountFlow(
         title = "Chọn tài khoản Google",
         onDismissRequest = { showAccountPicker = false },
     ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            visibleAccounts.forEach { email ->
-                ArrowPreference(
-                    title = email,
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (visibleAccounts.isNotEmpty()) {
+                Column(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    visibleAccounts.forEach { email ->
+                        ArrowPreference(
+                            title = email,
+                            onClick = {
+                                showAccountPicker = false
+                                val result = GoogleAccountHelpers.parsePickedAccountValues(Activity.RESULT_OK, email)
+                                vm.completeGoogleAccountPick(result)?.let(latestOnFeedback)
+                            },
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(
+                    text = "Huỷ",
+                    onClick = { showAccountPicker = false },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = if (visibleAccounts.isEmpty()) "Chọn tài khoản" else "Tài khoản khác",
                     onClick = {
                         showAccountPicker = false
-                        val outcome = GoogleAccountHelpers.parsePickedAccountValues(Activity.RESULT_OK, email)
-                        vm.completeGoogleAccountPick(outcome)?.let(latestOnFeedback)
+                        launchSystemAccountPicker(alwaysShowPicker = true)
                     },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
-            TextButton(
-                text = if (visibleAccounts.isEmpty()) "Chọn tài khoản trên thiết bị" else "Chọn tài khoản khác",
-                onClick = {
-                    showAccountPicker = false
-                    launchSystemAccountPicker(alwaysShowPicker = true)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
-            TextButton(
-                text = "Huỷ",
-                onClick = { showAccountPicker = false },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 

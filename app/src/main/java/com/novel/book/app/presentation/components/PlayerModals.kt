@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -158,7 +159,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
             "chapters" -> ChapterListSheetContent(vm, ui)
             "speed", "audio" -> AudioSheetContent(vm, ui)
             "voice" -> VoicePickerSheetContent(vm, ui)
-            "sleep" -> SleepTimerSheetContent(vm, ui)
+            "sleep" -> SleepTimerCardContent(vm, ui)
             "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
             else -> Unit
         }
@@ -684,13 +685,6 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
-    PlayerSheetColumn {
-        SleepTimerCardContent(vm, ui)
-    }
-}
-
-@Composable
 private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Hiển thị")
@@ -845,6 +839,8 @@ private fun PlayerLinkInfoRow(label: String, url: String) {
 @Composable
 private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
+    val compactHeight = LocalConfiguration.current.screenHeightDp < 440
+    val pickerRows = if (compactHeight) 3 else 5
     val durations = remember { listOf(15, 30, 45, 60) }
     var customMinutes by remember { mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180)) }
     val presets = listOf("Không hẹn giờ") + durations.map { "$it phút" } + listOf("Khi hết câu", "Khi hết chương")
@@ -891,6 +887,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
                     onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
                     modifier = Modifier.weight(1f),
                     range = 0..3,
+                    visibleItemCount = pickerRows,
                     label = { it.toString().padStart(2, '0') },
                 )
                 Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -900,6 +897,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
                     modifier = Modifier.weight(1f),
                     range = 0..59,
                     enabled = hours < 3,
+                    visibleItemCount = pickerRows,
                     label = { it.toString().padStart(2, '0') },
                     wrapAround = true,
                 )
@@ -909,26 +907,40 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (wide && maxWidth >= 500.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) { presetsContent() }
-                Column(Modifier.weight(1f)) { customContent() }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+    ) {
+        val sideBySide = maxWidth >= 480.dp && (wide || compactHeight)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (sideBySide) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1f)) { presetsContent() }
+                        Box(Modifier.weight(1f)) { customContent() }
+                    }
+                } else {
+                    presetsContent()
+                    customContent()
+                }
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                presetsContent()
-                customContent()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (sideBySide) Spacer(Modifier.weight(1f))
+                TextButton(
+                    text = "Bắt đầu hẹn giờ",
+                    onClick = { vm.setSleepTimer(customMinutes) },
+                    enabled = customMinutes >= 5,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
             }
         }
     }
-    TextButton(
-        text = "Bắt đầu hẹn giờ",
-        onClick = { vm.setSleepTimer(customMinutes) },
-        enabled = customMinutes >= 5,
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.textButtonColorsPrimary(),
-    )
 }
 
 /**

@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -127,10 +126,12 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             Scaffold(
                 modifier = Modifier.fillMaxSize()
                     .collapseHeaderOnScroll(
+                        scrollBehavior = scrollBehavior,
+                        controlExpanded = filtersExpanded,
+                        smooth = smooth,
                         onCollapse = { filtersExpanded = false },
                         onExpand = { filtersExpanded = true },
-                    )
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    ),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     ReaderTopAppBar(

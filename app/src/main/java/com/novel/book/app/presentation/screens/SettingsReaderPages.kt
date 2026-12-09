@@ -1,11 +1,9 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +45,6 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
-import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
 import kotlin.math.roundToInt
@@ -268,6 +265,7 @@ internal fun SettingsReaderVoicePage(
                 ) {
                     Text(
                         text = "Đang bật $enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         style = MiuixTheme.textStyles.body2,
                         color = cs.onSurfaceVariantSummary,
                     )
@@ -295,74 +293,34 @@ internal fun SettingsReaderVoicePage(
 
                 Column(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     groups.forEach { (groupKey, groupTitle) ->
-                        val items = AVAILABLE_TTS_SOURCES.filter { it.group == groupKey }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = groupTitle,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = cs.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                color = cs.surfaceVariant,
-                            ) {
-                                Column {
-                                    items.forEachIndexed { idx, src ->
-                                        val checked = src.key !in ui.disabledTtsSources
-                                        if (idx > 0) {
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { vm.toggleTtsSource(src.key, !checked) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = src.name,
-                                                    style = MiuixTheme.textStyles.main.copy(fontWeight = FontWeight.Medium),
-                                                    color = cs.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = src.desc,
-                                                    style = MiuixTheme.textStyles.body2,
-                                                    color = cs.onSurfaceVariantSummary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            ReaderSwitch(
-                                                checked = checked,
-                                                onCheckedChange = { vm.toggleTtsSource(src.key, it) },
-                                            )
-                                        }
-                                    }
+                        Column {
+                            SettingsSubHeader(groupTitle)
+                            SettingsPreferenceGroup {
+                                AVAILABLE_TTS_SOURCES.filter { it.group == groupKey }.forEach { source ->
+                                    SwitchPreference(
+                                        title = source.name,
+                                        summary = source.desc,
+                                        checked = source.key !in ui.disabledTtsSources,
+                                        onCheckedChange = { vm.toggleTtsSource(source.key, it) },
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Button(
+                TextButton(
+                    text = "Xong",
                     onClick = { sourcesSheetOpen = false },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Text("Xong")
-                }
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
             }
         }
     }

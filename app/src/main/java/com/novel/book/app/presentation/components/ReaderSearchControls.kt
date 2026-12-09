@@ -6,6 +6,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,7 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -30,10 +33,15 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.readerGlassPanel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBar
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
@@ -41,20 +49,64 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
 @Composable
-internal fun Modifier.collapseHeaderOnScroll(onCollapse: () -> Unit, onExpand: () -> Unit): Modifier {
+internal fun Modifier.collapseHeaderOnScroll(
+    scrollBehavior: ScrollBehavior,
+    controlExpanded: Boolean,
+    smooth: Boolean,
+    onCollapse: () -> Unit,
+    onExpand: () -> Unit,
+): Modifier {
     val collapse = rememberUpdatedState(onCollapse)
     val expand = rememberUpdatedState(onExpand)
-    val connection = remember {
+    val expanded = rememberUpdatedState(controlExpanded)
+    val animateOpening = rememberUpdatedState(smooth)
+    val scope = rememberCoroutineScope()
+    val connection = remember(scrollBehavior, scope) {
+        val appBar = scrollBehavior.nestedScrollConnection
         object : NestedScrollConnection {
+            private var opening: Job? = null
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y < -maxOf(0.5f, abs(available.x))) collapse.value()
-                return Offset.Zero
+                if (source == NestedScrollSource.UserInput && available.y < -maxOf(0.5f, abs(available.x))) {
+                    opening?.cancel()
+                    collapse.value()
+                }
+                if (opening?.isActive == true) return Offset.Zero
+                return appBar.onPreScroll(available, source)
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > maxOf(0.5f, abs(available.x))) expand.value()
-                return Offset.Zero
+                if (opening?.isActive == true) return Offset(0f, available.y.coerceAtLeast(0f))
+                if (!expanded.value && source == NestedScrollSource.UserInput &&
+                    available.y > maxOf(0.5f, abs(available.x))
+                ) {
+                    expand.value()
+                    if (animateOpening.value) {
+                        // Hold the app bar still while the control morphs out of its action slot.
+                        opening = scope.launch {
+                            withFrameNanos { }
+                            delay(ReaderHeaderMorphMillis.toLong())
+                            val state = scrollBehavior.state
+                            state.contentOffset = 0f
+                            if (state.heightOffset < 0f) {
+                                animate(
+                                    initialValue = state.heightOffset,
+                                    targetValue = 0f,
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                ) { height, _ -> state.heightOffset = height }
+                            }
+                        }
+                        return Offset(0f, available.y)
+                    }
+                }
+                return appBar.onPostScroll(consumed, available, source)
             }
+
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                if (opening?.isActive == true) Velocity.Zero else appBar.onPreFling(available)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                if (opening?.isActive == true) Velocity.Zero else appBar.onPostFling(consumed, available)
         }
     }
     return nestedScroll(connection)

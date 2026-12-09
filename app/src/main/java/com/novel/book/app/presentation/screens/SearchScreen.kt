@@ -34,7 +34,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -146,6 +145,9 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
             Scaffold(
                 modifier = Modifier.fillMaxSize()
                     .collapseHeaderOnScroll(
+                        scrollBehavior = scrollBehavior,
+                        controlExpanded = searchFieldExpanded,
+                        smooth = smooth,
                         onCollapse = {
                             if (searchFieldExpanded) {
                                 searchFieldExpanded = false
@@ -155,8 +157,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             }
                         },
                         onExpand = { searchFieldExpanded = true },
-                    )
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    ),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     ReaderTopAppBar(
