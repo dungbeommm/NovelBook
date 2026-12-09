@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
@@ -102,6 +103,7 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -221,6 +223,7 @@ fun StoryDetailScreen(
     }
 
     val wide = useReaderWideLayout()
+    val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -229,8 +232,7 @@ fun StoryDetailScreen(
             topBar = {
                 ReaderTopAppBar(
                     title = "Chi tiết truyện",
-                    expandable = false,
-                    color = cs.surface,
+                    scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         ReaderGlassHeaderButton(onClick = {
                             haptics.back()
@@ -280,6 +282,7 @@ fun StoryDetailScreen(
                 Modifier.fillMaxSize().then(backdropModifier)
                     .padding(top = padding.calculateTopPadding())
                     .consumeWindowInsets(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .imePadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .navigationBarsPadding(),
@@ -675,7 +678,7 @@ fun StoryDetailScreen(
                     LazyColumn(
                         state = portraitListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(top = 16.dp, bottom = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(key = "story_hero", contentType = "story_hero") {

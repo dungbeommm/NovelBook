@@ -54,7 +54,6 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -65,6 +64,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -324,13 +324,13 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
         explore.homeTabs.ifEmpty { explore.genreTabs }
     }
 
-    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showExplore && showGroups) {
-            ReaderFilterTabs(
+            TabRowWithContour(
                 tabs = listOf("Khám phá", "Thể loại"),
                 selectedTabIndex = if (explore.showGenres) 1 else 0,
                 onTabSelected = { vm.switchSearchExploreSection(it == 1) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         val source: @Composable (Modifier) -> Unit = { modifier ->
@@ -371,16 +371,18 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                 }
             }
         }
-        BoxWithConstraints {
-            if (wide && showExplore && maxWidth >= 520.dp) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    source(Modifier.weight(1f))
-                    category(Modifier.weight(1f))
-                }
-            } else {
-                Column {
-                    source(Modifier.fillMaxWidth())
-                    if (showExplore) category(Modifier.fillMaxWidth())
+        SettingsPreferenceGroup {
+            BoxWithConstraints {
+                if (wide && showExplore && maxWidth >= 520.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        source(Modifier.weight(1f))
+                        category(Modifier.weight(1f))
+                    }
+                } else {
+                    Column {
+                        source(Modifier.fillMaxWidth())
+                        if (showExplore) category(Modifier.fillMaxWidth())
+                    }
                 }
             }
         }

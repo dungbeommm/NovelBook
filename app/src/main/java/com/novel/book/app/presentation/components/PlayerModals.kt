@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -89,8 +88,6 @@ import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setReaderFontFamily
-import com.novel.book.app.presentation.theme.nbCardShape
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
@@ -102,7 +99,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -111,14 +107,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -953,7 +946,6 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
     val p = ui.paste
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
-    val controlFill = cs.onSurface.copy(alpha = 0.10f)
     val url = p.url.trim()
     val validUrl = UrlPolicy.isHttpOrHttpsAllowed(url)
     val host = url.substringAfter("://", "").substringBefore('/').removePrefix("www.")
@@ -983,25 +975,28 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
             when {
                 p.result != null -> {
                     val result = p.result
-                    Box(
-                        Modifier.fillMaxWidth().clip(nbControlShape(18.dp)).background(controlFill).padding(12.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        BasicComponent(
+                            startAction = {
+                                CoverArt(
+                                    result.story,
+                                    modifier = Modifier.size(56.dp, 76.dp),
+                                    corner = coverCorner,
+                                    sizeHintPx = 192,
+                                )
+                            },
                         ) {
-                            CoverArt(
-                                result.story,
-                                modifier = Modifier.size(56.dp, 76.dp),
-                                corner = coverCorner,
-                                sizeHintPx = 192,
-                            )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(result.story.title, style = MiuixTheme.textStyles.title4, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    result.story.title,
+                                    style = MiuixTheme.textStyles.title4,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     result.story.author.ifBlank { result.source },
                                     style = MiuixTheme.textStyles.body2,
-                                    color = cs.onSurfaceSecondary,
+                                    color = cs.onSurfaceVariantSummary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1037,20 +1032,14 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                     }
                 }
                 p.analyzing -> {
-                    Column(
-                        Modifier.fillMaxWidth().clip(nbControlShape(18.dp)).background(controlFill).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            PASTE_STEPS.getOrNull(p.step - 1) ?: "Đang tìm nội dung truyện",
-                            style = MiuixTheme.textStyles.body1,
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        BasicComponent(
+                            title = PASTE_STEPS.getOrNull(p.step - 1) ?: "Đang tìm nội dung truyện",
+                            summary = host.takeIf { it.isNotBlank() },
                         )
-                        if (host.isNotBlank()) {
-                            Text(host, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceSecondary)
-                        }
                         LinearProgressIndicator(
                             progress = { (p.step.toFloat() / PASTE_STEPS.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         )
                     }
                 }
@@ -1068,13 +1057,6 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 24.dp,
-                        insideMargin = DpSize(10.dp, 10.dp),
-                        textStyle = MiuixTheme.textStyles.body2,
-                        colors = TextFieldDefaults.textFieldColors(
-                            backgroundColor = controlFill,
-                            labelColor = cs.onSurfaceSecondary,
-                        ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, keyboardType = KeyboardType.Uri),
                         keyboardActions = KeyboardActions(onGo = { submitLink() }),
                         label = "Nhập hoặc dán liên kết",
@@ -1116,205 +1098,104 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
  */
 @Composable
 fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
-    val e = ui.epubImport
-    if (!e.importing && e.result == null && e.error == null) return
-
-    val cs = MiuixTheme.colorScheme
-    val coverCorner = rememberCoverCornerDp().coerceAtMost(18.dp)
+    val state = ui.epubImport
+    val title = when {
+        state.importing -> "Đang nhập EPUB"
+        state.error != null -> "Không thể nhập EPUB"
+        state.result != null -> "Sách đã sẵn sàng"
+        else -> return
+    }
+    val wide = useReaderWideLayout()
 
     ReaderBottomSheet(
         show = true,
-        insideMargin = DpSize.Zero,
-        onDismissRequest = { if (!e.importing) vm.clearEpubImport() },
+        title = title,
+        onDismissRequest = { if (!state.importing) vm.clearEpubImport() },
+        sheetMaxWidth = if (wide) 560.dp else BottomSheetDefaults.maxWidth,
+        insideMargin = DpSize(0.dp, 8.dp),
+        defaultWindowInsetsPadding = false,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 22.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(nbControlShape(16.dp))
-                        .background(if (e.error != null) cs.errorContainer else cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (e.importing) {
-                        CircularProgressIndicator(
-                            Modifier.size(24.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        Icon(
-                            if (e.error != null) ReaderIcons.Error1 else ReaderIcons.Read,
-                            null,
-                            tint = if (e.error != null) cs.onErrorContainer else cs.onPrimaryContainer,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = when {
-                            e.importing -> "Đang nhập EPUB"
-                            e.error != null -> "Không thể nhập EPUB"
-                            else -> "Sách đã sẵn sàng"
-                        },
-                        style = MiuixTheme.textStyles.title2,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        e.fileName.ifBlank { "Sách ngoại tuyến" },
-                        style = MiuixTheme.textStyles.body1,
-                        color = cs.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-
+        PlayerSheetColumn {
             when {
-                e.importing -> {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = nbCardShape(24.dp), elevated = true)
-                            .padding(horizontal = 22.dp, vertical = 26.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape),
-                            colors = ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = cs.surfaceVariant),
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Đang đọc mục lục và trích ảnh bìa…",
-                            style = MiuixTheme.textStyles.title3,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            "Tệp được kiểm tra an toàn trước khi thêm vào thư viện.",
-                            style = MiuixTheme.textStyles.body1,
-                            color = cs.onSurfaceVariantSummary,
-                        )
+                state.importing -> Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Đang đọc mục lục và trích ảnh bìa…")
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
-                e.error != null -> {
-                    Surface(
-                        shape = nbCardShape(22.dp),
-                        color = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ) {
-                        Text(
-                            e.error,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                            style = MiuixTheme.textStyles.main,
-                        )
+                state.error != null -> {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Text(state.error, color = MiuixTheme.colorScheme.onSurface)
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
+                    TextButton(
+                        text = "Đóng",
                         onClick = vm::clearEpubImport,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Text("Đóng")
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
-                e.result != null -> {
-                    val story = e.result.story
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .nbCardSurface(shape = nbCardShape(24.dp), elevated = true)
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CoverArt(
-                            story.color,
-                            story.coverUrl,
-                            Modifier.size(width = 92.dp, height = 132.dp),
-                            corner = coverCorner,
-                            sizeHintPx = 300,
-                            label = story.title,
-                            fallbackKey = story.id,
-                            shape = RoundedCornerShape(coverCorner),
-                        )
-                        Spacer(Modifier.width(15.dp))
-                        Column(Modifier.weight(1f)) {
-                            Surface(
-                                shape = nbControlShape(9.dp),
-                                color = cs.primaryContainer,
-                                contentColor = cs.onPrimaryContainer,
+                state.result != null -> {
+                    val story = state.result.story
+                    val details = listOfNotNull(
+                        story.author.takeIf { it.isNotBlank() },
+                        "${story.totalChapters} chương",
+                    ).joinToString(" · ")
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverArt(
+                                story = story,
+                                modifier = Modifier.size(width = 68.dp, height = 96.dp),
+                                corner = rememberCoverCornerDp().coerceAtMost(12.dp),
+                                sizeHintPx = 256,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Row(
-                                    Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(ReaderIcons.AuthenticityCheck, null, Modifier.size(14.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("EPUB ngoại tuyến", style = MiuixTheme.textStyles.footnote1)
+                                Text(
+                                    story.title,
+                                    style = MiuixTheme.textStyles.title4,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    details,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                if (state.fileName.isNotBlank()) {
+                                    Text(
+                                        state.fileName,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                story.title,
-                                style = MiuixTheme.textStyles.title3,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                story.author.ifBlank { "Không rõ tác giả" },
-                                style = MiuixTheme.textStyles.body1,
-                                color = cs.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                "${story.totalChapters} chương",
-                                style = MiuixTheme.textStyles.subtitle,
-                                color = cs.primary,
-                            )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = vm::listenImportedEpub,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        maxItemsInEachRow = if (wide) 2 else 1,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(ReaderIcons.Play, null, Modifier.size(23.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Nghe ngay", style = MiuixTheme.textStyles.title4)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = { vm.saveImportedEpub(true) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                    ) {
-                        Icon(ReaderIcons.AddBookmark, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("Lưu vào thư viện")
+                        TextButton(
+                            text = "Nghe ngay",
+                            onClick = vm::listenImportedEpub,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                        TextButton(
+                            text = "Lưu vào thư viện",
+                            onClick = { vm.saveImportedEpub(true) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
