@@ -61,6 +61,7 @@ internal fun GlassReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
     selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -93,7 +94,7 @@ internal fun GlassReaderScaffold(
                     }
                 } else {
                     NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, navigationHandlesSwipe = true) {
-                        ReaderGlassBottomNavigation(vm, selectedPage, searchOpen, toggleSearch, backdrop, dockMaterial)
+                        ReaderGlassBottomNavigation(selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial)
                     }
                 }
             },
@@ -136,7 +137,7 @@ internal fun GlassReaderScaffold(
                     when (index) {
                         glassNavigationItems.size -> toggleSearch()
                         landscapeNavigationItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
-                        else -> vm.setTab(readerTabs[index])
+                        else -> onSelectPage(index)
                     }
                 },
                 backdrop = backdrop,
@@ -168,8 +169,8 @@ private class ReaderRailPadding(
 
 @Composable
 private fun ReaderGlassBottomNavigation(
-    vm: PlayerViewModel,
     selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
     searchOpen: Boolean,
     toggleSearch: () -> Unit,
     backdrop: Backdrop?,
@@ -180,7 +181,7 @@ private fun ReaderGlassBottomNavigation(
     GlassNavigationBar(
         items = glassNavigationItems,
         selectedIndex = selectedPage,
-        onSelect = { vm.setTab(readerTabs[it]) },
+        onSelect = onSelectPage,
         backdrop = backdrop,
         material = material,
         indicatorColor = if (searchOpen) Color.Transparent else defaults.indicatorColor(),

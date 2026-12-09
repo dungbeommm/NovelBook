@@ -49,11 +49,12 @@ internal fun ReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
     selectedPage: Int,
+    onSelectPage: (Int) -> Unit,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderScaffold(vm, ui, selectedPage, snackbarHost, content)
+        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, snackbarHost, content)
         return
     }
     val wide = useReaderWideLayout()
@@ -65,12 +66,12 @@ internal fun ReaderScaffold(
     Row(Modifier.fillMaxSize()) {
         if (wide) {
             NavigationRail(expanded = windowWidth >= 1200.dp) {
-                readerNavigationItems.forEachIndexed { index, (tab, item) ->
+                readerNavigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,
                         icon = item.icon,
                         label = item.label,
-                        onClick = { vm.setTab(tab) },
+                        onClick = { onSelectPage(index) },
                     )
                 }
                 NavigationRailItem(
@@ -115,12 +116,12 @@ internal fun ReaderScaffold(
                                         color = dockColor,
                                         horizontalOutSidePadding = 0.dp,
                                     ) {
-                                        readerNavigationItems.forEachIndexed { index, (tab, item) ->
+                                        readerNavigationItems.forEachIndexed { index, (_, item) ->
                                             FloatingNavigationBarItem(
                                                 selected = !searchOpen && selectedPage == index,
                                                 icon = item.icon,
                                                 label = item.label,
-                                                onClick = { vm.setTab(tab) },
+                                                onClick = { onSelectPage(index) },
                                             )
                                         }
                                     }

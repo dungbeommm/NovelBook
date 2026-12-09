@@ -136,7 +136,6 @@ private data class SettingsCategory(
     val id: String,
     val title: String,
     val subtitle: String,
-    val icon: ImageVector,
 )
 
 private data class SettingsCategoryGroup(
@@ -152,19 +151,16 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.APPEARANCE,
                 "Giao diện",
                 "Chủ đề, màu sắc, hiệu ứng",
-                ReaderIcons.Theme,
             ),
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
                 "Trình đọc & giọng AI",
                 "Phông chữ, giọng đọc và phát âm",
-                ReaderIcons.Read,
             ),
             SettingsCategory(
                 SettingsRoute.STATS,
                 "Thống kê",
                 "Thời gian đọc, tiến độ, chuỗi ngày",
-                ReaderIcons.DigitalStatistics,
             ),
         ),
     ),
@@ -175,13 +171,11 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.STORAGE,
                 "Lưu trữ",
                 "Ngoại tuyến, bộ nhớ đệm, Google Drive",
-                ReaderIcons.AllSdCardData,
             ),
             SettingsCategory(
                 SettingsRoute.BACKUP,
                 "Đồng bộ & sao lưu",
                 "Sao lưu & khôi phục Google Drive",
-                ReaderIcons.Backup,
             ),
         ),
     ),
@@ -192,13 +186,11 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.BROWSER,
                 "Trình duyệt & kết nối",
                 "Chặn quảng cáo, DNS, WARP",
-                ReaderIcons.HtmlViewer,
             ),
             SettingsCategory(
                 SettingsRoute.EXTENSIONS,
                 "Tiện ích mở rộng",
                 "Kho extension truyện chữ NovelBook",
-                ReaderIcons.ThirdPartyAppsData,
             ),
         ),
     ),
@@ -209,26 +201,24 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 SettingsRoute.ABOUT,
                 "Giới thiệu",
                 "Phiên bản, tính năng và ghi công",
-                ReaderIcons.Info,
             ),
             SettingsCategory(
                 SettingsRoute.FEEDBACK,
                 "Báo lỗi & góp ý",
                 "Báo sự cố hoặc đề xuất tính năng",
-                ReaderIcons.Notes,
             ),
         ),
     ),
 )
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
-    SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ", ReaderIcons.Profile),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện", ReaderIcons.Theme),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ", ReaderIcons.Play),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than", ReaderIcons.Play),
-    SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến", ReaderIcons.Download),
-    SettingsCategory(SettingsRoute.VOICE_API, "Giọng API", "Nghe thử, Gemini, Google TTS, Edge, CapCut và Zalo", ReaderIcons.Mic),
-    SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc", ReaderIcons.Notes),
+    SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than"),
+    SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến"),
+    SettingsCategory(SettingsRoute.VOICE_API, "Giọng API", "Nghe thử, Gemini, Google TTS, Edge, CapCut và Zalo"),
+    SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc"),
 )
 
 private val settingsSearchKeywords = mapOf(
@@ -623,9 +613,6 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
                     ArrowPreference(
                         title = entry.title,
                         summary = entry.subtitle,
-                        startAction = {
-                            Icon(entry.icon, null, Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                        },
                         onClick = { onNavigate(entry.id) },
                     )
                 }
@@ -671,14 +658,6 @@ private fun SettingsRootPage(
                             ArrowPreference(
                                 title = category.title,
                                 summary = category.subtitle,
-                                startAction = {
-                                    Icon(
-                                        imageVector = category.icon,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariantActions,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
                                 onClick = { onNavigate(category.id) },
                             )
                         }
@@ -696,9 +675,6 @@ private fun SettingsRootPage(
                     title = "Xoá dữ liệu đệm & đặt lại",
                     summary = "Dọn cache âm thanh, trình duyệt và khôi phục giao diện gốc",
                     titleColor = BasicComponentDefaults.titleColor(cs.error),
-                    startAction = {
-                        Icon(ReaderIcons.Reset, null, Modifier.size(24.dp), tint = cs.error)
-                    },
                     onClick = onAskResetAll,
                 )
             }
@@ -712,7 +688,6 @@ private fun SettingsProfileHeroCard(
     profile: GoogleProfile,
     onClick: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
     val title = profile.name.ifBlank { "Tài khoản" }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -721,28 +696,6 @@ private fun SettingsProfileHeroCard(
         ArrowPreference(
             title = title,
             summary = "Hồ sơ và quản lý tài khoản",
-            startAction = {
-                Box(
-                    modifier = Modifier.size(52.dp).clip(CircleShape).background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (profile.photoUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = profile.photoUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = ReaderIcons.Profile,
-                            contentDescription = null,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-            },
             onClick = onClick,
         )
     }

@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -151,9 +153,15 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 @Composable
 private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRoute: MutableState<String?>) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
-    val navigatingTabs = remember { mutableStateOf(false) }
-    val requestedTab = readerTabs.indexOf(ui.currentTab)
-    val selectedPage = if (navigatingTabs.value && requestedTab >= 0) requestedTab else pager.currentPage
+    val navigationTarget = remember { mutableIntStateOf(-1) }
+    val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage
+    val selectPage: (Int) -> Unit = { page ->
+        readerTabs.getOrNull(page)?.let { tab ->
+            // GlassNavigationBar settles its indicator as soon as onSelect returns.
+            if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
+            vm.setTab(tab)
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val reveal = remember { PlayerRevealState() }
     LaunchedEffect(ui.errorMessage) {
@@ -296,10 +304,10 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
     ) {
-        ReaderScaffold(vm, ui, selectedPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 ReaderTabs(
-                    vm, ui, pager, navigatingTabs, settingsRoute,
+                    vm, ui, pager, navigationTarget, settingsRoute,
                     Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                 )
             }
@@ -361,7 +369,7 @@ private fun ReaderTabs(
     vm: PlayerViewModel,
     ui: UiState,
     pager: PagerState,
-    navigatingTabs: MutableState<Boolean>,
+    navigationTarget: MutableIntState,
     settingsRoute: MutableState<String?>,
     searchPreview: Modifier,
 ) {
@@ -380,24 +388,25 @@ private fun ReaderTabs(
 
     LaunchedEffect(tabIndex, ui.backPreviewStyle) {
         if (tabIndex < 0 || (pager.currentPage == tabIndex && pager.currentPageOffsetFraction == 0f)) {
+            if (tabIndex < 0 || navigationTarget.intValue == tabIndex) navigationTarget.intValue = -1
             return@LaunchedEffect
         }
-        navigatingTabs.value = true
+        navigationTarget.intValue = tabIndex
         try {
             if (ui.backPreviewStyle == BackPreviewStyle.OFF) {
                 pager.scrollToPage(tabIndex)
             } else {
-                withContext(ReaderGestureDurationScale) { pager.springAnimateToPage(tabIndex) }
+                pager.springAnimateToPage(tabIndex)
             }
         } finally {
-            navigatingTabs.value = false
+            if (navigationTarget.intValue == tabIndex) navigationTarget.intValue = -1
         }
     }
 
     LaunchedEffect(pager, swipeEnabled, tabIndex) {
         if (!swipeEnabled) return@LaunchedEffect
         snapshotFlow {
-            pager.settledPage.takeIf { !navigatingTabs.value && !pager.isScrollInProgress }
+            pager.settledPage.takeIf { navigationTarget.intValue < 0 && !pager.isScrollInProgress }
         }.drop(1).collect { page ->
             if (page != null && page != selectedIndex && pager.settledPage == page &&
                 vm.currentUi().currentTab == readerTabs.getOrNull(selectedIndex)
@@ -423,7 +432,7 @@ private fun ReaderTabs(
             when {
                 activeTab == Tab.SEARCH && searchSlide.value == 1f -> Tab.SEARCH
                 activeTab != Tab.SEARCH && searchSlide.value == 0f &&
-                    !navigatingTabs.value && !pager.isScrollInProgress &&
+                    navigationTarget.intValue < 0 && !pager.isScrollInProgress &&
                     readerTabs.getOrNull(pager.settledPage) == activeTab -> activeTab
                 else -> null
             }
@@ -447,8 +456,7 @@ private fun ReaderTabs(
             pageNestedScrollConnection = pageScrollConnection,
             flingBehavior = fling,
             verticalAlignment = Alignment.Top,
-            // Keep the three roots ready before a direct jump crosses the middle tab.
-            beyondViewportPageCount = readerTabs.lastIndex,
+            beyondViewportPageCount = 1,
             key = { readerTabs[it].name },
         ) { index ->
             val tab = readerTabs[index]
