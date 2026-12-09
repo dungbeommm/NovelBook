@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
@@ -24,13 +28,17 @@ import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.utils.getRoundedCorner
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
+
+private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
 
 @Composable
 internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
@@ -38,7 +46,13 @@ internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable
         GlassReaderOverlayHost(blurEnabled, content)
         return
     }
-    content()
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -67,18 +81,34 @@ internal fun ReaderDropdownPreference(
         )
         return
     }
-    WindowDropdownPreference(
-        title = title,
-        items = items,
-        selectedIndex = selectedIndex,
-        onSelectedIndexChange = onSelectedIndexChange,
-        modifier = modifier,
-        enabled = enabled,
-        showValue = showValue,
-        summary = summary,
-        insideMargin = insideMargin,
-        maxHeight = 432.dp,
-    )
+    if (LocalInsideReaderWindow.current) {
+        // Dialogs and sheets are separate windows above the screen's overlay host.
+        WindowDropdownPreference(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            modifier = modifier,
+            enabled = enabled,
+            showValue = showValue,
+            summary = summary,
+            insideMargin = insideMargin,
+            maxHeight = 432.dp,
+        )
+    } else {
+        OverlayDropdownPreference(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            modifier = modifier,
+            enabled = enabled,
+            showValue = showValue,
+            summary = summary,
+            insideMargin = insideMargin,
+            maxHeight = 432.dp,
+        )
+    }
 }
 
 @Composable
@@ -105,8 +135,9 @@ internal fun ReaderDialog(
         onDismissRequest = onDismissRequest,
         largeScreen = largeScreen,
         cornerRadius = corner,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+    }
 }
 
 @Composable
@@ -143,8 +174,9 @@ internal fun ReaderBottomSheet(
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         sheetMaxWidth = sheetMaxWidth,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+    }
 }
 
 @Composable
