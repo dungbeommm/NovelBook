@@ -191,7 +191,7 @@ internal fun PlayerScreen(
                     Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    Column(Modifier.weight(0.42f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                         PlayerPlaybackStatus(ui)
                         AnimatedContent(
                             targetState = lyrics,
@@ -216,13 +216,13 @@ internal fun PlayerScreen(
                             }
                         }
                     }
-                    BoxWithConstraints(Modifier.weight(0.58f).fillMaxHeight()) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                         val controlHeight = maxHeight
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                                 .heightIn(min = controlHeight)
-                                .padding(top = 8.dp, end = 24.dp, bottom = 12.dp),
+                                .padding(top = 8.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(Modifier.fillMaxWidth()) {

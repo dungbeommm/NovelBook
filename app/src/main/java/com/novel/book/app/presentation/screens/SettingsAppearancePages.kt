@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +55,7 @@ import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.MiuixPagerGesture
@@ -99,6 +101,7 @@ internal fun SettingsAppearancePage(
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val themeReveal = LocalThemeRevealState.current
+    val wide = useReaderWideLayout()
     val scope = rememberCoroutineScope()
 
     LazyColumn(
@@ -124,7 +127,7 @@ internal fun SettingsAppearancePage(
                 }
             }
             val dark = LocalUiStyleConfig.current.isDark
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val previews: @Composable () -> Unit = {
                 Row(
                     Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow().center },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -132,6 +135,8 @@ internal fun SettingsAppearancePage(
                     ThemeModePreview(false, !dark, Modifier.weight(1f)) { changeTheme(UiTheme.LIGHT) }
                     ThemeModePreview(true, dark, Modifier.weight(1f)) { changeTheme(UiTheme.DARK) }
                 }
+            }
+            val systemOptions: @Composable () -> Unit = {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     SwitchPreference(
                         title = "Theo hệ thống",
@@ -146,6 +151,19 @@ internal fun SettingsAppearancePage(
                         checked = ui.amoledDark,
                         onCheckedChange = vm::setAmoledDark,
                     )
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (wide && maxWidth >= 560.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(Modifier.weight(0.58f)) { previews() }
+                        Column(Modifier.weight(0.42f)) { systemOptions() }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        previews()
+                        systemOptions()
+                    }
                 }
             }
         }
@@ -695,6 +713,7 @@ private fun ThemeModePreview(
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
+    val wide = useReaderWideLayout()
     val shape = RoundedCornerShape(23.dp)
     val panelTint = if (dark) Color(0x660A214D) else Color(0x44FFFFFF)
     val lineTint = if (dark) Color(0x669EE0FF) else Color(0x661D4B9F)
@@ -705,7 +724,7 @@ private fun ThemeModePreview(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1f)
+            Modifier.fillMaxWidth().then(if (wide) Modifier.height(108.dp) else Modifier.aspectRatio(1f))
                 .border(2.dp, if (selected) cs.primary else Color.Transparent, shape)
                 .padding(5.dp)
                 .clip(RoundedCornerShape(18.dp))

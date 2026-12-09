@@ -68,6 +68,7 @@ internal fun ReaderBottomSheet(
     startAction: @Composable (() -> Unit)? = null,
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
+    sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     content: @Composable () -> Unit,
 ) {
     WindowBottomSheet(
@@ -78,6 +79,7 @@ internal fun ReaderBottomSheet(
         backgroundColor = readerSheetBackground(),
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+        sheetMaxWidth = sheetMaxWidth,
         content = content,
     )
 }

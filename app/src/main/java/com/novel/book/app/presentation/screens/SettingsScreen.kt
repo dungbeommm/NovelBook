@@ -59,6 +59,7 @@ import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
+import com.novel.book.app.presentation.hasReaderTopNavigation
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -537,6 +538,7 @@ internal fun SettingsPageFrame(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val pinnedHeader = hasReaderTopNavigation()
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
@@ -565,13 +567,15 @@ internal fun SettingsPageFrame(
                 )
             },
         ) { padding ->
+            val headerInset = padding.calculateTopPadding()
             Box(
                 Modifier.fillMaxSize()
+                    .then(if (pinnedHeader) Modifier.padding(top = headerInset).clipToBounds() else Modifier)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .then(backdropModifier)
                     .overScrollVertical(onOffsetChanged = reportOverscroll),
             ) {
-                CompositionLocalProvider(LocalSettingsHeaderInset provides padding.calculateTopPadding()) {
+                CompositionLocalProvider(LocalSettingsHeaderInset provides if (pinnedHeader) 0.dp else headerInset) {
                     content()
                 }
             }

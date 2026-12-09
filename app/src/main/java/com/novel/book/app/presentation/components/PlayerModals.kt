@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -72,6 +73,7 @@ import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.chapTitle
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.setKaraokeAutoScroll
@@ -90,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -138,8 +141,10 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         else -> return
     }
 
+    val wide = useReaderWideLayout()
     ReaderBottomSheet(
         show = true,
+        sheetMaxWidth = if (wide) 760.dp else BottomSheetDefaults.maxWidth,
         title = title,
         startAction = if (sheet in setOf("reading", "playback", "story_actions")) {
             {
@@ -263,7 +268,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
+    val wide = useReaderWideLayout()
+    val controls: @Composable (Boolean) -> Unit = { sidePane ->
         val filters = ChapterFilter.entries
         ReaderSearchField(
             query = searchQuery,
@@ -271,12 +277,27 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             label = "Tên hoặc số chương",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        ReaderFilterTabs(
-            tabs = listOf("Tất cả", "Đang nghe", "Đã nghe"),
-            selectedTabIndex = filters.indexOf(ui.chapterFilter),
-            onTabSelected = { vm.setChapterFilter(filters[it]) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        val labels = listOf("Tất cả", "Đang nghe", "Đã nghe")
+        if (sidePane) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                filters.forEachIndexed { index, filter ->
+                    SelectableChipPill(labels[index], ui.chapterFilter == filter) { vm.setChapterFilter(filter) }
+                }
+            }
+        } else {
+            ReaderFilterTabs(
+                tabs = labels,
+                selectedTabIndex = filters.indexOf(ui.chapterFilter),
+                onTabSelected = { vm.setChapterFilter(filters[it]) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+    val chapters: @Composable () -> Unit = {
         SmallTitle(
             text = if (searchQuery.isBlank()) "${items.size} chương" else "Kết quả (${items.size})",
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
@@ -403,6 +424,19 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
+        if (wide && maxWidth >= 500.dp) {
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(0.36f).verticalScroll(rememberScrollState())) { controls(true) }
+                Column(Modifier.weight(0.64f)) { chapters() }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth()) {
+                controls(false)
+                chapters()
+            }
+        }
+    }
 }
 
 @Composable
@@ -424,8 +458,31 @@ private fun ChapterRowProgress(vm: PlayerViewModel, live: Boolean, savedProgress
 
 @Composable
 private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
+    val wide = useReaderWideLayout()
+    val speedControl: @Composable () -> Unit = {
+        VoiceAdjustment(
+            title = "Tốc độ đọc",
+            icon = ReaderIcons.SpeedConversion,
+            value = ui.speed.coerceIn(0.5f, 3f),
+            max = 3f,
+            increment = 0.1f,
+            valueSuffix = "×",
+            onValueChange = { vm.setSpeed(it, closeSheet = false) },
+        )
+    }
+    val pitchControl: @Composable () -> Unit = {
+        VoiceAdjustment(
+            title = "Độ cao giọng",
+            icon = ReaderIcons.SoundWave,
+            value = ui.pitch.coerceIn(0.5f, 2f),
+            max = 2f,
+            increment = 0.05f,
+            valueSuffix = "",
+            onValueChange = vm::setPitch,
+        )
+    }
     PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 16.dp, vertical = if (wide) 10.dp else 16.dp)) {
             AudioControlHeader(
                 title = "Âm lượng",
                 icon = ReaderIcons.VolumeUp,
@@ -435,30 +492,24 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
                 value = ui.playerVolume,
                 onValueChange = vm::setPlayerVolume,
                 valueRange = 0f..1f,
-                height = 24.dp,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                height = if (wide) 20.dp else 24.dp,
+                modifier = Modifier.fillMaxWidth().padding(top = if (wide) 6.dp else 12.dp),
             )
         }
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-            VoiceAdjustment(
-                title = "Tốc độ đọc",
-                icon = ReaderIcons.SpeedConversion,
-                value = ui.speed.coerceIn(0.5f, 3f),
-                max = 3f,
-                increment = 0.1f,
-                valueSuffix = "×",
-                onValueChange = { vm.setSpeed(it, closeSheet = false) },
-            )
-            ReaderDivider(Modifier.padding(vertical = 6.dp))
-            VoiceAdjustment(
-                title = "Độ cao giọng",
-                icon = ReaderIcons.SoundWave,
-                value = ui.pitch.coerceIn(0.5f, 2f),
-                max = 2f,
-                increment = 0.05f,
-                valueSuffix = "",
-                onValueChange = vm::setPitch,
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val margin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            if (wide && maxWidth >= 500.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Card(Modifier.weight(1f), insideMargin = margin) { speedControl() }
+                    Card(Modifier.weight(1f), insideMargin = margin) { pitchControl() }
+                }
+            } else {
+                Card(Modifier.fillMaxWidth(), insideMargin = margin) {
+                    speedControl()
+                    ReaderDivider(Modifier.padding(vertical = 6.dp))
+                    pitchControl()
+                }
+            }
         }
     }
 }
@@ -895,103 +946,120 @@ private fun PlayerLinkInfoRow(
 @Composable
 private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
+    val wide = useReaderWideLayout()
     var customMinutes by remember {
         mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180))
     }
 
     val timerActive = ui.sleepMode != SleepMode.OFF || ui.sleepTimer != null
-    SheetSectionCard("Dừng phát") {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(15, 30, 45, 60).forEach { minutes ->
-                SelectableChipPill(
-                    label = "$minutes phút",
-                    selected = ui.sleepMode == SleepMode.MINUTES && ui.sleepTimer == minutes,
-                    onClick = {
-                        customMinutes = minutes
-                        vm.setSleepTimer(minutes)
-                    },
-                )
-            }
-            SelectableChipPill(
-                label = "Hết câu",
-                selected = ui.sleepMode == SleepMode.END_SENTENCE,
-                onClick = { vm.setSmartSleep(SleepMode.END_SENTENCE) },
-            )
-            SelectableChipPill(
-                label = "Hết chương",
-                selected = ui.sleepMode == SleepMode.END_CHAPTER,
-                onClick = { vm.setSmartSleep(SleepMode.END_CHAPTER) },
-            )
-        }
-        if (timerActive) {
-            val remaining = when (ui.sleepMode) {
-                SleepMode.END_SENTENCE -> "Dừng khi hết câu"
-                SleepMode.END_CHAPTER -> "Dừng khi hết chương"
-                else -> ui.sleepTimer?.let { "Còn khoảng $it phút" }.orEmpty()
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val presets: @Composable () -> Unit = {
+        SheetSectionCard("Dừng phát") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(remaining, Modifier.weight(1f), color = cs.primary, style = MiuixTheme.textStyles.body2)
-                TextButton(
-                    text = "Tắt hẹn giờ",
-                    onClick = { vm.setSleepTimer(null) },
-                    textStyle = MiuixTheme.textStyles.body2,
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                listOf(15, 30, 45, 60).forEach { minutes ->
+                    SelectableChipPill(
+                        label = "$minutes phút",
+                        selected = ui.sleepMode == SleepMode.MINUTES && ui.sleepTimer == minutes,
+                        onClick = {
+                            customMinutes = minutes
+                            vm.setSleepTimer(minutes)
+                        },
+                    )
+                }
+                SelectableChipPill(
+                    label = "Hết câu",
+                    selected = ui.sleepMode == SleepMode.END_SENTENCE,
+                    onClick = { vm.setSmartSleep(SleepMode.END_SENTENCE) },
                 )
+                SelectableChipPill(
+                    label = "Hết chương",
+                    selected = ui.sleepMode == SleepMode.END_CHAPTER,
+                    onClick = { vm.setSmartSleep(SleepMode.END_CHAPTER) },
+                )
+            }
+            if (timerActive) {
+                val remaining = when (ui.sleepMode) {
+                    SleepMode.END_SENTENCE -> "Dừng khi hết câu"
+                    SleepMode.END_CHAPTER -> "Dừng khi hết chương"
+                    else -> ui.sleepTimer?.let { "Còn khoảng $it phút" }.orEmpty()
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(remaining, Modifier.weight(1f), color = cs.primary, style = MiuixTheme.textStyles.body2)
+                    TextButton(
+                        text = "Tắt hẹn giờ",
+                        onClick = { vm.setSleepTimer(null) },
+                        textStyle = MiuixTheme.textStyles.body2,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }
+    val custom: @Composable () -> Unit = {
+        SheetSectionCard("Hẹn giờ tuỳ chỉnh") {
+            val hours = customMinutes / 60
+            val minutes = customMinutes % 60
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NumberPicker(
+                    value = hours,
+                    onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
+                    modifier = Modifier.weight(1f),
+                    range = 0..3,
+                    visibleItemCount = 3,
+                    itemHeight = if (wide) 36.dp else 44.dp,
+                    label = { "$it giờ" },
+                    textStyle = MiuixTheme.textStyles.title3,
+                )
+                NumberPicker(
+                    value = minutes,
+                    onValueChange = { customMinutes = (hours * 60 + it).coerceAtMost(180) },
+                    modifier = Modifier.weight(1f),
+                    range = 0..59,
+                    visibleItemCount = 3,
+                    itemHeight = if (wide) 36.dp else 44.dp,
+                    enabled = hours < 3,
+                    label = { "${it.toString().padStart(2, '0')} phút" },
+                    textStyle = MiuixTheme.textStyles.title3,
+                )
+            }
 
-    SheetSectionCard("Hẹn giờ tuỳ chỉnh") {
-        val hours = customMinutes / 60
-        val minutes = customMinutes % 60
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NumberPicker(
-                value = hours,
-                onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
-                modifier = Modifier.weight(1f),
-                range = 0..3,
-                visibleItemCount = 3,
-                itemHeight = 44.dp,
-                label = { "$it giờ" },
-                textStyle = MiuixTheme.textStyles.title3,
-            )
-            NumberPicker(
-                value = minutes,
-                onValueChange = { customMinutes = (hours * 60 + it).coerceAtMost(180) },
-                modifier = Modifier.weight(1f),
-                range = 0..59,
-                visibleItemCount = 3,
-                itemHeight = 44.dp,
-                enabled = hours < 3,
-                label = { "${it.toString().padStart(2, '0')} phút" },
-                textStyle = MiuixTheme.textStyles.title3,
+            if (customMinutes < 5) {
+                Text(
+                    "Tối thiểu 5 phút",
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
+                )
+            }
+            TextButton(
+                text = "Bắt đầu hẹn giờ",
+                onClick = { vm.setSleepTimer(customMinutes.coerceIn(5, 180)) },
+                enabled = customMinutes >= 5,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                textStyle = MiuixTheme.textStyles.body2,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
-
-        if (customMinutes < 5) {
-            Text(
-                "Tối thiểu 5 phút",
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-            )
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (wide && maxWidth >= 500.dp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { presets() }
+                Column(Modifier.weight(1f)) { custom() }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                presets()
+                custom()
+            }
         }
-        TextButton(
-            text = "Bắt đầu hẹn giờ",
-            onClick = { vm.setSleepTimer(customMinutes.coerceIn(5, 180)) },
-            enabled = customMinutes >= 5,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            textStyle = MiuixTheme.textStyles.body2,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-        )
     }
 }
 
