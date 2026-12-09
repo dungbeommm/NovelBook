@@ -78,6 +78,7 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
+import com.novel.book.app.presentation.components.PlayerOptionSheet
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
@@ -197,7 +198,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
             ui.storyDetail.isOpen || ui.standaloneSettingsRoute != null || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
         onBack = {
             if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
-            vm.goBack()
+            if (PlayerOptionSheet.fromKey(ui.sheet) != null) vm.openSheet("player_options") else vm.goBack()
         },
     )
     suspend fun commitPreview(target: BackPreviewTarget) {

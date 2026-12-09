@@ -79,7 +79,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
-import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -273,14 +273,9 @@ internal fun SettingsAppearancePage(
                             },
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Tỷ lệ giao diện", style = MiuixTheme.textStyles.body1)
-                        Text("${draftScale.roundToInt()}%", color = cs.onSurfaceVariantSummary)
-                    }
-                    Slider(
+                    SliderPreference(
+                        title = "Tỷ lệ giao diện",
+                        valueText = "${draftScale.roundToInt()}%",
                         value = draftScale,
                         onValueChange = { draftScale = it },
                         onValueChangeFinished = {
@@ -290,7 +285,6 @@ internal fun SettingsAppearancePage(
                         valueRange = MiuixAppearance.scaleRange.first.toFloat()..MiuixAppearance.scaleRange.last.toFloat(),
                         steps = 5,
                         showKeyPoints = true,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     )
                     SwitchPreference(
                         title = "Chuyển động giao diện",
@@ -312,29 +306,19 @@ internal fun SettingsAppearancePage(
                             checked = appearance.scrollEndHaptic,
                             onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
                         )
-                        BasicComponent(
+                        SliderPreference(
                             title = "Cường độ rung",
-                            endActions = {
-                                Text(
-                                    "${intensityDraft.roundToInt()}%",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = cs.onSurfaceVariantSummary,
-                                )
+                            valueText = "${intensityDraft.roundToInt()}%",
+                            value = intensityDraft,
+                            onValueChange = { intensityDraft = it },
+                            onValueChangeFinished = {
+                                val level = intensityDraft.roundToInt().coerceIn(1, 100)
+                                vm.setHapticIntensity(level)
+                                haptics.preview(level)
                             },
-                            bottomAction = {
-                                Slider(
-                                    value = intensityDraft,
-                                    onValueChange = { intensityDraft = it },
-                                    onValueChangeFinished = {
-                                        val level = intensityDraft.roundToInt().coerceIn(1, 100)
-                                        vm.setHapticIntensity(level)
-                                        haptics.preview(level)
-                                    },
-                                    valueRange = 1f..100f,
-                                    steps = 9,
-                                    showKeyPoints = true,
-                                )
-                            },
+                            valueRange = 1f..100f,
+                            steps = 9,
+                            showKeyPoints = true,
                         )
                     }
                 }

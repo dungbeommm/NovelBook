@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -68,10 +68,6 @@ internal fun SettingsAboutPage(listState: LazyListState) {
     val titleColor = if (dark) Color(0xFFFFC9A6) else Color(0xFF873B1B)
     val logoTint = Color(0xFFFFF2ED)
     val heroSpacing = (LocalConfiguration.current.screenHeightDp * 0.1f).dp.coerceIn(28.dp, 90.dp)
-    val panelColors = CardDefaults.defaultColors(
-        color = colors.surface.copy(alpha = 0.84f),
-        contentColor = colors.onSurface,
-    )
 
     InformationPageList(modifier = Modifier.background(background), listState = listState) {
         item("about_brand") {
@@ -111,7 +107,7 @@ internal fun SettingsAboutPage(listState: LazyListState) {
         item("about_features") {
             Column {
                 SettingsSubHeader("Tính năng")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp), colors = panelColors) {
+                GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     BasicComponent(title = "Nghe truyện bằng AI", summary = "Giọng trực tuyến và ngoại tuyến")
                     BasicComponent(
                         title = "Chế độ karaoke",
@@ -128,7 +124,7 @@ internal fun SettingsAboutPage(listState: LazyListState) {
         item("about_credits") {
             Column {
                 SettingsSubHeader("Ghi công")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp), colors = panelColors) {
+                GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     BasicComponent(
                         title = "vBook · Darkrai9x",
                         summary = "Chuẩn tiện ích mở rộng và danh mục mô hình giọng đọc ngoại tuyến",

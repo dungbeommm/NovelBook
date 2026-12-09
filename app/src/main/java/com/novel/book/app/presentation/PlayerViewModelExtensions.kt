@@ -36,17 +36,8 @@ fun PlayerViewModel.openSettingsRoute(route: String) {
     }
 }
 
-internal fun PlayerViewModel.dismissStandaloneSettings(restorePlayerOptions: Boolean = true) {
-    updateUiState { state ->
-        val playerOptionPage = state.standaloneSettingsRoute?.let {
-            it in com.novel.book.app.presentation.screens.SettingsRoute.playerOptionPages
-        } == true
-        val returnToPlayerOptions = restorePlayerOptions && state.isPlayerOpen && playerOptionPage
-        state.copy(
-            standaloneSettingsRoute = null,
-            sheet = if (returnToPlayerOptions) "player_options" else state.sheet,
-        )
-    }
+internal fun PlayerViewModel.dismissStandaloneSettings() {
+    updateUiState { it.copy(standaloneSettingsRoute = null) }
 }
 
 fun PlayerViewModel.openExtensionsSettings() {

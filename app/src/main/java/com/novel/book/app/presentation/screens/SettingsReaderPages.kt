@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -58,7 +57,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -66,7 +65,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -142,19 +140,16 @@ internal fun SettingsReaderVoicePage(
                         selectedIndex = ui.readerFontFamily.ordinal,
                         onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
                     )
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "Cỡ chữ · ${fontDraft.roundToInt()} sp",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                        Slider(
-                            value = fontDraft,
-                            onValueChange = { fontDraft = it },
-                            onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
-                            valueRange = 14f..34f,
-                            steps = 19,
-                        )
+                    SliderPreference(
+                        title = "Cỡ chữ",
+                        valueText = "${fontDraft.roundToInt()} sp",
+                        value = fontDraft,
+                        onValueChange = { fontDraft = it },
+                        onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
+                        valueRange = 14f..34f,
+                        steps = 19,
+                    )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(
                             text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
                             modifier = Modifier.fillMaxWidth()
@@ -503,21 +498,39 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
             item("api_grp_${group.name}") {
                 Column {
                     SettingsSubHeader(group.name)
-                    Card(
-                        modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        insideMargin = PaddingValues(0.dp),
-                    ) {
-                        group.voices.forEach { voice ->
-                            val active = voice.id == ui.selectedVoice
-                            RadioButtonPreference(
-                                title = voice.label,
-                                summary = voice.sub.ifBlank { voice.provider }.ifBlank { null },
-                                selected = active,
-                                onClick = { if (!active) vm.setVoice(voice.id) },
-                                insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                                endActions = {
-                                    ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
-                                },
+                    var draftVoiceId by rememberSaveable(group.name, ui.selectedVoice) {
+                        mutableStateOf(ui.selectedVoice)
+                    }
+                    val draftIndex = group.voices.indexOfFirst { it.id == draftVoiceId }.coerceAtLeast(0)
+                    val draftVoice = group.voices[draftIndex]
+                    val active = draftVoice.id == ui.selectedVoice
+                    SettingsPreferenceGroup {
+                        ReaderDropdownPreference(
+                            title = "Giọng đọc",
+                            items = group.voices.map { it.label },
+                            selectedIndex = draftIndex,
+                            summary = draftVoice.sub.ifBlank { draftVoice.provider }.ifBlank { null },
+                            onSelectedIndexChange = { index ->
+                                group.voices.getOrNull(index)?.let { draftVoiceId = it.id }
+                            },
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextButton(
+                                text = "Nghe thử",
+                                onClick = { vm.previewVoice(draftVoice.id) },
+                                modifier = Modifier.weight(1f),
+                                minWidth = 0.dp,
+                            )
+                            TextButton(
+                                text = if (active) "Đang dùng" else "Dùng giọng này",
+                                onClick = { vm.setVoice(draftVoice.id) },
+                                enabled = !active,
+                                modifier = Modifier.weight(1f),
+                                minWidth = 0.dp,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
                         }
                     }

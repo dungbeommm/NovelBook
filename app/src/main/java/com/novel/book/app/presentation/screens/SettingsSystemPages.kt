@@ -96,7 +96,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -1298,12 +1298,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         var zoomDraft by remember(ui.browserTextZoom) {
                             mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
                         }
-                        Text(
-                            text = "Tỉ lệ hiển thị: ${zoomDraft.roundToInt()}%",
-                            style = MiuixTheme.textStyles.title4,
-                            color = cs.primary,
-                        )
-                        Slider(
+                        SliderPreference(
+                            title = "Tỉ lệ hiển thị",
+                            valueText = "${zoomDraft.roundToInt()}%",
+                            insideMargin = PaddingValues(vertical = 8.dp),
                             value = zoomDraft,
                             onValueChange = { zoomDraft = it },
                             onValueChangeFinished = { vm.setBrowserTextZoom(zoomDraft.roundToInt()) },

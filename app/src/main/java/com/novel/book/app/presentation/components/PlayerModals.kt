@@ -78,12 +78,8 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.dismissStandaloneSettings
-import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
-import com.novel.book.app.presentation.screens.LocalSettingsHeaderInset
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
-import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
@@ -112,7 +108,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -133,10 +130,27 @@ private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Fl
  * Player bottom sheet host handling `"chapters"`, `"speed"`, `"voice"`, `"sleep"`,
  * plus the player options menu.
  */
+internal enum class PlayerOptionSheet(val key: String, val title: String) {
+    PLAYBACK("player_playback", "Cách phát"),
+    READING("player_reading", "Hiển thị truyện"),
+    STORY("player_story", "Truyện và ngoại tuyến");
+
+    companion object {
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key }
+    }
+}
+
 @Composable
 fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     val sheet = ui.sheet ?: return
     if (!ui.isPlayerOpen && sheet != "chapters") return
+    val optionSheet = PlayerOptionSheet.fromKey(sheet)
+    if (optionSheet != null) {
+        key(optionSheet) {
+            PlayerPreferenceSheet(optionSheet, vm, ui)
+        }
+        return
+    }
     val title = when (sheet) {
         "chapters" -> "Danh sách chương"
         "speed", "audio" -> "Âm thanh"
@@ -173,18 +187,18 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
             ArrowPreference(
                 title = "Cách phát",
                 summary = "Chuyển chương, lặp và nghe lại",
-                onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_PLAYBACK) },
+                onClick = { vm.openSheet(PlayerOptionSheet.PLAYBACK.key) },
             )
             ArrowPreference(
                 title = "Hiển thị truyện",
                 summary = "Bìa, phông chữ và cuộn lời",
-                onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_READING) },
+                onClick = { vm.openSheet(PlayerOptionSheet.READING.key) },
             )
             if (ui.activeStory != null) {
                 ArrowPreference(
                     title = "Truyện và ngoại tuyến",
                     summary = "Lưu truyện, tải chương và liên kết",
-                    onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_STORY) },
+                    onClick = { vm.openSheet(PlayerOptionSheet.STORY.key) },
                 )
             }
         }
@@ -207,13 +221,27 @@ private fun PlayerSheetColumn(
 }
 
 @Composable
-internal fun PlayerOptionPage(route: String?, vm: PlayerViewModel, ui: UiState) {
-    PlayerSheetColumn(Modifier.padding(top = LocalSettingsHeaderInset.current + 4.dp)) {
-        when (route) {
-            SettingsRoute.PLAYER_READING -> ReadingDisplayPreferences(vm, ui)
-            SettingsRoute.PLAYER_PLAYBACK -> PlaybackOptionsPreferences(vm, ui)
-            SettingsRoute.PLAYER_STORY -> StoryActionPreferences(vm, ui)
-            else -> Unit
+private fun PlayerPreferenceSheet(option: PlayerOptionSheet, vm: PlayerViewModel, ui: UiState) {
+    val backToOptions = { vm.openSheet("player_options") }
+    OverlayBottomSheet(
+        show = true,
+        title = option.title,
+        startAction = {
+            IconButton(onClick = backToOptions) {
+                Icon(ReaderIcons.Back, "Về tuỳ chọn trình phát")
+            }
+        },
+        onDismissRequest = backToOptions,
+        sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
+        insideMargin = DpSize(0.dp, 8.dp),
+        defaultWindowInsetsPadding = false,
+    ) {
+        PlayerSheetColumn {
+            when (option) {
+                PlayerOptionSheet.READING -> ReadingDisplayPreferences(vm, ui)
+                PlayerOptionSheet.PLAYBACK -> PlaybackOptionsPreferences(vm, ui)
+                PlayerOptionSheet.STORY -> StoryActionPreferences(vm, ui)
+            }
         }
     }
 }
@@ -484,22 +512,18 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
         )
     }
     PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 16.dp, vertical = if (wide) 10.dp else 16.dp)) {
-            AudioControlHeader(
+        SettingsPreferenceGroup {
+            SliderPreference(
                 title = "Âm lượng",
-                icon = ReaderIcons.VolumeUp,
-                value = "${(ui.playerVolume * 100).roundToInt()}%",
-            )
-            Slider(
+                valueText = "${(ui.playerVolume * 100).roundToInt()}%",
                 value = ui.playerVolume,
                 onValueChange = vm::setPlayerVolume,
-                valueRange = 0f..1f,
-                height = if (wide) 20.dp else 24.dp,
-                modifier = Modifier.fillMaxWidth().padding(top = if (wide) 6.dp else 12.dp),
+                sliderHeight = if (wide) 20.dp else 24.dp,
+                startAction = { Icon(ReaderIcons.VolumeUp, null) },
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val margin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            val margin = PaddingValues(0.dp)
             if (wide && maxWidth >= 500.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Card(Modifier.weight(1f), insideMargin = margin) { speedControl() }
@@ -512,38 +536,6 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AudioControlHeader(
-    title: String,
-    icon: ImageVector,
-    value: String,
-    trailingContent: @Composable () -> Unit = {},
-) {
-    val colors = MiuixTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariantSummary)
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            value,
-            modifier = Modifier.clip(CircleShape).background(colors.secondaryContainer)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            style = MiuixTheme.textStyles.body2,
-            color = colors.onSurface,
-            maxLines = 1,
-        )
-        trailingContent()
     }
 }
 
@@ -562,49 +554,36 @@ private fun VoiceAdjustment(
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
-    val colors = MiuixTheme.colorScheme
     val controlName = title.lowercase(locale)
-    AudioControlHeader(title, icon, formatter.format(value.toDouble()) + valueSuffix) {
-        IconButton(onClick = { onValueChange(1f) }, enabled = abs(value - 1f) >= 0.01f) {
-            Icon(ReaderIcons.Refresh, "Đặt lại $controlName", Modifier.size(19.dp))
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        IconButton(
-            onClick = { onValueChange(snapIncrement(value - increment, 0.05f, min, max)) },
-            enabled = value > min,
-            minWidth = 44.dp,
-            minHeight = 44.dp,
-        ) {
-            Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp))
-        }
-        Slider(
-            value = value,
-            onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
-            valueRange = min..max,
-            height = 24.dp,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(
-            onClick = { onValueChange(snapIncrement(value + increment, 0.05f, min, max)) },
-            enabled = value < max,
-            minWidth = 44.dp,
-            minHeight = 44.dp,
-        ) {
-            Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp))
-        }
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 52.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(formatter.format(min.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-        Text(formatter.format(max.toDouble()) + valueSuffix, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-    }
+    SliderPreference(
+        title = title,
+        summary = "${formatter.format(min.toDouble())}$valueSuffix – ${formatter.format(max.toDouble())}$valueSuffix",
+        valueText = formatter.format(value.toDouble()) + valueSuffix,
+        startAction = { Icon(icon, null) },
+        value = value,
+        onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
+        valueRange = min..max,
+        sliderHeight = 24.dp,
+        bottomAction = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(
+                    onClick = { onValueChange(snapIncrement(value - increment, 0.05f, min, max)) },
+                    enabled = value > min,
+                ) {
+                    Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp))
+                }
+                IconButton(onClick = { onValueChange(1f) }, enabled = abs(value - 1f) >= 0.01f) {
+                    Icon(ReaderIcons.Refresh, "Đặt lại $controlName", Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = { onValueChange(snapIncrement(value + increment, 0.05f, min, max)) },
+                    enabled = value < max,
+                ) {
+                    Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp))
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -734,17 +713,13 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
                 selectedIndex = ui.readerFontFamily.ordinal,
                 onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
             )
-            BasicComponent(
+            SliderPreference(
                 title = "Cỡ chữ",
-                summary = "${ui.karaokeFontSize} sp",
-                bottomAction = {
-                    Slider(
-                        value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
-                        onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
-                        valueRange = 14f..34f,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                },
+                valueText = "${ui.karaokeFontSize} sp",
+                value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
+                onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
+                valueRange = 14f..34f,
+                steps = 19,
             )
             SwitchPreference(
                 title = "Cuộn theo lời đọc",
@@ -780,7 +755,7 @@ private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
             ArrowPreference(
                 title = "Nghe lại từ đầu chương",
                 onClick = {
-                    vm.dismissStandaloneSettings(restorePlayerOptions = false)
+                    vm.closeSheet()
                     vm.replay()
                 },
             )
@@ -841,7 +816,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
             ArrowPreference(
                 title = "Xem thông tin truyện",
                 onClick = {
-                    vm.dismissStandaloneSettings(restorePlayerOptions = false)
+                    vm.closeSheet()
                     vm.openStoryDetail(story)
                 },
             )

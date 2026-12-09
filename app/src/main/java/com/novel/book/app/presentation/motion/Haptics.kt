@@ -26,7 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.preference.SliderPreference
 
 @Immutable
 data class HapticConfig(
@@ -157,7 +157,7 @@ fun HapticSlider(
     }
     var lastBucket by remember { mutableIntStateOf(bucket(value)) }
 
-    Slider(
+    SliderPreference(
         value = value,
         onValueChange = { next ->
             val nextBucket = bucket(next)
