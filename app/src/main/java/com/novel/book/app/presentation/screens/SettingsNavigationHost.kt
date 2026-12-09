@@ -6,9 +6,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -80,15 +77,9 @@ internal fun SettingsNavigationHost(
 ) {
     val keys = remember(routes) { routes.map(::SettingsPageKey) }
     val stack = remember { navBackStackOf(*keys.toTypedArray()) }
-    val pageRevision = remember { mutableStateMapOf<NavKey, Int>() }
-    fun resetPage(key: NavKey) {
-        pageRevision[key] = (pageRevision[key] ?: 0) + 1
-    }
     SideEffect {
         if (stack.toList() != keys) {
             Snapshot.withMutableSnapshot {
-                val destination = keys.lastOrNull()
-                if (destination != null && destination != stack.lastOrNull()) resetPage(destination)
                 val common = stack.zip(keys).takeWhile { (current, next) -> current == next }.size
                 while (stack.size > common) stack.removeAt(stack.lastIndex)
                 stack.addAll(keys.drop(common))
@@ -117,7 +108,6 @@ internal fun SettingsNavigationHost(
         if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
             Snapshot.withMutableSnapshot {
                 stack.removeAt(stack.lastIndex)
-                resetPage(stack.last())
             }
             onBack()
         }
@@ -156,11 +146,7 @@ internal fun SettingsNavigationHost(
                 swipeDismiss = swipeDirection,
             ) { page ->
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides (owner ?: navOwner)) {
-                    key(pageRevision[page] ?: 0) {
-                        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                            currentContent.value(page.route)
-                        }
-                    }
+                    currentContent.value(page.route)
                 }
             }
         }

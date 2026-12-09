@@ -520,7 +520,7 @@ private fun ImmersivePlayerControls(
         PlayerAction(ReaderIcons.SpeedConversion, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
-        PlayerAction(ReaderIcons.Sleep, "Hẹn giờ ngủ", active = sleepActive) { vm.openSheet("sleep") }
+        PlayerAction(ReaderIcons.Sleep, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
     }

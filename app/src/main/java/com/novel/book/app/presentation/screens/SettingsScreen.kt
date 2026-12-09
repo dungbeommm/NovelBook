@@ -244,7 +244,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng API"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
-    SettingsRoute.STATS -> "Thống kê"
+    SettingsRoute.STATS -> "Thống kê nghe truyện"
     SettingsRoute.STORAGE -> "Lưu trữ"
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
@@ -391,7 +391,8 @@ internal fun SettingsScreen(
                 containerColor = if (aboutListState != null) aboutPageTopColor() else cs.surface,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
-                expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
+                expandable = route == null || route == SettingsRoute.APPEARANCE ||
+                    route == SettingsRoute.VOICE_API || route == SettingsRoute.STATS,
                 actions = {
                     if (route == null) {
                         ReaderGlassHeaderButton(
@@ -455,7 +456,7 @@ internal fun SettingsScreen(
                         externalFeedback = pronFeedback,
                         onClearExternalFeedback = { pronFeedback = null },
                     )
-                    SettingsRoute.STATS -> SettingsStatsPage(vm, ui)
+                    SettingsRoute.STATS -> SettingsStatsPage(ui)
                     SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
                         navigateTo(SettingsRoute.VOICE_MODELS)
                     })

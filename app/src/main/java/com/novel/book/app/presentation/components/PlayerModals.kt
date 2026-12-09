@@ -109,7 +109,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -130,32 +129,15 @@ private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Fl
  * Player bottom sheet host handling `"chapters"`, `"speed"`, `"voice"`, `"sleep"`,
  * plus the player options menu.
  */
-internal enum class PlayerOptionSheet(val key: String, val title: String) {
-    PLAYBACK("player_playback", "Cách phát"),
-    READING("player_reading", "Hiển thị truyện"),
-    STORY("player_story", "Truyện và ngoại tuyến");
-
-    companion object {
-        fun fromKey(key: String?) = entries.firstOrNull { it.key == key }
-    }
-}
-
 @Composable
 fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     val sheet = ui.sheet ?: return
     if (!ui.isPlayerOpen && sheet != "chapters") return
-    val optionSheet = PlayerOptionSheet.fromKey(sheet)
-    if (optionSheet != null) {
-        key(optionSheet) {
-            PlayerPreferenceSheet(optionSheet, vm, ui)
-        }
-        return
-    }
     val title = when (sheet) {
         "chapters" -> "Danh sách chương"
         "speed", "audio" -> "Âm thanh"
         "voice" -> "Giọng đọc"
-        "sleep" -> "Hẹn giờ ngủ"
+        "sleep" -> "Hẹn giờ tắt"
         "player_options", "more" -> "Tuỳ chọn trình phát"
         else -> return
     }
@@ -183,67 +165,22 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 @Composable
 private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
     PlayerSheetColumn {
-        SettingsPreferenceGroup {
-            ArrowPreference(
-                title = "Cách phát",
-                summary = "Chuyển chương, lặp và nghe lại",
-                onClick = { vm.openSheet(PlayerOptionSheet.PLAYBACK.key) },
-            )
-            ArrowPreference(
-                title = "Hiển thị truyện",
-                summary = "Bìa, phông chữ và cuộn lời",
-                onClick = { vm.openSheet(PlayerOptionSheet.READING.key) },
-            )
-            if (ui.activeStory != null) {
-                ArrowPreference(
-                    title = "Truyện và ngoại tuyến",
-                    summary = "Lưu truyện, tải chương và liên kết",
-                    onClick = { vm.openSheet(PlayerOptionSheet.STORY.key) },
-                )
-            }
-        }
+        PlaybackOptionsPreferences(vm, ui)
+        ReadingDisplayPreferences(vm, ui)
+        StoryActionPreferences(vm, ui)
     }
 }
 
 @Composable
-private fun PlayerSheetColumn(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
-}
-
-@Composable
-private fun PlayerPreferenceSheet(option: PlayerOptionSheet, vm: PlayerViewModel, ui: UiState) {
-    val backToOptions = { vm.openSheet("player_options") }
-    OverlayBottomSheet(
-        show = true,
-        title = option.title,
-        startAction = {
-            IconButton(onClick = backToOptions) {
-                Icon(ReaderIcons.Back, "Về tuỳ chọn trình phát")
-            }
-        },
-        onDismissRequest = backToOptions,
-        sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
-        insideMargin = DpSize(0.dp, 8.dp),
-        defaultWindowInsetsPadding = false,
-    ) {
-        PlayerSheetColumn {
-            when (option) {
-                PlayerOptionSheet.READING -> ReadingDisplayPreferences(vm, ui)
-                PlayerOptionSheet.PLAYBACK -> PlaybackOptionsPreferences(vm, ui)
-                PlayerOptionSheet.STORY -> StoryActionPreferences(vm, ui)
-            }
-        }
-    }
 }
 
 @Composable
@@ -555,31 +492,54 @@ private fun VoiceAdjustment(
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
     val controlName = title.lowercase(locale)
-    SliderPreference(
+    val colors = MiuixTheme.colorScheme
+    val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
+    BasicComponent(
         title = title,
-        summary = "${formatter.format(min.toDouble())}$valueSuffix – ${formatter.format(max.toDouble())}$valueSuffix",
-        valueText = formatter.format(value.toDouble()) + valueSuffix,
         startAction = { Icon(icon, null) },
-        value = value,
-        onValueChange = { onValueChange(snapIncrement(it, 0.05f, min, max)) },
-        valueRange = min..max,
-        sliderHeight = 24.dp,
-        bottomAction = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(
-                    onClick = { onValueChange(snapIncrement(value - increment, 0.05f, min, max)) },
-                    enabled = value > min,
-                ) {
-                    Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp))
-                }
-                IconButton(onClick = { onValueChange(1f) }, enabled = abs(value - 1f) >= 0.01f) {
+        endActions = {
+            Text(
+                formatter.format(value.toDouble()) + valueSuffix,
+                color = colors.onSurfaceVariantActions,
+                style = MiuixTheme.textStyles.body2,
+            )
+            if (abs(value - 1f) >= 0.01f) {
+                IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(40.dp)) {
                     Icon(ReaderIcons.Refresh, "Đặt lại $controlName", Modifier.size(18.dp))
                 }
+            }
+        },
+        bottomAction = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(
-                    onClick = { onValueChange(snapIncrement(value + increment, 0.05f, min, max)) },
-                    enabled = value < max,
+                    onClick = { changeStep(value - increment) },
+                    enabled = value > min,
+                    modifier = Modifier.size(40.dp),
+                    cornerRadius = 20.dp,
+                    backgroundColor = colors.secondaryContainer,
                 ) {
-                    Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp))
+                    Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp), tint = colors.onSecondaryContainer)
+                }
+                SliderPreference(
+                    modifier = Modifier.weight(1f),
+                    value = value,
+                    onValueChange = changeStep,
+                    valueRange = min..max,
+                    sliderHeight = 24.dp,
+                    insideMargin = PaddingValues(0.dp),
+                )
+                IconButton(
+                    onClick = { changeStep(value + increment) },
+                    enabled = value < max,
+                    modifier = Modifier.size(40.dp),
+                    cornerRadius = 20.dp,
+                    backgroundColor = colors.secondaryContainer,
+                ) {
+                    Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp), tint = colors.onSecondaryContainer)
                 }
             }
         },
@@ -694,14 +654,17 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
-    SettingsPreferenceGroup {
-        val styles = PlayerSeekStyle.entries
-        ReaderDropdownPreference(
-            title = "Bìa trình phát",
-            items = styles.map { it.label },
-            selectedIndex = ui.playerSeekStyle.ordinal,
-            onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
-        )
+    Column {
+        SettingsSubHeader("Hiển thị")
+        SettingsPreferenceGroup {
+            val styles = PlayerSeekStyle.entries
+            ReaderDropdownPreference(
+                title = "Ảnh bìa trình phát",
+                items = styles.map { it.label },
+                selectedIndex = ui.playerSeekStyle.ordinal,
+                onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
+            )
+        }
     }
     Column {
         SettingsSubHeader("Lời truyện")
@@ -733,22 +696,25 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
-    SettingsPreferenceGroup {
-        SwitchPreference(
-            title = "Tự động chuyển chương",
-            summary = "Phát tiếp khi hết chương",
-            checked = ui.autoNextChapter,
-            onCheckedChange = { vm.toggleAutoNext() },
-        )
-        SwitchPreference(
-            title = "Lặp chương",
-            summary = "Phát lại từ đầu khi kết thúc",
-            checked = ui.loop,
-            onCheckedChange = { vm.toggleLoop() },
-        )
+    Column {
+        SettingsSubHeader("Phát truyện")
+        SettingsPreferenceGroup {
+            SwitchPreference(
+                title = "Tự động chuyển chương",
+                summary = "Phát chương tiếp theo khi hết chương hiện tại",
+                checked = ui.autoNextChapter,
+                onCheckedChange = { vm.toggleAutoNext() },
+            )
+            SwitchPreference(
+                title = "Lặp chương",
+                summary = "Phát lại chương hiện tại khi kết thúc",
+                checked = ui.loop,
+                onCheckedChange = { vm.toggleLoop() },
+            )
+        }
     }
     Column {
-        SettingsSubHeader("Vị trí đọc")
+        SettingsSubHeader("Điều hướng câu đọc")
         SettingsPreferenceGroup {
             ArrowPreference(title = "Câu trước", onClick = { vm.skipSentence(-1) })
             ArrowPreference(title = "Câu sau", onClick = { vm.skipSentence(1) })
@@ -854,122 +820,88 @@ private fun PlayerLinkInfoRow(label: String, url: String) {
 
 @Composable
 private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
     val wide = useReaderWideLayout()
-    var customMinutes by remember {
-        mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180))
+    val durations = remember { listOf(15, 30, 45, 60) }
+    var customMinutes by remember { mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180)) }
+    val presets = listOf("Không hẹn giờ") + durations.map { "$it phút" } + listOf("Khi hết câu", "Khi hết chương")
+    val selectedPreset = when (ui.sleepMode) {
+        SleepMode.OFF -> 0
+        SleepMode.END_SENTENCE -> durations.size + 1
+        SleepMode.END_CHAPTER -> durations.size + 2
+        SleepMode.MINUTES -> durations.indexOfFirst { it == ui.sleepTimer }.let { if (it >= 0) it + 1 else -1 }
     }
-
-    val timerActive = ui.sleepMode != SleepMode.OFF || ui.sleepTimer != null
-    val presets: @Composable () -> Unit = {
-        SheetSectionCard("Dừng phát") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(15, 30, 45, 60).forEach { minutes ->
-                    SelectableChipPill(
-                        label = "$minutes phút",
-                        selected = ui.sleepMode == SleepMode.MINUTES && ui.sleepTimer == minutes,
-                        onClick = {
-                            customMinutes = minutes
-                            vm.setSleepTimer(minutes)
-                        },
-                    )
-                }
-                SelectableChipPill(
-                    label = "Hết câu",
-                    selected = ui.sleepMode == SleepMode.END_SENTENCE,
-                    onClick = { vm.setSmartSleep(SleepMode.END_SENTENCE) },
+    val presetsContent: @Composable () -> Unit = {
+        Column {
+            SettingsSubHeader("Thời điểm dừng nghe")
+            SettingsPreferenceGroup {
+                ReaderDropdownPreference(
+                    title = "Dừng phát sau",
+                    items = presets,
+                    selectedIndex = selectedPreset,
+                    summary = if (selectedPreset == -1) ui.sleepTimer?.let { "Hẹn giờ tuỳ chỉnh · $it phút" } else null,
+                    onSelectedIndexChange = { index ->
+                        when (index) {
+                            0 -> vm.setSleepTimer(null)
+                            durations.size + 1 -> vm.setSmartSleep(SleepMode.END_SENTENCE)
+                            durations.size + 2 -> vm.setSmartSleep(SleepMode.END_CHAPTER)
+                            else -> {
+                                customMinutes = durations[index - 1]
+                                vm.setSleepTimer(customMinutes)
+                            }
+                        }
+                    },
                 )
-                SelectableChipPill(
-                    label = "Hết chương",
-                    selected = ui.sleepMode == SleepMode.END_CHAPTER,
-                    onClick = { vm.setSmartSleep(SleepMode.END_CHAPTER) },
-                )
-            }
-            if (timerActive) {
-                val remaining = when (ui.sleepMode) {
-                    SleepMode.END_SENTENCE -> "Dừng khi hết câu"
-                    SleepMode.END_CHAPTER -> "Dừng khi hết chương"
-                    else -> ui.sleepTimer?.let { "Còn khoảng $it phút" }.orEmpty()
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(remaining, Modifier.weight(1f), color = cs.primary, style = MiuixTheme.textStyles.body2)
-                    TextButton(
-                        text = "Tắt hẹn giờ",
-                        onClick = { vm.setSleepTimer(null) },
-                        textStyle = MiuixTheme.textStyles.body2,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
             }
         }
     }
-    val custom: @Composable () -> Unit = {
-        SheetSectionCard("Hẹn giờ tuỳ chỉnh") {
+    val customContent: @Composable () -> Unit = {
+        SheetSectionCard("Thời lượng tuỳ chỉnh") {
             val hours = customMinutes / 60
             val minutes = customMinutes % 60
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberPicker(
                     value = hours,
                     onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
                     modifier = Modifier.weight(1f),
                     range = 0..3,
                     visibleItemCount = 3,
-                    itemHeight = if (wide) 36.dp else 44.dp,
                     label = { "$it giờ" },
-                    textStyle = MiuixTheme.textStyles.title3,
                 )
                 NumberPicker(
                     value = minutes,
-                    onValueChange = { customMinutes = (hours * 60 + it).coerceAtMost(180) },
+                    onValueChange = { customMinutes = hours * 60 + it },
                     modifier = Modifier.weight(1f),
-                    range = 0..59,
-                    visibleItemCount = 3,
-                    itemHeight = if (wide) 36.dp else 44.dp,
+                    range = if (hours == 3) 0..0 else 0..59,
                     enabled = hours < 3,
-                    label = { "${it.toString().padStart(2, '0')} phút" },
-                    textStyle = MiuixTheme.textStyles.title3,
+                    visibleItemCount = 3,
+                    label = { "$it phút" },
                 )
             }
-
             if (customMinutes < 5) {
-                Text(
-                    "Tối thiểu 5 phút",
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
+                Text("Tối thiểu 5 phút", style = MiuixTheme.textStyles.body2)
             }
-            TextButton(
-                text = "Bắt đầu hẹn giờ",
-                onClick = { vm.setSleepTimer(customMinutes.coerceIn(5, 180)) },
-                enabled = customMinutes >= 5,
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                textStyle = MiuixTheme.textStyles.body2,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (wide && maxWidth >= 500.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) { presets() }
-                Column(Modifier.weight(1f)) { custom() }
+                Column(Modifier.weight(1f)) { presetsContent() }
+                Column(Modifier.weight(1f)) { customContent() }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                presets()
-                custom()
+                presetsContent()
+                customContent()
             }
         }
     }
+    TextButton(
+        text = "Bắt đầu hẹn giờ",
+        onClick = { vm.setSleepTimer(customMinutes) },
+        enabled = customMinutes >= 5,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.textButtonColorsPrimary(),
+    )
 }
 
 /**
