@@ -338,13 +338,18 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsSubpage)
     val selectedIndex by rememberUpdatedState(tabIndex)
+    var isNavigatingTabs by remember(pager) { mutableStateOf(false) }
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
     val pageScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
         else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
 
     LaunchedEffect(tabIndex, ui.backPreviewStyle) {
-        if (tabIndex >= 0 && pager.settledPage != tabIndex) {
+        if (tabIndex < 0 || (pager.currentPage == tabIndex && pager.currentPageOffsetFraction == 0f)) {
+            return@LaunchedEffect
+        }
+        isNavigatingTabs = true
+        try {
             when (ui.backPreviewStyle) {
                 BackPreviewStyle.OFF -> pager.scrollToPage(tabIndex)
                 BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
@@ -354,13 +359,21 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
                     pager.animateScrollToPage(tabIndex, animationSpec = tween(300))
                 }
             }
+        } finally {
+            isNavigatingTabs = false
         }
     }
 
-    LaunchedEffect(pager, swipeEnabled) {
+    LaunchedEffect(pager, swipeEnabled, tabIndex) {
         if (!swipeEnabled) return@LaunchedEffect
-        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
-            if (selectedIndex >= 0 && page != selectedIndex) vm.setTab(readerTabs[page])
+        snapshotFlow {
+            pager.settledPage.takeIf { !isNavigatingTabs && !pager.isScrollInProgress }
+        }.drop(1).collect { page ->
+            if (page != null && page != selectedIndex && pager.settledPage == page &&
+                vm.currentUi().currentTab == readerTabs.getOrNull(selectedIndex)
+            ) {
+                vm.setTab(readerTabs[page])
+            }
         }
     }
 

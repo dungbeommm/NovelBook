@@ -68,6 +68,7 @@ internal fun ReaderScaffold(
                 ui = ui,
                 fixedPlayerColor = if (glass) Color.Transparent else colors.surfaceContainer,
                 fixedPlayerModifier = miniPlayerGlass,
+                navigationHandlesSwipe = true,
             ) {
                 GlassNavigationBar(
                     items = glassNavigationItems,

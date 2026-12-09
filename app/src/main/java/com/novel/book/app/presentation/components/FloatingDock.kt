@@ -91,6 +91,7 @@ fun NbFloatingDock(
     ui: UiState,
     fixedPlayerModifier: Modifier = Modifier,
     fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
+    navigationHandlesSwipe: Boolean = false,
     navigation: @Composable () -> Unit,
 ) {
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
@@ -123,7 +124,7 @@ fun NbFloatingDock(
                 Modifier.fillMaxWidth().draggable(
                     state = rememberDraggableState { swipe += it },
                     orientation = Orientation.Horizontal,
-                    enabled = ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
+                    enabled = !navigationHandlesSwipe && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
                     onDragStarted = { swipe = 0f },
                     onDragStopped = {
                         val distance = if (rtl) -swipe else swipe

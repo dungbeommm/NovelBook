@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -165,7 +162,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                         when {
                             recommendations.isNotEmpty() -> BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 val gutter = ReaderPageGutter
-                                val coverWidth = ((maxWidth - gutter * 2 - 20.dp) / 3.2f).coerceIn(1.dp, 128.dp)
+                                val coverWidth = ((maxWidth - gutter * 2 - 16.dp) / 2.7f).coerceIn(1.dp, 146.dp)
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = gutter),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -211,32 +208,14 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 if (resumeStories.isNotEmpty()) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {
-                            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val gutter = ReaderPageGutter
-                                val nextCardPeek = if (resumeStories.size > 1) 28.dp else 0.dp
-                                val width = (maxWidth - gutter * 2 - nextCardPeek).coerceIn(1.dp, 360.dp)
-                                val pagerState = rememberPagerState { resumeStories.size }
-                                HorizontalPager(
-                                    state = pagerState,
-                                    pageSize = PageSize.Fixed(width),
-                                    contentPadding = PaddingValues(horizontal = gutter),
-                                    pageSpacing = 10.dp,
-                                    key = { resumeStories[it].id },
-                                ) { index ->
-                                    val story = resumeStories[index]
-                                    val active = ui.activeStory?.id == story.id
-                                    HomeResumeCard(
-                                        story = story,
-                                        playing = active && ui.isPlaying,
-                                        buffering = active && ui.isBuffering,
-                                        smooth = ui.smoothAnimations,
-                                        onOpen = { vm.openStoryDetail(story) },
-                                        onPlay = {
-                                            if (active) vm.togglePlay() else vm.openPlayer(story)
-                                        },
-                                    )
-                                }
-                            }
+                            HomeListeningList(
+                                stories = resumeStories,
+                                ui = ui,
+                                onOpen = { vm.openStoryDetail(it) },
+                                onPlay = { story ->
+                                    if (ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                                },
+                            )
                         }
                     }
                 }
@@ -244,7 +223,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 if (recentStories.isNotEmpty()) {
                     item(key = "history") {
                         HomeSection("Nghe gần đây") {
-                            RecentListeningCard(
+                            HomeListeningList(
                                 stories = recentStories,
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
@@ -273,63 +252,7 @@ private fun HomeSection(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun HomeResumeCard(
-    story: Story,
-    playing: Boolean,
-    buffering: Boolean,
-    smooth: Boolean,
-    onOpen: () -> Unit,
-    onPlay: () -> Unit,
-) {
-    val colors = MiuixTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        BasicComponent(
-            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            startAction = {
-                CoverArt(
-                    story,
-                    modifier = Modifier.padding(end = 10.dp).size(width = 48.dp, height = 64.dp),
-                    corner = 9.dp,
-                    showProgressBar = false,
-                    sizeHintPx = 144,
-                )
-            },
-            endActions = {
-                ReaderPlayPauseButton(
-                    playing = playing,
-                    buffering = buffering,
-                    smooth = smooth,
-                    size = 44.dp,
-                    iconSize = 21.dp,
-                    tint = colors.primary,
-                    onClick = onPlay,
-                )
-            },
-            onClick = onOpen,
-        ) {
-            Text(
-                story.title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
-                style = MiuixTheme.textStyles.footnote1,
-                color = colors.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentListeningCard(
+private fun HomeListeningList(
     stories: List<Story>,
     ui: UiState,
     onOpen: (Story) -> Unit,
@@ -348,8 +271,9 @@ private fun RecentListeningCard(
                 startAction = {
                     CoverArt(
                         story,
-                        modifier = Modifier.padding(end = 12.dp).size(44.dp),
+                        modifier = Modifier.padding(end = 12.dp).size(width = 44.dp, height = 58.dp),
                         corner = 9.dp,
+                        showProgressBar = false,
                         sizeHintPx = 128,
                     )
                 },
@@ -370,7 +294,7 @@ private fun RecentListeningCard(
                     story.title,
                     style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
