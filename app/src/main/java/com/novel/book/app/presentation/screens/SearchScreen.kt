@@ -2,6 +2,7 @@ package com.novel.book.app.presentation.screens
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
@@ -122,8 +125,9 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                 searchFieldExpanded = true
             },
             enabled = !searchFieldExpanded,
+            modifier = Modifier.size(SearchActionSize),
         ) {
-            Icon(ReaderIcons.Search, "Mở ô tìm kiếm")
+            Icon(ReaderIcons.Search, "Mở ô tìm kiếm", Modifier.size(22.dp))
         }
     }
 
@@ -160,8 +164,8 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReaderGlassHeaderButton(onClick = onBack) {
-                                Icon(ReaderIcons.Back, "Quay lại")
+                            ReaderGlassHeaderButton(onClick = onBack, modifier = Modifier.size(SearchActionSize)) {
+                                Icon(ReaderIcons.Back, "Quay lại", Modifier.size(22.dp))
                             }
                             if (wide) {
                                 ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
@@ -172,11 +176,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         if (!wide) {
                             ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                         }
-                        ReaderGlassHeaderButton(onClick = openBrowser) {
-                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                        ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
+                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", Modifier.size(22.dp))
                         }
-                        ReaderGlassHeaderButton(onClick = openExtensions) {
-                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
+                        ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
+                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))
                         }
                     },
                     bottomContent = {
@@ -219,8 +223,13 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             BasicComponent(
                                 title = "Mở liên kết truyện",
                                 summary = query,
-                                startAction = { Icon(ReaderIcons.Link, null) },
-                                endActions = { Icon(ReaderIcons.ChevronForward, null) },
+                                insideMargin = PaddingValues(start = 16.dp, end = SearchActionEndInset, top = 12.dp, bottom = 12.dp),
+                                startAction = { Icon(ReaderIcons.Link, null, Modifier.size(20.dp)) },
+                                endActions = {
+                                    Box(Modifier.size(SearchActionSize), contentAlignment = Alignment.Center) {
+                                        Icon(ReaderIcons.ChevronForward, null, Modifier.size(20.dp))
+                                    }
+                                },
                                 onClick = { submitSearch(query) },
                             )
                         }
@@ -236,14 +245,14 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                                     isLoading -> "Đang tìm trên ${ui.webSitesSearched} nguồn"
                                     else -> "${hits.size} kết quả · ${hits.count { it.exact }} đúng tên"
                                 },
+                                insideMargin = PaddingValues(start = 16.dp, end = SearchActionEndInset, top = 12.dp, bottom = 12.dp),
                                 endActions = {
-                                    if (isLoading) {
-                                        CircularProgressIndicator(size = 18.dp)
-                                    } else {
-                                        IconButton(onClick = { submitSearch(query) }) {
-                                            Icon(ReaderIcons.Refresh, "Tìm lại")
-                                        }
-                                    }
+                                    SearchActionButton(
+                                        icon = ReaderIcons.Refresh,
+                                        description = "Tìm lại",
+                                        onClick = { submitSearch(query) },
+                                        loading = isLoading,
+                                    )
                                 },
                             )
                         }
@@ -336,7 +345,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
         }
         val category: @Composable (Modifier) -> Unit = { modifier ->
             Row(
-                modifier = modifier.fillMaxWidth().padding(end = 8.dp),
+                modifier = modifier.padding(end = SearchActionEndInset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (tabs.isNotEmpty()) {
@@ -355,12 +364,12 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                         modifier = Modifier.weight(1f),
                     )
                 }
-                IconButton(
+                SearchActionButton(
+                    icon = ReaderIcons.Refresh,
+                    description = "Tải lại danh mục",
                     onClick = { vm.refreshSearchExplore() },
                     enabled = !explore.loadingTabs && !explore.loadingItems,
-                ) {
-                    Icon(ReaderIcons.Refresh, "Tải lại danh mục")
-                }
+                )
             }
         }
         SettingsPreferenceGroup {
@@ -372,7 +381,8 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                     }
                 } else {
                     Column {
-                        source(Modifier.fillMaxWidth())
+                        val actionInset = if (showExplore) SearchActionSize + SearchActionEndInset else 0.dp
+                        source(Modifier.fillMaxWidth().padding(end = actionInset))
                         if (showExplore) category(Modifier.fillMaxWidth())
                     }
                 }
@@ -405,7 +415,7 @@ private fun SearchResultRow(
     ).joinToString(" · ")
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         BasicComponent(
-            insideMargin = PaddingValues(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            insideMargin = PaddingValues(start = 12.dp, end = SearchActionEndInset, top = 9.dp, bottom = 9.dp),
             onClick = onOpen,
             startAction = {
                 CoverArt(
@@ -418,13 +428,19 @@ private fun SearchResultRow(
                 )
             },
             endActions = {
-                IconButton(onClick = onOpenLink, minWidth = 36.dp) {
-                    Icon(ReaderIcons.Link, "Xem liên kết", tint = colors.onSurfaceVariantActions)
-                }
-                IconButton(onClick = onPlay, enabled = !opening, minWidth = 40.dp) {
-                    if (opening) CircularProgressIndicator(size = 18.dp)
-                    else Icon(ReaderIcons.Play, "Nghe chương 1", tint = colors.primary)
-                }
+                SearchActionButton(
+                    icon = ReaderIcons.Link,
+                    description = "Xem liên kết",
+                    onClick = onOpenLink,
+                    tint = colors.onSurfaceVariantActions,
+                )
+                SearchActionButton(
+                    icon = ReaderIcons.Play,
+                    description = "Nghe chương 1",
+                    onClick = onPlay,
+                    loading = opening,
+                    tint = colors.primary,
+                )
             },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -454,6 +470,32 @@ private fun SearchResultRow(
                     )
                 }
             }
+        }
+    }
+}
+
+private val SearchActionSize = 44.dp
+private val SearchActionEndInset = 8.dp
+
+@Composable
+private fun SearchActionButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    tint: Color = MiuixTheme.colorScheme.onSurface,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(SearchActionSize),
+        enabled = enabled && !loading,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(size = 18.dp)
+        } else {
+            val iconTint = if (enabled) tint else MiuixTheme.colorScheme.disabledOnSurface
+            Icon(icon, description, Modifier.size(20.dp), tint = iconTint)
         }
     }
 }

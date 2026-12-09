@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
@@ -214,11 +215,21 @@ internal fun ReaderSearchField(
                     backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
                     labelColor = colors.onSurfaceContainerHigh,
                 ),
-                leadingIcon = { Icon(ReaderIcons.Search, null, Modifier.size(20.dp)) },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier.height(44.dp).padding(start = 12.dp, end = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ReaderIcons.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+                    }
+                },
                 trailingIcon = if (input.text.isNotEmpty()) {
                     {
-                        IconButton(onClick = { updateInput(TextFieldValue()) }) {
-                            Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(18.dp))
+                        IconButton(
+                            onClick = { updateInput(TextFieldValue()) },
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
                         }
                     }
                 } else null,
