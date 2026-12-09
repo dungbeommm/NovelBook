@@ -38,6 +38,7 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") hideTitleWithTopNavigation: Boolean = false,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {

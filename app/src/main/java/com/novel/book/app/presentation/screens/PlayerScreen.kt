@@ -216,17 +216,26 @@ internal fun PlayerScreen(
                             }
                         }
                     }
-                    Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    BoxWithConstraints(Modifier.weight(0.58f).fillMaxHeight()) {
+                        val controlHeight = maxHeight
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(min = controlHeight)
+                                .padding(top = 8.dp, end = 24.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
-                            PlayerVoiceButton(vm)
-                            PlayerLyricsToggle(vm, lyrics)
-                        }
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                            PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
+                                    PlayerVoiceButton(vm)
+                                    PlayerLyricsToggle(vm, lyrics)
+                                }
+                                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
+                            }
                             ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, inLandscape = true)
                         }
                     }

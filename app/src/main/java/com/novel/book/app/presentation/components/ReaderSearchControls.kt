@@ -1,5 +1,16 @@
 package com.novel.book.app.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,6 +66,40 @@ internal fun Modifier.collapseHeaderOnScroll(onCollapse: () -> Unit, onExpand: (
         }
     }
     return nestedScroll(connection)
+}
+
+internal const val ReaderHeaderMorphMillis = 260
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun SharedTransitionScope.ReaderHeaderMorphSlot(
+    visible: Boolean,
+    expandedSlot: Boolean,
+    smooth: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) {
+    if (!smooth) {
+        if (visible) content(Modifier)
+        return
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(160)) + if (expandedSlot) {
+            expandVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), expandFrom = Alignment.Top)
+        } else EnterTransition.None,
+        exit = fadeOut(tween(140)) + if (expandedSlot) {
+            shrinkVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
+        } else ExitTransition.None,
+    ) {
+        content(
+            Modifier.sharedBounds(
+                rememberSharedContentState("reader_header_control"),
+                animatedVisibilityScope = this,
+                boundsTransform = { _, _ -> tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing) },
+                zIndexInOverlay = 1f,
+            ),
+        )
+    }
 }
 
 @Composable

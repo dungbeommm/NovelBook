@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -58,6 +60,7 @@ import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.collapseHeaderOnScroll
+import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -89,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderAnchoredPopup
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -112,116 +116,111 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
     val wide = useReaderWideLayout()
     var filtersExpanded by rememberSaveable { mutableStateOf(true) }
-    var showFilters by remember { mutableStateOf(false) }
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
     var showLibraryActions by remember { mutableStateOf(false) }
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
-        Scaffold(
-            modifier = Modifier.fillMaxSize()
-                .collapseHeaderOnScroll(
-                    onCollapse = { filtersExpanded = false },
-                    onExpand = {
-                        filtersExpanded = true
-                        showFilters = false
-                    },
-                )
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                ReaderTopAppBar(
-                    title = "Thư viện",
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        if (!filtersExpanded) {
-                            ReaderOverflowMenu(
-                                description = if (ui.libFilter == "reading") "Lọc thư viện · Đang nghe" else "Lọc thư viện · Tất cả",
-                                show = showFilters,
-                                onShowChange = { showFilters = it },
-                                actions = listOf(
-                                    ReaderMenuAction("Tất cả ($totalCount)", ReaderIcons.Book) { vm.setLibFilter("all") },
-                                    ReaderMenuAction("Đang nghe ($readingCount)", ReaderIcons.Earphones) { vm.setLibFilter("reading") },
-                                ),
-                                triggerIcon = ReaderIcons.Tune,
-                            )
-                        }
-                        if (wide) {
-                            ReaderOverflowMenu(
-                                description = "Thao tác thư viện",
-                                show = showLibraryActions,
-                                onShowChange = { showLibraryActions = it },
-                                actions = listOf(
-                                    ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, openEpubPicker),
-                                    ReaderMenuAction("Dán liên kết", ReaderIcons.Paste, vm::openPaste),
-                                ),
-                            )
-                        } else {
-                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                                Icon(ReaderIcons.Import, "Nhập EPUB")
-                            }
-                            ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                                Icon(ReaderIcons.Paste, "Dán liên kết")
-                            }
-                        }
-                    },
-                    bottomContent = {
-                        if (filtersExpanded) {
-                            ReaderFilterTabs(
-                                tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
-                                selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
-                                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-                                    .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                    },
-                )
-            },
-        ) { insets ->
-            val smooth = LocalUiStyleConfig.current.smoothAnimations
-            AnimatedContent(
-                targetState = Pair(stories.isEmpty(), ui.libFilter),
-                modifier = Modifier.fillMaxSize().then(backdropModifier),
-                transitionSpec = { Motion.tabFadeThroughTransform(smooth) },
-                label = "libraryContentFadeThrough",
-            ) { (isEmpty, _) ->
-                if (isEmpty) {
-                    EmptyLibrary(
-                        modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()),
-                        onPaste = vm::openPaste,
-                        onEpub = openEpubPicker,
+        SharedTransitionLayout(Modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize()
+                    .collapseHeaderOnScroll(
+                        onCollapse = { filtersExpanded = false },
+                        onExpand = { filtersExpanded = true },
                     )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp),
-                        contentPadding = PaddingValues(
-                            start = ReaderPageGutter,
-                            end = ReaderPageGutter,
-                            top = insets.calculateTopPadding() + 8.dp,
-                            bottom = 24.dp + LocalBottomBarInset.current,
-                        ),
-                    ) {
-                        items(stories, key = Story::id, contentType = { "book" }) { story ->
-                            val ext = remember(story.extensionId, story.storyUrl, ui.novelbook.installed) {
-                                resolveStoryExtension(story, ui.novelbook.installed)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    ReaderTopAppBar(
+                        title = "Thư viện",
+                        scrollBehavior = scrollBehavior,
+                        actions = {
+                            ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth) { morph ->
+                                ReaderGlassHeaderButton(
+                                    onClick = { filtersExpanded = true },
+                                    enabled = !filtersExpanded,
+                                    modifier = morph,
+                                ) {
+                                    Icon(ReaderIcons.Tune, "Mở bộ lọc thư viện")
+                                }
                             }
-                            BookCard(
-                                story = story,
-                                extension = ext,
-                                showProgressBar = ui.showCoverProgress,
-                                wide = wide,
-                                onClick = { vm.openStoryDetail(story) },
-                                onPlay = { vm.openPlayer(story) },
-                                onDelete = { vm.askDelete(story) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = Motion.effectsFloat(smooth),
-                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                ),
-                            )
+                            if (wide) {
+                                ReaderOverflowMenu(
+                                    description = "Thao tác thư viện",
+                                    show = showLibraryActions,
+                                    onShowChange = { showLibraryActions = it },
+                                    actions = listOf(
+                                        ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, openEpubPicker),
+                                        ReaderMenuAction("Dán liên kết", ReaderIcons.Paste, vm::openPaste),
+                                    ),
+                                )
+                            } else {
+                                ReaderGlassHeaderButton(onClick = openEpubPicker) {
+                                    Icon(ReaderIcons.Import, "Nhập EPUB")
+                                }
+                                ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                                    Icon(ReaderIcons.Paste, "Dán liên kết")
+                                }
+                            }
+                        },
+                        bottomContent = {
+                            ReaderHeaderMorphSlot(filtersExpanded, expandedSlot = true, smooth = smooth) { morph ->
+                                ReaderFilterTabs(
+                                    tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
+                                    selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
+                                    onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
+                                    modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+                                        .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
+                                        .fillMaxWidth().then(morph),
+                                )
+                            }
+                        },
+                    )
+                },
+            ) { insets ->
+                AnimatedContent(
+                    targetState = Pair(stories.isEmpty(), ui.libFilter),
+                    modifier = Modifier.fillMaxSize().then(backdropModifier),
+                    transitionSpec = { Motion.tabFadeThroughTransform(smooth) },
+                    label = "libraryContentFadeThrough",
+                ) { (isEmpty, _) ->
+                    if (isEmpty) {
+                        EmptyLibrary(
+                            modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()),
+                            onPaste = vm::openPaste,
+                            onEpub = openEpubPicker,
+                        )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp),
+                            contentPadding = PaddingValues(
+                                start = ReaderPageGutter,
+                                end = ReaderPageGutter,
+                                top = insets.calculateTopPadding() + 8.dp,
+                                bottom = 24.dp + LocalBottomBarInset.current,
+                            ),
+                        ) {
+                            items(stories, key = Story::id, contentType = { "book" }) { story ->
+                                val ext = remember(story.extensionId, story.storyUrl, ui.novelbook.installed) {
+                                    resolveStoryExtension(story, ui.novelbook.installed)
+                                }
+                                BookCard(
+                                    story = story,
+                                    extension = ext,
+                                    showProgressBar = ui.showCoverProgress,
+                                    wide = wide,
+                                    onClick = { vm.openStoryDetail(story) },
+                                    onPlay = { vm.openPlayer(story) },
+                                    onDelete = { vm.askDelete(story) },
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = Motion.effectsFloat(smooth),
+                                        fadeOutSpec = Motion.effectsFastFloat(smooth),
+                                        placementSpec = if (smooth) Motion.ListPlacementSpring else null,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }

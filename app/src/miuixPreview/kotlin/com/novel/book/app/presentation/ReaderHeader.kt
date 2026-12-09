@@ -88,6 +88,7 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    hideTitleWithTopNavigation: Boolean = false,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {
@@ -99,9 +100,10 @@ internal fun ReaderTopAppBar(
     }
     val wide = useReaderWideLayout()
     val rail = LocalReaderNavigationRail.current
-    val titleInRail = rail != null && landscapeNavigationItems.any { it.label == title }
-    val headerTitle = if (titleInRail && rail?.expanded == false) "" else title
-    val navigationClearance = if (rail != null && !titleInRail) {
+    val sharesNavigationRow = rail != null &&
+        (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
+    val headerTitle = if (sharesNavigationRow && rail?.expanded == false) "" else title
+    val navigationClearance = if (rail != null && !sharesNavigationRow) {
         (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight) * (1f - rail.progress)
     } else 0.dp
     val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars

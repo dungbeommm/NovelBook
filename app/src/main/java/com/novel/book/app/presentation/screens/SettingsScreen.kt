@@ -550,6 +550,7 @@ internal fun SettingsPageFrame(
             topBar = {
                 ReaderTopAppBar(
                     title = title,
+                    hideTitleWithTopNavigation = true,
                     expandable = expandable,
                     color = containerColor,
                     scrollBehavior = scrollBehavior,
