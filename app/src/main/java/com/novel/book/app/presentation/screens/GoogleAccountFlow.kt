@@ -52,7 +52,7 @@ private enum class DrivePendingAction {
     RESTORE,
 }
 
-private data class DriveRetry(val action: DrivePendingAction, val email: String, val token: String)
+private data class DriveRetry(val action: DrivePendingAction, val email: String, val rejectedToken: String? = null)
 
 @Stable
 internal class GoogleAccountFlowController(
@@ -152,6 +152,28 @@ internal fun rememberGoogleAccountFlow(
         }
     }
 
+    fun handleDriveAuthorizationFailure(
+        failure: DriveAuthOutcome.Failed,
+        action: DrivePendingAction,
+        email: String,
+        retried: Boolean,
+    ) {
+        when {
+            failure.retryPlayServices && !retried -> {
+                isBusy = true
+                retry = DriveRetry(action, email)
+            }
+            failure.allowBrowserFallback -> {
+                isBusy = true
+                scope.launch { authorizeInBrowser(action, email, retried, failure.message) }
+            }
+            else -> {
+                isBusy = false
+                latestOnFeedback(failure.message)
+            }
+        }
+    }
+
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { res ->
@@ -167,21 +189,17 @@ internal fun rememberGoogleAccountFlow(
         }
         when (val outcome = GoogleAuthCoordinator.parseDriveAuthorizationResult(context, res.resultCode, res.data)) {
             is DriveAuthOutcome.Authorized -> executeDriveAction(action, outcome.accessToken, email, retried)
-            is DriveAuthOutcome.Failed -> {
-                if (outcome.allowBrowserFallback) {
-                    isBusy = true
-                    scope.launch { authorizeInBrowser(action, email, retried, outcome.message) }
-                } else {
-                    isBusy = false
-                    latestOnFeedback(outcome.message)
-                }
-            }
+            is DriveAuthOutcome.Failed -> handleDriveAuthorizationFailure(outcome, action, email, retried)
             is DriveAuthOutcome.NeedsConsent -> isBusy = false
         }
     }
 
-    suspend fun authorizeDrive(action: DrivePendingAction, email: String, rejectedToken: String? = null) {
-        val retried = rejectedToken != null
+    suspend fun authorizeDrive(
+        action: DrivePendingAction,
+        email: String,
+        retried: Boolean = false,
+        rejectedToken: String? = null,
+    ) {
         try {
             if (rejectedToken != null) GoogleAuthCoordinator.invalidateDriveAccessToken(context, rejectedToken)
             when (val auth = GoogleAuthCoordinator.authorizeGoogleDrive(context, email, useSavedToken = !retried)) {
@@ -192,7 +210,7 @@ internal fun rememberGoogleAccountFlow(
                     pendingDriveRetried = retried
                     driveConsentLauncher.launch(IntentSenderRequest.Builder(auth.pendingIntent.intentSender).build())
                 }
-                is DriveAuthOutcome.Failed -> authorizeInBrowser(action, email, retried, auth.message)
+                is DriveAuthOutcome.Failed -> handleDriveAuthorizationFailure(auth, action, email, retried)
             }
         } catch (err: Exception) {
             if (err is CancellationException) throw err
@@ -217,7 +235,12 @@ internal fun rememberGoogleAccountFlow(
 
     LaunchedEffect(retry) {
         val attempt = retry ?: return@LaunchedEffect
-        authorizeDrive(attempt.action, attempt.email, rejectedToken = attempt.token)
+        delay(450)
+        if (latestUi.googleProfile.email.equals(attempt.email, ignoreCase = true)) {
+            authorizeDrive(attempt.action, attempt.email, retried = true, rejectedToken = attempt.rejectedToken)
+        } else {
+            isBusy = false
+        }
         retry = null
     }
 

@@ -99,6 +99,7 @@ sealed class DriveAuthOutcome {
     data class Failed(
         val message: String,
         val allowBrowserFallback: Boolean = false,
+        val retryPlayServices: Boolean = false,
     ) : DriveAuthOutcome()
 }
 
@@ -779,6 +780,8 @@ object GoogleAuthCoordinator {
                     if (!cont.isActive) return@addOnFailureListener
                     if (err is ResolvableApiException) {
                         cont.resume(DriveAuthOutcome.NeedsConsent(err.resolution))
+                    } else if (err is ApiException) {
+                        cont.resume(driveAuthorizationFailure(err))
                     } else {
                         cont.resume(DriveAuthOutcome.Failed(
                             "Không thể cấp quyền Google Drive: ${err.message ?: "lỗi OAuth"}. Kiểm tra cấu hình Google của bản cài.",
@@ -825,22 +828,30 @@ object GoogleAuthCoordinator {
                 DriveAuthOutcome.Failed("Không lấy được token Google Drive sau khi cấp quyền.")
             }
         } catch (error: ApiException) {
-            when (error.statusCode) {
-                CommonStatusCodes.CANCELED ->
-                    DriveAuthOutcome.Failed("Google đóng yêu cầu Drive trước khi cấp quyền.")
-                CommonStatusCodes.DEVELOPER_ERROR -> DriveAuthOutcome.Failed(
-                    "Google từ chối cấu hình OAuth của bản cài (mã 10). Kiểm tra package và SHA-1.",
-                    allowBrowserFallback = true,
-                )
-                else -> DriveAuthOutcome.Failed(
-                    "Google Drive không cấp quyền (mã ${error.statusCode}).",
-                    allowBrowserFallback = true,
-                )
-            }
+            driveAuthorizationFailure(error)
         } catch (_: Exception) {
             DriveAuthOutcome.Failed("Không đọc được kết quả cấp quyền Google Drive.", allowBrowserFallback = true)
         }
     }
+
+    private fun driveAuthorizationFailure(error: ApiException): DriveAuthOutcome.Failed =
+        when (error.statusCode) {
+            CommonStatusCodes.CANCELED ->
+                DriveAuthOutcome.Failed("Google đóng yêu cầu Drive trước khi cấp quyền.")
+            CommonStatusCodes.INTERNAL_ERROR -> DriveAuthOutcome.Failed(
+                "Google Play Services gặp lỗi nội bộ khi cấp quyền Drive (mã 8).",
+                allowBrowserFallback = true,
+                retryPlayServices = true,
+            )
+            CommonStatusCodes.DEVELOPER_ERROR -> DriveAuthOutcome.Failed(
+                "Google từ chối cấu hình OAuth của bản cài (mã 10). Kiểm tra package và SHA-1.",
+                allowBrowserFallback = true,
+            )
+            else -> DriveAuthOutcome.Failed(
+                "Google Drive không cấp quyền (mã ${error.statusCode}).",
+                allowBrowserFallback = true,
+            )
+        }
 
     fun visibleGoogleAccounts(context: Context): List<String> = runCatching {
         AccountManager.get(context).getAccountsByType(GOOGLE_ACCOUNT_TYPE)

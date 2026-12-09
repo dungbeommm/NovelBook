@@ -11,7 +11,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,12 +82,12 @@ internal fun Modifier.collapseHeaderOnScroll(
                 ) {
                     expand.value()
                     if (animateOpening.value) {
+                        appBar.onPostScroll(consumed, Offset.Zero, source)
                         // Hold the app bar still while the control morphs out of its action slot.
                         opening = scope.launch {
                             withFrameNanos { }
                             delay(ReaderHeaderMorphMillis.toLong())
                             val state = scrollBehavior.state
-                            state.contentOffset = 0f
                             if (state.heightOffset < 0f) {
                                 animate(
                                     initialValue = state.heightOffset,
@@ -119,18 +121,35 @@ internal fun ReaderHeaderMorphSlot(
     smooth: Boolean,
     content: @Composable () -> Unit,
 ) {
+    if (!expandedSlot) {
+        // Keep the action width in the app bar so the compact title keeps its horizontal anchor.
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            if (smooth) {
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f),
+                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.8f),
+                ) { content() }
+            } else if (visible) {
+                content()
+            }
+        }
+        return
+    }
     if (!smooth) {
         if (visible) content()
         return
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(160)) + if (expandedSlot) {
-            expandVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), expandFrom = Alignment.Top, clip = true)
-        } else scaleIn(tween(160), initialScale = 0.8f),
-        exit = fadeOut(tween(140)) + if (expandedSlot) {
-            shrinkVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top, clip = true)
-        } else scaleOut(tween(140), targetScale = 0.8f),
+        enter = fadeIn(tween(160)) + expandVertically(
+            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
+            expandFrom = Alignment.Top,
+        ),
+        exit = fadeOut(tween(140)) + shrinkVertically(
+            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
+            shrinkTowards = Alignment.Top,
+        ),
     ) { content() }
 }
 
