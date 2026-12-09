@@ -1,15 +1,12 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,18 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
@@ -90,6 +78,10 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             .distinctBy { it.id }
             .take(6)
     }
+    val recentStories = remember(history, resumeStories) {
+        val resumeIds = resumeStories.map { it.id }.toSet()
+        history.filterNot { it.id in resumeIds }.take(5)
+    }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
@@ -111,10 +103,6 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             .orEmpty()
             .distinctBy { it.url }
             .take(8)
-    }
-    val openLibrary = {
-        vm.setLibFilter("all")
-        vm.setTab(Tab.LIBRARY)
     }
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
@@ -167,25 +155,30 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 modifier = Modifier.fillMaxSize().then(backdropModifier).consumeWindowInsets(padding)
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = 20.dp + LocalBottomBarInset.current,
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = 16.dp + LocalBottomBarInset.current,
                 ),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(key = "recommendations") {
                     HomeSection("Đề xuất") {
                         when {
-                            recommendations.isNotEmpty() -> LazyRow(
-                                contentPadding = PaddingValues(horizontal = ReaderPageGutter),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                items(recommendations, key = { it.url }) { book ->
-                                    RecommendationCard(
-                                        title = book.title,
-                                        url = book.url,
-                                        coverUrl = book.coverUrl,
-                                        onClick = { vm.openStoryDetailFromSearch(book) },
-                                    )
+                            recommendations.isNotEmpty() -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val gutter = ReaderPageGutter
+                                val coverWidth = ((maxWidth - gutter * 2 - 20.dp) / 3.2f).coerceIn(1.dp, 128.dp)
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = gutter),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    items(recommendations, key = { it.url }) { book ->
+                                        RecommendationCard(
+                                            title = book.title,
+                                            url = book.url,
+                                            coverUrl = book.coverUrl,
+                                            width = coverWidth,
+                                            onClick = { vm.openStoryDetailFromSearch(book) },
+                                        )
+                                    }
                                 }
                             }
                             ui.webSuggestionsLoading -> Row(
@@ -219,20 +212,21 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val width = (maxWidth * 0.56f).coerceAtMost(240.dp)
+                                val gutter = ReaderPageGutter
+                                val nextCardPeek = if (resumeStories.size > 1) 28.dp else 0.dp
+                                val width = (maxWidth - gutter * 2 - nextCardPeek).coerceIn(1.dp, 360.dp)
                                 val pagerState = rememberPagerState { resumeStories.size }
                                 HorizontalPager(
                                     state = pagerState,
                                     pageSize = PageSize.Fixed(width),
-                                    contentPadding = PaddingValues(horizontal = ReaderPageGutter),
-                                    pageSpacing = 12.dp,
+                                    contentPadding = PaddingValues(horizontal = gutter),
+                                    pageSpacing = 10.dp,
                                     key = { resumeStories[it].id },
                                 ) { index ->
                                     val story = resumeStories[index]
                                     val active = ui.activeStory?.id == story.id
                                     HomeResumeCard(
                                         story = story,
-                                        artworkSize = width,
                                         playing = active && ui.isPlaying,
                                         buffering = active && ui.isBuffering,
                                         smooth = ui.smoothAnimations,
@@ -247,68 +241,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     }
                 }
 
-                item(key = "library") {
-                    HomeSection("Tủ sách", onOpen = openLibrary) {
-                        if (library.isEmpty()) {
-                            Card(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                                ArrowPreference(
-                                    title = "Thêm truyện từ liên kết",
-                                    summary = "Dán liên kết truyện hoặc chương để bắt đầu nghe",
-                                    startAction = { Icon(ReaderIcons.Link, null, Modifier.padding(end = 8.dp)) },
-                                    onClick = vm::openPaste,
-                                )
-                            }
-                        } else {
-                            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
-                                val columns = if (maxWidth >= 480.dp) 3 else 2
-                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    library.take(6).chunked(columns).forEach { stories ->
-                                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            stories.forEach { story ->
-                                                Card(
-                                                    modifier = Modifier.weight(1f),
-                                                    insideMargin = PaddingValues(8.dp),
-                                                    onClick = { vm.openStoryDetail(story) },
-                                                ) {
-                                                    CoverArt(
-                                                        story,
-                                                        modifier = Modifier.fillMaxWidth().aspectRatio(1.5f),
-                                                        corner = 14.dp,
-                                                        showProgressBar = ui.showCoverProgress,
-                                                        sizeHintPx = 384,
-                                                    )
-                                                    Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
-                                                        Text(
-                                                            story.title,
-                                                            style = MiuixTheme.textStyles.body2,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        Text(
-                                                            if (story.totalChapters > 0) "${story.totalChapters} chương"
-                                                            else story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
-                                                            style = MiuixTheme.textStyles.footnote2,
-                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            repeat(columns - stories.size) { Spacer(Modifier.weight(1f)) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (history.isNotEmpty()) {
+                if (recentStories.isNotEmpty()) {
                     item(key = "history") {
                         HomeSection("Nghe gần đây") {
                             RecentListeningCard(
-                                stories = history.take(5),
+                                stories = recentStories,
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
                                 onPlay = { story ->
@@ -324,23 +261,13 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun HomeSection(
-    title: String,
-    onOpen: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
+private fun HomeSection(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = ReaderPageGutter + 10.dp, end = ReaderPageGutter),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.title4)
-            if (onOpen != null) {
-                IconButton(onClick = onOpen) {
-                    Icon(ReaderIcons.ChevronForward, "Mở tủ sách")
-                }
-            }
-        }
+        Text(
+            title,
+            modifier = Modifier.padding(horizontal = ReaderPageGutter + 4.dp),
+            style = MiuixTheme.textStyles.title4,
+        )
         content()
     }
 }
@@ -348,78 +275,58 @@ private fun HomeSection(
 @Composable
 private fun HomeResumeCard(
     story: Story,
-    artworkSize: Dp,
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
 ) {
+    val colors = MiuixTheme.colorScheme
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
-        onClick = onOpen,
     ) {
-        Box(Modifier.fillMaxWidth().height(artworkSize + 72.dp).clipToBounds()) {
-            CoverArt(story, modifier = Modifier.matchParentSize(), corner = 0.dp, sizeHintPx = 640)
-            Box(
-                Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithCache {
-                        val blurMask = Brush.verticalGradient(0.55f to Color.Transparent, 0.90f to Color.Black)
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(blurMask, blendMode = BlendMode.DstIn)
-                        }
-                    },
-            ) {
-                CoverArt(story, modifier = Modifier.matchParentSize().blur(20.dp), corner = 0.dp, sizeHintPx = 640)
-            }
-            Box(
-                Modifier.matchParentSize().drawWithCache {
-                    val textScrim = Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        0.82f to Color.Black.copy(alpha = 0.42f),
-                        1f to Color.Black.copy(alpha = 0.7f),
-                    )
-                    onDrawBehind { drawRect(textScrim) }
-                },
-            )
-            Row(
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        story.title,
-                        color = Color.White,
-                        style = MiuixTheme.textStyles.body1,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
-                        color = Color.White.copy(alpha = 0.80f),
-                        style = MiuixTheme.textStyles.footnote1,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        BasicComponent(
+            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            startAction = {
+                CoverArt(
+                    story,
+                    modifier = Modifier.padding(end = 10.dp).size(width = 48.dp, height = 64.dp),
+                    corner = 9.dp,
+                    showProgressBar = false,
+                    sizeHintPx = 144,
+                )
+            },
+            endActions = {
                 ReaderPlayPauseButton(
                     playing = playing,
                     buffering = buffering,
                     smooth = smooth,
                     size = 44.dp,
                     iconSize = 21.dp,
-                    tint = Color.White,
+                    tint = colors.primary,
                     onClick = onPlay,
                 )
-            }
+            },
+            onClick = onOpen,
+        ) {
+            Text(
+                story.title,
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
+                style = MiuixTheme.textStyles.footnote1,
+                color = colors.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
-
 
 @Composable
 private fun RecentListeningCard(
