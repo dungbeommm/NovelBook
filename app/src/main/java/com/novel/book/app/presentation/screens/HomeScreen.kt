@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -54,13 +56,17 @@ import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderDivider
+import com.novel.book.app.presentation.components.RecommendationCard
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
+import com.novel.book.app.presentation.openStoryDetailFromSearch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -95,6 +101,16 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             clipboardLink = link?.takeUnless { it == dismissedLink }
             if (link != null && link != dismissedLink) dismissedLink = null
         }
+    }
+    LaunchedEffect(ui.currentTab) {
+        if (ui.currentTab == Tab.HOME) vm.prepareWebSearchSources()
+    }
+    val recommendations = remember(ui.webSuggestions, ui.webSuggestionsSource, ui.selectedWebSearchSource) {
+        ui.webSuggestions
+            .takeIf { ui.webSuggestionsSource == ui.selectedWebSearchSource }
+            .orEmpty()
+            .distinctBy { it.url }
+            .take(8)
     }
     val openLibrary = {
         vm.setLibFilter("all")
@@ -156,6 +172,49 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
+                item(key = "recommendations") {
+                    HomeSection("Đề xuất") {
+                        when {
+                            recommendations.isNotEmpty() -> LazyRow(
+                                contentPadding = PaddingValues(horizontal = ReaderPageGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(recommendations, key = { it.url }) { book ->
+                                    RecommendationCard(
+                                        title = book.title,
+                                        url = book.url,
+                                        coverUrl = book.coverUrl,
+                                        onClick = { vm.openStoryDetailFromSearch(book) },
+                                    )
+                                }
+                            }
+                            ui.webSuggestionsLoading -> Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(size = 20.dp)
+                            }
+                            else -> Card(
+                                Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                if (ui.webSearchSources.isEmpty()) {
+                                    ArrowPreference(
+                                        title = "Khám phá nguồn truyện",
+                                        summary = "Bật tiện ích để xem đề xuất",
+                                        onClick = vm::openExtensionsSettings,
+                                    )
+                                } else {
+                                    ArrowPreference(
+                                        title = "Chưa có truyện đề xuất",
+                                        summary = "Thử tải lại danh sách",
+                                        onClick = vm::refreshSearchExplore,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (resumeStories.isNotEmpty()) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {

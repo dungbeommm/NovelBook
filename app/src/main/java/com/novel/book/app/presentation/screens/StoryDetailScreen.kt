@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
@@ -69,13 +68,12 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
-import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.components.RecommendationCard
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
@@ -723,8 +721,10 @@ fun StoryDetailScreen(
                                             key = { index, it -> "$index:${it.link}" },
                                             contentType = { _, _ -> "suggest_book" },
                                         ) { _, book ->
-                                            SuggestBookCard(
-                                                item = book,
+                                            RecommendationCard(
+                                                title = book.name,
+                                                url = book.link,
+                                                coverUrl = book.cover,
                                                 onClick = { vm.openStoryDetailFromExplore(book, ext) },
                                             )
                                         }
@@ -850,41 +850,6 @@ private fun DetailLinkRow(
                 Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun SuggestBookCard(
-    item: NovelBookBookItem,
-    onClick: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val coverCorner = rememberCoverCornerDp()
-    Column(
-        modifier = Modifier
-            .width(104.dp)
-            .noGrayClick(onClick = onClick),
-    ) {
-        CoverArt(
-            colorHex = CoverDefaults.colorForKey(item.link),
-            imageUrl = item.cover,
-            modifier = Modifier
-                .width(104.dp)
-                .height(140.dp),
-            corner = coverCorner.coerceAtMost(12.dp),
-            label = item.name,
-            sizeHintPx = 220,
-            fallbackKey = item.link,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = item.name,
-            style = MiuixTheme.textStyles.body2,
-            fontWeight = FontWeight.Medium,
-            color = cs.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
