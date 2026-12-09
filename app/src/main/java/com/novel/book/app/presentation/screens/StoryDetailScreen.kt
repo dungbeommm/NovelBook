@@ -647,12 +647,13 @@ fun StoryDetailScreen(
                     }
                 }
                 if (twoPanes) {
+                    val overviewWidth = (maxWidth * 0.38f).coerceIn(212.dp, 360.dp)
                     Row(
                         modifier = Modifier.fillMaxSize().padding(top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Column(
-                            modifier = Modifier.width((maxWidth * 0.38f).coerceIn(212.dp, 360.dp))
+                            modifier = Modifier.width(overviewWidth)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(start = ReaderPageGutter, bottom = 16.dp),
