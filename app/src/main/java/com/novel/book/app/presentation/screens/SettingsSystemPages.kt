@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +87,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -98,6 +98,7 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
@@ -109,16 +110,6 @@ import com.novel.book.app.presentation.components.ReaderMenuAction
 // 2. Storage Page (`storage`, 14_luu_tru.png)
 // =============================================================================
 
-private data class StorageItemSpec(
-    val title: String,
-    val subtitle: String,
-    val bytes: Long,
-    val color: Color,
-    val icon: ImageVector,
-    val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null,
-)
-
 @Composable
 internal fun SettingsStoragePage(
     vm: PlayerViewModel,
@@ -127,75 +118,11 @@ internal fun SettingsStoragePage(
 ) {
     val cs = MiuixTheme.colorScheme
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
-    val st = ui.storageStats
-    var storageMsg by remember { mutableStateOf<String?>(null) }
-    val googleFlow = rememberGoogleAccountFlow(vm, ui) { msg -> storageMsg = msg }
+    val storage = ui.storageStats
+    var message by remember { mutableStateOf<String?>(null) }
+    val googleFlow = rememberGoogleAccountFlow(vm, ui) { message = it }
 
-    val items = listOf(
-        StorageItemSpec(
-            title = "Truyện & sách EPUB",
-            subtitle = "${ui.readingStats.epubCount} EPUB ngoại tuyến",
-            bytes = st.epubBytes,
-            color = cs.primary,
-            icon = ReaderIcons.Read,
-        ),
-        StorageItemSpec(
-            title = "Mô hình giọng AI",
-            subtitle = "Gói giọng đọc ngoại tuyến",
-            bytes = st.voiceModelBytes,
-            color = Color(0xFF8B5CF6),
-            icon = ReaderIcons.Mic,
-            actionLabel = "Quản lý",
-            onAction = onOpenVoiceModels,
-        ),
-        StorageItemSpec(
-            title = "Bộ nhớ đệm âm thanh",
-            subtitle = "Đệm TTS & âm thanh đã tổng hợp",
-            bytes = st.audioCacheBytes,
-            color = Color(0xFF0EA5E9),
-            icon = ReaderIcons.VolumeUp,
-            actionLabel = "Xoá",
-            onAction = {
-                vm.clearAudioAndCoverCache()
-                storageMsg = "Đã dọn bộ nhớ đệm âm thanh & ảnh bìa"
-            },
-        ),
-        StorageItemSpec(
-            title = "Bộ nhớ đệm ảnh bìa",
-            subtitle = "Ảnh bìa đã tải trên máy",
-            bytes = st.coverCacheBytes,
-            color = Color(0xFF10B981),
-            icon = ReaderIcons.AllSdCardData,
-            actionLabel = "Xoá",
-            onAction = {
-                vm.clearAudioAndCoverCache()
-                storageMsg = "Đã dọn bộ nhớ đệm âm thanh & ảnh bìa"
-            },
-        ),
-        StorageItemSpec(
-            title = "Dữ liệu trình duyệt",
-            subtitle = "Lịch sử, cookie & WebView cache",
-            bytes = st.browserDataBytes,
-            color = Color(0xFFF59E0B),
-            icon = ReaderIcons.HtmlViewer,
-            actionLabel = "Xoá",
-            onAction = {
-                vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
-                storageMsg = "Đã xoá dữ liệu trình duyệt"
-            },
-        ),
-        StorageItemSpec(
-            title = "Dữ liệu đọc & thư viện",
-            subtitle = "Tiến độ chương, tủ sách & quy tắc",
-            bytes = st.databaseBytes,
-            color = cs.primary,
-            icon = ReaderIcons.CloudFill,
-        ),
-    )
-
-    val totalLocal = st.totalLocalBytes.coerceAtLeast(1L)
-
-    SettingsStatusToastEffect(message = storageMsg)
+    SettingsStatusToastEffect(message = message, onShown = { message = null })
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -206,197 +133,95 @@ internal fun SettingsStoragePage(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-
         item("storage_summary") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
-                    .padding(SettingsCardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Bộ nhớ ứng dụng",
-                        style = MiuixTheme.textStyles.title4.copy(color = cs.primary, fontWeight = FontWeight.SemiBold),
-                    )
-                    Text(
-                        formatByteSize(st.totalLocalBytes),
-                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(CircleShape)
-                        .background(cs.surfaceContainerHighest),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items.forEach { spec ->
-                        if (spec.bytes > 0L) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .weight((spec.bytes.toFloat() / totalLocal).coerceAtLeast(0.03f))
-                                    .background(spec.color),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item("storage_items") {
             SettingsPreferenceGroup {
-                items.forEachIndexed { idx, spec ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(spec.color.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(spec.icon, null, tint = spec.color, modifier = Modifier.size(18.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = spec.title,
-                                style = MiuixTheme.textStyles.title4.copy(fontSize = 15.sp),
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = "${spec.subtitle} · ${formatByteSize(spec.bytes)}",
-                                style = MiuixTheme.textStyles.body2,
-                                color = cs.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (spec.actionLabel != null && spec.onAction != null) {
-                            val isClear = spec.actionLabel == "Xoá"
-                            Surface(
-                                onClick = spec.onAction,
-                                enabled = !isClear || spec.bytes > 0L,
-                                shape = CircleShape,
-                                color = if (isClear) cs.errorContainer else cs.secondaryContainer,
-                                contentColor = if (isClear) cs.onErrorContainer else cs.onSecondaryContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (isClear) Icon(ReaderIcons.Delete, null, modifier = Modifier.size(14.dp))
-                                    Text(spec.actionLabel, style = MiuixTheme.textStyles.footnote2)
-                                }
-                            }
-                        }
-                    }
-                }
+                BasicComponent(
+                    title = "Bộ nhớ ứng dụng",
+                    endActions = {
+                        Text(formatByteSize(storage.totalLocalBytes), color = cs.onSurfaceVariantActions)
+                    },
+                )
             }
         }
-
-        item("storage_actions") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = {
-                        vm.clearAudioAndCoverCache()
-                        storageMsg = "Đã dọn sạch bộ nhớ đệm âm thanh & ảnh bìa"
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        color = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                ) {
-                    Icon(ReaderIcons.Delete, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Xoá cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = {
-                        vm.refreshStatsAndStorage()
-                        storageMsg = "Đã cập nhật dung lượng lưu trữ"
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Làm mới", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-
-        item("storage_drive") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
-                    .padding(SettingsCardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(cs.surfaceContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ReaderIcons.CloudFill, null, tint = cs.primary, modifier = Modifier.size(20.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Tài khoản Google & Bản sao lưu", style = MiuixTheme.textStyles.title3)
-                        Text(
-                            text = if (ui.googleProfile.signedIn) {
-                                "${ui.googleProfile.email} · ${ui.driveBackups.size} bản cục bộ (${formatByteSize(st.driveUsedBytes)})"
-                            } else {
-                                "${formatByteSize(st.driveUsedBytes)} · ${ui.driveBackups.size} bản sao lưu cục bộ"
-                            },
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                if (!ui.googleProfile.signedIn) {
-                    GoogleSignInButton(
-                        onClick = { googleFlow.pickAccount() },
-                        label = "Tiếp tục với Google",
-                        modifier = Modifier.fillMaxWidth(),
+        item("storage_items") {
+            Column {
+                SettingsSubHeader("Dung lượng sử dụng")
+                SettingsPreferenceGroup {
+                    StorageUsagePreference(
+                        "Truyện và sách EPUB",
+                        "${ui.readingStats.epubCount} EPUB ngoại tuyến",
+                        storage.epubBytes,
                     )
-                } else {
-                    Button(
-                        onClick = { googleFlow.openAccountSheet() },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Đổi tài khoản Google")
-                    }
+                    ArrowPreference(
+                        title = "Mô hình giọng AI",
+                        summary = "Gói giọng đọc ngoại tuyến · ${formatByteSize(storage.voiceModelBytes)}",
+                        onClick = onOpenVoiceModels,
+                    )
+                    StorageUsagePreference("Bộ nhớ đệm âm thanh", "Âm thanh đã tổng hợp", storage.audioCacheBytes)
+                    StorageUsagePreference("Bộ nhớ đệm ảnh bìa", "Ảnh bìa đã tải", storage.coverCacheBytes)
+                    StorageUsagePreference("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes)
+                    StorageUsagePreference("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes)
                 }
+            }
+        }
+        item("storage_actions") {
+            Column {
+                SettingsSubHeader("Quản lý dữ liệu")
+                SettingsPreferenceGroup {
+                    BasicComponent(
+                        title = "Xoá bộ nhớ đệm",
+                        summary = "Âm thanh và ảnh bìa",
+                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        enabled = storage.audioCacheBytes > 0L || storage.coverCacheBytes > 0L,
+                        onClick = {
+                            vm.clearAudioAndCoverCache()
+                            message = "Đã dọn bộ nhớ đệm âm thanh và ảnh bìa"
+                        },
+                    )
+                    BasicComponent(
+                        title = "Xoá dữ liệu trình duyệt",
+                        summary = "Lịch sử, cookie và bộ nhớ đệm",
+                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        enabled = storage.browserDataBytes > 0L,
+                        onClick = {
+                            vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
+                            message = "Đã xoá dữ liệu trình duyệt"
+                        },
+                    )
+                    BasicComponent(
+                        title = "Cập nhật dung lượng",
+                        onClick = { vm.refreshStatsAndStorage() },
+                    )
+                }
+            }
+        }
+        item("storage_drive") {
+            val profile = ui.googleProfile
+            SettingsPreferenceGroup {
+                ArrowPreference(
+                    title = if (profile.signedIn) "Tài khoản Google và sao lưu" else "Đăng nhập Google",
+                    summary = buildString {
+                        if (profile.signedIn && profile.email.isNotBlank()) append("${profile.email} · ")
+                        append("${ui.driveBackups.size} bản sao lưu cục bộ · ${formatByteSize(storage.driveUsedBytes)}")
+                    },
+                    onClick = {
+                        if (profile.signedIn) googleFlow.openAccountSheet() else googleFlow.pickAccount()
+                    },
+                )
             }
         }
     }
+}
+
+@Composable
+private fun StorageUsagePreference(title: String, summary: String, bytes: Long) {
+    BasicComponent(
+        title = title,
+        summary = summary,
+        endActions = {
+            Text(formatByteSize(bytes), color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+        },
+    )
 }
 
 // =============================================================================

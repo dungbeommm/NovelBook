@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.UrlPolicy
@@ -881,23 +882,26 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         SheetSectionCard("Thời lượng tuỳ chỉnh") {
             val hours = customMinutes / 60
             val minutes = customMinutes % 60
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 NumberPicker(
                     value = hours,
                     onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
                     modifier = Modifier.weight(1f),
                     range = 0..3,
-                    visibleItemCount = 3,
-                    label = { "$it giờ" },
+                    label = { it.toString().padStart(2, '0') },
                 )
+                Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 NumberPicker(
                     value = minutes,
                     onValueChange = { customMinutes = hours * 60 + it },
                     modifier = Modifier.weight(1f),
-                    range = if (hours == 3) 0..0 else 0..59,
+                    range = 0..59,
                     enabled = hours < 3,
-                    visibleItemCount = 3,
-                    label = { "$it phút" },
+                    label = { it.toString().padStart(2, '0') },
+                    wrapAround = true,
                 )
             }
             if (customMinutes < 5) {

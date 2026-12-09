@@ -386,6 +386,7 @@ internal fun SettingsScreen(
                 return@SettingsNavigationHost
             }
             val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
+            var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
                 containerColor = if (aboutListState != null) aboutPageTopColor() else cs.surface,
@@ -416,6 +417,9 @@ internal fun SettingsScreen(
                                 },
                             ),
                         )
+                    }
+                    if (route == SettingsRoute.STATS) {
+                        ListeningMetricMenu(listeningMetric) { listeningMetric = it }
                     }
                 },
             ) {
@@ -456,7 +460,7 @@ internal fun SettingsScreen(
                         externalFeedback = pronFeedback,
                         onClearExternalFeedback = { pronFeedback = null },
                     )
-                    SettingsRoute.STATS -> SettingsStatsPage(ui)
+                    SettingsRoute.STATS -> SettingsStatsPage(ui, vm.listeningTime, listeningMetric)
                     SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
                         navigateTo(SettingsRoute.VOICE_MODELS)
                     })

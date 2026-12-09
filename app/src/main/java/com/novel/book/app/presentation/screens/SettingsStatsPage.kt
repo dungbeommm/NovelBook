@@ -3,6 +3,7 @@ package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.ListeningTimeTracker
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderFilterTabs
@@ -52,12 +57,58 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 
-private data class ChapterListeningRecord(val storyId: String, val lastListenedAt: Long)
+private data class ListeningRecord(val storyId: String, val timeMs: Long, val value: Long)
+
+internal enum class ListeningMetric(val label: String) {
+    CHAPTERS("Số chương"), TIME("Thời gian nghe");
+
+    fun format(value: Long): String {
+        if (this == CHAPTERS) return "$value chương"
+        if (value == 0L) return "0 phút"
+        if (value < 60_000L) return "${(value / 1_000L).coerceAtLeast(1L)} giây"
+        val minutes = value / 60_000L
+        val hours = minutes / 60L
+        val remaining = minutes % 60L
+        return when {
+            hours == 0L -> "$minutes phút"
+            remaining == 0L -> "$hours giờ"
+            else -> "$hours giờ $remaining phút"
+        }
+    }
+}
+
+@Composable
+internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMetric) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ReaderGlassHeaderButton(onClick = { open = !open }) {
+            Icon(ReaderIcons.Tune, "Chọn chỉ số thống kê")
+        }
+        WindowCascadingListPopup(
+            show = open,
+            entries = listOf(DropdownEntry(ListeningMetric.entries.map { option ->
+                DropdownItem(
+                    text = option.label,
+                    selected = option == metric,
+                    onClick = {
+                        onChange(option)
+                        open = false
+                    },
+                )
+            })),
+            onDismissRequest = { open = false },
+            enableWindowDim = false,
+        )
+    }
+}
 
 private enum class ListeningPeriod(val label: String) {
     DAY("Ngày"), WEEK("Tuần"), MONTH("Tháng");
@@ -76,17 +127,26 @@ private enum class ListeningPeriod(val label: String) {
 }
 
 @Composable
-internal fun SettingsStatsPage(ui: UiState) {
-    val records by produceState<List<ChapterListeningRecord>?>(null, ui.historyItems) {
+internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metric: ListeningMetric) {
+    val revision by tracker.revision.collectAsState()
+    val chapters by produceState<List<ListeningRecord>?>(null, ui.historyItems) {
         value = withContext(Dispatchers.IO) {
             Store.getAllChapterHistory().flatMap { (storyId, chapters) ->
                 chapters.mapNotNull { chapter ->
                     (chapter["lastListenedAt"] as? JsonPrimitive)?.longOrNull
-                        ?.takeIf { it > 0 }?.let { ChapterListeningRecord(storyId, it) }
+                        ?.takeIf { it > 0 }?.let { ListeningRecord(storyId, it, 1L) }
                 }
             }
         }
     }
+    val time by produceState<List<ListeningRecord>?>(null, revision, metric) {
+        if (metric == ListeningMetric.TIME) {
+            value = withContext(Dispatchers.IO) {
+                tracker.read().map { ListeningRecord(it.storyId, it.hourStartMs, it.durationMs) }
+            }
+        }
+    }
+    val records = if (metric == ListeningMetric.TIME) time else chapters
     var periodIndex by rememberSaveable { mutableIntStateOf(0) }
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val period = ListeningPeriod.entries[periodIndex]
@@ -106,14 +166,15 @@ internal fun SettingsStatsPage(ui: UiState) {
 
     val datedRecords = remember(records, zone) {
         records.orEmpty().map { record ->
-            record to Instant.ofEpochMilli(record.lastListenedAt).atZone(zone)
+            record to Instant.ofEpochMilli(record.timeMs).atZone(zone)
         }
     }
     val current = remember(datedRecords, start, end) {
         datedRecords.filter { (_, date) -> date.toLocalDate() >= start && date.toLocalDate() < end }
     }
-    val previousCount = remember(datedRecords, previous, start) {
-        datedRecords.count { (_, date) -> date.toLocalDate() >= previous && date.toLocalDate() < start }
+    val previousTotal = remember(datedRecords, previous, start) {
+        datedRecords.filter { (_, date) -> date.toLocalDate() >= previous && date.toLocalDate() < start }
+            .sumOf { (record, _) -> record.value }
     }
     val counts = remember(current, period, start) {
         val buckets = when (period) {
@@ -121,14 +182,14 @@ internal fun SettingsStatsPage(ui: UiState) {
             ListeningPeriod.WEEK -> 7
             ListeningPeriod.MONTH -> start.lengthOfMonth()
         }
-        IntArray(buckets).apply {
-            current.forEach { (_, date) ->
+        LongArray(buckets).apply {
+            current.forEach { (record, date) ->
                 val slot = when (period) {
                     ListeningPeriod.DAY -> date.hour
                     ListeningPeriod.WEEK -> date.dayOfWeek.value - 1
                     ListeningPeriod.MONTH -> date.dayOfMonth - 1
                 }
-                this[slot]++
+                this[slot] += record.value
             }
         }
     }
@@ -136,12 +197,13 @@ internal fun SettingsStatsPage(ui: UiState) {
         (ui.libraryItems + ui.historyItems).filterNot { it.id == placeholderStory.id }.associateBy { it.id }
     }
     val ranked = remember(current, stories) {
-        current.groupingBy { it.first.storyId }.eachCount().entries
+        current.groupingBy { it.first.storyId }.fold(0L) { total, (record, _) -> total + record.value }.entries
             .sortedByDescending { it.value }
             .mapNotNull { (id, count) -> stories[id]?.let { it to count } }
     }
     val cs = MiuixTheme.colorScheme
-    val delta = current.size - previousCount
+    val total = counts.sum()
+    val delta = total - previousTotal
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -174,7 +236,7 @@ internal fun SettingsStatsPage(ui: UiState) {
                             Icon(ReaderIcons.ChevronBackward, "Kỳ trước", Modifier.size(16.dp))
                         }
                         Text(
-                            "$label · Số chương",
+                            "$label · ${metric.label}",
                             modifier = Modifier.weight(1f, fill = false),
                             style = MiuixTheme.textStyles.body2,
                             maxLines = 1,
@@ -190,24 +252,25 @@ internal fun SettingsStatsPage(ui: UiState) {
                         }
                     }
                     Text(
-                        if (records == null) "Đang tải…" else "${current.size} chương",
+                        if (records == null) "Đang tải…" else metric.format(total),
                         style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.Bold,
                     )
                     if (records != null) {
                         Text(
                             when {
-                                delta > 0 -> "Tăng $delta chương so với kỳ trước"
-                                delta < 0 -> "Giảm ${-delta} chương so với kỳ trước"
+                                delta > 0 -> "Tăng ${metric.format(delta)} so với kỳ trước"
+                                delta < 0 -> "Giảm ${metric.format(-delta)} so với kỳ trước"
                                 else -> "Bằng kỳ trước"
                             },
                             style = MiuixTheme.textStyles.body2,
                             color = cs.onSurfaceVariantSummary,
                         )
                     }
-                    ChapterListeningChart(counts, period, start, dateFormat)
+                    ChapterListeningChart(counts, period, start, dateFormat, metric)
                     Text(
-                        "Tính theo lần nghe gần nhất được lưu của mỗi chương.",
+                        if (metric == ListeningMetric.TIME) "Thời gian phát được ghi trên thiết bị này."
+                        else "Tính theo lần nghe gần nhất được lưu của mỗi chương.",
                         style = MiuixTheme.textStyles.footnote1,
                         color = cs.onSurfaceVariantSummary,
                     )
@@ -228,7 +291,7 @@ internal fun SettingsStatsPage(ui: UiState) {
                                     CoverArt(story, modifier = Modifier.size(width = 40.dp, height = 50.dp), corner = 8.dp)
                                 },
                                 endActions = {
-                                    Text("$count chương", color = cs.onSurfaceVariantActions, style = MiuixTheme.textStyles.body2)
+                                    Text(metric.format(count), color = cs.onSurfaceVariantActions, style = MiuixTheme.textStyles.body2)
                                 },
                             ) {
                                 Text(
@@ -259,14 +322,16 @@ internal fun SettingsStatsPage(ui: UiState) {
 
 @Composable
 private fun ChapterListeningChart(
-    counts: IntArray,
+    counts: LongArray,
     period: ListeningPeriod,
     start: LocalDate,
     dateFormat: DateTimeFormatter,
+    metric: ListeningMetric,
 ) {
     val cs = MiuixTheme.colorScheme
-    val max = maxOf(2, counts.maxOrNull() ?: 0)
-    val activeDays = counts.count { it > 0 }
+    val floor = if (metric == ListeningMetric.TIME) 2_000L else 2L
+    val max = maxOf(floor, counts.maxOrNull() ?: 0L)
+    val activeDays = counts.count { it > 0L }
     val average = if (period != ListeningPeriod.DAY && activeDays > 1) counts.sum().toFloat() / activeDays else null
     val axisDivisor = when (period) {
         ListeningPeriod.DAY -> 6
@@ -285,7 +350,10 @@ private fun ChapterListeningChart(
     val measurer = rememberTextMeasurer()
     val axisStyle = MiuixTheme.textStyles.footnote2
     val xTicks = horizontalLabels.map { (slot, label) -> slot to measurer.measure(label, axisStyle) }
-    val yTicks = listOf(max, max / 2, 0).map { it to measurer.measure(it.toString(), axisStyle) }
+    val yTicks = listOf(max, max / 2, 0L).map {
+        val title = if (metric == ListeningMetric.TIME) metric.format(it) else it.toString()
+        it to measurer.measure(title, axisStyle)
+    }
     val averageLabel = average?.let { measurer.measure("TB", axisStyle.copy(fontWeight = FontWeight.Medium)) }
     Canvas(Modifier.fillMaxWidth().height(228.dp)) {
         val gutter = maxOf(yTicks.maxOf { it.second.size.width }, averageLabel?.size?.width ?: 0) + 8.dp.toPx()
@@ -316,7 +384,7 @@ private fun ChapterListeningChart(
         }
         val bar = Path()
         counts.forEachIndexed { index, count ->
-            if (count == 0) return@forEachIndexed
+            if (count == 0L) return@forEachIndexed
             val center = (index + 0.5f) * slotWidth
             val barTop = y(count.toFloat())
             val radius = CornerRadius(minOf(4.dp.toPx(), barWidth / 2f, bottom - barTop))

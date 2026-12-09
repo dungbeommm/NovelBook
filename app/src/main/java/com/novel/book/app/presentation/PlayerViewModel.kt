@@ -103,6 +103,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
     private val store = SettingsStore(app)
+    internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
     private val epubImporter = EpubImportUseCase(app)
     private var stopAfterSentence = false
@@ -1785,6 +1786,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pause() {
         if (pcmActive) pcmEngine.pause()
+        listeningTime.pause()
         _ui.update { it.copy(isPlaying = false) }
         publishPlayback()
         persistProgress()
@@ -1804,6 +1806,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun releasePlayer() {
+        listeningTime.pause()
         feedJob?.cancel()
         feedJob = null
         if (pcmActive) pcmEngine.reset()
@@ -2454,6 +2457,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // Khi pause, ha tan suat danh thuc 5 lan de tiet kiem CPU/pin va
                 // tranh tranh lich voi RenderThread tren Android 16.
                 delay(if (s.isPlaying) 120 else 800)
+                val storyId = s.activeStory?.id
+                val renderFrame = if (s.isPlaying && pcmActive) pcmEngine.renderedFramePosition() else null
+                if (storyId != null && renderFrame != null) {
+                    listeningTime.sample(storyId, playToken, renderFrame)
+                } else {
+                    listeningTime.pause()
+                }
                 if (!s.isPlaying) continue
                 try {
                     if (!pcmActive || !pcmEngine.isRendering()) continue
