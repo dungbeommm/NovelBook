@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +114,8 @@ fun StoryDetailScreen(
     val story = detail.story ?: return
     val coverCorner = rememberCoverCornerDp()
     val listState = rememberLazyListState()
-    var descExpanded by remember(story.id) { mutableStateOf(false) }
+    var titleClipped by remember(story.id, story.title) { mutableStateOf(false) }
+    var authorClipped by remember(story.id, story.author) { mutableStateOf(false) }
     var selectedTab by remember(story.id) { mutableStateOf(StoryDetailTab.CHAPTERS) }
 
     val scrollBehavior = MiuixScrollBehavior()
@@ -316,18 +319,26 @@ fun StoryDetailScreen(
                                             lineBreak = LineBreak.Heading,
                                         ),
                                         color = cs.onSurface,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { titleClipped = it.hasVisualOverflow },
                                     )
                                     if (story.author.isNotBlank()) {
                                         Text(
                                             text = story.author,
                                             style = MiuixTheme.textStyles.body2,
                                             color = cs.onSurfaceSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            onTextLayout = { authorClipped = it.hasVisualOverflow },
                                         )
                                     }
                                     Text(
                                         text = storyMetadata,
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = cs.onSurfaceSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -393,16 +404,6 @@ fun StoryDetailScreen(
                         )
                     }
 
-                    // Loading / Error Banners
-                    if (detail.loadingDetail && detail.description.isBlank()) {
-                        item(key = "detail_loading", contentType = "detail_loading") {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
                     detail.errorMessage?.let { err ->
                         item(key = "detail_error", contentType = "detail_error") {
                             Box(
@@ -448,24 +449,19 @@ fun StoryDetailScreen(
                                             color = cs.onSurface,
                                         )
                                         Spacer(Modifier.height(6.dp))
-                                        Text(
+                                        DetailExpandableText(
                                             text = detail.description,
-                                            style = MiuixTheme.textStyles.body1,
-                                            color = cs.onSurfaceVariantSummary,
-                                            maxLines = if (descExpanded) Int.MAX_VALUE else 5,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.animateContentSize(Motion.spatialSize(smooth)),
+                                            textStyle = MiuixTheme.textStyles.body1,
+                                            collapsedLines = 5,
+                                            smooth = smooth,
                                         )
-                                        if (detail.description.length > 160 || detail.description.count { it == '\n' } >= 3) {
-                                            TextButton(
-                                                text = if (descExpanded) "Thu gọn" else "Xem thêm",
-                                                onClick = { descExpanded = !descExpanded },
-                                                insideMargin = PaddingValues(0.dp),
-                                            )
-                                        }
                                     }
                                 }
-                            } else if (!detail.loadingDetail) {
+                            } else if (detail.loadingDetail) {
+                                item(key = "synopsis_loading", contentType = "synopsis_loading") {
+                                    DetailLoadingRow("Đang tải thông tin truyện…")
+                                }
+                            } else {
                                 item(key = "synopsis_empty", contentType = "synopsis_empty") {
                                     Box(
                                         Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
@@ -506,7 +502,7 @@ fun StoryDetailScreen(
                                 }
                             }
 
-                            if (detail.detailInfo.isNotBlank()) {
+                            if (detail.detailInfo.isNotBlank() || titleClipped || authorClipped) {
                                 item(key = "extra_detail", contentType = "extra_detail") {
                                     Column(
                                         modifier = Modifier
@@ -522,10 +518,16 @@ fun StoryDetailScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = cs.onSurface,
                                         )
-                                        Text(
-                                            text = detail.detailInfo,
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = cs.onSurfaceVariantSummary,
+                                        val extraInfo = buildList {
+                                            if (titleClipped) add("Tên truyện: ${story.title}")
+                                            if (authorClipped) add("Tác giả: ${story.author}")
+                                            if (detail.detailInfo.isNotBlank()) add(detail.detailInfo)
+                                        }.joinToString("\n")
+                                        DetailExpandableText(
+                                            text = extraInfo,
+                                            textStyle = MiuixTheme.textStyles.body2,
+                                            collapsedLines = 6,
+                                            smooth = smooth,
                                         )
                                     }
                                 }
@@ -629,20 +631,7 @@ fun StoryDetailScreen(
 
                             if (detail.loadingChapters && detail.chapters.isEmpty()) {
                                 item(key = "toc_loading", contentType = "toc_loading") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 24.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text("Đang tải mục lục từ nguồn…", style = MiuixTheme.textStyles.body1, color = cs.onSurfaceVariantSummary)
-                                    }
+                                    DetailLoadingRow("Đang tải mục lục từ nguồn…")
                                 }
                             } else if (!detail.chaptersError.isNullOrBlank() && detail.chapters.isEmpty()) {
                                 item(key = "toc_error", contentType = "toc_error") {
@@ -751,6 +740,49 @@ fun StoryDetailScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailExpandableText(
+    text: String,
+    textStyle: TextStyle,
+    collapsedLines: Int,
+    smooth: Boolean,
+) {
+    val cs = MiuixTheme.colorScheme
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    var canExpand by remember(text) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = text,
+            style = textStyle,
+            color = cs.onSurfaceVariantSummary,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { canExpand = it.hasVisualOverflow || it.lineCount > collapsedLines },
+            modifier = Modifier.fillMaxWidth().animateContentSize(Motion.spatialSize(smooth)),
+        )
+        if (canExpand || expanded) {
+            DetailAction(
+                label = if (expanded) "Thu gọn" else "Xem thêm",
+                icon = if (expanded) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
+                onClick = { expanded = !expanded },
+                minHeight = 44.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailLoadingRow(label: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(label, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
