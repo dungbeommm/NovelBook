@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -30,3 +31,15 @@ internal fun ReaderDivider(modifier: Modifier = Modifier.padding(horizontal = 16
         color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.65f),
     )
 }
+
+@Composable
+internal fun readerDestructiveButtonColors() = ButtonDefaults.buttonColors(
+    color = MiuixTheme.colorScheme.error,
+    contentColor = MiuixTheme.colorScheme.onError,
+)
+
+@Composable
+internal fun readerDestructiveTextButtonColors() = ButtonDefaults.textButtonColors(
+    color = MiuixTheme.colorScheme.error,
+    textColor = MiuixTheme.colorScheme.onError,
+)

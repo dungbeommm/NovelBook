@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -795,20 +794,13 @@ private fun DetailAction(
     emphasized: Boolean = false,
     minHeight: Dp = 48.dp,
 ) {
-    val cs = MiuixTheme.colorScheme
     Button(
-        modifier = modifier.readerGlassPanel(
-            corner = 15.dp,
-            fill = if (emphasized) lerp(cs.surface, cs.primary, 0.22f) else cs.surface,
-            tintOpacity = if (emphasized) 0.87f else 0.68f,
-        ),
+        modifier = modifier,
+        cornerRadius = 15.dp,
         onClick = onClick,
         minHeight = minHeight,
         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
-        colors = ButtonDefaults.buttonColors(
-            color = Color.Transparent,
-            contentColor = cs.onSurface,
-        ),
+        colors = if (emphasized) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
     ) {
         Icon(icon, null, Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))

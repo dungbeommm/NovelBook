@@ -90,6 +90,7 @@ import com.novel.book.app.presentation.setNovelBookCatalogFilter
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
+import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -517,13 +518,18 @@ internal fun NovelBookCatalogDownloadSheet(
                             style = MiuixTheme.textStyles.body2,
                             color = cs.onSurfaceVariantSummary,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Button(
                                 onClick = {
                                     vm.addOrDownloadNovelBookUrl(
                                         com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL,
                                     )
                                 },
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 48.dp,
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
@@ -535,6 +541,8 @@ internal fun NovelBookCatalogDownloadSheet(
                                     onDismiss()
                                     onOpenImport()
                                 },
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 48.dp,
                             ) {
                                 Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -786,7 +794,6 @@ private fun NovelBookImporterForm(
                 modifier = Modifier.weight(1f),
                 minHeight = 48.dp,
                 insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(color = inputFill, contentColor = cs.onSurface),
             ) {
                 Text("Chọn ZIP", style = MiuixTheme.textStyles.body2)
             }
@@ -1118,7 +1125,7 @@ private fun NovelBookInstalledExtensionCard(
                             confirmDelete = false
                             onDelete()
                         },
-                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
+                        colors = readerDestructiveTextButtonColors(),
                     )
             }
         }
@@ -1335,10 +1342,7 @@ private fun NovelBookRepoCatalogItemRow(
                     onClick = onInstall,
                     enabled = !busy,
                     colors = if (needsUpdate) {
-                        ButtonDefaults.buttonColors(
-                            color = cs.primary,
-                            contentColor = cs.onPrimary,
-                        )
+                        ButtonDefaults.buttonColorsPrimary()
                     } else {
                         ButtonDefaults.buttonColors(
                             color = cs.primaryContainer,

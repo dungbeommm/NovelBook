@@ -1402,10 +1402,7 @@ fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
             TextButton(
                 text = "Xóa",
                 onClick = { vm.deleteFromLibrary(storyToDelete.id) },
-                colors = ButtonDefaults.textButtonColors(
-                    color = cs.error,
-                    textColor = cs.onError,
-                ),
+                colors = readerDestructiveTextButtonColors(),
             )
         }
     }

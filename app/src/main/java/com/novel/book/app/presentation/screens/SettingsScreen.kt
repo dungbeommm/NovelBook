@@ -65,6 +65,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.components.ReaderDivider
+import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -82,6 +84,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
@@ -108,6 +111,7 @@ internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
 internal val SettingsCardPadding = 16.dp
 
 internal object SettingsRoute {
+    const val SEARCH = "settings_search"
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
     const val APPEARANCE_LAYOUT = "appearance_layout"
@@ -215,6 +219,24 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
     ),
 )
 
+private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
+    SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ", ReaderIcons.Profile),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện", ReaderIcons.Theme),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ", ReaderIcons.Play),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than", ReaderIcons.Play),
+    SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến", ReaderIcons.Download),
+    SettingsCategory(SettingsRoute.VOICE_API, "Giọng API", "Nghe thử, Gemini, Google TTS, Edge, CapCut và Zalo", ReaderIcons.Mic),
+    SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc", ReaderIcons.Notes),
+)
+
+private val settingsSearchKeywords = mapOf(
+    SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
+    SettingsRoute.READER_VOICE to "karaoke tts phông chữ tốc độ đọc giọng nói",
+    SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt",
+    SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
+    SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",
+)
+
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
@@ -227,6 +249,7 @@ private fun parentRoute(route: String?): String? = when (route) {
 
 private fun routeTitle(route: String?): String = when (route) {
     null -> "Cài đặt"
+    SettingsRoute.SEARCH -> "Tìm cài đặt"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
@@ -372,6 +395,14 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
                 navigationEnabled = navigationActive,
                 expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
                 actions = {
+                    if (route == null) {
+                        ReaderGlassHeaderButton(
+                            onClick = { navigateTo(SettingsRoute.SEARCH) },
+                            enabled = navigationActive,
+                        ) {
+                            Icon(ReaderIcons.Search, "Tìm cài đặt")
+                        }
+                    }
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(
                             description = "Tuỳ chọn quy tắc phát âm",
@@ -397,6 +428,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
                         statusMsg = rootResetStatus,
                         onAskResetAll = { confirmResetAll = true },
                     )
+                    SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
                     SettingsRoute.ACCOUNT -> SettingsAccountPage(
                         vm = vm,
                         ui = ui,
@@ -488,7 +520,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
                             vm.resetReadingPreferencesToDefault()
                             rootResetStatus = "Đã dọn dữ liệu đệm và khôi phục cài đặt mặc định"
                         },
-                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
+                        colors = readerDestructiveTextButtonColors(),
                     )
             }
         }
@@ -540,6 +572,57 @@ internal fun SettingsPageFrame(
             ) {
                 CompositionLocalProvider(LocalSettingsHeaderInset provides padding.calculateTopPadding()) {
                     content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val results = remember(query) {
+        val words = TitleMatcher.normalize(query).split(' ').filter { it.isNotEmpty() }
+        settingsSearchEntries.filter { entry ->
+            val searchable = TitleMatcher.normalize(
+                "${entry.title} ${entry.subtitle} ${settingsSearchKeywords[entry.id].orEmpty()}",
+            )
+            words.all { searchable.contains(it) }
+        }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = SettingsOuterPadding,
+            end = SettingsOuterPadding,
+            top = LocalSettingsHeaderInset.current + 8.dp,
+            bottom = 24.dp + LocalBottomBarInset.current,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "settings_query") {
+            ReaderSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                label = "Tên hoặc chức năng cài đặt",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item(key = "settings_matches") {
+            SettingsPreferenceGroup {
+                if (results.isEmpty()) {
+                    BasicComponent(title = "Không tìm thấy cài đặt phù hợp")
+                }
+                results.forEachIndexed { index, entry ->
+                    if (index > 0) ReaderDivider()
+                    ArrowPreference(
+                        title = entry.title,
+                        summary = entry.subtitle,
+                        startAction = {
+                            Icon(entry.icon, null, Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                        },
+                        onClick = { onNavigate(entry.id) },
+                    )
                 }
             }
         }
@@ -775,10 +858,7 @@ private fun ProfileEditPopup(
                     haptics.snap()
                     onSave(nameDraft, photoDraft)
                 },
-                colors = ButtonDefaults.buttonColors(
-                    color = cs.primary,
-                    contentColor = cs.onPrimary,
-                ),
+                colors = ButtonDefaults.buttonColorsPrimary(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),

@@ -89,6 +89,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -1403,10 +1404,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                 privacyMsg = "Đã xoá dữ liệu duyệt web đã chọn"
                             },
                             enabled = clrHistory || clrCookies || clrCache,
-                            colors = ButtonDefaults.buttonColors(
-                                color = cs.error,
-                                contentColor = cs.onError,
-                            ),
+                            colors = readerDestructiveButtonColors(),
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Text("Xoá dữ liệu đã chọn")

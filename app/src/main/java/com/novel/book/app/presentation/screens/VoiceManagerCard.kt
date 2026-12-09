@@ -45,6 +45,7 @@ import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
+import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -331,7 +332,7 @@ fun VoiceManagerPage(
                 TextButton(
                         text = if (selected) "Đóng" else "Xóa gói",
                         colors = if (selected) ButtonDefaults.textButtonColorsPrimary() else
-                            ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
+                            readerDestructiveTextButtonColors(),
                         onClick = {
                             if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
                             deleteModelId = null

@@ -66,6 +66,7 @@ import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
 import kotlinx.coroutines.launch
+import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -254,7 +255,7 @@ internal fun SettingsAccountPage(
                         Button(
                             onClick = { confirmSignOut = !confirmSignOut },
                             modifier = Modifier.weight(1f).height(42.dp),
-                            colors = ButtonDefaults.buttonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.buttonColors(color = cs.errorContainer, contentColor = cs.onErrorContainer),
                         ) {
                             Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -289,7 +290,6 @@ internal fun SettingsAccountPage(
                             TextButton(
                                 text = "Huỷ",
                                 onClick = { confirmSignOut = false },
-                                colors = ButtonDefaults.textButtonColors(textColor = cs.onErrorContainer),
                             )
                             Spacer(Modifier.width(6.dp))
                             Button(
@@ -300,10 +300,7 @@ internal fun SettingsAccountPage(
                                     vm.signOutGoogle()
                                     feedback = "Đã đăng xuất tài khoản Google"
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    color = cs.error,
-                                    contentColor = cs.onError,
-                                ),
+                                colors = readerDestructiveButtonColors(),
                             ) {
                                 Text("Đăng xuất")
                             }
@@ -430,7 +427,6 @@ internal fun SettingsAccountPage(
                                 TextButton(
                                     text = "Huỷ",
                                     onClick = { confirmDriveRestore = false },
-                                    colors = ButtonDefaults.textButtonColors(textColor = cs.onSecondaryContainer),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Button(
@@ -592,9 +588,8 @@ internal fun SettingsAccountPage(
                                                 feedback = "Đã xoá \"${entry.name}\""
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(
-                                            color = if (actionType == "delete") cs.error else cs.primary,
-                                        ),
+                                        colors = if (actionType == "delete") readerDestructiveButtonColors()
+                                        else ButtonDefaults.buttonColorsPrimary(),
                                     ) {
                                         Text("Xác nhận")
                                     }
@@ -822,7 +817,6 @@ internal fun SettingsAccountPage(
                                     TextButton(
                                         text = "Huỷ",
                                         onClick = { pendingRemoveWeb = null },
-                                        colors = ButtonDefaults.textButtonColors(textColor = cs.onErrorContainer),
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Button(
@@ -831,10 +825,7 @@ internal fun SettingsAccountPage(
                                             vm.removeBrowserAccount(target.id)
                                             feedback = "Đã xoá phiên ${target.domain}"
                                         },
-                                        colors = ButtonDefaults.buttonColors(
-                                            color = cs.error,
-                                            contentColor = cs.onError,
-                                        ),
+                                        colors = readerDestructiveButtonColors(),
                                     ) {
                                         Text("Xoá")
                                     }

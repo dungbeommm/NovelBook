@@ -47,6 +47,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -177,7 +178,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
                     confirmReset = false
                     vm.resetReadingPreferencesToDefault()
                 },
-                colors = ButtonDefaults.textButtonColors(color = colors.error, textColor = colors.onError),
+                colors = readerDestructiveTextButtonColors(),
             )
         }
     }
