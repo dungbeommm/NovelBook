@@ -19,7 +19,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -31,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderOverflowMenu
+import com.novel.book.app.presentation.components.ReaderMenuAction
+import com.novel.book.app.presentation.components.collapseHeaderOnScroll
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -66,6 +76,29 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val focusManager = LocalFocusManager.current
     val scrollBehavior = MiuixScrollBehavior()
     val wide = useReaderWideLayout()
+    var searchFieldExpanded by rememberSaveable { mutableStateOf(true) }
+    var focusSearchField by remember { mutableStateOf(false) }
+    var showSearchActions by remember { mutableStateOf(false) }
+    val queryFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchFieldExpanded, focusSearchField) {
+        if (searchFieldExpanded && focusSearchField) {
+            withFrameNanos { }
+            queryFocusRequester.requestFocus()
+            keyboard?.show()
+            focusSearchField = false
+        }
+    }
+    val openBrowser = {
+        keyboard?.hide()
+        context.startActivity(
+            Intent(context, SourceBrowserActivity::class.java)
+                .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+        )
+    }
+    val openExtensions = {
+        keyboard?.hide()
+        vm.openExtensionsSettings()
+    }
     val query = ui.searchQuery
     val isLink = vm.isLinkQuery(query)
     val isBrowsing = query.isBlank()
@@ -91,7 +124,18 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize()
+                .collapseHeaderOnScroll(
+                    onCollapse = {
+                        if (searchFieldExpanded) {
+                            searchFieldExpanded = false
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                        }
+                    },
+                    onExpand = { searchFieldExpanded = true },
+                )
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
@@ -103,38 +147,51 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     },
                     actions = {
-                        ReaderGlassHeaderButton(onClick = {
-                            keyboard?.hide()
-                            context.startActivity(
-                                Intent(context, SourceBrowserActivity::class.java)
-                                    .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
-                            )
-                        }) {
-                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                        if (!searchFieldExpanded) {
+                            ReaderGlassHeaderButton(onClick = {
+                                focusSearchField = true
+                                searchFieldExpanded = true
+                            }) {
+                                Icon(ReaderIcons.Search, "Mở ô tìm kiếm")
+                            }
                         }
-                        ReaderGlassHeaderButton(onClick = {
-                            keyboard?.hide()
-                            vm.openExtensionsSettings()
-                        }) {
-                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
+                        if (wide) {
+                            ReaderOverflowMenu(
+                                description = "Thao tác tìm kiếm",
+                                show = showSearchActions,
+                                onShowChange = { showSearchActions = it },
+                                actions = listOf(
+                                    ReaderMenuAction("Mở trình duyệt", ReaderIcons.HtmlViewer, openBrowser),
+                                    ReaderMenuAction("Tiện ích mở rộng", ReaderIcons.ThirdPartyAppsData, openExtensions),
+                                ),
+                            )
+                        } else {
+                            ReaderGlassHeaderButton(onClick = openBrowser) {
+                                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                            }
+                            ReaderGlassHeaderButton(onClick = openExtensions) {
+                                Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
+                            }
                         }
                     },
                     bottomContent = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ReaderSearchField(
-                                query = query,
-                                onQueryChange = vm::setSearchQuery,
-                                onSearch = ::submitSearch,
-                                label = "Tên truyện, tác giả hoặc liên kết",
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (query.isNotBlank()) {
-                                TextButton(text = "Tìm", onClick = { submitSearch(query) })
+                        if (searchFieldExpanded) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReaderSearchField(
+                                    query = query,
+                                    onQueryChange = vm::setSearchQuery,
+                                    onSearch = ::submitSearch,
+                                    label = "Tên truyện, tác giả hoặc liên kết",
+                                    modifier = Modifier.weight(1f).focusRequester(queryFocusRequester),
+                                )
+                                if (query.isNotBlank()) {
+                                    TextButton(text = "Tìm", onClick = { submitSearch(query) })
+                                }
                             }
                         }
                     },

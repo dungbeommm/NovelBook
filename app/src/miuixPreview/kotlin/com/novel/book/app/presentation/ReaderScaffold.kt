@@ -1,8 +1,6 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,9 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +29,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -91,8 +85,8 @@ internal fun ReaderScaffold(
     val colors = MiuixTheme.colorScheme
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
-    // The rail stays in window coordinates while the pager draws and moves adjacent pages.
-    val railBackdrop = if (wide && backdrop != null) rememberLayerBackdrop(backgroundColor = colors.surface) else null
+    // Navigation samples a fixed surface while the pager draws and moves adjacent pages.
+    val navigationBackdrop = if (backdrop != null) rememberLayerBackdrop(backgroundColor = colors.surface) else null
     val rail = rememberGlassNavigationRailState()
     val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail) }
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -110,8 +104,8 @@ internal fun ReaderScaffold(
     } else Modifier
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
-        if (railBackdrop != null) {
-            Box(Modifier.matchParentSize().layerBackdrop(railBackdrop).background(colors.surface))
+        if (navigationBackdrop != null) {
+            Box(Modifier.matchParentSize().layerBackdrop(navigationBackdrop).background(colors.surface))
         }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -122,7 +116,7 @@ internal fun ReaderScaffold(
                     }
                 } else {
                     NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, navigationHandlesSwipe = true) {
-                        ReaderGlassBottomNavigation(vm, pager, searchOpen, toggleSearch, backdrop, dockMaterial)
+                        ReaderGlassBottomNavigation(vm, pager, searchOpen, toggleSearch, navigationBackdrop, dockMaterial)
                     }
                 }
             },
@@ -173,7 +167,7 @@ internal fun ReaderScaffold(
                         else -> vm.setTab(readerTabs[index])
                     }
                 },
-                backdrop = railBackdrop,
+                backdrop = navigationBackdrop,
                 state = rail,
                 selectedColor = colors.primary,
                 expandContentDescription = "Mở rộng thanh điều hướng",
@@ -259,7 +253,6 @@ private fun ReaderGlassBottomNavigation(
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
     val indicator = defaults.indicatorColor()
-    var pressingBar by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(defaults.ActionSpacing),
@@ -273,25 +266,12 @@ private fun ReaderGlassBottomNavigation(
             material = material,
             selectedColor = if (searchOpen) colors.onBackground else colors.primary,
             indicatorColor = Color.Transparent,
-            indicatorPressedColor = if (searchOpen) Color.Transparent else defaults.indicatorPressedColor(),
+            indicatorPressedColor = Color.Transparent,
             defaultWindowInsetsPadding = false,
             modifier = Modifier.weight(1f)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        pressingBar = true
-                        try {
-                            while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) {
-                                // Observe only. The Miuix bar still owns press and drag selection.
-                            }
-                        } finally {
-                            pressingBar = false
-                        }
-                    }
-                }
                 .drawWithContent {
                     drawContent()
-                    if (!searchOpen && !pressingBar) {
+                    if (!searchOpen) {
                         // Read the same frame position as the page, without another animation.
                         val position = pager.currentPage + pager.currentPageOffsetFraction
                         val inset = defaults.ContentPaddingHorizontal.toPx()

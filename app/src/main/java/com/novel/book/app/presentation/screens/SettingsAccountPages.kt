@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -65,6 +66,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.toggleAutoGoogleSignIn
 import com.novel.book.app.presentation.toggleBrowserAccount
+import com.novel.book.app.presentation.useReaderWideLayout
 import kotlinx.coroutines.launch
 import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Button
@@ -140,7 +142,10 @@ internal fun SettingsAccountPage(
         isError = feedbackIsError,
         onShown = { feedback = null },
     )
-    LazyColumn(
+    val wide = useReaderWideLayout()
+    LazyVerticalGrid(
+        columns = if (wide) GridCells.Adaptive(280.dp) else GridCells.Fixed(1),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
@@ -202,7 +207,7 @@ internal fun SettingsAccountPage(
                             text = if (signedIn) displayName else "Đăng nhập Google",
                             style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -246,20 +251,24 @@ internal fun SettingsAccountPage(
                     ) {
                         Button(
                             onClick = { googleFlow.pickAccount() },
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Đổi tài khoản", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Đổi tài khoản", style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = { confirmSignOut = !confirmSignOut },
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(color = cs.errorContainer, contentColor = cs.onErrorContainer),
                         ) {
                             Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Đăng xuất", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Đăng xuất", style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -348,11 +357,11 @@ internal fun SettingsAccountPage(
                             text = when {
                                 !signedIn -> "Đăng nhập Google để bật sao lưu đám mây (appDataFolder)"
                                 ui.lastBackupAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastBackupAt)}"
-                                else -> "Chưa đồng bộ lên Drive · ${realStories.size} truyện trong thư viện"
+                                else -> "Chưa đồng bộ · ${realStories.size} truyện"
                             },
                             style = MiuixTheme.textStyles.body2,
                             color = cs.onSurfaceVariantSummary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -376,7 +385,9 @@ internal fun SettingsAccountPage(
                                 googleFlow.syncDriveNow()
                             },
                             enabled = !googleFlow.isBusy,
-                            modifier = Modifier.weight(1f).height(44.dp),
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             if (googleFlow.isBusy) {
@@ -389,16 +400,18 @@ internal fun SettingsAccountPage(
                                 Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(17.dp))
                             }
                             Spacer(Modifier.width(6.dp))
-                            Text(if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay", style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = { confirmDriveRestore = !confirmDriveRestore },
                             enabled = !googleFlow.isBusy,
-                            modifier = Modifier.weight(1f).height(44.dp),
+                            modifier = Modifier.weight(1f),
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Icon(ReaderIcons.Download, null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Khôi phục", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Khôi phục", style = MiuixTheme.textStyles.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
 

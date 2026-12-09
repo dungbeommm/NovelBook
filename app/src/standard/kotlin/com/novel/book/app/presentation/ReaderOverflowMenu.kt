@@ -3,6 +3,7 @@ package com.novel.book.app.presentation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -18,9 +19,10 @@ internal fun ReaderOverflowMenu(
     show: Boolean,
     onShowChange: (Boolean) -> Unit,
     actions: List<ReaderMenuAction>,
+    triggerIcon: ImageVector = ReaderIcons.More,
 ) {
     Box {
-        IconButton(onClick = { onShowChange(!show) }) { Icon(ReaderIcons.More, description) }
+        IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
         WindowListPopup(
             show = show,
             onDismissRequest = { onShowChange(false) },

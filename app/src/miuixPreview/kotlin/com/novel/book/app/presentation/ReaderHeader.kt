@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.Icon
@@ -145,11 +146,12 @@ internal fun ReaderOverflowMenu(
     show: Boolean,
     onShowChange: (Boolean) -> Unit,
     actions: List<ReaderMenuAction>,
+    triggerIcon: ImageVector = ReaderIcons.More,
 ) {
     val anchor = rememberGlassPopupAnchor()
     val menus = LocalPageMenus.current
     val backdrop = LocalHeaderBackdrop.current
-    val icon: @Composable () -> Unit = { Icon(ReaderIcons.More, description) }
+    val icon: @Composable () -> Unit = { Icon(triggerIcon, description) }
     GlassIconButton(
         onClick = { onShowChange(!show) },
         modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),

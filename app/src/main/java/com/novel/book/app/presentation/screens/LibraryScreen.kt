@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,9 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderOverflowMenu
+import com.novel.book.app.presentation.components.ReaderMenuAction
+import com.novel.book.app.presentation.components.collapseHeaderOnScroll
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -107,32 +111,69 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     }
 
     val wide = useReaderWideLayout()
+    var filtersExpanded by rememberSaveable { mutableStateOf(true) }
+    var showFilters by remember { mutableStateOf(false) }
+    var showLibraryActions by remember { mutableStateOf(false) }
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize()
+                .collapseHeaderOnScroll(
+                    onCollapse = { filtersExpanded = false },
+                    onExpand = {
+                        filtersExpanded = true
+                        showFilters = false
+                    },
+                )
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = "Thư viện",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                            Icon(ReaderIcons.Import, "Nhập EPUB")
+                        if (!filtersExpanded) {
+                            ReaderOverflowMenu(
+                                description = if (ui.libFilter == "reading") "Lọc thư viện · Đang nghe" else "Lọc thư viện · Tất cả",
+                                show = showFilters,
+                                onShowChange = { showFilters = it },
+                                actions = listOf(
+                                    ReaderMenuAction("Tất cả ($totalCount)", ReaderIcons.Book) { vm.setLibFilter("all") },
+                                    ReaderMenuAction("Đang nghe ($readingCount)", ReaderIcons.Earphones) { vm.setLibFilter("reading") },
+                                ),
+                                triggerIcon = ReaderIcons.Tune,
+                            )
                         }
-                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                            Icon(ReaderIcons.Paste, "Dán liên kết")
+                        if (wide) {
+                            ReaderOverflowMenu(
+                                description = "Thao tác thư viện",
+                                show = showLibraryActions,
+                                onShowChange = { showLibraryActions = it },
+                                actions = listOf(
+                                    ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, openEpubPicker),
+                                    ReaderMenuAction("Dán liên kết", ReaderIcons.Paste, vm::openPaste),
+                                ),
+                            )
+                        } else {
+                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
+                                Icon(ReaderIcons.Import, "Nhập EPUB")
+                            }
+                            ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                                Icon(ReaderIcons.Paste, "Dán liên kết")
+                            }
                         }
                     },
                     bottomContent = {
-                        ReaderFilterTabs(
-                            tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
-                            selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
-                            onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-                                .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
-                                .fillMaxWidth(),
-                        )
+                        if (filtersExpanded) {
+                            ReaderFilterTabs(
+                                tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
+                                selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
+                                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
+                                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+                                    .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
+                                    .fillMaxWidth(),
+                            )
+                        }
                     },
                 )
             },

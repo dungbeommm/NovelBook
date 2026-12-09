@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -183,14 +184,14 @@ internal fun PlayerScreen(
         val compactControls = maxHeight < 620.dp
         Column(
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
-                .fillMaxSize().padding(horizontal = 24.dp),
+                .fillMaxSize().padding(horizontal = if (wide) 16.dp else 24.dp),
         ) {
             if (wide) {
                 Row(
                     Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    Column(Modifier.weight(0.45f).fillMaxHeight()) {
+                    Column(Modifier.weight(0.42f).fillMaxHeight()) {
                         PlayerPlaybackStatus(ui)
                         AnimatedContent(
                             targetState = lyrics,
@@ -215,17 +216,18 @@ internal fun PlayerScreen(
                             }
                         }
                     }
-                    Column(Modifier.weight(0.55f).fillMaxHeight()) {
+                    Column(Modifier.weight(0.58f).fillMaxHeight()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
+                            PlayerVoiceButton(vm)
                             PlayerLyricsToggle(vm, lyrics)
                         }
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                             PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-                            ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, showLyricsToggle = false)
+                            ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, inLandscape = true)
                         }
                     }
                 }
@@ -475,19 +477,18 @@ private fun ImmersivePlayerControls(
     ui: UiState,
     lyrics: Boolean,
     compact: Boolean,
-    showLyricsToggle: Boolean = true,
+    inLandscape: Boolean = false,
 ) {
-    val colors = MiuixTheme.colorScheme
     val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
 
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showLyricsToggle) PlayerLyricsToggle(vm, lyrics)
-        MiuixIconButton(onClick = { vm.openSheet("voice") }) {
-            MiuixIcon(ReaderIcons.Microphone, "Chọn giọng đọc", tint = colors.onSurface.copy(alpha = 0.72f))
+    if (!inLandscape) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerLyricsToggle(vm, lyrics)
+            PlayerVoiceButton(vm)
         }
     }
 
@@ -497,12 +498,13 @@ private fun ImmersivePlayerControls(
         vm = vm,
         ui = ui,
         compact = compact,
-        modifier = Modifier.padding(top = if (compact) 4.dp else 12.dp),
+        inLandscape = inLandscape,
+        modifier = Modifier.padding(top = if (inLandscape) 0.dp else if (compact) 4.dp else 12.dp),
     )
 
     Row(
-        Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 14.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().padding(top = if (inLandscape) 0.dp else if (compact) 4.dp else 14.dp, bottom = 6.dp),
+        horizontalArrangement = if (inLandscape) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerLoopButton(ui.loop, vm::toggleLoop)
@@ -512,6 +514,17 @@ private fun ImmersivePlayerControls(
         PlayerAction(ReaderIcons.Sleep, "Hẹn giờ ngủ", active = sleepActive) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
+    }
+}
+
+@Composable
+private fun PlayerVoiceButton(vm: PlayerViewModel) {
+    MiuixIconButton(onClick = { vm.openSheet("voice") }) {
+        MiuixIcon(
+            ReaderIcons.Microphone,
+            "Chọn giọng đọc",
+            tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+        )
     }
 }
 
@@ -938,34 +951,36 @@ private fun PlayerTransportRow(
     vm: PlayerViewModel,
     ui: UiState,
     compact: Boolean,
+    inLandscape: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val skipSize = if (inLandscape) 46.dp else 54.dp
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, vm::prevChapter)
+        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, skipSize, vm::prevChapter)
 
         ReaderPlayPauseButton(
             playing = ui.isPlaying,
             buffering = ui.isBuffering,
             smooth = ui.smoothAnimations,
-            size = if (compact) 60.dp else 76.dp,
+            size = if (inLandscape && compact) 54.dp else if (compact) 60.dp else 76.dp,
             iconSize = if (compact) 32.dp else 40.dp,
             tint = MiuixTheme.colorScheme.onSurface,
             onClick = vm::togglePlay,
         )
 
-        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, vm::nextChapter)
+        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, skipSize, vm::nextChapter)
     }
 }
 
 @Composable
-private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, onClick: () -> Unit) {
+private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, size: Dp, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val tint = if (enabled) colors.onSurface else colors.disabledOnSurface
-    TransportButton(54.dp, smooth, enabled, onClick) {
+    TransportButton(size, smooth, enabled, onClick) {
         ReaderChapterSkipIcon(previous, 25.dp, tint, if (previous) "Chương trước" else "Chương sau")
     }
 }
