@@ -12,8 +12,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,12 +86,16 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 
 internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
 private val readerTravelSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 255f)
@@ -333,7 +338,10 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsSubpage)
     val selectedIndex by rememberUpdatedState(tabIndex)
-    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
+    val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
+    val pageScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
+        else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
 
     LaunchedEffect(tabIndex, ui.backPreviewStyle) {
         if (tabIndex >= 0 && pager.settledPage != tabIndex) {
@@ -351,15 +359,9 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
 
     LaunchedEffect(pager, swipeEnabled) {
         if (!swipeEnabled) return@LaunchedEffect
-        var userDrag = false
-        snapshotFlow { Triple(dragging, pager.isScrollInProgress, pager.settledPage) }
-            .collect { (draggingNow, scrolling, page) ->
-                if (draggingNow) userDrag = true
-                if (!draggingNow && !scrolling && userDrag) {
-                    userDrag = false
-                    if (selectedIndex >= 0 && page != selectedIndex) vm.setTab(readerTabs[page])
-                }
-            }
+        snapshotFlow { pager.settledPage }.drop(1).collect { page ->
+            if (selectedIndex >= 0 && page != selectedIndex) vm.setTab(readerTabs[page])
+        }
     }
 
     val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
@@ -376,8 +378,10 @@ private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier
             state = pager,
             modifier = Modifier.fillMaxSize().then(
                 if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
-            ),
-            userScrollEnabled = swipeEnabled,
+            ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
+            userScrollEnabled = swipeEnabled && !crossAxis,
+            pageNestedScrollConnection = pageScrollConnection,
+            flingBehavior = fling,
             beyondViewportPageCount = 1,
             key = { readerTabs[it].name },
         ) { index ->

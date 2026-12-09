@@ -4,12 +4,18 @@ import org.json.JSONObject
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
+enum class MiuixPagerGesture(val label: String) {
+    DEFAULT("Mặc định"),
+    CROSS_AXIS("Chéo trục (Cross-Axis)"),
+}
+
 data class MiuixAppearance(
     val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
     val colorSpec: ThemeColorSpec = ThemeColorSpec.Spec2021,
     val squircle: Boolean = true,
     val scrollEndHaptic: Boolean = true,
     val swipePages: Boolean = true,
+    val pagerGesture: MiuixPagerGesture = MiuixPagerGesture.DEFAULT,
     val scalePercent: Int = 100,
     val cornerClip: Boolean = true,
     val dim: Boolean = true,
@@ -22,6 +28,7 @@ data class MiuixAppearance(
         .put("squircle", squircle)
         .put("scrollEndHaptic", scrollEndHaptic)
         .put("swipePages", swipePages)
+        .put("pagerGesture", pagerGesture.name)
         .put("scalePercent", scalePercent)
         .put("cornerClip", cornerClip)
         .put("dim", dim)
@@ -39,6 +46,7 @@ data class MiuixAppearance(
                 squircle = json.optBoolean("squircle", defaults.squircle),
                 scrollEndHaptic = json.optBoolean("scrollEndHaptic", defaults.scrollEndHaptic),
                 swipePages = json.optBoolean("swipePages", defaults.swipePages),
+                pagerGesture = json.enumValue("pagerGesture", defaults.pagerGesture),
                 scalePercent = json.optInt("scalePercent", defaults.scalePercent).coerceIn(scaleRange),
                 cornerClip = json.optBoolean("cornerClip", defaults.cornerClip),
                 dim = json.optBoolean("dim", defaults.dim),

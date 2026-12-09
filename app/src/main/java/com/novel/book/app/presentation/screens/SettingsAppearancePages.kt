@@ -56,6 +56,7 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.MiuixPagerGesture
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -237,6 +238,16 @@ internal fun SettingsAppearancePage(
                         checked = appearance.swipePages,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipePages = value) } },
                     )
+                    if (appearance.swipePages) {
+                        ReaderDropdownPreference(
+                            title = "Kiểu cử chỉ đổi trang",
+                            items = MiuixPagerGesture.entries.map { it.label },
+                            selectedIndex = appearance.pagerGesture.ordinal,
+                            onSelectedIndexChange = { index ->
+                                vm.updateMiuixAppearance { it.copy(pagerGesture = MiuixPagerGesture.entries[index]) }
+                            },
+                        )
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
