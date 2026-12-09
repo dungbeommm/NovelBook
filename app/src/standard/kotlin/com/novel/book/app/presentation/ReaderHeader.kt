@@ -31,9 +31,6 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
 }
 
 @Composable
-internal fun hasReaderTopNavigation(): Boolean = false
-
-@Composable
 internal fun ReaderTopAppBar(
     title: String,
     expandable: Boolean = true,
