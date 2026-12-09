@@ -27,7 +27,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.AccountPicker
@@ -784,15 +784,13 @@ object GoogleAuthCoordinator {
         }
     }
 
-    suspend fun invalidateDriveAccessToken(context: Context, token: String) {
+    @Suppress("DEPRECATION")
+    suspend fun invalidateDriveAccessToken(context: Context, token: String) = withContext(Dispatchers.IO) {
         clearCachedAccessToken(context)
-        if (!isPlayServicesAvailable(context)) return
-        suspendCancellableCoroutine { continuation ->
-            val request = ClearTokenRequest.builder().setToken(token).build()
-            Identity.getAuthorizationClient(context).clearToken(request).addOnCompleteListener {
-                if (continuation.isActive) continuation.resume(Unit)
-            }
+        if (isPlayServicesAvailable(context)) {
+            runCatching { GoogleAuthUtil.clearToken(context, token) }
         }
+        Unit
     }
 
     fun parseDriveAuthorizationResult(
