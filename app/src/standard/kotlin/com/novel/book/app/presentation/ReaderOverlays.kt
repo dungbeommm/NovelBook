@@ -1,16 +1,14 @@
 package com.novel.book.app.presentation
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,32 +22,26 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
-import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.getRoundedCorner
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 import top.yukonga.miuix.kmp.window.WindowDialog
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
@@ -212,56 +204,21 @@ internal fun ReaderAnchoredPopup(
     }
     Box {
         anchor()
-        StandardReaderListPopup(show, onDismissRequest, maxHeight, minWidth, content)
-    }
-}
-
-@Composable
-private fun StandardReaderListPopup(
-    show: Boolean,
-    onDismissRequest: () -> Unit,
-    maxHeight: Dp = 432.dp,
-    minWidth: Dp = ListPopupDefaults.MinWidth,
-    content: @Composable () -> Unit,
-) {
-    if (!show) return
-    val density = LocalDensity.current
-    val window = LocalWindowInfo.current.containerSize
-    val availableHeight = with(density) { window.height.toDp() } - 24.dp
-    val availableWidth = (with(density) { window.width.toDp() } - 24.dp).coerceAtLeast(0.dp)
-    val upperWidth = minOf(maxOf(minWidth, 288.dp), availableWidth)
-    val positionProvider = remember(density) {
-        val provider = ListPopupDefaults.DropdownPositionProvider
-        val margin = with(density) { 8.dp.roundToPx() }
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ): IntOffset = provider.calculatePosition(
-                anchorBounds,
-                IntRect(0, 0, windowSize.width, windowSize.height),
-                layoutDirection,
-                popupContentSize,
-                IntRect(margin, margin, margin, margin),
-                PopupPositionProvider.Align.End,
-            )
-        }
-    }
-    Popup(
-        popupPositionProvider = positionProvider,
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true),
-    ) {
-        FloatingToolbar(
-            modifier = Modifier.widthIn(min = minOf(minWidth, upperWidth), max = upperWidth)
-                .width(IntrinsicSize.Max)
-                .heightIn(max = minOf(maxHeight, availableHeight).coerceAtLeast(0.dp)),
-            cornerRadius = 16.dp,
-            outSidePadding = PaddingValues(8.dp),
+        WindowListPopup(
+            show = show,
+            onDismissRequest = onDismissRequest,
+            alignment = PopupPositionProvider.Align.End,
+            enableWindowDim = false,
+            maxHeight = maxHeight,
+            minWidth = minWidth,
         ) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { content() }
+            Column(
+                Modifier.widthIn(min = minWidth, max = maxOf(minWidth, 288.dp))
+                    .width(IntrinsicSize.Max)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                content()
+            }
         }
     }
 }
