@@ -8,18 +8,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -88,4 +95,31 @@ internal fun ReaderGlassHeaderButton(
         onClick = { if (enabled) onClick() },
         modifier = if (enabled) modifier else modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
     ) { content() }
+}
+
+@Composable
+internal fun ReaderForegroundArtwork(
+    modifier: Modifier,
+    background: Brush,
+    tint: Color,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+        rememberLayerBackdrop()
+    } else null
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val source = if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop)
+        Box(Modifier.matchParentSize().then(source).background(background))
+        val foreground = if (backdrop == null) Modifier else Modifier.textureBlur(
+            backdrop = backdrop,
+            shape = RoundedCornerShape(0.dp),
+            blurRadiusX = 34f,
+            blurRadiusY = 34f,
+            colors = BlurDefaults.blurColors(
+                blendColors = listOf(BlendColorEntry(tint.copy(alpha = 0.66f), BlurBlendMode.SrcOver)),
+            ),
+            contentBlendMode = BlendMode.DstIn,
+        )
+        content(foreground)
+    }
 }

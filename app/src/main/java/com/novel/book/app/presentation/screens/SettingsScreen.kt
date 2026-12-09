@@ -123,6 +123,7 @@ internal object SettingsRoute {
     const val BROWSER = "browser"
     const val EXTENSIONS = "extensions"
     const val ABOUT = "about"
+    const val FEEDBACK = "feedback"
 }
 
 private data class SettingsCategory(
@@ -200,9 +201,15 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
         items = listOf(
             SettingsCategory(
                 SettingsRoute.ABOUT,
-                "Giới thiệu & hỗ trợ",
-                "Phiên bản, hướng dẫn, báo lỗi",
+                "Giới thiệu",
+                "Phiên bản, tính năng và ghi công",
                 ReaderIcons.Info,
+            ),
+            SettingsCategory(
+                SettingsRoute.FEEDBACK,
+                "Báo lỗi & góp ý",
+                "Báo sự cố hoặc đề xuất tính năng",
+                ReaderIcons.Notes,
             ),
         ),
     ),
@@ -234,7 +241,8 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
-    SettingsRoute.ABOUT -> "Giới thiệu & hỗ trợ"
+    SettingsRoute.ABOUT -> "Giới thiệu"
+    SettingsRoute.FEEDBACK -> "Báo lỗi & góp ý"
     else -> "Cài đặt"
 }
 
@@ -424,7 +432,8 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
                     })
                     SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                    SettingsRoute.ABOUT -> SettingsAboutPage(vm, ui)
+                    SettingsRoute.ABOUT -> SettingsAboutPage(vm)
+                    SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                     else -> Unit
                 }
             }

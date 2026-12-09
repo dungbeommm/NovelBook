@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation.screens
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,7 +61,6 @@ import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -74,7 +72,6 @@ import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.refreshExtensionStatus
 import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshStatsAndStorage
-import com.novel.book.app.presentation.resetReadingPreferencesToDefault
 import com.novel.book.app.presentation.restoreLocalBackup
 import com.novel.book.app.presentation.saveLocalBackup
 import com.novel.book.app.presentation.selectDnsPreset
@@ -88,7 +85,6 @@ import com.novel.book.app.presentation.setBrowserTextZoom
 import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.toggleBrowserAdFilter
-import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -105,7 +101,6 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
@@ -1617,218 +1612,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-// =============================================================================
-// 6. About & Support Page (`about`)
-// =============================================================================
-
-@Composable
-internal fun SettingsAboutPage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
-    val context = LocalContext.current
-    val versionName = remember(context) {
-        runCatching {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "0.11"
-    }
-    var bugType by remember { mutableStateOf("Giọng đọc") }
-    var bugText by remember { mutableStateOf("") }
-    var feedbackSent by remember { mutableStateOf<String?>(null) }
-    var confirmReset by remember { mutableStateOf(false) }
-
-    SettingsStatusToastEffect(message = feedbackSent ?: ui.backupStatus)
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-
-        item("about_brand") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppLogo(modifier = Modifier.size(34.dp), tint = cs.onPrimaryContainer)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "NovelBook Android",
-                        style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onSurface,
-                    )
-                    Text(
-                        "Phiên bản $versionName · Nghe & đọc truyện thông minh",
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                    )
-                }
-            }
-        }
-
-        item("about_changelog") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Tính năng & hướng dẫn nhanh", style = MiuixTheme.textStyles.title3)
-                Text(
-                    "• Hỗ trợ 6 ngôn ngữ thiết kế UI và 9 kiểu Taskbar & Mini Player.\n" +
-                        "• Nghe truyện AI ngoại tuyến (Piper, ViFast, VieNeu, Korva) và trực tuyến.\n" +
-                        "• Chế độ Karaoke tự cuộn theo câu đang phát & nhớ giọng theo từng truyện.\n" +
-                        "• Sao lưu, khôi phục JSON chọn lọc và đồng bộ Google Drive.",
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-            }
-        }
-
-        item("about_credits") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Ghi công & nguồn tham khảo", style = MiuixTheme.textStyles.title3)
-                Text(
-                    "• vBook (Darkrai9x): Chuẩn hệ sinh thái tiện ích mở rộng (extension) và danh mục mô hình giọng đọc AI ngoại tuyến.\n" +
-                        "• Các thư viện & thành phần mã nguồn mở: Piper, ViFast, VieNeu, Korva, QuickJS và Miuix cho Jetpack Compose.",
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-            }
-        }
-
-        item("about_feedback") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainer)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Báo lỗi & góp ý", style = MiuixTheme.textStyles.title3)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Giọng đọc", "Tải chương", "Giao diện").forEach { tag ->
-                        val active = bugType == tag
-                        Surface(
-                            onClick = { bugType = tag },
-                            shape = CircleShape,
-                            color = if (active) cs.secondaryContainer else Color.Transparent,
-                            border = BorderStroke(1.dp, if (active) Color.Transparent else cs.dividerLine),
-                        ) {
-                            Text(
-                                text = tag,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = if (active) cs.onSecondaryContainer else cs.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-                TextField(
-                    value = bugText,
-                    onValueChange = { bugText = it },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = "Mô tả lỗi bạn gặp hoặc tính năng muốn đề xuất…",
-                    useLabelAsPlaceholder = true,
-                )
-                Button(
-                    onClick = {
-                        val content = bugText.trim()
-                        val category = bugType
-                        val mailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@novelbook.app")).apply {
-                            putExtra(Intent.EXTRA_SUBJECT, "[NovelBook] $category")
-                            putExtra(Intent.EXTRA_TEXT, content)
-                        }
-                        val openedMail = runCatching { context.startActivity(mailIntent) }.isSuccess
-                        runCatching {
-                            val logFile = File(context.filesDir, "feedback_log.txt")
-                            logFile.appendText("[${System.currentTimeMillis()}] [$category] $content\n")
-                        }
-                        bugText = ""
-                        feedbackSent = if (openedMail) {
-                            "Đã mở ứng dụng gửi thư cho phản hồi ($category)."
-                        } else {
-                            "Đã lưu nhật ký phản hồi ($category) trên thiết bị."
-                        }
-                    },
-                    enabled = bugText.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    Text("Gửi phản hồi")
-                }
-            }
-        }
-
-        item("about_reset") {
-            Button(
-                onClick = { confirmReset = true },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    color = cs.errorContainer,
-                    contentColor = cs.onErrorContainer,
-                ),
-            ) {
-                Icon(ReaderIcons.Reset, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Khôi phục cài đặt giao diện mặc định")
-            }
-        }
-    }
-
-    if (confirmReset) {
-        ReaderDialog(
-            show = true,
-            title = "Khôi phục cài đặt mặc định?",
-            onDismissRequest = { confirmReset = false },
-        ) {
-            Text("Giao diện, phông chữ, hiệu ứng và chế độ hiển thị sẽ trở về thiết lập ban đầu.")
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                        text = "Huỷ",
-                        onClick = { confirmReset = false },
-                    )
-                TextButton(
-                        text = "Khôi phục",
-                        onClick = {
-                            confirmReset = false
-                            vm.resetReadingPreferencesToDefault()
-                        },
-                        colors = ButtonDefaults.textButtonColors(color = cs.error, textColor = cs.onError),
-                    )
             }
         }
     }
