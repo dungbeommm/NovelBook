@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 internal data class ReaderMenuAction(
     val title: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
+    val selected: Boolean = false,
     val onClick: () -> Unit,
 )

@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,11 +38,12 @@ import com.novel.book.app.engine.Store
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ListeningTimeTracker
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -57,13 +57,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 
 private data class ListeningRecord(val storyId: String, val timeMs: Long, val value: Long)
 
@@ -88,26 +85,17 @@ internal enum class ListeningMetric(val label: String) {
 @Composable
 internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMetric) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        ReaderGlassHeaderButton(onClick = { open = !open }) {
-            Icon(ReaderIcons.Tune, "Chọn chỉ số thống kê")
-        }
-        WindowCascadingListPopup(
-            show = open,
-            entries = listOf(DropdownEntry(ListeningMetric.entries.map { option ->
-                DropdownItem(
-                    text = option.label,
-                    selected = option == metric,
-                    onClick = {
-                        onChange(option)
-                        open = false
-                    },
-                )
-            })),
-            onDismissRequest = { open = false },
-            enableWindowDim = false,
-        )
-    }
+    ReaderOverflowMenu(
+        description = "Chọn chỉ số thống kê",
+        show = open,
+        onShowChange = { open = it },
+        triggerIcon = ReaderIcons.Tune,
+        actions = ListeningMetric.entries.map { option ->
+            ReaderMenuAction(title = option.label, selected = option == metric) {
+                onChange(option)
+            }
+        },
+    )
 }
 
 private enum class ListeningPeriod(val label: String) {

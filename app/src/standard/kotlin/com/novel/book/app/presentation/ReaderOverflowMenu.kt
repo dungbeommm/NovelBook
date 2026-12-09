@@ -31,7 +31,10 @@ internal fun ReaderOverflowMenu(
             entries = listOf(DropdownEntry(actions.map { action ->
                 DropdownItem(
                     text = action.title,
-                    icon = { modifier -> Icon(action.icon, null, modifier) },
+                    icon = if (action.icon != null) {
+                        { modifier -> Icon(action.icon, null, modifier) }
+                    } else null,
+                    selected = action.selected,
                     onClick = {
                         onShowChange(false)
                         action.onClick()

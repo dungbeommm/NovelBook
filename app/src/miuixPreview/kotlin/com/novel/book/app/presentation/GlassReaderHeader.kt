@@ -190,6 +190,7 @@ internal fun GlassReaderOverflowMenu(
                 GlassPopupItem(
                     text = action.title,
                     icon = action.icon,
+                    selected = action.selected,
                     onClick = {
                         onShowChange(false)
                         action.onClick()
