@@ -68,6 +68,7 @@ data class PersistedSettings(
     val driveBackupsJson: String = "[]",
     val backupRetentionCount: Int = 5,
     val lastBackupAt: Long = 0L,
+    val lastDriveSyncAt: Long = 0L,
     val browserSearchEngine: String = "google",
     val browserTextZoom: Int = 100,
     val browserRestoreTabs: Boolean = true,
@@ -130,6 +131,7 @@ class SettingsStore(private val context: Context) {
         val driveBackupsJson = stringPreferencesKey("driveBackupsJson")
         val backupRetentionCount = intPreferencesKey("backupRetentionCount")
         val lastBackupAt = longPreferencesKey("lastBackupAt")
+        val lastDriveSyncAt = longPreferencesKey("lastDriveSyncAt")
         val browserSearchEngine = stringPreferencesKey("browserSearchEngine")
         val browserTextZoom = intPreferencesKey("browserTextZoom")
         val browserRestoreTabs = booleanPreferencesKey("browserRestoreTabs")
@@ -194,6 +196,7 @@ class SettingsStore(private val context: Context) {
             driveBackupsJson = p[Keys.driveBackupsJson] ?: "[]",
             backupRetentionCount = (p[Keys.backupRetentionCount] ?: 5).coerceIn(1, 20),
             lastBackupAt = p[Keys.lastBackupAt] ?: 0L,
+            lastDriveSyncAt = p[Keys.lastDriveSyncAt] ?: 0L,
             browserSearchEngine = p[Keys.browserSearchEngine] ?: "google",
             browserTextZoom = (p[Keys.browserTextZoom] ?: 100).coerceIn(70, 150),
             browserRestoreTabs = p[Keys.browserRestoreTabs] ?: true,
@@ -254,6 +257,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.driveBackupsJson] = encodeDriveBackups(metadataOnlyBackups)
             e[Keys.backupRetentionCount] = s.backupRetentionCount.coerceIn(1, 20)
             e[Keys.lastBackupAt] = s.lastBackupAt
+            e[Keys.lastDriveSyncAt] = s.lastDriveSyncAt
             e[Keys.browserSearchEngine] = s.browserSearchEngine
             e[Keys.browserTextZoom] = s.browserTextZoom.coerceIn(70, 150)
             e[Keys.browserRestoreTabs] = s.browserRestoreTabs

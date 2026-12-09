@@ -216,6 +216,7 @@ data class UiState(
     val driveBackups: List<com.novel.book.app.model.DriveBackupEntry> = emptyList(),
     val backupRetentionCount: Int = 5,
     val lastBackupAt: Long = 0L,
+    val lastDriveSyncAt: Long = 0L,
     val browserSearchEngine: String = "google",
     val browserTextZoom: Int = 100,
     val browserRestoreTabs: Boolean = true,

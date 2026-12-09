@@ -320,6 +320,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 driveBackups = decodeDriveBackups(p.driveBackupsJson),
                 backupRetentionCount = p.backupRetentionCount,
                 lastBackupAt = p.lastBackupAt,
+                lastDriveSyncAt = p.lastDriveSyncAt,
                 browserSearchEngine = p.browserSearchEngine,
                 browserTextZoom = p.browserTextZoom,
                 browserRestoreTabs = p.browserRestoreTabs,

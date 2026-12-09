@@ -120,7 +120,7 @@ internal fun rememberGoogleAccountFlow(
             }
         }
         when (action) {
-            DrivePendingAction.SYNC -> vm.syncDriveBackupWithToken(accessToken, finished)
+            DrivePendingAction.SYNC -> vm.syncDriveBackupWithToken(accessToken, email, finished)
             DrivePendingAction.RESTORE -> vm.restoreDriveBackupWithToken(accessToken, finished)
         }
     }

@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import com.novel.book.app.model.BrowserAccountSession
 import com.novel.book.app.model.DriveBackupEntry
 import com.novel.book.app.model.StorySourceType
@@ -86,9 +85,6 @@ internal fun SettingsAccountPage(
     val context = LocalContext.current
     val profile = ui.googleProfile
     val signedIn = profile.signedIn
-    val hasCloudOAuth = remember(context) {
-        GoogleAuthCoordinator.hasWebClientId(context) || GoogleAuthCoordinator.hasOAuthClientId(context)
-    }
 
     var localBackupsExpanded by remember { mutableStateOf(false) }
     var browserExpanded by remember { mutableStateOf(ui.browserAccounts.isNotEmpty()) }
@@ -192,9 +188,8 @@ internal fun SettingsAccountPage(
                     title = "Đồng bộ Google Drive",
                     summary = when {
                         !signedIn -> "Đăng nhập Google để bật sao lưu đám mây"
-                        !hasCloudOAuth -> "Chưa cấu hình đồng bộ Drive"
-                        ui.lastBackupAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastBackupAt)}"
-                        else -> "Chưa đồng bộ · ${realStories.size} truyện"
+                        ui.lastDriveSyncAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastDriveSyncAt)}"
+                        else -> "Bấm Đồng bộ ngay để sao lưu lên Drive"
                     },
                 )
                 SwitchPreference(

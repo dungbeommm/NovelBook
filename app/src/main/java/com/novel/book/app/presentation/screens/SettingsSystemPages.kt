@@ -309,7 +309,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                     )
                     BasicComponent(
                         title = if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay",
-                        summary = if (ui.lastBackupAt > 0L) "Lần gần nhất · ${formatRelativeTime(ui.lastBackupAt)}" else null,
+                        summary = if (ui.lastDriveSyncAt > 0L) "Lần gần nhất · ${formatRelativeTime(ui.lastDriveSyncAt)}" else null,
                         enabled = ui.googleProfile.signedIn && !googleFlow.isBusy,
                         onClick = googleFlow::syncDriveNow,
                     )

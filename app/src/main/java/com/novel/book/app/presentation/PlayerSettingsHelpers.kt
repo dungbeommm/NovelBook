@@ -124,6 +124,7 @@ fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome)
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
                     backupStatus = "Đã chọn tài khoản Google: ${outcome.email}",
+                    lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
             persist()
@@ -167,6 +168,7 @@ fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): St
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
                     backupStatus = "Đã đăng nhập Google: ${outcome.email}",
+                    lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
             persist()
@@ -187,6 +189,7 @@ private const val AUTO_DRIVE_SYNC_MIN_INTERVAL_MS = 120_000L
 
 fun PlayerViewModel.syncDriveBackupWithToken(
     accessToken: String,
+    accountEmail: String,
     onFinished: (String, Boolean) -> Unit,
 ) {
     if (!driveSyncMutex.tryLock()) {
@@ -207,8 +210,10 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                     val now = System.currentTimeMillis()
                     lastAutoDriveSyncAt.set(now)
                     updateUiState { st ->
+                        if (!st.googleProfile.email.equals(accountEmail, ignoreCase = true)) return@updateUiState st
                         st.copy(
                             lastBackupAt = now,
+                            lastDriveSyncAt = now,
                             backupStatus = "Đã đồng bộ Google Drive (${result.fileName})",
                         )
                     }
@@ -317,9 +322,12 @@ fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
             )
             when (result) {
                 is DriveUploadResult.Success -> {
+                    val syncedAt = System.currentTimeMillis()
                     updateUiState { cur ->
+                        if (!cur.googleProfile.email.equals(st.googleProfile.email, ignoreCase = true)) return@updateUiState cur
                         cur.copy(
-                            lastBackupAt = System.currentTimeMillis(),
+                            lastBackupAt = syncedAt,
+                            lastDriveSyncAt = syncedAt,
                             backupStatus = "Tự động đồng bộ Drive (${result.fileName})",
                         )
                     }
@@ -345,6 +353,7 @@ fun PlayerViewModel.signOutGoogle() {
     updateUiState {
         it.copy(
             googleProfile = GoogleProfile(),
+            lastDriveSyncAt = 0L,
             backupStatus = "Đã đăng xuất tài khoản Google",
         )
     }
