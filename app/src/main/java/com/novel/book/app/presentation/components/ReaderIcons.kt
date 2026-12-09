@@ -12,6 +12,7 @@ import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.Book
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
@@ -96,6 +97,7 @@ internal object ReaderIcons {
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }
     val Backup by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val Book by lazy { MiuixIcons.Symbol.Book.toImageVector() }
+    val ChevronBackward by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }
     val Close1 by lazy { MiuixIcons.Symbol.Close1.toImageVector() }
     val CloudFill by lazy { MiuixIcons.Symbol.CloudFill.toImageVector() }

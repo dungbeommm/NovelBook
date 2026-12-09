@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,9 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,8 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
 import com.novel.book.app.model.placeholderStory
@@ -32,12 +39,13 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
-import java.time.DayOfWeek
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -124,11 +132,6 @@ internal fun SettingsStatsPage(ui: UiState) {
             }
         }
     }
-    val labels = when (period) {
-        ListeningPeriod.DAY -> listOf("00:00", "06:00", "12:00", "18:00", "23:00")
-        ListeningPeriod.WEEK -> listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
-        ListeningPeriod.MONTH -> listOf("1", "8", "15", "22", start.lengthOfMonth().toString())
-    }
     val stories = remember(ui.historyItems, ui.libraryItems) {
         (ui.libraryItems + ui.historyItems).filterNot { it.id == placeholderStory.id }.associateBy { it.id }
     }
@@ -163,16 +166,33 @@ internal fun SettingsStatsPage(ui: UiState) {
         item("chart") {
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { offset-- }) { Icon(ReaderIcons.Back, "Kỳ trước") }
-                        Text(label, style = MiuixTheme.textStyles.body2)
-                        IconButton(onClick = { offset++ }, enabled = offset < 0) {
-                            Icon(ReaderIcons.Forward, "Kỳ sau", tint = if (offset < 0) cs.onSurface else cs.disabledOnSurface)
+                    Row(
+                        modifier = Modifier.border(1.dp, cs.onSurface.copy(alpha = 0.08f), CircleShape),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { offset-- }, modifier = Modifier.size(36.dp)) {
+                            Icon(ReaderIcons.ChevronBackward, "Kỳ trước", Modifier.size(16.dp))
+                        }
+                        Text(
+                            "$label · Số chương",
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MiuixTheme.textStyles.body2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton(onClick = { offset++ }, enabled = offset < 0, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                ReaderIcons.ChevronForward,
+                                "Kỳ sau",
+                                Modifier.size(16.dp),
+                                tint = if (offset < 0) cs.onSurface else cs.disabledOnSurface,
+                            )
                         }
                     }
                     Text(
                         if (records == null) "Đang tải…" else "${current.size} chương",
                         style = MiuixTheme.textStyles.title2,
+                        fontWeight = FontWeight.Bold,
                     )
                     if (records != null) {
                         Text(
@@ -185,7 +205,7 @@ internal fun SettingsStatsPage(ui: UiState) {
                             color = cs.onSurfaceVariantSummary,
                         )
                     }
-                    ChapterListeningChart(counts, labels)
+                    ChapterListeningChart(counts, period, start, dateFormat)
                     Text(
                         "Tính theo lần nghe gần nhất được lưu của mỗi chương.",
                         style = MiuixTheme.textStyles.footnote1,
@@ -204,15 +224,31 @@ internal fun SettingsStatsPage(ui: UiState) {
                         }
                         ranked.take(10).forEach { (story, count) ->
                             BasicComponent(
-                                title = story.title,
-                                summary = story.author.takeIf { it.isNotBlank() },
                                 startAction = {
                                     CoverArt(story, modifier = Modifier.size(width = 40.dp, height = 50.dp), corner = 8.dp)
                                 },
                                 endActions = {
                                     Text("$count chương", color = cs.onSurfaceVariantActions, style = MiuixTheme.textStyles.body2)
                                 },
-                            )
+                            ) {
+                                Text(
+                                    story.title,
+                                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (story.author.isNotBlank()) {
+                                    Text(
+                                        story.author,
+                                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                                        color = cs.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -222,43 +258,92 @@ internal fun SettingsStatsPage(ui: UiState) {
 }
 
 @Composable
-private fun ChapterListeningChart(counts: IntArray, labels: List<String>) {
+private fun ChapterListeningChart(
+    counts: IntArray,
+    period: ListeningPeriod,
+    start: LocalDate,
+    dateFormat: DateTimeFormatter,
+) {
     val cs = MiuixTheme.colorScheme
-    val max = (((counts.maxOrNull() ?: 0) + 1) / 2 * 2).coerceAtLeast(2)
-    val axisColor = cs.onSurface.copy(alpha = 0.14f)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            Canvas(Modifier.fillMaxWidth().height(184.dp)) {
-                val strokeWidth = 0.75.dp.toPx()
-                repeat(3) { line ->
-                    val y = size.height * line / 2f
-                    drawLine(axisColor, Offset(0f, y), Offset(size.width, y), strokeWidth)
-                }
-                val dashed = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
-                labels.indices.forEach { index ->
-                    val x = size.width * index / labels.lastIndex
-                    drawLine(axisColor, Offset(x, 0f), Offset(x, size.height), strokeWidth, pathEffect = dashed)
-                }
-                val slotWidth = size.width / counts.size
-                val barWidth = (slotWidth * 0.62f).coerceAtMost(22.dp.toPx())
-                counts.forEachIndexed { index, count ->
-                    if (count == 0) return@forEachIndexed
-                    val height = size.height * count / max.toFloat()
-                    drawRoundRect(
-                        color = cs.primary,
-                        topLeft = Offset(slotWidth * index + (slotWidth - barWidth) / 2f, size.height - height),
-                        size = Size(barWidth, height),
-                        cornerRadius = CornerRadius(minOf(5.dp.toPx(), barWidth / 2f, height / 2f)),
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                labels.forEach { Text(it, style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary) }
+    val max = maxOf(2, counts.maxOrNull() ?: 0)
+    val activeDays = counts.count { it > 0 }
+    val average = if (period != ListeningPeriod.DAY && activeDays > 1) counts.sum().toFloat() / activeDays else null
+    val axisDivisor = when (period) {
+        ListeningPeriod.DAY -> 6
+        ListeningPeriod.WEEK -> 1
+        ListeningPeriod.MONTH -> 7
+    }
+    val horizontalLabels = when (period) {
+        ListeningPeriod.DAY -> listOf(0f to "00:00", 6f to "06:00", 12f to "12:00", 18f to "18:00", 24f to "23:00")
+        ListeningPeriod.WEEK -> listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").mapIndexed { index, label ->
+            (index + 0.5f) to label
+        }
+        ListeningPeriod.MONTH -> (0 until counts.size step axisDivisor).map { index ->
+            index.toFloat() to start.plusDays(index.toLong()).format(dateFormat)
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val axisStyle = MiuixTheme.textStyles.footnote2
+    val xTicks = horizontalLabels.map { (slot, label) -> slot to measurer.measure(label, axisStyle) }
+    val yTicks = listOf(max, max / 2, 0).map { it to measurer.measure(it.toString(), axisStyle) }
+    val averageLabel = average?.let { measurer.measure("TB", axisStyle.copy(fontWeight = FontWeight.Medium)) }
+    Canvas(Modifier.fillMaxWidth().height(228.dp)) {
+        val gutter = maxOf(yTicks.maxOf { it.second.size.width }, averageLabel?.size?.width ?: 0) + 8.dp.toPx()
+        val right = size.width - gutter
+        val top = yTicks.first().second.size.height / 2f
+        val bottom = size.height - xTicks.maxOf { it.second.size.height } - 6.dp.toPx()
+        if (right <= 0 || bottom <= top) return@Canvas
+        val slotWidth = right / counts.size
+        val barWidth = slotWidth * 0.61f
+        val stroke = 0.5.dp.toPx()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))
+        fun y(value: Float) = bottom - (bottom - top) * (value / max)
+
+        for (boundary in 0..counts.size) {
+            if (boundary % axisDivisor != 0 && boundary != counts.size) continue
+            val x = boundary * slotWidth
+            drawLine(cs.onSurface.copy(alpha = 0.30f), Offset(x, top), Offset(x, size.height), stroke, pathEffect = dash)
+        }
+        val averageY = average?.let(::y)
+        for ((value, label) in yTicks) {
+            val tickY = y(value.toFloat())
+            drawLine(cs.onSurface.copy(alpha = 0.12f), Offset(0f, tickY), Offset(right, tickY), stroke)
+            if (averageY == null || averageLabel == null ||
+                abs(tickY - averageY) >= (label.size.height + averageLabel.size.height) / 2f
+            ) {
+                drawText(label, color = cs.onSurfaceVariantActions, topLeft = Offset(right + 8.dp.toPx(), tickY - label.size.height / 2f))
             }
         }
-        Column(Modifier.height(184.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            listOf(max, max / 2, 0).forEach {
-                Text(it.toString(), style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
+        val bar = Path()
+        counts.forEachIndexed { index, count ->
+            if (count == 0) return@forEachIndexed
+            val center = (index + 0.5f) * slotWidth
+            val barTop = y(count.toFloat())
+            val radius = CornerRadius(minOf(4.dp.toPx(), barWidth / 2f, bottom - barTop))
+            bar.rewind()
+            bar.addRoundRect(
+                RoundRect(
+                    rect = Rect(center - barWidth / 2f, barTop, center + barWidth / 2f, bottom),
+                    topLeft = radius,
+                    topRight = radius,
+                ),
+            )
+            drawPath(bar, cs.primary)
+        }
+        if (averageY != null && averageLabel != null) {
+            drawLine(cs.primary.copy(alpha = 0.7f), Offset(0f, averageY), Offset(right, averageY), 2.dp.toPx())
+            drawText(averageLabel, color = cs.onSurface, topLeft = Offset(right + 8.dp.toPx(), averageY - averageLabel.size.height / 2f))
+        }
+        val labelGap = 3.dp.toPx()
+        var labelEnd = -labelGap
+        for ((slot, label) in xTicks) {
+            if (label.size.width > right) continue
+            val anchor = slot * slotWidth
+            val x = (if (period == ListeningPeriod.WEEK) anchor - label.size.width / 2f else anchor + labelGap)
+                .coerceIn(0f, right - label.size.width)
+            if (x >= labelEnd + labelGap) {
+                drawText(label, color = cs.onSurfaceVariantActions, topLeft = Offset(x, bottom + 6.dp.toPx()))
+                labelEnd = x + label.size.width
             }
         }
     }

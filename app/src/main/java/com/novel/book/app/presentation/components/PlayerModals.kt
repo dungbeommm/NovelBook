@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
@@ -456,7 +458,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
                 value = ui.playerVolume,
                 onValueChange = vm::setPlayerVolume,
                 sliderHeight = if (wide) 20.dp else 24.dp,
-                startAction = { Icon(ReaderIcons.VolumeUp, null) },
+                startAction = { Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp)) },
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -487,6 +489,9 @@ private fun VoiceAdjustment(
     onValueChange: (Float) -> Unit,
 ) {
     val min = 0.5f
+    val sliderHeight = 24.dp
+    // SliderPreference adds this gap above its track even when the title is absent.
+    val sliderTopGap = 8.dp
     val locale = Locale.getDefault()
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
@@ -496,54 +501,86 @@ private fun VoiceAdjustment(
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
     BasicComponent(
         title = title,
-        startAction = { Icon(icon, null) },
+        startAction = { Icon(icon, null, Modifier.size(20.dp)) },
         endActions = {
-            Text(
-                formatter.format(value.toDouble()) + valueSuffix,
-                color = colors.onSurfaceVariantActions,
-                style = MiuixTheme.textStyles.body2,
-            )
-            if (abs(value - 1f) >= 0.01f) {
-                IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(40.dp)) {
-                    Icon(ReaderIcons.Refresh, "Đặt lại $controlName", Modifier.size(18.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    formatter.format(value.toDouble()) + valueSuffix,
+                    color = colors.onSurfaceVariantActions,
+                    style = MiuixTheme.textStyles.body2,
+                )
+                if (abs(value - 1f) >= 0.01f) {
+                    IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(32.dp)) {
+                        Icon(ReaderIcons.Reset, "Đặt lại $controlName", Modifier.size(16.dp))
+                    }
                 }
             }
         },
         bottomAction = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
+                AudioStepButton(
+                    icon = ReaderIcons.Minus,
+                    description = "Giảm $controlName",
+                    diameter = sliderHeight,
                     onClick = { changeStep(value - increment) },
                     enabled = value > min,
-                    modifier = Modifier.size(40.dp),
-                    cornerRadius = 20.dp,
-                    backgroundColor = colors.secondaryContainer,
-                ) {
-                    Icon(ReaderIcons.Minus, "Giảm $controlName", Modifier.size(18.dp), tint = colors.onSecondaryContainer)
-                }
+                )
                 SliderPreference(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(sliderHeight + sliderTopGap)
+                        .offset(y = -(sliderTopGap / 2)),
                     value = value,
                     onValueChange = changeStep,
                     valueRange = min..max,
-                    sliderHeight = 24.dp,
+                    sliderHeight = sliderHeight,
                     insideMargin = PaddingValues(0.dp),
                 )
-                IconButton(
+                AudioStepButton(
+                    icon = ReaderIcons.Add,
+                    description = "Tăng $controlName",
+                    diameter = sliderHeight,
                     onClick = { changeStep(value + increment) },
                     enabled = value < max,
-                    modifier = Modifier.size(40.dp),
-                    cornerRadius = 20.dp,
-                    backgroundColor = colors.secondaryContainer,
-                ) {
-                    Icon(ReaderIcons.Add, "Tăng $controlName", Modifier.size(18.dp), tint = colors.onSecondaryContainer)
-                }
+                )
             }
         },
     )
+}
+
+@Composable
+private fun AudioStepButton(
+    icon: ImageVector,
+    description: String,
+    diameter: Dp,
+    onClick: () -> Unit,
+    enabled: Boolean,
+) {
+    val colors = MiuixTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(diameter).background(colors.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                modifier = Modifier.size(16.dp),
+                tint = if (enabled) colors.onSecondaryContainer else colors.disabledOnSecondaryVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -710,20 +747,6 @@ private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
                 summary = "Phát lại chương hiện tại khi kết thúc",
                 checked = ui.loop,
                 onCheckedChange = { vm.toggleLoop() },
-            )
-        }
-    }
-    Column {
-        SettingsSubHeader("Điều hướng câu đọc")
-        SettingsPreferenceGroup {
-            ArrowPreference(title = "Câu trước", onClick = { vm.skipSentence(-1) })
-            ArrowPreference(title = "Câu sau", onClick = { vm.skipSentence(1) })
-            ArrowPreference(
-                title = "Nghe lại từ đầu chương",
-                onClick = {
-                    vm.closeSheet()
-                    vm.replay()
-                },
             )
         }
     }
