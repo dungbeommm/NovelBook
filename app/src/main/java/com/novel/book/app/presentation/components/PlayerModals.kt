@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.StoryIds
 import com.novel.book.app.model.StorySourceType
+import com.novel.book.app.model.VoiceOption
 import com.novel.book.app.model.chapTitle
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -175,29 +178,53 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
+    val wide = useReaderWideLayout()
+    val playback: @Composable () -> Unit = {
+        ArrowPreference(
+            title = "Cách phát",
+            summary = "Chuyển chương, lặp và nghe lại",
+            startAction = { Icon(ReaderIcons.Refresh, null, Modifier.padding(end = 12.dp)) },
+            onClick = { vm.openSheet("playback") },
+        )
+    }
+    val display: @Composable () -> Unit = {
+        ArrowPreference(
+            title = "Hiển thị truyện",
+            summary = "Bìa, phông chữ và cuộn lời",
+            startAction = { Icon(ReaderIcons.Notes, null, Modifier.padding(end = 12.dp)) },
+            onClick = { vm.openSheet("reading") },
+        )
+    }
+    val offline: @Composable () -> Unit = {
+        ArrowPreference(
+            title = "Truyện và ngoại tuyến",
+            summary = "Lưu truyện, tải chương và liên kết",
+            startAction = { Icon(ReaderIcons.Book, null, Modifier.padding(end = 12.dp)) },
+            onClick = { vm.openSheet("story_actions") },
+        )
+    }
     PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            ArrowPreference(
-                title = "Cách phát",
-                summary = "Chuyển chương, lặp và nghe lại",
-                startAction = { Icon(ReaderIcons.Refresh, null, Modifier.padding(end = 12.dp)) },
-                onClick = { vm.openSheet("playback") },
-            )
-            ReaderDivider()
-            ArrowPreference(
-                title = "Hiển thị truyện",
-                summary = "Bìa, phông chữ và cuộn lời",
-                startAction = { Icon(ReaderIcons.Notes, null, Modifier.padding(end = 12.dp)) },
-                onClick = { vm.openSheet("reading") },
-            )
-            if (ui.activeStory != null) {
-                ReaderDivider()
-                ArrowPreference(
-                    title = "Truyện và ngoại tuyến",
-                    summary = "Lưu truyện, tải chương và liên kết",
-                    startAction = { Icon(ReaderIcons.Book, null, Modifier.padding(end = 12.dp)) },
-                    onClick = { vm.openSheet("story_actions") },
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (wide && maxWidth >= 500.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Card(Modifier.weight(1f), insideMargin = PaddingValues(0.dp)) { playback() }
+                        Card(Modifier.weight(1f), insideMargin = PaddingValues(0.dp)) { display() }
+                    }
+                    if (ui.activeStory != null) {
+                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) { offline() }
+                    }
+                }
+            } else {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    playback()
+                    ReaderDivider()
+                    display()
+                    if (ui.activeStory != null) {
+                        ReaderDivider()
+                        offline()
+                    }
+                }
             }
         }
     }
@@ -615,58 +642,92 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
         mutableIntStateOf(currentGroupIndex.coerceAtLeast(0))
     }
 
-    PlayerSheetColumn {
-        if (groups.isEmpty()) {
+    if (groups.isEmpty()) {
+        PlayerSheetColumn {
             Text(
                 "Chưa có giọng đọc. Bạn có thể bật giọng trong Quản lý giọng AI.",
                 style = MiuixTheme.textStyles.body1,
                 color = cs.onSurfaceVariantSummary,
                 modifier = Modifier.padding(12.dp),
             )
-        } else {
-            val group = groups[selectedGroupIndex.coerceIn(groups.indices)]
-            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                ReaderDropdownPreference(
-                    title = "Nguồn giọng",
-                    summary = group.name,
-                    items = groups.map { "${it.name} (${it.voices.size})" },
-                    selectedIndex = selectedGroupIndex,
-                    showValue = false,
-                    onSelectedIndexChange = { selectedGroupIndex = it },
-                )
-                ReaderDivider()
-                SwitchPreference(
-                    title = "Nhớ giọng theo truyện",
-                    checked = ui.voiceProfileEnabled,
-                    onCheckedChange = { vm.toggleVoiceProfile() },
-                )
-            }
-            SmallTitle("${group.voices.size} giọng đọc", insideMargin = PaddingValues(horizontal = 12.dp))
-            group.voices.forEach { voice ->
-                val selected = voice.id == ui.selectedVoice
-                val cardColors = if (selected) CardDefaults.defaultColors(
-                    color = cs.primaryContainer,
-                    contentColor = cs.onPrimaryContainer,
-                ) else CardDefaults.defaultColors()
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(0.dp),
-                    colors = cardColors,
-                ) {
-                    BasicComponent(
-                        title = voice.label,
-                        summary = voice.sub.takeIf { it.isNotBlank() },
-                        startAction = {
-                            Box(Modifier.padding(end = 12.dp)) {
-                                SpeakerAvatar(name = voice.label, gender = voice.gender, size = 36.dp)
+        }
+        return
+    }
+    val wide = useReaderWideLayout()
+    val group = groups[selectedGroupIndex.coerceIn(groups.indices)]
+    val controls: @Composable () -> Unit = {
+        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+            ReaderDropdownPreference(
+                title = "Nguồn giọng",
+                summary = group.name,
+                items = groups.map { "${it.name} (${it.voices.size})" },
+                selectedIndex = selectedGroupIndex,
+                showValue = false,
+                onSelectedIndexChange = { selectedGroupIndex = it },
+            )
+            ReaderDivider()
+            SwitchPreference(
+                title = "Nhớ giọng theo truyện",
+                checked = ui.voiceProfileEnabled,
+                onCheckedChange = { vm.toggleVoiceProfile() },
+            )
+        }
+    }
+    val voiceRow: @Composable (VoiceOption) -> Unit = { voice ->
+        val selected = voice.id == ui.selectedVoice
+        val cardColors = if (selected) CardDefaults.defaultColors(
+            color = cs.primaryContainer,
+            contentColor = cs.onPrimaryContainer,
+        ) else CardDefaults.defaultColors()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(0.dp),
+            colors = cardColors,
+        ) {
+            BasicComponent(
+                title = voice.label,
+                summary = voice.sub.takeIf { it.isNotBlank() },
+                startAction = {
+                    Box(Modifier.padding(end = 12.dp)) {
+                        SpeakerAvatar(name = voice.label, gender = voice.gender, size = if (wide) 32.dp else 36.dp)
+                    }
+                },
+                endActions = {
+                    if (selected) Icon(ReaderIcons.Ok, "Đang dùng", tint = cs.primary)
+                },
+                onClick = { vm.setVoice(voice.id) },
+            )
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (wide && maxWidth >= 500.dp) {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(0.38f).verticalScroll(rememberScrollState())) { controls() }
+                Column(Modifier.weight(0.62f)) {
+                    SmallTitle("${group.voices.size} giọng đọc", insideMargin = PaddingValues(horizontal = 8.dp))
+                    key(group.name) {
+                        val currentVoiceIndex = group.voices.indexOfFirst { it.id == ui.selectedVoice }
+                        LazyColumn(
+                            state = rememberLazyListState(initialFirstVisibleItemIndex = currentVoiceIndex.coerceAtLeast(0)),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp),
+                        ) {
+                            itemsIndexed(group.voices, key = { index, voice -> "${voice.id}:$index" }) { _, voice ->
+                                voiceRow(voice)
                             }
-                        },
-                        endActions = {
-                            if (selected) Icon(ReaderIcons.Ok, "Đang dùng", tint = cs.primary)
-                        },
-                        onClick = { vm.setVoice(voice.id) },
-                    )
+                        }
+                    }
                 }
+            }
+        } else {
+            PlayerSheetColumn {
+                controls()
+                SmallTitle("${group.voices.size} giọng đọc", insideMargin = PaddingValues(horizontal = 12.dp))
+                group.voices.forEach { voiceRow(it) }
             }
         }
     }

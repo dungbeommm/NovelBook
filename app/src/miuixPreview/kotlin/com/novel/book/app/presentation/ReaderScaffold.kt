@@ -1,36 +1,18 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -53,7 +35,6 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -151,15 +132,10 @@ internal fun ReaderScaffold(
             }
         }
         if (wide) {
-            val pagerIndicator by remember(rail) {
-                derivedStateOf { !rail.expanded && rail.progress <= 0.001f }
-            }
             GlassNavigationRail(
                 items = landscapeNavigationItems,
                 secondaryItems = landscapeShortcuts,
                 selectedIndex = if (searchOpen) glassNavigationItems.size else pager.currentPage,
-                indicatorColor = if (pagerIndicator) Color.Transparent else GlassNavigationBarDefaults.indicatorColor(),
-                indicatorPressedColor = if (pagerIndicator) Color.Transparent else GlassNavigationBarDefaults.indicatorPressedColor(),
                 onSelect = { index ->
                     when (index) {
                         glassNavigationItems.size -> toggleSearch()
@@ -169,58 +145,11 @@ internal fun ReaderScaffold(
                 },
                 backdrop = navigationBackdrop,
                 state = rail,
-                selectedColor = colors.primary,
                 expandContentDescription = "Mở rộng thanh điều hướng",
                 collapseContentDescription = "Thu gọn thanh điều hướng",
             )
-            if (pagerIndicator) {
-                CollapsedRailPagerIndicator(Modifier.matchParentSize(), rail, pager, searchOpen)
-            }
         }
     }
-}
-
-@Composable
-private fun CollapsedRailPagerIndicator(
-    modifier: Modifier,
-    rail: GlassNavigationRailState,
-    pager: PagerState,
-    searchOpen: Boolean,
-) {
-    val defaults = GlassNavigationBarDefaults
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val labelStyle = MiuixTheme.textStyles.body1
-    val indicatorColor = defaults.indicatorColor()
-    // The Miuix capsule sizes its slots by the label width and reserves a leading toggle.
-    val slotWeights = remember(measurer, density, labelStyle) {
-        landscapeNavigationItems.map { item ->
-            measurer.measure(item.label.orEmpty(), labelStyle).size.width.toFloat() +
-                with(density) { (24.dp + defaults.IndicatorOverhang * 2).toPx() }
-        }
-    }
-    val slotStarts = remember(slotWeights) { slotWeights.runningFold(0f) { start, width -> start + width } }
-    val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
-    Box(modifier.windowInsetsPadding(insets).drawBehind {
-        val start = (defaults.ContentPaddingHorizontal + GlassTopAppBarDefaults.ButtonSize).toPx()
-        val available = rail.collapsedWidth.toPx() - start - 3.dp.toPx()
-        if (available <= 0f) return@drawBehind
-        val position = if (searchOpen) slotWeights.lastIndex.toFloat()
-            else (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, readerTabs.lastIndex.toFloat())
-        val first = position.toInt()
-        val next = (first + 1).coerceAtMost(slotWeights.lastIndex)
-        val fraction = position - first
-        val scale = available / slotStarts.last()
-        val overhang = defaults.IndicatorOverhang.toPx()
-        val logicalLeft = rail.collapsedStart.toPx() + start - overhang +
-            (slotStarts[first] + slotWeights[first] * fraction) * scale
-        val width = (slotWeights[first] + (slotWeights[next] - slotWeights[first]) * fraction) * scale + 2 * overhang
-        val left = if (layoutDirection == LayoutDirection.Ltr) logicalLeft else size.width - logicalLeft - width
-        val verticalInset = defaults.IndicatorPaddingVertical.toPx()
-        val top = GlassNavigationRailDefaults.CollapsedTop.toPx() + verticalInset
-        val height = GlassNavigationRailDefaults.CollapsedHeight.toPx() - 2 * verticalInset
-        drawRoundRect(indicatorColor, Offset(left, top), Size(width, height), CornerRadius(height / 2))
-    })
 }
 
 private class ReaderRailPadding(
@@ -252,54 +181,30 @@ private fun ReaderGlassBottomNavigation(
 ) {
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
-    val indicator = defaults.indicatorColor()
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(defaults.ActionSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassNavigationBar(
-            items = glassNavigationItems,
-            selectedIndex = pager.currentPage,
-            onSelect = { vm.setTab(readerTabs[it]) },
-            backdrop = backdrop,
-            material = material,
-            selectedColor = if (searchOpen) colors.onBackground else colors.primary,
-            indicatorColor = Color.Transparent,
-            indicatorPressedColor = Color.Transparent,
-            defaultWindowInsetsPadding = false,
-            modifier = Modifier.weight(1f)
-                .drawWithContent {
-                    drawContent()
-                    if (!searchOpen) {
-                        // Read the same frame position as the page, without another animation.
-                        val position = pager.currentPage + pager.currentPageOffsetFraction
-                        val inset = defaults.ContentPaddingHorizontal.toPx()
-                        val overhang = defaults.IndicatorOverhang.toPx()
-                        val verticalInset = defaults.IndicatorPaddingVertical.toPx()
-                        val slot = (size.width - 2 * inset) / glassNavigationItems.size
-                        if (slot > 0 && size.height > 2 * verticalInset) {
-                            val start = inset - overhang + slot * position.coerceIn(0f, glassNavigationItems.lastIndex.toFloat())
-                            val width = slot + 2 * overhang
-                            val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - width
-                            val height = size.height - 2 * verticalInset
-                            drawRoundRect(indicator, Offset(left, verticalInset), Size(width, height), CornerRadius(height / 2))
-                        }
-                    }
-                },
-        )
-        GlassIconButton(
-            onClick = toggleSearch,
-            size = defaults.Height,
-            backdrop = backdrop,
-            fill = colors.surfaceContainer,
-            material = material,
-        ) {
-            Icon(
-                if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
-                contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                tint = colors.onSurface,
-            )
-        }
-    }
+    GlassNavigationBar(
+        items = glassNavigationItems,
+        selectedIndex = pager.currentPage,
+        onSelect = { vm.setTab(readerTabs[it]) },
+        backdrop = backdrop,
+        material = material,
+        indicatorColor = if (searchOpen) Color.Transparent else defaults.indicatorColor(),
+        indicatorPressedColor = if (searchOpen) Color.Transparent else defaults.indicatorPressedColor(),
+        defaultWindowInsetsPadding = false,
+        modifier = Modifier.fillMaxWidth(),
+        trailingAction = {
+            GlassIconButton(
+                onClick = toggleSearch,
+                size = defaults.Height,
+                backdrop = backdrop,
+                fill = colors.surfaceContainer,
+                material = material,
+            ) {
+                Icon(
+                    if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
+                    contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+                    tint = colors.onSurface,
+                )
+            }
+        },
+    )
 }
