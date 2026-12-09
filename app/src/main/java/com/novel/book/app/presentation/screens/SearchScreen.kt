@@ -381,8 +381,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                     }
                 } else {
                     Column {
-                        val actionInset = if (showExplore) SearchActionSize + SearchActionEndInset else 0.dp
-                        source(Modifier.fillMaxWidth().padding(end = actionInset))
+                        source(Modifier.fillMaxWidth())
                         if (showExplore) category(Modifier.fillMaxWidth())
                     }
                 }
