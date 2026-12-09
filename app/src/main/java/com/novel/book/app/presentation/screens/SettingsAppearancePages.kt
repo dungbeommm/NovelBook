@@ -243,11 +243,13 @@ internal fun SettingsAppearancePage(
                 SettingsSubHeader("Giao diện & tương tác")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     if (supportsMiuixGlass()) {
-                        SwitchPreference(
-                            title = "Giao diện Glass",
-                            summary = "Tắt để dùng Miuix thường",
-                            checked = appearance.glass,
-                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(glass = value) } },
+                        ReaderDropdownPreference(
+                            title = "Kiểu giao diện",
+                            items = listOf("Miuix thường", "Miuix Glass"),
+                            selectedIndex = if (appearance.glass) 1 else 0,
+                            onSelectedIndexChange = { index ->
+                                vm.updateMiuixAppearance { it.copy(glass = index == 1) }
+                            },
                         )
                     }
                     SwitchPreference(

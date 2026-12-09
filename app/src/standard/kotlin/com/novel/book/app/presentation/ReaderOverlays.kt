@@ -1,9 +1,8 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -13,6 +12,7 @@ import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -124,10 +124,10 @@ internal fun ReaderAnchoredPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
     maxHeight: Dp,
-    minWidth: Dp = 200.dp,
+    minWidth: Dp = ListPopupDefaults.MinWidth,
     sampleBackdrop: Boolean = true,
     anchor: @Composable () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     if (useMiuixGlass()) {
         GlassReaderAnchoredPopup(show, onDismissRequest, maxHeight, minWidth, sampleBackdrop, anchor, content)
@@ -135,15 +135,29 @@ internal fun ReaderAnchoredPopup(
     }
     Box {
         anchor()
-        WindowListPopup(
-            show = show,
-            onDismissRequest = onDismissRequest,
-            alignment = PopupPositionProvider.Align.End,
-            enableWindowDim = false,
-            maxHeight = maxHeight,
-            minWidth = minWidth,
-        ) {
-            ListPopupColumn { Column(content = content) }
+        StandardReaderListPopup(show, onDismissRequest, maxHeight, minWidth, content)
+    }
+}
+
+@Composable
+internal fun StandardReaderListPopup(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    maxHeight: Dp,
+    minWidth: Dp = ListPopupDefaults.MinWidth,
+    content: @Composable () -> Unit,
+) {
+    WindowListPopup(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        alignment = PopupPositionProvider.Align.End,
+        enableWindowDim = false,
+        maxHeight = maxHeight,
+        minWidth = minWidth,
+    ) {
+        // WindowListPopup measures its surface separately from the list inside it.
+        Box(Modifier.widthIn(min = minWidth), propagateMinConstraints = true) {
+            ListPopupColumn(content = content)
         }
     }
 }

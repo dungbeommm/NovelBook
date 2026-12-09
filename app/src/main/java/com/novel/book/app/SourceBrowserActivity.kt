@@ -46,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,7 +73,6 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
-import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.theme.ReaderTheme
@@ -98,7 +96,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -473,16 +471,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 onDismiss()
                 shareUrl()
             }
-            BasicComponent(
+            SwitchPreference(
                 title = "Trang web cho máy tính",
-                onClick = { onDesktopMode(!desktopMode) },
+                checked = desktopMode,
+                onCheckedChange = onDesktopMode,
                 startAction = { Icon(ReaderIcons.Computer, null) },
-                endActions = {
-                    Switch(
-                        checked = desktopMode,
-                        onCheckedChange = onDesktopMode,
-                    )
-                },
             )
             BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
                 onDismiss()
@@ -696,14 +689,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     ) {
         val cs = MiuixTheme.colorScheme
         val haptics = rememberHaptics()
-        Box(
-            modifier = Modifier.size(size.dp)
-                .clip(CircleShape)
-                .noGrayClick(enabled = enabled) {
-                    haptics.tap()
-                    action()
-                },
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = {
+                haptics.tap()
+                action()
+            },
+            enabled = enabled,
+            minWidth = size.dp,
+            minHeight = size.dp,
+            cornerRadius = size.dp / 2,
         ) {
             BrowserIcon(
                 icon,

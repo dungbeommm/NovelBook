@@ -42,10 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +64,6 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
-import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -83,6 +78,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
@@ -355,21 +351,16 @@ private fun BookCard(
             minWidth = 216.dp,
             sampleBackdrop = false,
             anchor = {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (wide) cs.surfaceContainerHigh else Color.Black.copy(alpha = 0.42f))
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Tuỳ chọn truyện"
-                        }
-                        .noGrayClick(onClick = { menuExpanded = true }),
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    minWidth = 32.dp,
+                    minHeight = 32.dp,
+                    cornerRadius = 16.dp,
+                    backgroundColor = if (wide) cs.surfaceContainerHigh else Color.Black.copy(alpha = 0.42f),
                 ) {
                     Icon(
                         ReaderIcons.More,
-                        contentDescription = null,
+                        contentDescription = "Tuỳ chọn truyện",
                         tint = if (wide) cs.onSurface else Color.White,
                         modifier = Modifier.size(16.dp),
                     )

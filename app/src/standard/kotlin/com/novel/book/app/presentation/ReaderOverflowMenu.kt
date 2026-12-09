@@ -9,9 +9,6 @@ import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 internal fun ReaderOverflowMenu(
@@ -27,24 +24,20 @@ internal fun ReaderOverflowMenu(
     }
     Box {
         IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
-        WindowListPopup(
+        StandardReaderListPopup(
             show = show,
             onDismissRequest = { onShowChange(false) },
-            alignment = PopupPositionProvider.Align.End,
-            enableWindowDim = false,
             maxHeight = 240.dp,
         ) {
-            ListPopupColumn {
-                actions.forEach { action ->
-                    BasicComponent(
-                        title = action.title,
-                        startAction = { Icon(action.icon, null) },
-                        onClick = {
-                            onShowChange(false)
-                            action.onClick()
-                        },
-                    )
-                }
+            actions.forEach { action ->
+                BasicComponent(
+                    title = action.title,
+                    startAction = { Icon(action.icon, null) },
+                    onClick = {
+                        onShowChange(false)
+                        action.onClick()
+                    },
+                )
             }
         }
     }

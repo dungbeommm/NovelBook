@@ -2,7 +2,6 @@ package com.novel.book.app.presentation
 
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -160,7 +159,7 @@ internal fun GlassReaderAnchoredPopup(
     minWidth: Dp = 200.dp,
     sampleBackdrop: Boolean = true,
     anchor: @Composable () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
     val rootBackdrop = LocalOverlayBackdrop.current
@@ -183,7 +182,7 @@ internal fun GlassReaderAnchoredPopup(
             anchorBounds = bounds,
             backdrop = backdrop,
             sizing = GlassPopupSizing(minWidth = minWidth, maxWidth = maxOf(minWidth, 288.dp), maxHeight = maxHeight),
-            content = content,
+            content = { content() },
         )
     }
     DisposableEffect(menus, position) {
