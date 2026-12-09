@@ -43,6 +43,9 @@ jobs:
 
       - name: Build unified Miuix APK
         if: ${{ github.ref == 'refs/heads/ui/miuix' }}
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_DEBUG_OAUTH_CLIENT_ID }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --stacktrace

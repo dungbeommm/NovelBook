@@ -464,7 +464,9 @@ internal fun SettingsScreen(
                     SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
                         navigateTo(SettingsRoute.VOICE_MODELS)
                     })
-                    SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
+                    SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui, onManageAccount = {
+                        navigateTo(SettingsRoute.ACCOUNT)
+                    })
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
                     SettingsRoute.ABOUT -> SettingsAboutPage(checkNotNull(aboutListState))
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()

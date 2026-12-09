@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
@@ -58,7 +57,6 @@ import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.components.GoogleSignInButton
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.noGrayClick
@@ -79,7 +77,6 @@ import com.novel.book.app.presentation.setBrowserRestoreTabs
 import com.novel.book.app.presentation.setBrowserSearchEngine
 import com.novel.book.app.presentation.setBrowserTextZoom
 import com.novel.book.app.presentation.setDriveAutoSync
-import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.toggleBrowserAdFilter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -100,9 +97,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
 
@@ -120,7 +119,6 @@ internal fun SettingsStoragePage(
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
     val storage = ui.storageStats
     var message by remember { mutableStateOf<String?>(null) }
-    val googleFlow = rememberGoogleAccountFlow(vm, ui) { message = it }
 
     SettingsStatusToastEffect(message = message, onShown = { message = null })
     LazyColumn(
@@ -195,21 +193,7 @@ internal fun SettingsStoragePage(
                 }
             }
         }
-        item("storage_drive") {
-            val profile = ui.googleProfile
-            SettingsPreferenceGroup {
-                ArrowPreference(
-                    title = if (profile.signedIn) "Tài khoản Google và sao lưu" else "Đăng nhập Google",
-                    summary = buildString {
-                        if (profile.signedIn && profile.email.isNotBlank()) append("${profile.email} · ")
-                        append("${ui.driveBackups.size} bản sao lưu cục bộ · ${formatByteSize(storage.driveUsedBytes)}")
-                    },
-                    onClick = {
-                        if (profile.signedIn) googleFlow.openAccountSheet() else googleFlow.pickAccount()
-                    },
-                )
-            }
-        }
+
     }
 }
 
@@ -229,7 +213,7 @@ private fun StorageUsagePreference(title: String, summary: String, bytes: Long) 
 // =============================================================================
 
 @Composable
-internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
+internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccount: () -> Unit) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
 
@@ -305,267 +289,80 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
 
-        // Section 1: Đồng bộ tự động
-        item("backup_auto") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Đồng bộ tự động")
-                SettingsToggleTile(
-                    title = "Đồng bộ giữa các thiết bị",
-                    subtitle = "Tiến độ đọc, kệ, dấu trang và từ điển giống nhau trên mọi máy dùng tài khoản",
-                    checked = ui.driveAutoSync,
-                    onCheckedChange = { vm.setDriveAutoSync(it) },
-                    shape = RoundedCornerShape(24.dp),
-                )
-            }
-        }
-
-        // Section 2: Đồng bộ bằng file
-        item("backup_file") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Đồng bộ bằng file")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
-                        .padding(SettingsCardPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Sao lưu toàn bộ dữ liệu của bạn (kệ truyện, lịch sử, tiến độ, cài đặt) vào tệp JSON và khôi phục trên thiết bị bất kỳ.",
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = { exportDialogOpen = true },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Icon(ReaderIcons.Import, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Xuất dữ liệu", style = MiuixTheme.textStyles.body2)
-                        }
-                        Button(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Nhập dữ liệu", style = MiuixTheme.textStyles.body2)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Section 3: Google Account & Local Snapshots
         item("backup_drive") {
-            val signedIn = ui.googleProfile.signedIn
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SettingsSubHeader("Tài khoản Google & Sao lưu nhanh")
-
-                // Google account card
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
-                        .padding(SettingsCardPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .noGrayClick {
-                                if (signedIn) googleFlow.openAccountSheet() else googleFlow.pickAccount()
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(ReaderIcons.CloudFill, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Tài khoản Google trên máy", style = MiuixTheme.textStyles.title3)
-                            Text(
-                                text = if (signedIn) {
-                                    "Đã chọn · ${ui.googleProfile.email}"
-                                } else {
-                                    "Chưa chọn tài khoản Google"
-                                },
-                                style = MiuixTheme.textStyles.body2,
-                                color = if (signedIn) cs.primary else cs.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            Column {
+                SettingsSubHeader("Google Drive")
+                SettingsPreferenceGroup {
+                    if (ui.googleProfile.signedIn) {
+                        BasicComponent(
+                            title = "Tài khoản Google",
+                            summary = ui.googleProfile.email,
+                        )
+                    } else {
+                        ArrowPreference(title = "Đăng nhập Google", onClick = onManageAccount)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { googleFlow.pickAccount() },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (signedIn) "Đổi tài khoản" else "Tiếp tục với Google",
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                        }
-                        if (signedIn) {
-                            Button(
-                                onClick = {
-                                    backupScope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
-                                    vm.signOutGoogle()
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    color = cs.errorContainer,
-                                    contentColor = cs.onErrorContainer,
-                                ),
-                                modifier = Modifier.heightIn(min = 44.dp),
-                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            ) {
-                                Text("Đăng xuất", style = MiuixTheme.textStyles.body2)
-                            }
-                        }
-                    }
+                    SwitchPreference(
+                        title = "Tự động sao lưu",
+                        summary = "Sao lưu lên Drive sau khi đăng nhập và khi dữ liệu thay đổi.",
+                        checked = ui.driveAutoSync,
+                        onCheckedChange = vm::setDriveAutoSync,
+                    )
+                    BasicComponent(
+                        title = if (googleFlow.isBusy) "Đang xử lý…" else "Đồng bộ ngay",
+                        summary = if (ui.lastBackupAt > 0L) "Lần gần nhất · ${formatRelativeTime(ui.lastBackupAt)}" else null,
+                        enabled = ui.googleProfile.signedIn && !googleFlow.isBusy,
+                        onClick = googleFlow::syncDriveNow,
+                    )
+                    BasicComponent(
+                        title = "Khôi phục từ Drive",
+                        enabled = ui.googleProfile.signedIn && !googleFlow.isBusy,
+                        onClick = googleFlow::requestRestoreConfirmation,
+                    )
                 }
+            }
+        }
 
-                // Local backup actions & retention pills (3, 5, 10, 20)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainer)
-                        .padding(SettingsCardPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            "Sao lưu cục bộ gần nhất",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                        Text(
-                            text = formatRelativeTime(ui.lastBackupAt),
-                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                        )
-                    }
-                    Text(
-                        text = if (signedIn) {
-                            "Đồng bộ trực tiếp lên Google Drive (appDataFolder) hoặc tạo bản chụp JSON cục bộ trên thiết bị."
-                        } else {
-                            "Đăng nhập Google để đồng bộ trực tiếp lên Drive, hoặc dùng \"Xuất dữ liệu\" để lưu file thủ công."
+        item("backup_file") {
+            Column {
+                SettingsSubHeader("Tệp JSON")
+                SettingsPreferenceGroup {
+                    ArrowPreference(title = "Xuất dữ liệu", onClick = { exportDialogOpen = true })
+                    ArrowPreference(
+                        title = "Nhập dữ liệu",
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    )
+                }
+            }
+        }
+
+        item("backup_local") {
+            val retentionOptions = listOf(3, 5, 10, 20)
+            Column {
+                SettingsSubHeader("Sao lưu trên thiết bị")
+                SettingsPreferenceGroup {
+                    BasicComponent(
+                        title = "Tạo bản sao lưu",
+                        onClick = {
+                            localMsg = vm.saveLocalBackup(
+                                includeLibrary = includeLibrary,
+                                includeHistory = includeHistory,
+                                includeProgress = includeProgress,
+                                includeSettings = includeSettings,
+                            )
                         },
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
                     )
-                    if (signedIn) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { googleFlow.syncDriveNow() },
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Đồng bộ Drive", style = MiuixTheme.textStyles.body2)
-                            }
-                            Button(
-                                onClick = { googleFlow.restoreFromDrive() },
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            ) {
-                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Khôi phục Drive", style = MiuixTheme.textStyles.body2)
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                localMsg = vm.saveLocalBackup(
-                                    includeLibrary = includeLibrary,
-                                    includeHistory = includeHistory,
-                                    includeProgress = includeProgress,
-                                    includeSettings = includeSettings,
-                                )
-                            },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Lưu bản chụp", style = MiuixTheme.textStyles.body2)
-                        }
-                        Button(
-                            onClick = { restoreSheetOpen = true },
-                            enabled = ui.driveBackups.isNotEmpty(),
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Khôi phục (${ui.driveBackups.size})", style = MiuixTheme.textStyles.body2)
-                        }
-                    }
-                    Text(
-                        "Số bản sao lưu giữ lại",
-                        style = MiuixTheme.textStyles.title4.copy(fontSize = 14.sp),
+                    ArrowPreference(
+                        title = "Bản sao lưu đã lưu",
+                        summary = "${ui.driveBackups.size} bản",
+                        enabled = ui.driveBackups.isNotEmpty(),
+                        onClick = { restoreSheetOpen = true },
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(3, 5, 10, 20).forEach { count ->
-                            val active = ui.backupRetentionCount == count
-                            Surface(
-                                onClick = { vm.setBackupRetention(count) },
-                                modifier = Modifier.weight(1f).height(38.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (active) cs.primaryContainer else cs.surface,
-                                border = BorderStroke(1.dp, if (active) cs.primary else cs.dividerLine),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "$count bản",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariantSummary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ReaderDropdownPreference(
+                        title = "Số bản giữ lại",
+                        items = retentionOptions.map { "$it bản" },
+                        selectedIndex = retentionOptions.indexOf(ui.backupRetentionCount),
+                        onSelectedIndexChange = { vm.setBackupRetention(retentionOptions[it]) },
+                    )
                 }
             }
         }
@@ -636,37 +433,21 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState) {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ui.driveBackups.forEach { entry ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(cs.surfaceVariant)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.name, style = MiuixTheme.textStyles.title4, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = cs.onSurfaceVariantSummary,
-                                    )
-                                }
-                                Button(
+                        SettingsPreferenceGroup {
+                            ui.driveBackups.forEach { entry ->
+                                ArrowPreference(
+                                    title = entry.name,
+                                    summary = "${formatByteSize(entry.sizeBytes)} · ${formatRelativeTime(entry.updatedAt)}",
                                     onClick = {
                                         restoreSheetOpen = false
-                                        vm.restoreLocalBackup(entry.id)
-                                        localMsg = "Đã khôi phục từ \"${entry.name}\""
+                                        vm.restoreLocalBackup(entry.id) { localMsg = it }
                                     },
-                                    colors = ButtonDefaults.buttonColorsPrimary(),
-                                ) { Text("Khôi phục") }
-                                IconButton(
-                                    onClick = { vm.deleteLocalBackup(entry.id) },
-                                ) {
-                                    Icon(ReaderIcons.Delete, "Xoá", tint = cs.error)
-                                }
+                                    endActions = {
+                                        IconButton(onClick = { vm.deleteLocalBackup(entry.id) }) {
+                                            Icon(ReaderIcons.Delete, "Xoá", tint = cs.onSurfaceVariantActions)
+                                        }
+                                    },
+                                )
                             }
                         }
                     }

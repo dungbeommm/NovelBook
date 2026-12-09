@@ -1,7 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +70,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -118,13 +115,12 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val nextPage = if (isBrowsing) explore.nextPage else ui.webSearchNextPage
     val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
 
-    val collapsedSearch: @Composable (Modifier) -> Unit = { morph ->
+    val collapsedSearch: @Composable () -> Unit = {
         ReaderGlassHeaderButton(
             onClick = {
                 focusSearchField = true
                 searchFieldExpanded = true
             },
-            modifier = morph,
             enabled = !searchFieldExpanded,
         ) {
             Icon(ReaderIcons.Search, "Mở ô tìm kiếm")
@@ -141,170 +137,168 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.prepareWebSearchSources() }
 
     ReaderPageBackdrop { backdropModifier ->
-        SharedTransitionLayout(Modifier.fillMaxSize()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize()
-                    .collapseHeaderOnScroll(
-                        scrollBehavior = scrollBehavior,
-                        controlExpanded = searchFieldExpanded,
-                        smooth = smooth,
-                        onCollapse = {
-                            if (searchFieldExpanded) {
-                                searchFieldExpanded = false
-                                focusSearchField = false
-                                focusManager.clearFocus()
-                                keyboard?.hide()
+        Scaffold(
+            modifier = Modifier.fillMaxSize()
+                .collapseHeaderOnScroll(
+                    scrollBehavior = scrollBehavior,
+                    controlExpanded = searchFieldExpanded,
+                    smooth = smooth,
+                    onCollapse = {
+                        if (searchFieldExpanded) {
+                            searchFieldExpanded = false
+                            focusSearchField = false
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                        }
+                    },
+                    onExpand = { searchFieldExpanded = true },
+                ),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Tìm kiếm",
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ReaderGlassHeaderButton(onClick = onBack) {
+                                Icon(ReaderIcons.Back, "Quay lại")
                             }
-                        },
-                        onExpand = { searchFieldExpanded = true },
-                    ),
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    ReaderTopAppBar(
-                        title = "Tìm kiếm",
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                ReaderGlassHeaderButton(onClick = onBack) {
-                                    Icon(ReaderIcons.Back, "Quay lại")
-                                }
-                                if (wide) {
-                                    ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
-                                }
-                            }
-                        },
-                        actions = {
-                            if (!wide) {
+                            if (wide) {
                                 ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                             }
-                            ReaderGlassHeaderButton(onClick = openBrowser) {
-                                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
-                            }
-                            ReaderGlassHeaderButton(onClick = openExtensions) {
-                                Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
-                            }
-                        },
-                        bottomContent = {
-                            ReaderHeaderMorphSlot(searchFieldExpanded, expandedSlot = true, smooth = smooth) { morph ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ReaderSearchField(
-                                        query = query,
-                                        onQueryChange = vm::setSearchQuery,
-                                        onSearch = ::submitSearch,
-                                        label = "Tên truyện, tác giả hoặc liên kết",
-                                        modifier = Modifier.weight(1f).then(morph),
-                                        inputModifier = Modifier.focusRequester(queryFocusRequester),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                LazyVerticalGrid(
-                    columns = if (wide && !isLink) GridCells.Adaptive(265.dp) else GridCells.Fixed(1),
-                    modifier = Modifier.fillMaxSize().then(backdropModifier),
-                    contentPadding = PaddingValues(
-                        start = ReaderPageGutter,
-                        end = ReaderPageGutter,
-                        top = padding.calculateTopPadding() + 8.dp,
-                        bottom = 24.dp + LocalBottomBarInset.current,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (isLink) {
-                        item(key = "link", span = { GridItemSpan(maxLineSpan) }) {
-                            Card {
-                                BasicComponent(
-                                    title = "Mở liên kết truyện",
-                                    summary = query,
-                                    startAction = { Icon(ReaderIcons.Link, null) },
-                                    endActions = { Icon(ReaderIcons.ChevronForward, null) },
-                                    onClick = { submitSearch(query) },
+                        }
+                    },
+                    actions = {
+                        if (!wide) {
+                            ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
+                        }
+                        ReaderGlassHeaderButton(onClick = openBrowser) {
+                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt")
+                        }
+                        ReaderGlassHeaderButton(onClick = openExtensions) {
+                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng")
+                        }
+                    },
+                    bottomContent = {
+                        ReaderHeaderMorphSlot(searchFieldExpanded, expandedSlot = true, smooth = smooth) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReaderSearchField(
+                                    query = query,
+                                    onQueryChange = vm::setSearchQuery,
+                                    onSearch = ::submitSearch,
+                                    label = "Tên truyện, tác giả hoặc liên kết",
+                                    modifier = Modifier.weight(1f),
+                                    inputModifier = Modifier.focusRequester(queryFocusRequester),
                                 )
                             }
                         }
-                    } else {
-                        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { SearchFilters(vm, ui, showExplore = isBrowsing, wide = wide) }
-
-                        if (!isBrowsing) {
-                            item(key = "results_status", span = { GridItemSpan(maxLineSpan) }) {
-                                BasicComponent(
-                                    title = "Kết quả tìm kiếm",
-                                    summary = when {
-                                        isLoading -> "Đang tìm trên ${ui.webSitesSearched} nguồn"
-                                        else -> "${hits.size} kết quả · ${hits.count { it.exact }} đúng tên"
-                                    },
-                                    endActions = {
-                                        if (isLoading) {
-                                            CircularProgressIndicator(size = 18.dp)
-                                        } else {
-                                            IconButton(onClick = { submitSearch(query) }) {
-                                                Icon(ReaderIcons.Refresh, "Tìm lại")
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-
-                        if (isLoading && hits.isEmpty()) {
-                            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    CircularProgressIndicator(size = 20.dp)
-                                }
-                            }
-                        }
-                        if (!isLoading && hits.isEmpty()) {
-                            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                                when {
-                                    ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
-                                        "Chưa có nguồn truyện",
-                                        "Tải hoặc bật tiện ích để khám phá truyện.",
-                                        "Mở tiện ích",
-                                        vm::openExtensionsSettings,
-                                    )
-                                    error != null -> SearchMessage(error, action = "Thử lại") {
-                                        if (isBrowsing) vm.refreshSearchExplore() else submitSearch(query)
-                                    }
-                                    isBrowsing -> SearchMessage("Chưa có truyện trong mục này")
-                                    ui.webSearchedQuery.equals(query.trim(), ignoreCase = true) &&
-                                        ui.webSearchedSource == ui.selectedWebSearchSource ->
-                                        SearchMessage("Không tìm thấy truyện", action = "Tìm lại") { submitSearch(query) }
-                                    else -> SearchMessage("Chọn Tìm để tra cứu", action = "Tìm ngay") { submitSearch(query) }
-                                }
-                            }
-                        }
-
-                        itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
-                            SearchResultRow(
-                                hit = hit,
-                                opening = ui.webOpeningUrl == hit.url,
-                                onOpen = { vm.openStoryDetailFromSearch(hit) },
-                                onPlay = { vm.playFirstChapter(hit) },
-                                onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                    },
+                )
+            },
+        ) { padding ->
+            LazyVerticalGrid(
+                columns = if (wide && !isLink) GridCells.Adaptive(265.dp) else GridCells.Fixed(1),
+                modifier = Modifier.fillMaxSize().then(backdropModifier),
+                contentPadding = PaddingValues(
+                    start = ReaderPageGutter,
+                    end = ReaderPageGutter,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = 24.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (isLink) {
+                    item(key = "link", span = { GridItemSpan(maxLineSpan) }) {
+                        Card {
+                            BasicComponent(
+                                title = "Mở liên kết truyện",
+                                summary = query,
+                                startAction = { Icon(ReaderIcons.Link, null) },
+                                endActions = { Icon(ReaderIcons.ChevronForward, null) },
+                                onClick = { submitSearch(query) },
                             )
                         }
-                        if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
-                            item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
-                                TextButton(
-                                    text = if (loadingMore) "Đang tải…" else "Tải thêm",
-                                    enabled = !loadingMore,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = {
-                                        if (isBrowsing) vm.loadMoreSearchExplore() else vm.loadMoreWebSearch()
-                                    },
-                                )
+                    }
+                } else {
+                    item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { SearchFilters(vm, ui, showExplore = isBrowsing, wide = wide) }
+
+                    if (!isBrowsing) {
+                        item(key = "results_status", span = { GridItemSpan(maxLineSpan) }) {
+                            BasicComponent(
+                                title = "Kết quả tìm kiếm",
+                                summary = when {
+                                    isLoading -> "Đang tìm trên ${ui.webSitesSearched} nguồn"
+                                    else -> "${hits.size} kết quả · ${hits.count { it.exact }} đúng tên"
+                                },
+                                endActions = {
+                                    if (isLoading) {
+                                        CircularProgressIndicator(size = 18.dp)
+                                    } else {
+                                        IconButton(onClick = { submitSearch(query) }) {
+                                            Icon(ReaderIcons.Refresh, "Tìm lại")
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    if (isLoading && hits.isEmpty()) {
+                        item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                CircularProgressIndicator(size = 20.dp)
                             }
+                        }
+                    }
+                    if (!isLoading && hits.isEmpty()) {
+                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                            when {
+                                ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
+                                    "Chưa có nguồn truyện",
+                                    "Tải hoặc bật tiện ích để khám phá truyện.",
+                                    "Mở tiện ích",
+                                    vm::openExtensionsSettings,
+                                )
+                                error != null -> SearchMessage(error, action = "Thử lại") {
+                                    if (isBrowsing) vm.refreshSearchExplore() else submitSearch(query)
+                                }
+                                isBrowsing -> SearchMessage("Chưa có truyện trong mục này")
+                                ui.webSearchedQuery.equals(query.trim(), ignoreCase = true) &&
+                                    ui.webSearchedSource == ui.selectedWebSearchSource ->
+                                    SearchMessage("Không tìm thấy truyện", action = "Tìm lại") { submitSearch(query) }
+                                else -> SearchMessage("Chọn Tìm để tra cứu", action = "Tìm ngay") { submitSearch(query) }
+                            }
+                        }
+                    }
+
+                    itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
+                        SearchResultRow(
+                            hit = hit,
+                            opening = ui.webOpeningUrl == hit.url,
+                            onOpen = { vm.openStoryDetailFromSearch(hit) },
+                            onPlay = { vm.playFirstChapter(hit) },
+                            onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                        )
+                    }
+                    if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
+                        item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
+                            TextButton(
+                                text = if (loadingMore) "Đang tải…" else "Tải thêm",
+                                enabled = !loadingMore,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    if (isBrowsing) vm.loadMoreSearchExplore() else vm.loadMoreWebSearch()
+                                },
+                            )
                         }
                     }
                 }

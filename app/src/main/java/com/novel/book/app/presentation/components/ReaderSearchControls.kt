@@ -1,16 +1,14 @@
 package com.novel.book.app.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
@@ -114,36 +112,26 @@ internal fun Modifier.collapseHeaderOnScroll(
 
 internal const val ReaderHeaderMorphMillis = 260
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun SharedTransitionScope.ReaderHeaderMorphSlot(
+internal fun ReaderHeaderMorphSlot(
     visible: Boolean,
     expandedSlot: Boolean,
     smooth: Boolean,
-    content: @Composable (Modifier) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     if (!smooth) {
-        if (visible) content(Modifier)
+        if (visible) content()
         return
     }
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(160)) + if (expandedSlot) {
-            expandVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), expandFrom = Alignment.Top)
-        } else EnterTransition.None,
+            expandVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), expandFrom = Alignment.Top, clip = true)
+        } else scaleIn(tween(160), initialScale = 0.8f),
         exit = fadeOut(tween(140)) + if (expandedSlot) {
-            shrinkVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top)
-        } else ExitTransition.None,
-    ) {
-        content(
-            Modifier.sharedBounds(
-                rememberSharedContentState("reader_header_control"),
-                animatedVisibilityScope = this,
-                boundsTransform = { _, _ -> tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing) },
-                zIndexInOverlay = 1f,
-            ),
-        )
-    }
+            shrinkVertically(tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top, clip = true)
+        } else scaleOut(tween(140), targetScale = 0.8f),
+    ) { content() }
 }
 
 @Composable

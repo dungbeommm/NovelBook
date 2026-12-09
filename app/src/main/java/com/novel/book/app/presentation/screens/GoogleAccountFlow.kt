@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -38,18 +36,15 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.completeGoogleAccountPick
 import com.novel.book.app.presentation.completeNativeGoogleSignIn
-import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 
 private enum class DrivePendingAction {
@@ -57,23 +52,21 @@ private enum class DrivePendingAction {
     RESTORE,
 }
 
+private data class DriveRetry(val action: DrivePendingAction, val email: String, val token: String)
+
 @Stable
 internal class GoogleAccountFlowController(
     private val onPickAccount: () -> Unit,
-    private val onOpenAccountSheet: () -> Unit,
     private val onRequestSignOut: () -> Unit,
     private val onRequestRestoreConfirmation: () -> Unit,
     private val onSyncDriveNow: () -> Unit = {},
-    private val onRestoreFromDrive: () -> Unit = {},
     private val isBusyProvider: () -> Boolean = { false },
 ) {
     val isBusy: Boolean get() = isBusyProvider()
     fun pickAccount() = onPickAccount()
-    fun openAccountSheet() = onOpenAccountSheet()
     fun requestSignOut() = onRequestSignOut()
     fun requestRestoreConfirmation() = onRequestRestoreConfirmation()
     fun syncDriveNow() = onSyncDriveNow()
-    fun restoreFromDrive() = onRestoreFromDrive()
 }
 
 @Composable
@@ -88,7 +81,6 @@ internal fun rememberGoogleAccountFlow(
     val latestOnFeedback by rememberUpdatedState(onFeedback)
     val latestUi by rememberUpdatedState(ui)
 
-    var showAccountSheet by remember { mutableStateOf(false) }
     var signOutEmail by rememberSaveable { mutableStateOf<String?>(null) }
     var restoreEmail by rememberSaveable { mutableStateOf<String?>(null) }
     var showAccountPicker by remember { mutableStateOf(false) }
@@ -111,30 +103,43 @@ internal fun rememberGoogleAccountFlow(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun executeDriveAction(action: DrivePendingAction, accessToken: String) {
+    var pendingDriveEmail by rememberSaveable { mutableStateOf("") }
+    var pendingDriveRetried by rememberSaveable { mutableStateOf(false) }
+    var retry by remember { mutableStateOf<DriveRetry?>(null) }
+
+    fun executeDriveAction(action: DrivePendingAction, accessToken: String, email: String, retried: Boolean = false) {
         isBusy = true
+        val finished: (String, Boolean) -> Unit = { message, authorizationFailed ->
+            if (authorizationFailed && !retried &&
+                latestUi.googleProfile.email.equals(email, ignoreCase = true)
+            ) {
+                retry = DriveRetry(action, email, accessToken)
+            } else {
+                isBusy = false
+                latestOnFeedback(message)
+            }
+        }
         when (action) {
-            DrivePendingAction.SYNC -> vm.syncDriveBackupWithToken(accessToken) { msg ->
-                isBusy = false
-                latestOnFeedback(msg)
-            }
-            DrivePendingAction.RESTORE -> vm.restoreDriveBackupWithToken(accessToken) { msg ->
-                isBusy = false
-                latestOnFeedback(msg)
-            }
+            DrivePendingAction.SYNC -> vm.syncDriveBackupWithToken(accessToken, finished)
+            DrivePendingAction.RESTORE -> vm.restoreDriveBackupWithToken(accessToken, finished)
         }
     }
 
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { res ->
-        val action = pendingDriveActionName?.let {
-            runCatching { DrivePendingAction.valueOf(it) }.getOrNull()
-        }
+        val action = pendingDriveActionName?.let { DrivePendingAction.valueOf(it) }
+        val email = pendingDriveEmail
+        val retried = pendingDriveRetried
         pendingDriveActionName = null
-        if (action == null) return@rememberLauncherForActivityResult
+        pendingDriveEmail = ""
+        pendingDriveRetried = false
+        if (action == null || !latestUi.googleProfile.email.equals(email, ignoreCase = true)) {
+            isBusy = false
+            return@rememberLauncherForActivityResult
+        }
         when (val outcome = GoogleAuthCoordinator.parseDriveAuthorizationResult(context, res.resultCode, res.data)) {
-            is DriveAuthOutcome.Authorized -> executeDriveAction(action, outcome.accessToken)
+            is DriveAuthOutcome.Authorized -> executeDriveAction(action, outcome.accessToken, email, retried)
             is DriveAuthOutcome.Failed -> {
                 isBusy = false
                 latestOnFeedback(outcome.message)
@@ -143,34 +148,27 @@ internal fun rememberGoogleAccountFlow(
         }
     }
 
-    fun requestDriveAction(action: DrivePendingAction, preferredEmail: String = "") {
-        if (isBusy) return
-        isBusy = true
-        scope.launch {
-            val targetEmail = preferredEmail.ifBlank { latestUi.googleProfile.email }
-            when (val auth = GoogleAuthCoordinator.authorizeGoogleDrive(context, accountEmail = targetEmail)) {
-                is DriveAuthOutcome.Authorized -> executeDriveAction(action, auth.accessToken)
+    suspend fun authorizeDrive(action: DrivePendingAction, email: String, rejectedToken: String? = null) {
+        val retried = rejectedToken != null
+        try {
+            if (rejectedToken != null) GoogleAuthCoordinator.invalidateDriveAccessToken(context, rejectedToken)
+            when (val auth = GoogleAuthCoordinator.authorizeGoogleDrive(context, email, useSavedToken = !retried)) {
+                is DriveAuthOutcome.Authorized -> executeDriveAction(action, auth.accessToken, email, retried)
                 is DriveAuthOutcome.NeedsConsent -> {
                     pendingDriveActionName = action.name
-                    runCatching {
-                        driveConsentLauncher.launch(
-                            IntentSenderRequest.Builder(auth.pendingIntent.intentSender).build(),
-                        )
-                    }.onFailure { err ->
-                        pendingDriveActionName = null
-                        isBusy = false
-                        latestOnFeedback("Không mở được màn hình cấp quyền Google Drive: ${err.message ?: "lỗi hệ thống"}")
-                    }
+                    pendingDriveEmail = email
+                    pendingDriveRetried = retried
+                    driveConsentLauncher.launch(IntentSenderRequest.Builder(auth.pendingIntent.intentSender).build())
                 }
                 is DriveAuthOutcome.Failed -> {
                     if (GoogleAuthCoordinator.hasOAuthClientId(context)) {
-                        val oauth = GoogleAuthCoordinator.signInWithCustomTabOAuth(context)
-                        val msg = vm.completeNativeGoogleSignIn(oauth)
-                        if (oauth is GoogleSignInOutcome.SignedIn && oauth.accessToken.isNotBlank()) {
-                            executeDriveAction(action, oauth.accessToken)
-                        } else {
-                            isBusy = false
-                            if (!msg.isNullOrBlank()) latestOnFeedback(msg)
+                        when (val oauth = GoogleAuthCoordinator.signInWithCustomTabOAuth(context, expectedEmail = email)) {
+                            is GoogleSignInOutcome.SignedIn ->
+                                executeDriveAction(action, oauth.accessToken, oauth.email, retried)
+                            else -> {
+                                isBusy = false
+                                latestOnFeedback(vm.completeNativeGoogleSignIn(oauth) ?: auth.message)
+                            }
                         }
                     } else {
                         isBusy = false
@@ -178,7 +176,31 @@ internal fun rememberGoogleAccountFlow(
                     }
                 }
             }
+        } catch (err: Exception) {
+            if (err is CancellationException) throw err
+            pendingDriveActionName = null
+            pendingDriveEmail = ""
+            pendingDriveRetried = false
+            isBusy = false
+            latestOnFeedback("Không mở được màn hình cấp quyền Google Drive: ${err.message ?: "lỗi hệ thống"}")
         }
+    }
+
+    fun requestDriveAction(action: DrivePendingAction, preferredEmail: String = "") {
+        if (isBusy || pendingDriveActionName != null) return
+        val email = preferredEmail.ifBlank { latestUi.googleProfile.email }
+        if (!GoogleAccountHelpers.isValidEmailAddress(email)) {
+            latestOnFeedback("Chọn tài khoản Google trước khi kết nối Drive.")
+            return
+        }
+        isBusy = true
+        scope.launch { authorizeDrive(action, email) }
+    }
+
+    LaunchedEffect(retry) {
+        val attempt = retry ?: return@LaunchedEffect
+        authorizeDrive(attempt.action, attempt.email, rejectedToken = attempt.token)
+        retry = null
     }
 
     val accountPickerLauncher = rememberLauncherForActivityResult(
@@ -224,7 +246,7 @@ internal fun rememberGoogleAccountFlow(
                         if (fallbackOutcome is GoogleSignInOutcome.SignedIn && latestUi.driveAutoSync) {
                             val token = fallbackOutcome.accessToken
                             if (token.isNotBlank()) {
-                                executeDriveAction(DrivePendingAction.SYNC, token)
+                                executeDriveAction(DrivePendingAction.SYNC, token, fallbackOutcome.email)
                             } else {
                                 requestDriveAction(DrivePendingAction.SYNC, preferredEmail = fallbackOutcome.email)
                             }
@@ -251,7 +273,7 @@ internal fun rememberGoogleAccountFlow(
                     if (outcome is GoogleSignInOutcome.SignedIn && latestUi.driveAutoSync) {
                         val token = outcome.accessToken
                         if (token.isNotBlank()) {
-                            executeDriveAction(DrivePendingAction.SYNC, token)
+                            executeDriveAction(DrivePendingAction.SYNC, token, outcome.email)
                         } else {
                             requestDriveAction(DrivePendingAction.SYNC, preferredEmail = outcome.email)
                         }
@@ -261,87 +283,6 @@ internal fun rememberGoogleAccountFlow(
             else -> {
                 visibleAccounts = GoogleAuthCoordinator.visibleGoogleAccounts(context)
                 showAccountPicker = true
-            }
-        }
-    }
-
-    if (showAccountSheet && ui.googleProfile.signedIn) {
-        val profile = ui.googleProfile
-        val displayName = profile.name.ifBlank { profile.email.substringBefore('@').ifBlank { "Google" } }
-        val hasCloudOAuth = GoogleAuthCoordinator.hasOAuthClientId(context) ||
-            GoogleAuthCoordinator.hasWebClientId(context)
-        ReaderBottomSheet(
-            show = true,
-            insideMargin = DpSize.Zero,
-            title = "Tài khoản Google",
-            onDismissRequest = { showAccountSheet = false },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SettingsPreferenceGroup {
-                    BasicComponent(
-                        title = displayName,
-                        summary = profile.email.takeIf { it.isNotBlank() },
-                        startAction = {
-                            GoogleAvatar(
-                                name = displayName,
-                                email = profile.email,
-                                photoUrl = profile.photoUrl,
-                                size = 52.dp,
-                                showGoogleBadge = true,
-                                badgeBorderColor = MiuixTheme.colorScheme.surfaceContainer,
-                            )
-                        },
-                    )
-                    BasicComponent(
-                        title = if (hasCloudOAuth) "Sẵn sàng đồng bộ Drive" else "Tài khoản Google trên thiết bị",
-                        summary = if (hasCloudOAuth) null else "Chưa cấu hình đồng bộ Drive",
-                    )
-                }
-
-                if (hasCloudOAuth) {
-                    SettingsPreferenceGroup {
-                        BasicComponent(
-                            title = "Đồng bộ ngay",
-                            enabled = !isBusy,
-                            onClick = {
-                                showAccountSheet = false
-                                requestDriveAction(DrivePendingAction.SYNC)
-                            },
-                        )
-                        BasicComponent(
-                            title = "Khôi phục từ Google Drive",
-                            enabled = !isBusy,
-                            onClick = {
-                                showAccountSheet = false
-                                restoreEmail = profile.email
-                            },
-                        )
-                    }
-                }
-
-                SettingsPreferenceGroup {
-                    ArrowPreference(
-                        title = "Đổi tài khoản Google",
-                        onClick = {
-                            showAccountSheet = false
-                            startGoogleSignIn()
-                        },
-                    )
-                    BasicComponent(
-                        title = "Đăng xuất",
-                        onClick = {
-                            showAccountSheet = false
-                            signOutEmail = profile.email
-                        },
-                    )
-                }
             }
         }
     }
@@ -359,7 +300,6 @@ internal fun rememberGoogleAccountFlow(
             val email = signOutEmail
             signOutEmail = null
             if (latestUi.googleProfile.signedIn && latestUi.googleProfile.email == email) {
-                scope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
                 vm.signOutGoogle()
                 latestOnFeedback("Đã đăng xuất tài khoản Google")
             }
@@ -426,13 +366,6 @@ internal fun rememberGoogleAccountFlow(
     return remember(context) {
         GoogleAccountFlowController(
             onPickAccount = { startGoogleSignIn() },
-            onOpenAccountSheet = {
-                if (latestUi.googleProfile.signedIn) {
-                    showAccountSheet = true
-                } else {
-                    startGoogleSignIn()
-                }
-            },
             onRequestSignOut = {
                 if (latestUi.googleProfile.signedIn) {
                     signOutEmail = latestUi.googleProfile.email
@@ -450,14 +383,7 @@ internal fun rememberGoogleAccountFlow(
                     startGoogleSignIn()
                 }
             },
-            onRestoreFromDrive = {
-                if (latestUi.googleProfile.signedIn) {
-                    requestDriveAction(DrivePendingAction.RESTORE)
-                } else {
-                    startGoogleSignIn()
-                }
-            },
-            isBusyProvider = { isBusy },
+            isBusyProvider = { isBusy || pendingDriveActionName != null },
         )
     }
 }

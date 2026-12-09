@@ -187,14 +187,15 @@ private const val AUTO_DRIVE_SYNC_MIN_INTERVAL_MS = 120_000L
 
 fun PlayerViewModel.syncDriveBackupWithToken(
     accessToken: String,
-    onFinished: (String) -> Unit = {},
+    onFinished: (String, Boolean) -> Unit,
 ) {
     if (!driveSyncMutex.tryLock()) {
-        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
     updateUiState { it.copy(backupStatus = "Đang đồng bộ lên Google Drive…") }
     launchIo {
+        var authorizationFailed = false
         val msg = try {
             val payload = exportSelectiveBackupJson()
             val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
@@ -216,9 +217,7 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                     "Đã đồng bộ dữ liệu lên Google Drive"
                 }
                 is DriveUploadResult.Error -> {
-                    if (result.isAuthError) {
-                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
-                    }
+                    authorizationFailed = result.isAuthError
                     updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
@@ -227,21 +226,22 @@ fun PlayerViewModel.syncDriveBackupWithToken(
             driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
-            onFinished(msg)
+            onFinished(msg, authorizationFailed)
         }
     }
 }
 
 fun PlayerViewModel.restoreDriveBackupWithToken(
     accessToken: String,
-    onFinished: (String) -> Unit = {},
+    onFinished: (String, Boolean) -> Unit,
 ) {
     if (!driveSyncMutex.tryLock()) {
-        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
     updateUiState { it.copy(backupStatus = "Đang tải bản sao lưu từ Google Drive…") }
     launchIo {
+        var authorizationFailed = false
         val msg = try {
             val result = GoogleDriveAppDataClient.downloadLatestBackup(accessToken = accessToken)
             when (result) {
@@ -274,9 +274,7 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
                     m
                 }
                 is DriveDownloadResult.Error -> {
-                    if (result.isAuthError) {
-                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
-                    }
+                    authorizationFailed = result.isAuthError
                     updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
@@ -285,7 +283,7 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
             driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
-            onFinished(msg)
+            onFinished(msg, authorizationFailed)
         }
     }
 }
