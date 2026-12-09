@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -89,7 +88,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -456,7 +454,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     openBrowserHome()
                 }
             }
-            HorizontalDivider()
             BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
                 onDismiss()
                 listenCurrentChapter()
@@ -481,7 +478,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 onDismiss()
                 openExternal()
             }
-            HorizontalDivider()
             BasicComponent(
                 title = "Đóng trình duyệt",
                 onClick = onCloseBrowser,
@@ -593,7 +589,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     )
                 }
             }
-            HorizontalDivider(color = cs.dividerLine)
             if (historyEntries.isEmpty()) {
                 Box(
                     Modifier.fillMaxWidth().height(180.dp).padding(24.dp),
@@ -665,10 +660,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                     )
                                 }
                         }
-                        HorizontalDivider(
-                            Modifier.padding(start = 76.dp),
-                            color = cs.dividerLine.copy(alpha = .65f),
-                        )
                     }
                 }
             }

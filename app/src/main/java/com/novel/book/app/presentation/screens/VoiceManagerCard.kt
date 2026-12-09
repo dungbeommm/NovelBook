@@ -38,7 +38,6 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.SpeakerAvatar
@@ -270,13 +269,9 @@ fun VoiceManagerPage(
             ) {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
-                    ReaderDivider()
                     VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
-                    ReaderDivider()
                     VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    ReaderDivider()
                     VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
-                    ReaderDivider()
                     SwitchPreference(
                         title = "Chỉ gói tải về có một giọng",
                         checked = singleVoiceDownloads,
@@ -444,7 +439,6 @@ private fun NamedVoiceCard(
                 Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
                     versions.forEach { variant ->
                         key(variant.key) {
-                            ReaderDivider(Modifier)
                             VoiceVariantRow(variant, selectedVoice, runtimeReady, vm, onDelete)
                         }
                     }

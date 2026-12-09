@@ -659,6 +659,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setChapterFilter(f: ChapterFilter) = _ui.update { it.copy(chapterFilter = f) }
 
     fun goBack() {
+        if (s.standaloneSettingsRoute != null) {
+            when {
+                s.sheet != null -> closeSheet()
+                s.pasteOpen -> closePaste()
+                s.novelbook.exploreExt != null -> closeNovelBookExplore()
+                else -> _ui.update { it.copy(standaloneSettingsRoute = null) }
+            }
+            return
+        }
         if (s.sheet != null) { closeSheet(); return }
         if (s.isPlayerOpen) { closePlayer(); return }
         if (s.pasteOpen) { closePaste(); return }

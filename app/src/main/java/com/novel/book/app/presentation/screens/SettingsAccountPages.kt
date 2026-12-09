@@ -51,7 +51,6 @@ import com.novel.book.app.presentation.addBrowserAccount
 import com.novel.book.app.presentation.components.GoogleAvatar
 import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.GoogleSignInButton
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.noGrayClick
@@ -535,7 +534,6 @@ internal fun SettingsAccountPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ReaderDivider()
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -756,7 +754,6 @@ internal fun SettingsAccountPage(
                             .padding(top = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ReaderDivider()
                         SettingsSwitchRow(
                             title = "Tự động gợi ý Google trên web",
                             subtitle = "Dùng ${profile.email.ifBlank { "tài khoản Google" }} khi mở trang nguồn truyện",

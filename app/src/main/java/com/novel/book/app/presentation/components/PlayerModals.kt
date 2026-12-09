@@ -218,10 +218,8 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
             } else {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     playback()
-                    ReaderDivider()
                     display()
                     if (ui.activeStory != null) {
-                        ReaderDivider()
                         offline()
                     }
                 }
@@ -444,7 +442,6 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                         if (!item.isCurrent) {
-                            ReaderDivider(Modifier.padding(start = 46.dp, end = 12.dp))
                         }
                     }
                 }
@@ -533,7 +530,6 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             } else {
                 Card(Modifier.fillMaxWidth(), insideMargin = margin) {
                     speedControl()
-                    ReaderDivider(Modifier.padding(vertical = 6.dp))
                     pitchControl()
                 }
             }
@@ -665,7 +661,6 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                 showValue = false,
                 onSelectedIndexChange = { selectedGroupIndex = it },
             )
-            ReaderDivider()
             SwitchPreference(
                 title = "Nhớ giọng theo truyện",
                 checked = ui.voiceProfileEnabled,
@@ -761,7 +756,6 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
                 onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
                 insideMargin = PaddingValues(vertical = 8.dp),
             )
-            ReaderDivider(Modifier)
             Text(
                 "Cỡ chữ · ${ui.karaokeFontSize} sp",
                 modifier = Modifier.padding(top = 12.dp),
@@ -773,7 +767,6 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
                 valueRange = 14f..34f,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
-            ReaderDivider(Modifier)
             SwitchPreference(
                 title = "Cuộn theo lời đọc",
                 summary = "Tự động cuộn tới câu đang phát",
@@ -795,7 +788,6 @@ private fun PlaybackOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                 checked = ui.autoNextChapter,
                 onCheckedChange = { vm.toggleAutoNext() },
             )
-            ReaderDivider()
             SwitchPreference(
                 title = "Lặp chương",
                 summary = "Phát lại từ đầu khi kết thúc",

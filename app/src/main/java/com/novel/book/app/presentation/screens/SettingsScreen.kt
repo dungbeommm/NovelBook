@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,9 +63,6 @@ import com.novel.book.app.presentation.readerTopNavigationHeight
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.clearAudioAndCoverCache
-import com.novel.book.app.presentation.clearBrowserPrivacyData
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -76,8 +72,6 @@ import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.resetReadingPreferencesToDefault
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.updateLocalProfile
 import java.io.File
 import java.text.SimpleDateFormat
@@ -86,7 +80,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
@@ -145,7 +138,7 @@ private data class SettingsCategoryGroup(
 
 private val SETTINGS_CATEGORY_GROUPS = listOf(
     SettingsCategoryGroup(
-        title = "Đọc & nghe",
+        title = "Giao diện và đọc truyện",
         items = listOf(
             SettingsCategory(
                 SettingsRoute.APPEARANCE,
@@ -180,7 +173,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
         ),
     ),
     SettingsCategoryGroup(
-        title = "Hệ thống",
+        title = "Kết nối và tiện ích",
         items = listOf(
             SettingsCategory(
                 SettingsRoute.BROWSER,
@@ -262,7 +255,12 @@ private fun routeTitle(route: String?): String = when (route) {
 }
 
 @Composable
-internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: MutableState<String?>) {
+internal fun SettingsScreen(
+    vm: PlayerViewModel,
+    ui: UiState,
+    selectedRoute: MutableState<String?>,
+    standaloneRoot: String? = null,
+) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -270,13 +268,12 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
     var selectedId by selectedRoute
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var confirmResetAll by remember { mutableStateOf(false) }
     var profilePopupOpen by remember { mutableStateOf(false) }
-    var rootResetStatus by remember { mutableStateOf<String?>(null) }
 
     val settingsSelected = ui.currentTab == Tab.SETTINGS
     LaunchedEffect(settingsSelected, ui.pendingSettingsRoute) {
         val pending = ui.pendingSettingsRoute
+        if (standaloneRoot != null) return@LaunchedEffect
         if (!settingsSelected) {
             selectedId = null
             pronMenuOpen = false
@@ -287,14 +284,23 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
         }
     }
 
-    val navigationActive = settingsSelected && !ui.isPlayerOpen && ui.sheet == null &&
-        !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null
-    val routes = remember(selectedId) {
-        listOf<String?>(null) + generateSequence(selectedId, ::parentRoute).toList().asReversed()
+    val navigationActive = if (standaloneRoot != null) {
+        ui.standaloneSettingsRoute == standaloneRoot
+    } else {
+        settingsSelected && ui.standaloneSettingsRoute == null && !ui.isPlayerOpen && !ui.storyDetail.isOpen
+    }
+    val canNavigate = navigationActive && ui.sheet == null && !ui.pasteOpen && ui.novelbook.exploreExt == null
+    val routes = remember(selectedId, standaloneRoot) {
+        val parents = generateSequence(selectedId, ::parentRoute)
+        listOf(standaloneRoot) + if (standaloneRoot == null) {
+            parents.toList().asReversed()
+        } else {
+            parents.takeWhile { it != standaloneRoot }.toList().asReversed()
+        }
     }
 
     val navigateTo: (String) -> Unit = { nextId ->
-        if (navigationActive && selectedId != nextId) {
+        if (canNavigate && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
             selectedId = nextId
@@ -302,18 +308,18 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
     }
 
     val navigateBack: () -> Unit = {
-        if (navigationActive) {
+        if (canNavigate) {
             haptics.back()
             pronMenuOpen = false
-            if (selectedId == null) {
+            if (selectedId == standaloneRoot) {
                 vm.goBack()
             } else {
-                selectedId = parentRoute(selectedId)
+                selectedId = routes.getOrNull(routes.lastIndex - 1)
             }
         }
     }
 
-    val pageCanGoBack = navigationActive && selectedId != null && !pronMenuOpen
+    val pageCanGoBack = canNavigate && selectedId != standaloneRoot && !pronMenuOpen
     BackHandler(enabled = pageCanGoBack && ui.backPreviewStyle == BackPreviewStyle.OFF, onBack = navigateBack)
 
     val pronScope = rememberCoroutineScope()
@@ -381,15 +387,15 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
             }
             SettingsPageFrame(
                 title = routeTitle(route),
-                containerColor = if (route == SettingsRoute.ABOUT) aboutPageTopColor() else cs.surface,
+                containerColor = cs.surface,
                 onBack = if (route != null) navigateBack else null,
-                navigationEnabled = navigationActive,
+                navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
                 actions = {
                     if (route == null) {
                         ReaderGlassHeaderButton(
                             onClick = { navigateTo(SettingsRoute.SEARCH) },
-                            enabled = navigationActive,
+                            enabled = canNavigate,
                         ) {
                             Icon(ReaderIcons.Search, "Tìm cài đặt")
                         }
@@ -416,8 +422,6 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
                         profile = ui.googleProfile,
                         onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
                         onNavigate = navigateTo,
-                        statusMsg = rootResetStatus,
-                        onAskResetAll = { confirmResetAll = true },
                     )
                     SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
                     SettingsRoute.ACCOUNT -> SettingsAccountPage(
@@ -456,7 +460,7 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
                     })
                     SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                    SettingsRoute.ABOUT -> SettingsAboutPage(vm)
+                    SettingsRoute.ABOUT -> SettingsAboutPage()
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                     else -> Unit
                 }
@@ -481,40 +485,6 @@ internal fun SettingsScreen(vm: PlayerViewModel, ui: UiState, selectedRoute: Mut
                 }
             },
         )
-    }
-
-    if (confirmResetAll) {
-        ReaderDialog(
-            show = true,
-            title = "Xoá bộ nhớ đệm & đặt lại?",
-            onDismissRequest = { confirmResetAll = false },
-        ) {
-            Text(
-                    "Thao tác này sẽ dọn bộ nhớ đệm âm thanh, ảnh bìa, lịch sử/cookie trình duyệt " +
-                        "và khôi phục các thiết lập giao diện về mặc định. Sách trong thư viện vẫn được giữ nguyên.",
-                )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                        text = "Huỷ",
-                        onClick = { confirmResetAll = false },
-                    )
-                TextButton(
-                        text = "Xác nhận",
-                        onClick = {
-                            confirmResetAll = false
-                            vm.clearAudioAndCoverCache()
-                            vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
-                            vm.resetReadingPreferencesToDefault()
-                            rootResetStatus = "Đã dọn dữ liệu đệm và khôi phục cài đặt mặc định"
-                        },
-                        colors = readerDestructiveTextButtonColors(),
-                    )
-            }
-        }
     }
 }
 
@@ -608,8 +578,7 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
                 if (results.isEmpty()) {
                     BasicComponent(title = "Không tìm thấy cài đặt phù hợp")
                 }
-                results.forEachIndexed { index, entry ->
-                    if (index > 0) ReaderDivider()
+                results.forEach { entry ->
                     ArrowPreference(
                         title = entry.title,
                         summary = entry.subtitle,
@@ -626,11 +595,7 @@ private fun SettingsRootPage(
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
-    statusMsg: String?,
-    onAskResetAll: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
-    SettingsStatusToastEffect(message = statusMsg)
     LazyColumn(
         state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
@@ -653,8 +618,7 @@ private fun SettingsRootPage(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSubHeader(group.title)
                     SettingsPreferenceGroup {
-                        group.items.forEachIndexed { index, category ->
-                            if (index > 0) ReaderDivider()
+                        group.items.forEach { category ->
                             ArrowPreference(
                                 title = category.title,
                                 summary = category.subtitle,
@@ -663,20 +627,6 @@ private fun SettingsRootPage(
                         }
                     }
                 }
-            }
-        }
-
-        item(key = "root_reset") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                ArrowPreference(
-                    title = "Xoá dữ liệu đệm & đặt lại",
-                    summary = "Dọn cache âm thanh, trình duyệt và khôi phục giao diện gốc",
-                    titleColor = BasicComponentDefaults.titleColor(cs.error),
-                    onClick = onAskResetAll,
-                )
             }
         }
     }

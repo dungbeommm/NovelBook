@@ -38,7 +38,6 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
-import com.novel.book.app.presentation.components.ReaderDivider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -80,7 +79,6 @@ internal fun ReaderScaffold(
                     label = "Tìm kiếm",
                     onClick = toggleSearch,
                 )
-                ReaderDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 NavigationRailItem(
                     selected = false,
                     icon = ReaderIcons.Recent,

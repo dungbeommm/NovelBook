@@ -1,7 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
@@ -63,7 +60,6 @@ import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.noGrayClick
@@ -296,7 +292,6 @@ internal fun SettingsAppearancePage(
                         showKeyPoints = true,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     )
-                    ReaderDivider()
                     SwitchPreference(
                         title = "Chuyển động giao diện",
                         summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
@@ -414,7 +409,6 @@ internal fun SettingsAppearancePage(
                         checked = ui.keepScreenAwake,
                         onCheckedChange = vm::setKeepScreenAwake,
                     )
-                    ReaderDivider()
                     ReaderDropdownPreference(
                         title = "Tần số quét màn hình",
                         items = frameRates.map { it.second },
@@ -460,7 +454,6 @@ internal fun SettingsAppearanceLayoutPage(
                 SettingsSubHeader("Tuỳ biến giao diện")
                 SettingsPreferenceGroup {
                     subItems.forEachIndexed { idx, (id, title, meta) ->
-                        if (idx > 0) ReaderDivider()
                         SettingsGroupedTile(
                             title = title,
                             subtitle = meta.first,
@@ -629,7 +622,6 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
                 SettingsPreferenceGroup {
                     val entries = PlayerLayoutStyle.entries
                     entries.forEachIndexed { idx, style ->
-                        if (idx > 0) ReaderDivider()
                         SettingsRadioTile(
                             title = style.label,
                             subtitle = style.description,
@@ -649,7 +641,6 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
                 SettingsPreferenceGroup {
                     val entries = listOf(PlayerSeekStyle.LINEAR, PlayerSeekStyle.VINYL)
                     entries.forEachIndexed { idx, style ->
-                        if (idx > 0) ReaderDivider()
                         SettingsRadioTile(
                             title = style.label,
                             subtitle = style.description,

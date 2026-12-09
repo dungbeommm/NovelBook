@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.screens
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -44,7 +42,6 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.RecommendationCard
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -291,8 +288,7 @@ private fun HomeListeningList(
         modifier = Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth(),
         insideMargin = PaddingValues(vertical = 4.dp),
     ) {
-        stories.forEachIndexed { index, story ->
-            if (index > 0) ReaderDivider(Modifier.padding(start = 68.dp, end = 14.dp))
+        stories.forEach { story ->
             val active = ui.activeStory?.id == story.id
             BasicComponent(
                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 7.dp),

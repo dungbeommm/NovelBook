@@ -10,7 +10,6 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookTab
-import com.novel.book.app.model.Tab
 import com.novel.book.app.model.WebSearchHit
 
 fun PlayerViewModel.clearNovelBookBanner() {
@@ -30,12 +29,9 @@ fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
 fun PlayerViewModel.openSettingsRoute(route: String) {
     updateUiState {
         it.copy(
-            currentTab = Tab.SETTINGS,
-            tabHistory = if (it.currentTab == Tab.SETTINGS) it.tabHistory else (it.tabHistory + Tab.SETTINGS).takeLast(10),
-            isPlayerOpen = false,
             sheet = null,
             pasteOpen = false,
-            pendingSettingsRoute = route,
+            standaloneSettingsRoute = route,
         )
     }
 }

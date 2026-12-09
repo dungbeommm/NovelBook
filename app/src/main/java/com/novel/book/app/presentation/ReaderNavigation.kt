@@ -173,6 +173,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
 
     val previewTarget = when {
         ui.sheet != null || ui.pasteOpen || ui.novelbook.exploreExt != null -> null
+        ui.standaloneSettingsRoute != null -> BackPreviewTarget.STANDALONE_SETTINGS
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
@@ -193,7 +194,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
 
     BackHandler(
         enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
-            ui.storyDetail.isOpen || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
+            ui.storyDetail.isOpen || ui.standaloneSettingsRoute != null || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
         onBack = {
             if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
             vm.goBack()
@@ -343,6 +344,30 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
                 else null
             },
         )
+
+        AnimatedVisibility(
+            visible = ui.standaloneSettingsRoute != null,
+            enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                else slideInHorizontally(tween(pageEnterDuration(ui.backPreviewStyle))) { width ->
+                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                },
+            exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                else slideOutHorizontally(tween(pageExitDuration(ui.backPreviewStyle))) { width ->
+                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                },
+        ) {
+            val initialRoute = remember { ui.standaloneSettingsRoute }
+            val route = ui.standaloneSettingsRoute ?: initialRoute
+            if (route != null) {
+                Box(
+                    Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
+                        .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
+                ) {
+                    val selectedRoute = remember(route) { mutableStateOf<String?>(route) }
+                    SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
+                }
+            }
+        }
     }
 
     when {
@@ -350,7 +375,8 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
         ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> PlayerSheetModal(vm, ui)
     }
     PasteLinkDialog(vm, ui)
-    if (ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen) {
+    if (ui.novelbook.exploreExt != null &&
+        (ui.standaloneSettingsRoute != null || (!ui.storyDetail.isOpen && !ui.isPlayerOpen))) {
         NovelBookExploreModal(vm, ui)
     }
     if (ui.epubImport.importing || ui.epubImport.result != null || ui.epubImport.error != null) {
@@ -359,7 +385,7 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
     DeleteDialogModal(vm, ui)
 }
 
-private enum class BackPreviewTarget { SEARCH, DETAIL, PLAYER }
+private enum class BackPreviewTarget { SEARCH, DETAIL, STANDALONE_SETTINGS, PLAYER }
 
 private fun pageEnterDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 300 else 240
 private fun pageExitDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 220 else 200
@@ -378,7 +404,8 @@ private fun ReaderTabs(
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
-        ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.novelbook.exploreExt == null &&
+        ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
+        ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS

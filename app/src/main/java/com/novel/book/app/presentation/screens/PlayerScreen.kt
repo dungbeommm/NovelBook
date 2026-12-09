@@ -686,7 +686,6 @@ private fun KaraokeLyricsList(
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
                             Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
-                            vm.closePlayer()
                             vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
                         },
                         startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },

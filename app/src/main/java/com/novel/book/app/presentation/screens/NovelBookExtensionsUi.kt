@@ -68,7 +68,6 @@ import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -98,7 +97,6 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -863,7 +861,6 @@ private fun NovelBookInstalledExtensionCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ReaderDivider(Modifier)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1502,7 +1499,6 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
             }
 
             Spacer(Modifier.height(10.dp))
-            ReaderDivider()
             Spacer(Modifier.height(10.dp))
 
             when {

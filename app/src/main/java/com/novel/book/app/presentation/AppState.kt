@@ -231,6 +231,7 @@ data class UiState(
     val novelbook: NovelBookUiState = NovelBookUiState(),
     val storyDetail: StoryDetailUiState = StoryDetailUiState(),
     val pendingSettingsRoute: String? = null,
+    val standaloneSettingsRoute: String? = null,
 )
 
 @Composable

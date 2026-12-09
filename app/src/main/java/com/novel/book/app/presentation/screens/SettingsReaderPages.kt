@@ -1,9 +1,7 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,13 +46,11 @@ import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -148,7 +142,6 @@ internal fun SettingsReaderVoicePage(
                         selectedIndex = ui.readerFontFamily.ordinal,
                         onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
                     )
-                    ReaderDivider()
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             "Cỡ chữ · ${fontDraft.roundToInt()} sp",
@@ -188,7 +181,6 @@ internal fun SettingsReaderVoicePage(
                         checked = ui.karaokeAutoScroll,
                         onCheckedChange = vm::setKaraokeAutoScroll,
                     )
-                    ReaderDivider()
                     SwitchPreference(
                         title = "Tự động chuyển chương",
                         summary = "Phát tiếp khi hết chương hiện tại",
@@ -209,19 +201,15 @@ internal fun SettingsReaderVoicePage(
                         checked = ui.voiceProfileEnabled,
                         onCheckedChange = { if (it != ui.voiceProfileEnabled) vm.toggleVoiceProfile() },
                     )
-                    ReaderDivider()
                     ArrowPreference(
                         title = "Nguồn giọng đọc",
                         summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
-                        startAction = { ReaderSettingIcon(ReaderIcons.VolumeUp) },
                         onClick = { sourcesSheetOpen = true },
                     )
                     if (showAiLocal) {
-                        ReaderDivider()
                         ArrowPreference(
                             title = "Mô hình giọng AI",
                             summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
-                            startAction = { ReaderSettingIcon(ReaderIcons.Microphone) },
                             onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
                         )
                     }
@@ -231,11 +219,9 @@ internal fun SettingsReaderVoicePage(
                             if ("zalo" !in ui.disabledTtsSources) add("Zalo AI TTS")
                         }.joinToString(" · ")
                         val connected = ui.geminiKeyOk || ui.zaloKeyOk
-                        ReaderDivider()
                         ArrowPreference(
                             title = "Giọng API",
                             summary = if (connected) providers else "$providers · Chưa cấu hình",
-                            startAction = { ReaderSettingIcon(ReaderIcons.Key) },
                             onClick = { onNavigate(SettingsRoute.VOICE_API) },
                         )
                     }
@@ -250,7 +236,6 @@ internal fun SettingsReaderVoicePage(
                     ArrowPreference(
                         title = "Quy tắc phát âm",
                         summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
-                        startAction = { ReaderSettingIcon(ReaderIcons.Notes) },
                         onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
                     )
                 }
@@ -338,7 +323,6 @@ internal fun SettingsReaderVoicePage(
                                     items.forEachIndexed { idx, src ->
                                         val checked = src.key !in ui.disabledTtsSources
                                         if (idx > 0) {
-                                            ReaderDivider(Modifier.padding(horizontal = 14.dp))
                                         }
                                         Row(
                                             modifier = Modifier
@@ -446,9 +430,6 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                         colors = CardDefaults.defaultColors(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer),
                     ) {
                         BasicComponent(
-                            startAction = {
-                                Icon(ReaderIcons.Mic, null, Modifier.size(24.dp), tint = cs.onPrimaryContainer)
-                            },
                             endActions = {
                                 ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) }, emphasized = true)
                             },
@@ -492,7 +473,6 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                             )
                         }
                         if (showGemini && showZalo) {
-                            ReaderDivider()
                         }
                         if (showZalo) {
                             ApiCredentialRow(
@@ -545,7 +525,6 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                     ) {
                         group.voices.forEachIndexed { index, voice ->
                             val active = voice.id == ui.selectedVoice
-                            if (index > 0) ReaderDivider()
                             RadioButtonPreference(
                                 title = voice.label,
                                 summary = voice.sub.ifBlank { voice.provider }.ifBlank { null },
@@ -804,7 +783,6 @@ internal fun SettingsPronunciationPage(
                 SettingsPreferenceGroup {
                     BasicComponent(
                         title = "Chưa có quy tắc phát âm",
-                        startAction = { ReaderSettingIcon(ReaderIcons.Notes) },
                     )
                 }
             }
@@ -814,7 +792,6 @@ internal fun SettingsPronunciationPage(
                 val shape = nbGroupedTileShape(idx, rules.size, innerCorner = 0.dp)
                 Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
                     Column {
-                        if (idx > 0) ReaderDivider()
                         BasicComponent(
                             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             endActions = {
