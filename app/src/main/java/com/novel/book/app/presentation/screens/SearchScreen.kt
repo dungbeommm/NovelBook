@@ -196,11 +196,9 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                                         onQueryChange = vm::setSearchQuery,
                                         onSearch = ::submitSearch,
                                         label = "Tên truyện, tác giả hoặc liên kết",
-                                        modifier = Modifier.weight(1f).then(morph).focusRequester(queryFocusRequester),
+                                        modifier = Modifier.weight(1f).then(morph),
+                                        inputModifier = Modifier.focusRequester(queryFocusRequester),
                                     )
-                                    if (query.isNotBlank()) {
-                                        TextButton(text = "Tìm", onClick = { submitSearch(query) })
-                                    }
                                 }
                             }
                         },

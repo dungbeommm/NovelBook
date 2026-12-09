@@ -664,7 +664,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 s.sheet != null -> closeSheet()
                 s.pasteOpen -> closePaste()
                 s.novelbook.exploreExt != null -> closeNovelBookExplore()
-                else -> _ui.update { it.copy(standaloneSettingsRoute = null) }
+                else -> dismissStandaloneSettings()
             }
             return
         }

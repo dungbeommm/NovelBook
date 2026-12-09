@@ -78,7 +78,13 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.dismissStandaloneSettings
+import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
+import com.novel.book.app.presentation.screens.LocalSettingsHeaderInset
+import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
+import com.novel.book.app.presentation.screens.SettingsRoute
+import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setPlayerSeekStyle
@@ -118,7 +124,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderDialog
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
@@ -126,7 +131,7 @@ private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Fl
 
 /**
  * Player bottom sheet host handling `"chapters"`, `"speed"`, `"voice"`, `"sleep"`,
- * plus playback, reading, and story options.
+ * plus the player options menu.
  */
 @Composable
 fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
@@ -137,9 +142,6 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         "speed", "audio" -> "Âm thanh"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ ngủ"
-        "reading" -> "Hiển thị truyện"
-        "playback" -> "Cách phát"
-        "story_actions" -> "Truyện và ngoại tuyến"
         "player_options", "more" -> "Tuỳ chọn trình phát"
         else -> return
     }
@@ -149,15 +151,6 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         show = true,
         sheetMaxWidth = if (wide) 760.dp else BottomSheetDefaults.maxWidth,
         title = title,
-        startAction = if (sheet in setOf("reading", "playback", "story_actions")) {
-            {
-                Box(Modifier.padding(start = 12.dp), contentAlignment = Alignment.Center) {
-                    ReaderGlassHeaderButton(onClick = { vm.openSheet("player_options") }) {
-                        Icon(ReaderIcons.Back, "Quay lại tuỳ chọn", Modifier.size(22.dp))
-                    }
-                }
-            }
-        } else null,
         onDismissRequest = vm::closeSheet,
         insideMargin = DpSize(0.dp, 8.dp),
         defaultWindowInsetsPadding = false,
@@ -167,9 +160,6 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
             "speed", "audio" -> AudioSheetContent(vm, ui)
             "voice" -> VoicePickerSheetContent(vm, ui)
             "sleep" -> SleepTimerSheetContent(vm, ui)
-            "reading" -> ReadingDisplaySheetContent(vm, ui)
-            "playback" -> PlaybackOptionsSheetContent(vm, ui)
-            "story_actions" -> StoryActionsSheetContent(vm, ui)
             "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
             else -> Unit
         }
@@ -178,66 +168,54 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val wide = useReaderWideLayout()
-    val playback: @Composable () -> Unit = {
-        ArrowPreference(
-            title = "Cách phát",
-            summary = "Chuyển chương, lặp và nghe lại",
-            startAction = { Icon(ReaderIcons.Refresh, null, Modifier.padding(end = 12.dp)) },
-            onClick = { vm.openSheet("playback") },
-        )
-    }
-    val display: @Composable () -> Unit = {
-        ArrowPreference(
-            title = "Hiển thị truyện",
-            summary = "Bìa, phông chữ và cuộn lời",
-            startAction = { Icon(ReaderIcons.Notes, null, Modifier.padding(end = 12.dp)) },
-            onClick = { vm.openSheet("reading") },
-        )
-    }
-    val offline: @Composable () -> Unit = {
-        ArrowPreference(
-            title = "Truyện và ngoại tuyến",
-            summary = "Lưu truyện, tải chương và liên kết",
-            startAction = { Icon(ReaderIcons.Book, null, Modifier.padding(end = 12.dp)) },
-            onClick = { vm.openSheet("story_actions") },
-        )
-    }
     PlayerSheetColumn {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (wide && maxWidth >= 500.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Card(Modifier.weight(1f), insideMargin = PaddingValues(0.dp)) { playback() }
-                        Card(Modifier.weight(1f), insideMargin = PaddingValues(0.dp)) { display() }
-                    }
-                    if (ui.activeStory != null) {
-                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) { offline() }
-                    }
-                }
-            } else {
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    playback()
-                    display()
-                    if (ui.activeStory != null) {
-                        offline()
-                    }
-                }
+        SettingsPreferenceGroup {
+            ArrowPreference(
+                title = "Cách phát",
+                summary = "Chuyển chương, lặp và nghe lại",
+                onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_PLAYBACK) },
+            )
+            ArrowPreference(
+                title = "Hiển thị truyện",
+                summary = "Bìa, phông chữ và cuộn lời",
+                onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_READING) },
+            )
+            if (ui.activeStory != null) {
+                ArrowPreference(
+                    title = "Truyện và ngoại tuyến",
+                    summary = "Lưu truyện, tải chương và liên kết",
+                    onClick = { vm.openSettingsRoute(SettingsRoute.PLAYER_STORY) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
+private fun PlayerSheetColumn(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
+}
+
+@Composable
+internal fun PlayerOptionPage(route: String?, vm: PlayerViewModel, ui: UiState) {
+    PlayerSheetColumn(Modifier.padding(top = LocalSettingsHeaderInset.current + 4.dp)) {
+        when (route) {
+            SettingsRoute.PLAYER_READING -> ReadingDisplayPreferences(vm, ui)
+            SettingsRoute.PLAYER_PLAYBACK -> PlaybackOptionsPreferences(vm, ui)
+            SettingsRoute.PLAYER_STORY -> StoryActionPreferences(vm, ui)
+            else -> Unit
+        }
+    }
 }
 
 @Composable
@@ -736,41 +714,41 @@ private fun SleepTimerSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
-    PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            val styles = PlayerSeekStyle.entries
-            ReaderDropdownPreference(
-                title = "Bìa trình phát",
-                items = styles.map { it.label },
-                selectedIndex = ui.playerSeekStyle.ordinal,
-                onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
-            )
-        }
-        SheetSectionCard("Lời truyện") {
+private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
+    SettingsPreferenceGroup {
+        val styles = PlayerSeekStyle.entries
+        ReaderDropdownPreference(
+            title = "Bìa trình phát",
+            items = styles.map { it.label },
+            selectedIndex = ui.playerSeekStyle.ordinal,
+            onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
+        )
+    }
+    Column {
+        SettingsSubHeader("Lời truyện")
+        SettingsPreferenceGroup {
             val fonts = ReaderFontFamily.entries
             ReaderDropdownPreference(
                 title = "Phông chữ",
                 items = fonts.map { it.label },
                 selectedIndex = ui.readerFontFamily.ordinal,
                 onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
-                insideMargin = PaddingValues(vertical = 8.dp),
             )
-            Text(
-                "Cỡ chữ · ${ui.karaokeFontSize} sp",
-                modifier = Modifier.padding(top = 12.dp),
-                style = MiuixTheme.textStyles.body2,
-            )
-            Slider(
-                value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
-                onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
-                valueRange = 14f..34f,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            BasicComponent(
+                title = "Cỡ chữ",
+                summary = "${ui.karaokeFontSize} sp",
+                bottomAction = {
+                    Slider(
+                        value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
+                        onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
+                        valueRange = 14f..34f,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                },
             )
             SwitchPreference(
                 title = "Cuộn theo lời đọc",
                 summary = "Tự động cuộn tới câu đang phát",
-                insideMargin = PaddingValues(vertical = 10.dp),
                 checked = ui.karaokeAutoScroll,
                 onCheckedChange = vm::setKaraokeAutoScroll,
             )
@@ -779,86 +757,64 @@ private fun ReadingDisplaySheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlaybackOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
-    PlayerSheetColumn {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            SwitchPreference(
-                title = "Tự động chuyển chương",
-                summary = "Phát tiếp khi hết chương",
-                checked = ui.autoNextChapter,
-                onCheckedChange = { vm.toggleAutoNext() },
-            )
-            SwitchPreference(
-                title = "Lặp chương",
-                summary = "Phát lại từ đầu khi kết thúc",
-                checked = ui.loop,
-                onCheckedChange = { vm.toggleLoop() },
-            )
-        }
-
-        SheetSectionCard("Vị trí đọc") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickSentencePill(ReaderIcons.PreviousPlayback, "Câu trước", Modifier.weight(1f)) { vm.skipSentence(-1) }
-                QuickSentencePill(ReaderIcons.NextPlayback, "Câu sau", Modifier.weight(1f)) { vm.skipSentence(1) }
-            }
-            TextButton(
-                text = "Nghe lại từ đầu chương",
-                textStyle = MiuixTheme.textStyles.body2,
+private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
+    SettingsPreferenceGroup {
+        SwitchPreference(
+            title = "Tự động chuyển chương",
+            summary = "Phát tiếp khi hết chương",
+            checked = ui.autoNextChapter,
+            onCheckedChange = { vm.toggleAutoNext() },
+        )
+        SwitchPreference(
+            title = "Lặp chương",
+            summary = "Phát lại từ đầu khi kết thúc",
+            checked = ui.loop,
+            onCheckedChange = { vm.toggleLoop() },
+        )
+    }
+    Column {
+        SettingsSubHeader("Vị trí đọc")
+        SettingsPreferenceGroup {
+            ArrowPreference(title = "Câu trước", onClick = { vm.skipSentence(-1) })
+            ArrowPreference(title = "Câu sau", onClick = { vm.skipSentence(1) })
+            ArrowPreference(
+                title = "Nghe lại từ đầu chương",
                 onClick = {
-                    vm.closeSheet()
+                    vm.dismissStandaloneSettings(restorePlayerOptions = false)
                     vm.replay()
                 },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
     }
 }
 
 @Composable
-private fun StoryActionsSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
+private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     val story = ui.activeStory ?: return
     val scope = rememberCoroutineScope()
-    var offlineStatus by remember(story.chapterUrl) {
-        mutableStateOf(
-            if (story.sourceType == StorySourceType.EPUB) "Đã sẵn sàng ngoại tuyến (EPUB)" else null,
-        )
-    }
-    var downloadingChapter by remember { mutableStateOf(false) }
+    val savedInLibrary = ui.libraryItems.any { it.id == story.id }
+    var offlineStatus by remember(story.chapterUrl) { mutableStateOf<String?>(null) }
+    var downloadingChapter by remember(story.chapterUrl) { mutableStateOf(false) }
+    val chapterUrl = story.chapterUrl
+    val epub = story.sourceType == StorySourceType.EPUB
 
-    val savedInLibrary = remember(ui.libraryItems, story.id) {
-        ui.libraryItems.any { it.id == story.id }
-    }
-
-    PlayerSheetColumn {
-        SheetSectionCard("Thư viện và ngoại tuyến") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { vm.saveToLibrary(story) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    Icon(
-                        if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
-                        null,
-                        Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (savedInLibrary) "Đã lưu tủ" else "Lưu thư viện",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Button(
-                    enabled = !downloadingChapter && story.chapterUrl != null,
-                    onClick = {
-                        val chapterUrl = story.chapterUrl ?: return@Button
-                        if (story.sourceType == StorySourceType.EPUB) {
-                            offlineStatus = "Chương EPUB đã có sẵn ngoại tuyến"
-                            return@Button
-                        }
+    Column {
+        SettingsSubHeader("Thư viện và ngoại tuyến")
+        SettingsPreferenceGroup {
+            ArrowPreference(
+                title = if (savedInLibrary) "Đã lưu trong thư viện" else "Lưu vào thư viện",
+                enabled = !savedInLibrary,
+                onClick = { vm.saveToLibrary(story) },
+            )
+            BasicComponent(
+                title = "Tải chương",
+                summary = if (epub) "Chương EPUB đã có sẵn ngoại tuyến" else offlineStatus,
+                enabled = chapterUrl != null && !epub && !downloadingChapter,
+                endActions = {
+                    if (downloadingChapter) CircularProgressIndicator(Modifier.size(20.dp))
+                },
+                onClick = {
+                    if (chapterUrl != null) {
                         downloadingChapter = true
                         offlineStatus = "Đang tải chương ${ui.chapterNumber}…"
                         scope.launch {
@@ -867,133 +823,58 @@ private fun StoryActionsSheetContent(vm: PlayerViewModel, ui: UiState) {
                             }
                             downloadingChapter = false
                             offlineStatus = result.fold(
-                                onSuccess = { "Đã lưu bộ nhớ đệm ngoại tuyến chương ${ui.chapterNumber}" },
-                                onFailure = { err -> err.message ?: "Không tải được chương ngoại tuyến" },
+                                onSuccess = { "Đã lưu chương ${ui.chapterNumber} để nghe ngoại tuyến" },
+                                onFailure = { it.message ?: "Không tải được chương ngoại tuyến" },
                             )
                         }
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    if (downloadingChapter) {
-                        CircularProgressIndicator(
-                            Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = cs.onPrimary),
-                        )
-                    } else {
-                        Icon(ReaderIcons.Download, null, Modifier.size(18.dp))
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text("Tải chương", style = MiuixTheme.textStyles.body2)
-                }
-            }
-            offlineStatus?.let { msg ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = msg,
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.primary,
-                )
-            }
+                },
+            )
         }
+    }
 
-        SheetSectionCard("Thông tin và liên kết") {
-            val context = LocalContext.current
-            fun copyText(value: String, label: String) {
-                if (value.isBlank()) return
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText(label, value))
-                Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
-            }
-            fun openBrowser(url: String) {
-                if (url.isBlank()) return
-                context.startActivity(
-                    Intent(context, SourceBrowserActivity::class.java)
-                        .putExtra(SourceBrowserActivity.EXTRA_URL, url),
-                )
-            }
-
-            val activeChapterUrl = story.chapterUrl.orEmpty()
-            val activeStoryUrl = story.storyUrl.orEmpty()
-
-            if (activeStoryUrl.isNotBlank()) {
-                PlayerLinkInfoRow(
-                    label = "URL nguồn",
-                    url = activeStoryUrl,
-                    onCopy = { copyText(activeStoryUrl, "URL nguồn") },
-                    onOpen = if (activeStoryUrl.startsWith("http")) {
-                        { openBrowser(activeStoryUrl) }
-                    } else null,
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            if (activeChapterUrl.isNotBlank()) {
-                PlayerLinkInfoRow(
-                    label = "Liên kết chương đang nghe",
-                    url = activeChapterUrl,
-                    onCopy = { copyText(activeChapterUrl, "liên kết chương") },
-                    onOpen = if (activeChapterUrl.startsWith("http")) {
-                        { openBrowser(activeChapterUrl) }
-                    } else null,
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            Button(
+    Column {
+        SettingsSubHeader("Thông tin và liên kết")
+        SettingsPreferenceGroup {
+            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url) }
+            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url) }
+            ArrowPreference(
+                title = "Xem thông tin truyện",
                 onClick = {
-                    vm.closeSheet()
+                    vm.dismissStandaloneSettings(restorePlayerOptions = false)
                     vm.openStoryDetail(story)
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-            ) {
-                Icon(ReaderIcons.Read, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Xem trang thông tin truyện",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            )
         }
     }
 }
 
 @Composable
-private fun PlayerLinkInfoRow(
-    label: String,
-    url: String,
-    onCopy: () -> Unit,
-    onOpen: (() -> Unit)? = null,
-) {
-    val cs = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(nbControlShape(12.dp))
-            .background(cs.surfaceVariant)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MiuixTheme.textStyles.footnote2, color = cs.primary)
-            Text(
-                text = url,
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
-            Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(17.dp))
-        }
-        if (onOpen != null) {
-            IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
-                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
+private fun PlayerLinkInfoRow(label: String, url: String) {
+    val context = LocalContext.current
+    BasicComponent(
+        title = label,
+        summary = url,
+        endActions = {
+            IconButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
+                Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
+            }) {
+                Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(18.dp))
             }
-        }
-    }
+            if (url.startsWith("http")) {
+                IconButton(onClick = {
+                    context.startActivity(
+                        Intent(context, SourceBrowserActivity::class.java)
+                            .putExtra(SourceBrowserActivity.EXTRA_URL, url),
+                    )
+                }) {
+                    Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(18.dp))
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -1269,10 +1150,7 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 48.dp,
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.textButtonColorsPrimary(
-                            disabledColor = controlFill,
-                            disabledTextColor = cs.onSurface.copy(alpha = 0.62f),
-                        ),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
             }
@@ -1591,24 +1469,4 @@ private fun SelectableChipPill(
         textStyle = MiuixTheme.textStyles.footnote1,
         colors = if (selected) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
     )
-}
-
-@Composable
-private fun QuickSentencePill(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        minWidth = 0.dp,
-        minHeight = 42.dp,
-        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-    ) {
-        Icon(icon, null, Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, style = MiuixTheme.textStyles.footnote1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }

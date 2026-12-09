@@ -65,6 +65,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.engine.sources.TitleMatcher
+import com.novel.book.app.presentation.components.PlayerOptionPage
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -123,6 +124,11 @@ internal object SettingsRoute {
     const val EXTENSIONS = "extensions"
     const val ABOUT = "about"
     const val FEEDBACK = "feedback"
+    const val PLAYER_PLAYBACK = "player_playback"
+    const val PLAYER_READING = "player_reading"
+    const val PLAYER_STORY = "player_story"
+
+    val playerOptionPages = setOf(PLAYER_PLAYBACK, PLAYER_READING, PLAYER_STORY)
 }
 
 private data class SettingsCategory(
@@ -251,6 +257,9 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
     SettingsRoute.ABOUT -> "Giới thiệu"
     SettingsRoute.FEEDBACK -> "Báo lỗi & góp ý"
+    SettingsRoute.PLAYER_PLAYBACK -> "Cách phát"
+    SettingsRoute.PLAYER_READING -> "Hiển thị truyện"
+    SettingsRoute.PLAYER_STORY -> "Truyện và ngoại tuyến"
     else -> "Cài đặt"
 }
 
@@ -463,6 +472,9 @@ internal fun SettingsScreen(
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
                     SettingsRoute.ABOUT -> SettingsAboutPage(checkNotNull(aboutListState))
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
+                    SettingsRoute.PLAYER_PLAYBACK,
+                    SettingsRoute.PLAYER_READING,
+                    SettingsRoute.PLAYER_STORY -> PlayerOptionPage(route, vm, ui)
                     else -> Unit
                 }
             }

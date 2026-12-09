@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -49,8 +48,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -266,13 +263,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 query = addressDraft,
                                 onQueryChange = { addressDraft = it },
                                 label = "Tìm kiếm hoặc nhập địa chỉ",
-                                modifier = Modifier.weight(1f).onFocusChanged {
-                                    addressFocused = it.isFocused
-                                },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    imeAction = ImeAction.Go,
-                                ),
+                                modifier = Modifier.weight(1f),
+                                inputModifier = Modifier.onFocusChanged { addressFocused = it.isFocused },
+                                clearOnCancel = false,
                                 onSearch = { openUrl(it.trim()) },
                             )
 
