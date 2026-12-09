@@ -7,17 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -28,10 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -46,17 +39,13 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.completeGoogleAccountPick
 import com.novel.book.app.presentation.completeNativeGoogleSignIn
 import com.novel.book.app.presentation.components.GoogleAvatar
-import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.restoreDriveBackupWithToken
 import com.novel.book.app.presentation.signOutGoogle
 import com.novel.book.app.presentation.syncDriveBackupWithToken
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -72,6 +61,8 @@ private enum class DrivePendingAction {
 internal class GoogleAccountFlowController(
     private val onPickAccount: () -> Unit,
     private val onOpenAccountSheet: () -> Unit,
+    private val onRequestSignOut: () -> Unit,
+    private val onRequestRestoreConfirmation: () -> Unit,
     private val onSyncDriveNow: () -> Unit = {},
     private val onRestoreFromDrive: () -> Unit = {},
     private val isBusyProvider: () -> Boolean = { false },
@@ -79,6 +70,8 @@ internal class GoogleAccountFlowController(
     val isBusy: Boolean get() = isBusyProvider()
     fun pickAccount() = onPickAccount()
     fun openAccountSheet() = onOpenAccountSheet()
+    fun requestSignOut() = onRequestSignOut()
+    fun requestRestoreConfirmation() = onRequestRestoreConfirmation()
     fun syncDriveNow() = onSyncDriveNow()
     fun restoreFromDrive() = onRestoreFromDrive()
 }
@@ -96,6 +89,8 @@ internal fun rememberGoogleAccountFlow(
     val latestUi by rememberUpdatedState(ui)
 
     var showAccountSheet by remember { mutableStateOf(false) }
+    var signOutEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    var restoreEmail by rememberSaveable { mutableStateOf<String?>(null) }
     var showAccountPicker by remember { mutableStateOf(false) }
     var visibleAccounts by remember { mutableStateOf(emptyList<String>()) }
     var isBusy by remember { mutableStateOf(false) }
@@ -271,8 +266,8 @@ internal fun rememberGoogleAccountFlow(
     }
 
     if (showAccountSheet && ui.googleProfile.signedIn) {
-        val cs = MiuixTheme.colorScheme
         val profile = ui.googleProfile
+        val displayName = profile.name.ifBlank { profile.email.substringBefore('@').ifBlank { "Google" } }
         val hasCloudOAuth = GoogleAuthCoordinator.hasOAuthClientId(context) ||
             GoogleAuthCoordinator.hasWebClientId(context)
         ReaderBottomSheet(
@@ -285,108 +280,106 @@ internal fun rememberGoogleAccountFlow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GoogleAvatar(
-                    name = profile.name,
-                    email = profile.email,
-                    photoUrl = profile.photoUrl,
-                    size = 80.dp,
-                    showGoogleBadge = true,
-                    badgeBorderColor = cs.surface,
-                )
-                Text(
-                    text = profile.name.ifBlank { profile.email.substringBefore('@') },
-                    style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = profile.email,
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = cs.primaryContainer,
-                ) {
-                    Text(
-                        text = if (hasCloudOAuth) {
-                            "Đã đăng nhập Google · Sẵn sàng đồng bộ Drive"
-                        } else {
-                            "Đã liên kết tài khoản Google trên thiết bị"
+                SettingsPreferenceGroup {
+                    BasicComponent(
+                        title = displayName,
+                        summary = profile.email.takeIf { it.isNotBlank() },
+                        startAction = {
+                            GoogleAvatar(
+                                name = displayName,
+                                email = profile.email,
+                                photoUrl = profile.photoUrl,
+                                size = 52.dp,
+                                showGoogleBadge = true,
+                                badgeBorderColor = MiuixTheme.colorScheme.surfaceContainer,
+                            )
                         },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    BasicComponent(
+                        title = if (hasCloudOAuth) "Sẵn sàng đồng bộ Drive" else "Tài khoản Google trên thiết bị",
+                        summary = if (hasCloudOAuth) null else "Chưa cấu hình đồng bộ Drive",
                     )
                 }
 
                 if (hasCloudOAuth) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
+                    SettingsPreferenceGroup {
+                        BasicComponent(
+                            title = "Đồng bộ ngay",
+                            enabled = !isBusy,
                             onClick = {
                                 showAccountSheet = false
                                 requestDriveAction(DrivePendingAction.SYNC)
                             },
-                            modifier = Modifier.weight(1f).height(46.dp),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Icon(ReaderIcons.UploadCloud, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Đồng bộ Drive", maxLines = 1)
-                        }
-                        Button(
+                        )
+                        BasicComponent(
+                            title = "Khôi phục từ Google Drive",
+                            enabled = !isBusy,
                             onClick = {
                                 showAccountSheet = false
-                                requestDriveAction(DrivePendingAction.RESTORE)
+                                restoreEmail = profile.email
                             },
-                            modifier = Modifier.weight(1f).height(46.dp),
-                        ) {
-                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Khôi phục", maxLines = 1)
-                        }
+                        )
                     }
                 }
 
-                Button(
-                    onClick = {
-                        showAccountSheet = false
-                        startGoogleSignIn()
-                    },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                ) {
-                    Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Đổi tài khoản Google")
-                }
-
-                Button(
-                    onClick = {
-                        showAccountSheet = false
-                        scope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
-                        vm.signOutGoogle()
-                        latestOnFeedback("Đã đăng xuất tài khoản Google")
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        color = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Icon(ReaderIcons.OpenWithOtherApp, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Đăng xuất")
+                SettingsPreferenceGroup {
+                    ArrowPreference(
+                        title = "Đổi tài khoản Google",
+                        onClick = {
+                            showAccountSheet = false
+                            startGoogleSignIn()
+                        },
+                    )
+                    BasicComponent(
+                        title = "Đăng xuất",
+                        onClick = {
+                            showAccountSheet = false
+                            signOutEmail = profile.email
+                        },
+                    )
                 }
             }
         }
     }
+
+    AccountConfirmationDialog(
+        show = signOutEmail != null && ui.googleProfile.signedIn,
+        title = "Đăng xuất khỏi Google?",
+        summary = signOutEmail.orEmpty().let { email ->
+            if (email.isBlank()) "Dữ liệu cục bộ trên máy được giữ lại."
+            else "$email\nDữ liệu cục bộ trên máy được giữ lại."
+        },
+        confirmLabel = "Đăng xuất",
+        onDismiss = { signOutEmail = null },
+        onConfirm = {
+            val email = signOutEmail
+            signOutEmail = null
+            if (latestUi.googleProfile.signedIn && latestUi.googleProfile.email == email) {
+                scope.launch { GoogleAuthCoordinator.signOutCredentialManager(context) }
+                vm.signOutGoogle()
+                latestOnFeedback("Đã đăng xuất tài khoản Google")
+            }
+        },
+    )
+
+    AccountConfirmationDialog(
+        show = restoreEmail != null && ui.googleProfile.signedIn,
+        title = "Khôi phục từ Google Drive?",
+        summary = "Cài đặt và tiến độ đọc sẽ được cập nhật theo bản sao lưu trên Drive.",
+        confirmLabel = "Khôi phục",
+        onDismiss = { restoreEmail = null },
+        onConfirm = {
+            val email = restoreEmail
+            restoreEmail = null
+            if (latestUi.googleProfile.signedIn && latestUi.googleProfile.email == email) {
+                requestDriveAction(DrivePendingAction.RESTORE)
+            }
+        },
+    )
 
     ReaderDialog(
         show = showAccountPicker,
@@ -434,6 +427,16 @@ internal fun rememberGoogleAccountFlow(
                     startGoogleSignIn()
                 }
             },
+            onRequestSignOut = {
+                if (latestUi.googleProfile.signedIn) {
+                    signOutEmail = latestUi.googleProfile.email
+                }
+            },
+            onRequestRestoreConfirmation = {
+                if (latestUi.googleProfile.signedIn) {
+                    restoreEmail = latestUi.googleProfile.email
+                }
+            },
             onSyncDriveNow = {
                 if (latestUi.googleProfile.signedIn) {
                     requestDriveAction(DrivePendingAction.SYNC)
@@ -450,5 +453,30 @@ internal fun rememberGoogleAccountFlow(
             },
             isBusyProvider = { isBusy },
         )
+    }
+}
+
+@Composable
+internal fun AccountConfirmationDialog(
+    show: Boolean,
+    title: String,
+    summary: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ReaderDialog(show = show, title = title, summary = summary, onDismissRequest = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            TextButton(text = "Huỷ", onClick = onDismiss, modifier = Modifier.weight(1f))
+            TextButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
     }
 }
