@@ -10,6 +10,7 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
 
 @Composable
 internal fun ReaderOverflowMenu(
@@ -25,7 +26,7 @@ internal fun ReaderOverflowMenu(
     }
     Box {
         IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
-        StandardReaderMenu(
+        WindowCascadingListPopup(
             show = show,
             entries = listOf(DropdownEntry(actions.map { action ->
                 DropdownItem(
@@ -38,6 +39,7 @@ internal fun ReaderOverflowMenu(
                 )
             })),
             onDismissRequest = { onShowChange(false) },
+            enableWindowDim = false,
             maxHeight = 240.dp,
         )
     }
