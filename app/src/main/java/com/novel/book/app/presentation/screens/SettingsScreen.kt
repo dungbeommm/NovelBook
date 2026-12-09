@@ -385,9 +385,10 @@ internal fun SettingsScreen(
                 SettingsExtensionsPage(vm, ui, onBack = navigateBack)
                 return@SettingsNavigationHost
             }
+            val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
             SettingsPageFrame(
-                title = routeTitle(route),
-                containerColor = cs.surface,
+                title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
+                containerColor = if (aboutListState != null) aboutPageTopColor() else cs.surface,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
@@ -460,7 +461,7 @@ internal fun SettingsScreen(
                     })
                     SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui)
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                    SettingsRoute.ABOUT -> SettingsAboutPage()
+                    SettingsRoute.ABOUT -> SettingsAboutPage(checkNotNull(aboutListState))
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                     else -> Unit
                 }
