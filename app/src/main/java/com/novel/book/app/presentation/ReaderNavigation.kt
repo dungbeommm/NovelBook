@@ -537,10 +537,10 @@ private fun ReaderPlayerLayer(
                 val rect = interpolateBounds(source, destination ?: source, progress)
                 return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
             }
-            val hero = morphBounds(reveal.dockCover, fullCover)
-            val labels = morphBounds(reveal.dockLabels, fullLabels)
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
-            val vinyl = (!lyrics || widePlayer) && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val hero = if (widePlayer && lyrics) null else morphBounds(reveal.dockCover, fullCover)
+            val labels = morphBounds(reveal.dockLabels, fullLabels)
+            val vinyl = !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
             // The moving artwork and labels own their pixels until they reach the full layout.
             val fullCoverAlpha = if (hero != null) 0f else 1f
@@ -571,7 +571,7 @@ private fun ReaderPlayerLayer(
                         val radius = with(density) { minOf(hero.width, hero.height).toDp() } / 2f
                         6.dp + (radius - 6.dp) * vinylFraction
                     } else {
-                        (6f + (if (lyrics && !widePlayer) 6f else 18f) * progress).dp
+                        (6f + (if (lyrics) 6f else 18f) * progress).dp
                     }
                     if (vinyl) {
                         val diameter = hero.width * (1f + (1f / 0.67f - 1f) * vinylFraction)

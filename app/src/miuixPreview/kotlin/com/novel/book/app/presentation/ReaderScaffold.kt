@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -59,8 +60,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val glassNavigationItems = readerNavigationItems.map { (_, item) ->
     GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
 }
-private val landscapeNavigationItems = glassNavigationItems +
+internal val landscapeNavigationItems = glassNavigationItems +
     GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
+
+internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigationRailState?> { null }
 
 @Composable
 internal fun ReaderScaffold(
@@ -74,8 +77,7 @@ internal fun ReaderScaffold(
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
     val rail = rememberGlassNavigationRailState()
-    val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail, reserveTop = false) }
-    val pageRailPadding = remember(wide, rail) { ReaderRailPadding(wide, rail, reserveTop = true) }
+    val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail) }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
@@ -112,7 +114,7 @@ internal fun ReaderScaffold(
                     Modifier.fillMaxSize()
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .background(colors.surface)
-                        .padding(pageRailPadding),
+                        .padding(railPadding),
                 ) {
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
@@ -122,7 +124,10 @@ internal fun ReaderScaffold(
                         override fun calculateRightPadding(layoutDirection: LayoutDirection) =
                             padding.calculateRightPadding(layoutDirection)
                     }
-                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
+                    CompositionLocalProvider(
+                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset()),
+                        LocalReaderNavigationRail provides rail.takeIf { wide },
+                    ) {
                         content(windowPadding)
                     }
                 }
@@ -152,12 +157,8 @@ internal fun ReaderScaffold(
 private class ReaderRailPadding(
     private val wide: Boolean,
     private val rail: GlassNavigationRailState,
-    private val reserveTop: Boolean,
 ) : PaddingValues {
-    override fun calculateTopPadding(): Dp = if (wide && reserveTop) {
-        (GlassNavigationRailDefaults.CollapsedHeight + 8.dp) * (1f - rail.progress)
-    } else 0.dp
-
+    override fun calculateTopPadding(): Dp = 0.dp
     override fun calculateBottomPadding(): Dp = 0.dp
 
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =

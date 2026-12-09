@@ -80,7 +80,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -174,9 +173,6 @@ internal fun PlayerScreen(
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
     val wide = useReaderWideLayout()
-    val windowSize = LocalWindowInfo.current.containerSize
-    val windowHeight = with(LocalDensity.current) { windowSize.height.toDp() }
-    val persistentLyricsPane = wide && (windowSize.width < windowSize.height || windowHeight >= 600.dp)
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -189,61 +185,13 @@ internal fun PlayerScreen(
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
                 .fillMaxSize().padding(horizontal = 24.dp),
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    when {
-                        ui.isBuffering -> "Đang tải"
-                        ui.isPlaying -> "Đang phát"
-                        else -> "Đang tạm dừng"
-                    },
-                    style = MiuixTheme.textStyles.title4,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-
-            if (persistentLyricsPane) {
+            if (wide) {
                 Row(
                     Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                 ) {
                     Column(Modifier.weight(0.45f).fillMaxHeight()) {
-                        PlayerModeContent(
-                            vm, ui, story, false, Modifier.weight(1f).fillMaxWidth(),
-                            dockArtwork, dockLabels, dockPlatter, animateVinyl,
-                        )
-                        ImmersivePlayerControls(vm, ui, lyrics = true, compact = compactControls, showLyricsToggle = false)
-                    }
-                    KaraokeLyricsList(
-                        vm, ui, Modifier.weight(0.55f).fillMaxHeight(),
-                        contentPadding = PaddingValues(vertical = 24.dp),
-                        onActiveLineClick = vm::togglePlay,
-                    )
-                }
-            } else if (wide) {
-                Row(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerModeContent(
-                        vm, ui, story, false, Modifier.weight(0.45f).fillMaxHeight(),
-                        dockArtwork, dockLabels, dockPlatter, animateVinyl, showTitle = false,
-                    )
-                    Column(Modifier.weight(0.55f).fillMaxHeight()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
-                            PlayerLyricsToggle(vm, lyrics, landscape = true)
-                        }
+                        PlayerPlaybackStatus(ui)
                         AnimatedContent(
                             targetState = lyrics,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -251,7 +199,7 @@ internal fun PlayerScreen(
                                 if (ui.smoothAnimations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
                                 else EnterTransition.None togetherWith ExitTransition.None
                             },
-                            label = "landscapePlayerPane",
+                            label = "landscapePlayerArtwork",
                         ) { showLyrics ->
                             if (showLyrics) {
                                 KaraokeLyricsList(
@@ -260,14 +208,30 @@ internal fun PlayerScreen(
                                     onActiveLineClick = vm::togglePlay,
                                 )
                             } else {
-                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                                    ImmersivePlayerControls(vm, ui, lyrics = false, compact = true, showLyricsToggle = false)
-                                }
+                                PlayerModeContent(
+                                    vm, ui, story, false, Modifier.fillMaxSize(),
+                                    dockArtwork, dockLabels, dockPlatter, animateVinyl, showTitle = false,
+                                )
                             }
+                        }
+                    }
+                    Column(Modifier.weight(0.55f).fillMaxHeight()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
+                            PlayerLyricsToggle(vm, lyrics)
+                        }
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
+                            ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, showLyricsToggle = false)
                         }
                     }
                 }
             } else {
+                PlayerPlaybackStatus(ui)
+                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
                 PlayerModeTransition(
                     vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
                     dockArtwork, dockLabels, dockPlatter, animateVinyl,
@@ -275,6 +239,27 @@ internal fun PlayerScreen(
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerPlaybackStatus(ui: UiState) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            when {
+                ui.isBuffering -> "Đang tải"
+                ui.isPlaying -> "Đang phát"
+                else -> "Đang tạm dừng"
+            },
+            style = MiuixTheme.textStyles.title4,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -531,16 +516,12 @@ private fun ImmersivePlayerControls(
 }
 
 @Composable
-private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean, landscape: Boolean = false) {
+private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean) {
     val colors = MiuixTheme.colorScheme
     MiuixIconButton(onClick = vm::toggleKaraoke) {
         MiuixIcon(
             if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
-            when {
-                !lyrics -> "Hiện lời truyện"
-                landscape -> "Hiện điều khiển phát"
-                else -> "Hiện bìa truyện"
-            },
+            if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
             tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
         )
     }

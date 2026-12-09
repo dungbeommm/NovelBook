@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -37,6 +40,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -92,17 +96,27 @@ internal fun ReaderTopAppBar(
             content = actions,
         )
     }
-    val useExpandedTitle = expandable && !useReaderWideLayout()
-    val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    val wide = useReaderWideLayout()
+    val rail = LocalReaderNavigationRail.current
+    val titleInRail = rail != null && landscapeNavigationItems.any { it.label == title }
+    val headerTitle = if (titleInRail && rail?.expanded == false) "" else title
+    val navigationClearance = if (rail != null && !titleInRail) {
+        (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight) * (1f - rail.progress)
+    } else 0.dp
+    val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars
+    val statusInsets = topInsets.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
         GlassTopAppBar(
+            modifier = Modifier.padding(top = navigationClearance),
             contentModifier = Modifier.windowInsetsPadding(statusInsets),
-            title = title,
-            expandable = useExpandedTitle,
+            title = headerTitle,
+            expandable = expandable && !wide,
             progressiveBlur = true,
             backdrop = backdrop,
             bandBrush = GlassTopAppBarDefaults.bandBrush(color),
+            bandOverhang = if (wide) 4.dp else GlassTopAppBarDefaults.BandOverhang,
+            backgroundAlpha = { if (wide) 0.74f else 1f },
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = false,
             navigationIcon = navigationIcon,
@@ -111,10 +125,10 @@ internal fun ReaderTopAppBar(
         )
     } else {
         TopAppBar(
-            modifier = Modifier.background(color).windowInsetsPadding(statusInsets),
-            title = title,
+            modifier = Modifier.padding(top = navigationClearance).background(color).windowInsetsPadding(statusInsets),
+            title = headerTitle,
             color = color,
-            expandable = useExpandedTitle,
+            expandable = expandable && !wide,
             defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
