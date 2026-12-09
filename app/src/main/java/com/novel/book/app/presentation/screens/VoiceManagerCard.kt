@@ -372,7 +372,7 @@ private val voiceNameSpace = Regex("\\s+")
 private fun voiceGroupKey(value: String): String =
     java.text.Normalizer.normalize(value.trim().replace(voiceNameSpace, " ").lowercase(Locale.ROOT), java.text.Normalizer.Form.NFC)
 
-private fun voiceSearchKey(value: String): String =
+internal fun voiceSearchKey(value: String): String =
     java.text.Normalizer.normalize(value.lowercase(Locale.ROOT).replace('đ', 'd'), java.text.Normalizer.Form.NFD)
         .replace(voiceDiacritics, "")
 

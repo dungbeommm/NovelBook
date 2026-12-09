@@ -361,7 +361,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
                 title = routeTitle(route),
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = navigationActive,
-                expandable = route == null || route == SettingsRoute.APPEARANCE,
+                expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
                 actions = {
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(

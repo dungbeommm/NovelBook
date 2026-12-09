@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setReaderFontFamily
@@ -67,7 +70,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -399,10 +404,25 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
     var geminiVisible by remember { mutableStateOf(false) }
     var zaloVisible by remember { mutableStateOf(false) }
 
-    val onlineGroups = remember(ui.voiceGroups) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val voiceGroups = remember(ui.voiceGroups) {
         ui.voiceGroups
-            .map { grp -> grp.copy(voices = grp.voices.filterNot { it.id.startsWith("novelbook:") }) }
+            .map { group -> group.copy(voices = group.voices.filterNot { it.id.startsWith("novelbook:") }) }
             .filter { it.voices.isNotEmpty() }
+    }
+    val selected = remember(voiceGroups, ui.selectedVoice) {
+        voiceGroups.firstNotNullOfOrNull { group ->
+            group.voices.firstOrNull { it.id == ui.selectedVoice }?.let { group.name to it }
+        }
+    }
+    val visibleGroups = remember(voiceGroups, query) {
+        val term = voiceSearchKey(query.trim())
+        if (term.isEmpty()) voiceGroups else voiceGroups.mapNotNull { group ->
+            val voices = if (voiceSearchKey(group.name).contains(term)) group.voices else group.voices.filter {
+                voiceSearchKey(it.label).contains(term) || voiceSearchKey(it.sub).contains(term)
+            }
+            if (voices.isEmpty()) null else group.copy(voices = voices)
+        }
     }
 
     LazyColumn(
@@ -415,6 +435,41 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (selected != null) {
+            val (provider, voice) = selected
+            item("api_current_voice") {
+                Column {
+                    SettingsSubHeader("Giọng đang dùng")
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(0.dp),
+                        colors = CardDefaults.defaultColors(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer),
+                    ) {
+                        BasicComponent(
+                            startAction = {
+                                Icon(ReaderIcons.Mic, null, Modifier.size(24.dp), tint = cs.onPrimaryContainer)
+                            },
+                            endActions = {
+                                ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) }, emphasized = true)
+                            },
+                        ) {
+                            Text(
+                                voice.label,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onPrimaryContainer,
+                            )
+                            Text(
+                                provider,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = cs.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         val showGemini = "gemini" !in ui.disabledTtsSources
         val showZalo = "zalo" !in ui.disabledTtsSources
         if (showGemini || showZalo) {
@@ -458,57 +513,74 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
             }
         }
 
-        if (onlineGroups.isNotEmpty()) {
-            item("api_voices_hdr") {
-                SettingsSubHeader("Giọng đọc trực tuyến · ${onlineGroups.sumOf { it.voices.size }}")
+        if (voiceGroups.isNotEmpty()) {
+            item("api_voice_search") {
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    label = "Tìm giọng đọc hoặc nhà cung cấp",
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            onlineGroups.forEach { group ->
-                item("api_grp_${group.name}") {
-                    Column(Modifier.fillMaxWidth()) {
-                        SettingsSubHeader(group.name)
-                        SettingsPreferenceGroup {
-                            group.voices.forEachIndexed { index, voice ->
-                                val selected = voice.id == ui.selectedVoice
-                                if (index > 0) ReaderDivider()
-                                BasicComponent(
-                                    onClick = { vm.setVoice(voice.id) },
-                                    onClickLabel = "Chọn ${voice.label}",
-                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                    endActions = {
-                                        IconButton(onClick = { vm.previewVoice(voice.id) }, minWidth = 44.dp, minHeight = 44.dp) {
-                                            Icon(
-                                                ReaderIcons.Play,
-                                                "Nghe thử ${voice.label}",
-                                                tint = cs.onSurfaceVariantSummary,
-                                                modifier = Modifier.size(19.dp),
-                                            )
-                                        }
-                                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                            if (selected) {
-                                                Icon(ReaderIcons.Ok, "Đang dùng", tint = cs.primary)
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Text(
-                                        voice.label,
-                                        style = MiuixTheme.textStyles.body1,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) cs.primary else cs.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val subtitle = voice.sub.ifBlank { voice.provider }
-                                    if (subtitle.isNotBlank()) {
-                                        Text(subtitle, style = MiuixTheme.textStyles.footnote1, color = cs.onSurfaceVariantSummary)
-                                    }
-                                }
-                            }
+        }
+
+        if (visibleGroups.isEmpty()) {
+            item("api_no_voices") {
+                SettingsPreferenceGroup {
+                    BasicComponent(
+                        title = if (voiceGroups.isEmpty()) "Chưa có giọng đọc khả dụng" else "Không tìm thấy giọng đọc",
+                        summary = if (voiceGroups.isEmpty()) null else "Thử tên giọng hoặc nhà cung cấp khác",
+                    )
+                }
+            }
+        }
+
+        visibleGroups.forEach { group ->
+            item("api_grp_${group.name}") {
+                Column {
+                    SettingsSubHeader(group.name)
+                    Card(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        insideMargin = PaddingValues(0.dp),
+                    ) {
+                        group.voices.forEachIndexed { index, voice ->
+                            val active = voice.id == ui.selectedVoice
+                            if (index > 0) ReaderDivider()
+                            RadioButtonPreference(
+                                title = voice.label,
+                                summary = voice.sub.ifBlank { voice.provider }.ifBlank { null },
+                                selected = active,
+                                onClick = { if (!active) vm.setVoice(voice.id) },
+                                modifier = if (active) Modifier.background(cs.primary.copy(alpha = 0.08f)) else Modifier,
+                                insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                endActions = {
+                                    ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
+                                },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ApiVoicePreviewButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
+    val colors = MiuixTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        minWidth = 44.dp,
+        minHeight = 44.dp,
+        cornerRadius = 22.dp,
+        backgroundColor = if (emphasized) colors.primary else colors.surface,
+    ) {
+        Icon(
+            ReaderIcons.Play,
+            "Nghe thử $label",
+            modifier = Modifier.size(20.dp),
+            tint = if (emphasized) colors.onPrimary else colors.onSurfaceVariantActions,
+        )
     }
 }
 
