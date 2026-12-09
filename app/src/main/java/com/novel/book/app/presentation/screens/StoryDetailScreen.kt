@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.novel.book.app.presentation.screens
 
 import android.content.ClipData
@@ -7,14 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,21 +40,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +65,6 @@ import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
-import com.novel.book.app.presentation.ReaderGlassScene
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
@@ -87,7 +83,6 @@ import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playDetailChapter
 import com.novel.book.app.presentation.playFromStoryDetail
-import com.novel.book.app.presentation.readerGlassPanel
 import com.novel.book.app.presentation.refreshStoryDetail
 import com.novel.book.app.presentation.setDetailChapterSearch
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
@@ -95,13 +90,18 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
 import com.novel.book.app.presentation.useReaderWideLayout
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.CardColors
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -109,6 +109,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StoryDetailScreen(
     vm: PlayerViewModel,
@@ -120,12 +121,12 @@ fun StoryDetailScreen(
     val detail = ui.storyDetail
     val story = detail.story ?: return
     val coverCorner = rememberCoverCornerDp()
-    val listState = rememberLazyListState()
+    val portraitListState = key(story.id) { rememberLazyListState() }
+    val landscapeListState = key(story.id) { rememberLazyListState() }
     var titleClipped by remember(story.id, story.title) { mutableStateOf(false) }
     var authorClipped by remember(story.id, story.author) { mutableStateOf(false) }
-    var selectedTab by remember(story.id) { mutableStateOf(StoryDetailTab.CHAPTERS) }
+    var selectedTab by rememberSaveable(story.id) { mutableStateOf(StoryDetailTab.CHAPTERS) }
 
-    val scrollBehavior = MiuixScrollBehavior()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     var showMenu by remember(story.id) { mutableStateOf(false) }
 
@@ -223,12 +224,13 @@ fun StoryDetailScreen(
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = cs.background,
+            containerColor = cs.surface,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = "Chi tiết truyện",
-                    scrollBehavior = scrollBehavior,
+                    expandable = false,
+                    color = cs.surface,
                     navigationIcon = {
                         ReaderGlassHeaderButton(onClick = {
                             haptics.back()
@@ -274,33 +276,28 @@ fun StoryDetailScreen(
                 )
             },
         ) { padding ->
-            ReaderGlassScene(
-                modifier = Modifier.fillMaxSize().then(backdropModifier),
-                background = {
-                    CoverArt(
-                        story = story,
-                        corner = 0.dp,
-                        showProgressBar = false,
-                        modifier = Modifier.fillMaxSize().blur(if (wide) 22.dp else 36.dp),
-                        sizeHintPx = 192,
-                    )
-                },
+            BoxWithConstraints(
+                Modifier.fillMaxSize().then(backdropModifier)
+                    .padding(top = padding.calculateTopPadding())
+                    .consumeWindowInsets(padding)
+                    .imePadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding(),
             ) {
+                val twoPanes = maxWidth >= 540.dp && (wide || maxWidth > maxHeight)
                 val storyHero: @Composable (Modifier) -> Unit = { modifier ->
-                    Column(
-                        modifier = modifier.fillMaxWidth()
-                            .readerGlassPanel(26.dp, tintOpacity = 0.84f)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 14.dp),
+                    Card(
+                        modifier = modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(16.dp),
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                         ) {
                             CoverArt(
                                 story = story,
-                                corner = coverCorner.coerceAtLeast(14.dp),
-                                modifier = Modifier.width(if (wide) 76.dp else 96.dp).height(if (wide) 108.dp else 136.dp),
+                                corner = coverCorner,
+                                modifier = Modifier.width(if (twoPanes) 76.dp else 92.dp).aspectRatio(0.70f),
                                 showProgressBar = false,
                                 sizeHintPx = 360,
                             )
@@ -310,12 +307,12 @@ fun StoryDetailScreen(
                             ) {
                                 Text(
                                     text = story.title.ifBlank { "Truyện" },
-                                    style = (if (wide) MiuixTheme.textStyles.title4 else MiuixTheme.textStyles.title3).copy(
+                                    style = MiuixTheme.textStyles.title3.copy(
                                         fontWeight = FontWeight.Bold,
                                         lineBreak = LineBreak.Heading,
                                     ),
                                     color = cs.onSurface,
-                                    maxLines = 3,
+                                    maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,
                                     onTextLayout = { titleClipped = it.hasVisualOverflow },
                                 )
@@ -339,6 +336,7 @@ fun StoryDetailScreen(
                             }
                         }
                         if (listeningFraction > 0f) {
+                            Spacer(Modifier.height(14.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -362,14 +360,16 @@ fun StoryDetailScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(16.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             DetailAction(
                                 label = playLabel,
                                 icon = ReaderIcons.Play,
-                                modifier = Modifier.weight(1.3f),
+                                modifier = Modifier.weight(1.4f),
+                                showIcon = !twoPanes,
                                 emphasized = true,
                                 onClick = {
                                     haptics.snap()
@@ -380,6 +380,7 @@ fun StoryDetailScreen(
                                 label = if (savedInLibrary) "Đã lưu" else "Lưu",
                                 icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
                                 modifier = Modifier.weight(1f),
+                                showIcon = !twoPanes,
                                 onClick = {
                                     haptics.tap()
                                     vm.toggleLibraryFromDetail()
@@ -394,34 +395,33 @@ fun StoryDetailScreen(
                             if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) "$label ($totalCount)" else label
                         },
                         selectedTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0),
-                        onTabSelected = { selectedTab = availableTabs[it].first },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 4.dp),
-                        glass = true,
+                        onTabSelected = { index ->
+                            val next = availableTabs[index].first
+                            if (next != effectiveTab) {
+                                if (twoPanes) {
+                                    landscapeListState.requestScrollToItem(0)
+                                } else if (portraitListState.firstVisibleItemIndex > 0) {
+                                    portraitListState.requestScrollToItem(1)
+                                }
+                                selectedTab = next
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
                     )
                 }
                 val sections: LazyListScope.() -> Unit = {
                     detail.errorMessage?.let { err ->
                         item(key = "detail_error", contentType = "detail_error") {
-                            Box(
-                                Modifier.fillMaxWidth()
-                                    .padding(horizontal = ReaderPageGutter)
-                                    .readerGlassPanel(16.dp, fill = cs.errorContainer, tintOpacity = 0.90f),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = err,
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = cs.onErrorContainer,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(
-                                        text = "Thử lại",
-                                        onClick = { vm.refreshStoryDetail() },
-                                    )
-                                }
+                            DetailCard(colors = CardDefaults.defaultColors(color = cs.errorContainer)) {
+                                BasicComponent(
+                                    title = "Không tải được thông tin truyện",
+                                    summary = err,
+                                    titleColor = BasicComponentDefaults.titleColor(cs.onErrorContainer),
+                                    summaryColor = BasicComponentDefaults.summaryColor(cs.onErrorContainer),
+                                    endActions = {
+                                        TextButton(text = "Thử lại", onClick = vm::refreshStoryDetail)
+                                    },
+                                )
                             }
                         }
                     }
@@ -429,96 +429,47 @@ fun StoryDetailScreen(
                     // Tab Content
                     when (effectiveTab) {
                         StoryDetailTab.INFO -> {
-                            if (detail.description.isNotBlank()) {
-                                item(key = "synopsis", contentType = "synopsis") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                                            .readerGlassPanel(18.dp, tintOpacity = 0.88f)
-                                            .padding(16.dp),
-                                    ) {
-                                        Text(
-                                            text = "Tóm tắt nội dung",
-                                            style = MiuixTheme.textStyles.title4,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = cs.onSurface,
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        DetailExpandableText(
-                                            text = detail.description,
-                                            textStyle = MiuixTheme.textStyles.body1,
-                                            collapsedLines = 5,
-                                            smooth = smooth,
-                                        )
-                                    }
-                                }
-                            } else if (detail.loadingDetail) {
+                            if (detail.loadingDetail && detail.description.isBlank()) {
                                 item(key = "synopsis_loading", contentType = "synopsis_loading") {
                                     DetailLoadingRow("Đang tải thông tin truyện…")
                                 }
                             } else {
-                                item(key = "synopsis_empty", contentType = "synopsis_empty") {
-                                    Box(
-                                        Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
-                                            .readerGlassPanel(18.dp, tintOpacity = 0.88f),
-                                    ) {
-                                        Text(
-                                            text = "Nguồn truyện chưa cung cấp mô tả chi tiết.",
-                                            style = MiuixTheme.textStyles.body1,
-                                            color = cs.onSurfaceVariantSummary,
-                                            modifier = Modifier.padding(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (genreLabels.isNotEmpty()) {
-                                item(key = "genres", contentType = "genres") {
-                                    FlowRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        genreLabels.forEach { tag ->
+                                item(key = "synopsis", contentType = "synopsis") {
+                                    DetailSection("Tóm tắt nội dung") {
+                                        if (detail.description.isBlank()) {
                                             Text(
-                                                text = tag,
-                                                style = MiuixTheme.textStyles.footnote1,
-                                                color = cs.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.clip(CircleShape)
-                                                    .background(cs.onSurface.copy(alpha = 0.08f))
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                "Nguồn truyện chưa cung cấp mô tả chi tiết.",
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = cs.onSurfaceVariantSummary,
+                                            )
+                                        } else {
+                                            DetailExpandableText(
+                                                text = detail.description,
+                                                textStyle = MiuixTheme.textStyles.body1,
+                                                collapsedLines = 5,
+                                                smooth = smooth,
                                             )
                                         }
                                     }
                                 }
                             }
 
+                            if (genreLabels.isNotEmpty()) {
+                                item(key = "genres", contentType = "genres") {
+                                    DetailCard {
+                                        BasicComponent(title = "Thể loại", summary = genreLabels.joinToString(" · "))
+                                    }
+                                }
+                            }
+
                             if (detail.detailInfo.isNotBlank() || titleClipped || authorClipped) {
                                 item(key = "extra_detail", contentType = "extra_detail") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                                            .readerGlassPanel(18.dp, tintOpacity = 0.88f)
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(
-                                            text = "Chi tiết",
-                                            style = MiuixTheme.textStyles.title4,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = cs.onSurface,
-                                        )
-                                        val extraInfo = buildList {
-                                            if (titleClipped) add("Tên truyện: ${story.title}")
-                                            if (authorClipped) add("Tác giả: ${story.author}")
-                                            if (detail.detailInfo.isNotBlank()) add(detail.detailInfo)
-                                        }.joinToString("\n")
+                                    val extraInfo = buildList {
+                                        if (titleClipped) add("Tên truyện: ${story.title}")
+                                        if (authorClipped) add("Tác giả: ${story.author}")
+                                        if (detail.detailInfo.isNotBlank()) add(detail.detailInfo)
+                                    }.joinToString("\n")
+                                    DetailSection("Chi tiết") {
                                         DetailExpandableText(
                                             text = extraInfo,
                                             textStyle = MiuixTheme.textStyles.body2,
@@ -531,49 +482,38 @@ fun StoryDetailScreen(
 
                             if (detail.storyUrl.isNotBlank() || detail.readingChapterUrl.isNotBlank()) {
                                 item(key = "link_info", contentType = "link_info") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                                            .readerGlassPanel(18.dp, tintOpacity = 0.88f)
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(ReaderIcons.Info, null, tint = cs.primary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "Thông tin liên kết",
-                                                style = MiuixTheme.textStyles.title4,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                        if (detail.storyUrl.isNotBlank()) {
-                                            DetailLinkRow(
-                                                label = "URL nguồn",
-                                                url = detail.storyUrl,
-                                                onCopy = { copyUrlToClipboard(detail.storyUrl, "URL nguồn") },
-                                                onOpen = if (detail.storyUrl.startsWith("http")) {
-                                                    { openInBrowser(detail.storyUrl) }
-                                                } else null,
-                                            )
-                                        }
-                                        if (detail.readingChapterUrl.isNotBlank()) {
-                                            DetailLinkRow(
-                                                label = "Liên kết chương đang nghe",
-                                                url = detail.readingChapterUrl,
-                                                onCopy = { copyUrlToClipboard(detail.readingChapterUrl, "liên kết chương") },
-                                                onOpen = if (detail.readingChapterUrl.startsWith("http")) {
-                                                    { openInBrowser(detail.readingChapterUrl) }
-                                                } else null,
-                                            )
-                                        }
-                                        if (detail.mirrorUrls.isNotEmpty()) {
-                                            Text(
-                                                text = "Có thêm ${detail.mirrorUrls.size} nguồn dự phòng khi chương bị lỗi",
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = cs.onSurfaceVariantSummary,
-                                            )
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
+                                        SmallTitle(
+                                            "Liên kết",
+                                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                        Card(Modifier.fillMaxWidth()) {
+                                            if (detail.storyUrl.isNotBlank()) {
+                                                DetailLinkRow(
+                                                    label = "URL nguồn",
+                                                    url = detail.storyUrl,
+                                                    onCopy = { copyUrlToClipboard(detail.storyUrl, "URL nguồn") },
+                                                    onOpen = if (detail.storyUrl.startsWith("http")) {
+                                                        { openInBrowser(detail.storyUrl) }
+                                                    } else null,
+                                                )
+                                            }
+                                            if (detail.readingChapterUrl.isNotBlank()) {
+                                                DetailLinkRow(
+                                                    label = "Liên kết chương đang nghe",
+                                                    url = detail.readingChapterUrl,
+                                                    onCopy = { copyUrlToClipboard(detail.readingChapterUrl, "liên kết chương") },
+                                                    onOpen = if (detail.readingChapterUrl.startsWith("http")) {
+                                                        { openInBrowser(detail.readingChapterUrl) }
+                                                    } else null,
+                                                )
+                                            }
+                                            if (detail.mirrorUrls.isNotEmpty()) {
+                                                BasicComponent(
+                                                    title = "Nguồn dự phòng",
+                                                    summary = "${detail.mirrorUrls.size} nguồn thay thế khi chương bị lỗi",
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -582,20 +522,17 @@ fun StoryDetailScreen(
 
                         StoryDetailTab.CHAPTERS -> {
                             item(key = "toc_header", contentType = "toc_header") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 10.dp, bottom = 6.dp),
-                                ) {
+                                DetailCard(insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(
                                             text = when {
                                                 detail.loadingChapters && detail.chapters.isEmpty() -> "Đang lấy danh sách chương…"
-                                                else -> "${displayedChapters.size} / ${detail.chapters.size} chương"
+                                                detail.chapterSearchQuery.isNotBlank() -> "${displayedChapters.size} / ${detail.chapters.size} chương"
+                                                else -> "${detail.chapters.size} chương"
                                             },
                                             style = MiuixTheme.textStyles.body2,
                                             color = cs.onSurfaceVariantSummary,
@@ -608,18 +545,15 @@ fun StoryDetailScreen(
                                                 haptics.tick()
                                                 vm.toggleDetailChapterOrder()
                                             },
-                                            minHeight = 44.dp,
                                         )
                                     }
-
                                     if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
-                                        Spacer(Modifier.height(10.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         ReaderSearchField(
                                             query = detail.chapterSearchQuery,
                                             onQueryChange = vm::setDetailChapterSearch,
                                             label = "Tên hoặc số chương",
                                             modifier = Modifier.fillMaxWidth(),
-                                            glass = true,
                                         )
                                     }
                                 }
@@ -631,35 +565,24 @@ fun StoryDetailScreen(
                                 }
                             } else if (!detail.chaptersError.isNullOrBlank() && detail.chapters.isEmpty()) {
                                 item(key = "toc_error", contentType = "toc_error") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp)
-                                            .readerGlassPanel(18.dp, tintOpacity = 0.88f)
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = detail.chaptersError,
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = cs.error,
-                                        )
-                                        DetailAction(
-                                            label = "Thử tải lại mục lục",
-                                            icon = ReaderIcons.Refresh,
-                                            onClick = { vm.refreshStoryDetail() },
+                                    DetailCard {
+                                        BasicComponent(
+                                            title = "Không tải được mục lục",
+                                            summary = detail.chaptersError,
+                                            endActions = {
+                                                TextButton(text = "Thử lại", onClick = vm::refreshStoryDetail)
+                                            },
                                         )
                                     }
                                 }
                             } else if (displayedChapters.isEmpty()) {
                                 item(key = "toc_empty", contentType = "toc_empty") {
-                                    Text(
-                                        text = if (detail.chapterSearchQuery.isBlank()) "Chưa có chương"
-                                            else "Không tìm thấy chương phù hợp",
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = cs.onSurfaceSecondary,
-                                        modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 16.dp),
-                                    )
+                                    DetailCard {
+                                        BasicComponent(
+                                            title = if (detail.chapterSearchQuery.isBlank()) "Chưa có chương"
+                                                else "Không tìm thấy chương phù hợp",
+                                        )
+                                    }
                                 }
                             } else {
                                 itemsIndexed(
@@ -676,14 +599,10 @@ fun StoryDetailScreen(
                                         ),
                                     ) {
                                         if (item.section.isNotBlank() && item.section != prevSection) {
-                                            Text(
+                                            SmallTitle(
                                                 text = item.section,
-                                                style = MiuixTheme.textStyles.subtitle,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = cs.primary,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                             )
                                         }
                                         DetailChapterRow(
@@ -704,14 +623,9 @@ fun StoryDetailScreen(
                                 val ext = remember(sourceUrlForExt, story.extensionId) {
                                     NovelBookExtensionStore.findForUrl(sourceUrlForExt, story.extensionId)
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 12.dp, bottom = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
+                                DetailCard(insideMargin = PaddingValues(vertical = 14.dp)) {
                                     LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         itemsIndexed(
@@ -732,54 +646,74 @@ fun StoryDetailScreen(
                         }
                     }
                 }
-                BoxWithConstraints(
-                    Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding()
-                        .then(if (wide) Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        ) else Modifier),
-                ) {
-                    if (wide && maxWidth >= 540.dp) {
-                        Row(
-                            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding() + 8.dp),
+                if (twoPanes) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.width((maxWidth * 0.38f).coerceIn(212.dp, 360.dp))
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = ReaderPageGutter, bottom = 16.dp),
                         ) {
-                            Column(
-                                Modifier.weight(0.42f).fillMaxHeight().navigationBarsPadding()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(start = ReaderPageGutter, end = 4.dp, bottom = 12.dp),
-                            ) {
-                                storyHero(Modifier)
-                            }
-                            Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                                storyTabs()
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    content = sections,
-                                )
-                            }
+                            storyHero(Modifier)
                         }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                            contentPadding = PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            item(key = "story_hero", contentType = "story_hero") {
-                                storyHero(Modifier.padding(horizontal = ReaderPageGutter))
-                            }
-                            item(key = "story_tabs", contentType = "story_tabs") { storyTabs() }
-                            sections(this)
-                            item(key = "bottom_nav_pad", contentType = "bottom_nav_pad") {
-                                Spacer(Modifier.navigationBarsPadding().height(20.dp))
-                            }
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            storyTabs()
+                            LazyColumn(
+                                state = landscapeListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                content = sections,
+                            )
                         }
+                    }
+                } else {
+                    LazyColumn(
+                        state = portraitListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item(key = "story_hero", contentType = "story_hero") {
+                            storyHero(Modifier.padding(horizontal = ReaderPageGutter))
+                        }
+                        stickyHeader(key = "story_tabs", contentType = "story_tabs") {
+                            Box(Modifier.fillMaxWidth().background(cs.surface)) { storyTabs() }
+                        }
+                        sections(this)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailCard(
+    insideMargin: PaddingValues = PaddingValues(0.dp),
+    colors: CardColors = CardDefaults.defaultColors(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+        insideMargin = insideMargin,
+        colors = colors,
+        content = content,
+    )
+}
+
+@Composable
+private fun DetailSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
+        SmallTitle(title, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(16.dp),
+            content = content,
+        )
     }
 }
 
@@ -833,19 +767,21 @@ private fun DetailAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
+    showIcon: Boolean = true,
     minHeight: Dp = 48.dp,
 ) {
     Button(
         modifier = modifier,
-        cornerRadius = 15.dp,
         onClick = onClick,
         minHeight = minHeight,
         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
         colors = if (emphasized) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
     ) {
-        Icon(icon, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
+        if (showIcon) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -856,33 +792,28 @@ private fun DetailLinkRow(
     onCopy: () -> Unit,
     onOpen: (() -> Unit)? = null,
 ) {
-    val cs = MiuixTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(cs.onSurface.copy(alpha = 0.06f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MiuixTheme.textStyles.footnote2, color = cs.primary)
-            Text(
-                text = url,
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
-            Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(17.dp))
-        }
-        if (onOpen != null) {
-            IconButton(onClick = onOpen, modifier = Modifier.size(44.dp)) {
-                Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
+    BasicComponent(
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onCopy, modifier = Modifier.size(40.dp)) {
+                    Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(17.dp))
+                }
+                if (onOpen != null) {
+                    IconButton(onClick = onOpen, modifier = Modifier.size(40.dp)) {
+                        Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(17.dp))
+                    }
+                }
             }
-        }
+        },
+    ) {
+        Text(label, style = MiuixTheme.textStyles.headline1)
+        Text(
+            text = url,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -892,70 +823,62 @@ private fun DetailChapterRow(
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val titleColor = when {
-        chapter.isCurrent -> cs.onSurface
-        chapter.status == ChapterListenStatus.COMPLETED -> cs.onSurfaceVariantSummary
-        else -> cs.onSurface
+    val color = if (chapter.isCurrent) {
+        cs.primary.copy(alpha = 0.12f).compositeOver(cs.surfaceContainer)
+    } else {
+        cs.surfaceContainer
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = ReaderPageGutter)
-            .clip(RoundedCornerShape(14.dp))
-            .then(if (chapter.isCurrent) Modifier.background(cs.primary.copy(alpha = 0.13f)) else Modifier)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "${chapter.index}.",
-            style = MiuixTheme.textStyles.subtitle,
-            color = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantSummary,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.widthIn(min = 42.dp).padding(end = 8.dp),
-        )
-        Column(Modifier.weight(1f)) {
+    val status = when {
+        chapter.isCurrent -> "Đang nghe"
+        chapter.status == ChapterListenStatus.COMPLETED -> "Đã nghe"
+        chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f ->
+            "Nghe ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
+        else -> null
+    }
+    DetailCard(colors = CardDefaults.defaultColors(color = color)) {
+        BasicComponent(
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            startAction = {
+                Text(
+                    text = chapter.index.toString(),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = 28.dp),
+                )
+            },
+            endActions = {
+                if (chapter.locked) {
+                    Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
+                } else {
+                    Icon(
+                        ReaderIcons.Play,
+                        null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
+                    )
+                }
+            },
+            role = Role.Button,
+            onClickLabel = "Nghe chương ${chapter.index}",
+            onClick = onClick,
+        ) {
             Text(
                 text = chapter.title.ifBlank { "Chương ${chapter.index}" },
                 style = MiuixTheme.textStyles.body1,
                 fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                color = titleColor,
+                color = if (chapter.isCurrent) cs.primary else cs.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            when {
-                chapter.isCurrent -> Text(
-                    text = "Đang nghe",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceSecondary,
-                )
-                chapter.status == ChapterListenStatus.COMPLETED -> Text(
-                    text = "Đã nghe",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-                chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f -> Text(
-                    text = "Nghe ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%",
+            if (status != null) {
+                Text(
+                    text = status,
                     style = MiuixTheme.textStyles.footnote2,
                     color = cs.onSurfaceVariantSummary,
                 )
             }
         }
-        if (chapter.locked) {
-            Icon(
-                ReaderIcons.Lock,
-                contentDescription = "Chương có khoá",
-                tint = cs.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        Icon(
-            ReaderIcons.Play,
-            contentDescription = "Nghe chương",
-            tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantSummary.copy(alpha = 0.7f),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
