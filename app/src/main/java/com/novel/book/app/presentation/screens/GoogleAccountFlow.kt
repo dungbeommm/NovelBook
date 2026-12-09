@@ -125,6 +125,33 @@ internal fun rememberGoogleAccountFlow(
         }
     }
 
+    suspend fun authorizeInBrowser(action: DrivePendingAction, email: String, retried: Boolean, reason: String) {
+        if (!GoogleAuthCoordinator.hasOAuthClientId(context)) {
+            isBusy = false
+            latestOnFeedback(reason)
+            return
+        }
+        val result = try {
+            GoogleAuthCoordinator.signInWithCustomTabOAuth(context, expectedEmail = email)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            GoogleSignInOutcome.Unavailable("Không mở được màn hình cấp quyền Drive trong trình duyệt.")
+        }
+        when (result) {
+            is GoogleSignInOutcome.SignedIn -> {
+                if (latestUi.googleProfile.email.equals(email, ignoreCase = true)) {
+                    executeDriveAction(action, result.accessToken, result.email, retried)
+                } else {
+                    isBusy = false
+                }
+            }
+            else -> {
+                isBusy = false
+                latestOnFeedback(vm.completeNativeGoogleSignIn(result) ?: reason)
+            }
+        }
+    }
+
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { res ->
@@ -141,8 +168,13 @@ internal fun rememberGoogleAccountFlow(
         when (val outcome = GoogleAuthCoordinator.parseDriveAuthorizationResult(context, res.resultCode, res.data)) {
             is DriveAuthOutcome.Authorized -> executeDriveAction(action, outcome.accessToken, email, retried)
             is DriveAuthOutcome.Failed -> {
-                isBusy = false
-                latestOnFeedback(outcome.message)
+                if (outcome.allowBrowserFallback) {
+                    isBusy = true
+                    scope.launch { authorizeInBrowser(action, email, retried, outcome.message) }
+                } else {
+                    isBusy = false
+                    latestOnFeedback(outcome.message)
+                }
             }
             is DriveAuthOutcome.NeedsConsent -> isBusy = false
         }
@@ -160,21 +192,7 @@ internal fun rememberGoogleAccountFlow(
                     pendingDriveRetried = retried
                     driveConsentLauncher.launch(IntentSenderRequest.Builder(auth.pendingIntent.intentSender).build())
                 }
-                is DriveAuthOutcome.Failed -> {
-                    if (GoogleAuthCoordinator.hasOAuthClientId(context)) {
-                        when (val oauth = GoogleAuthCoordinator.signInWithCustomTabOAuth(context, expectedEmail = email)) {
-                            is GoogleSignInOutcome.SignedIn ->
-                                executeDriveAction(action, oauth.accessToken, oauth.email, retried)
-                            else -> {
-                                isBusy = false
-                                latestOnFeedback(vm.completeNativeGoogleSignIn(oauth) ?: auth.message)
-                            }
-                        }
-                    } else {
-                        isBusy = false
-                        latestOnFeedback(auth.message)
-                    }
-                }
+                is DriveAuthOutcome.Failed -> authorizeInBrowser(action, email, retried, auth.message)
             }
         } catch (err: Exception) {
             if (err is CancellationException) throw err

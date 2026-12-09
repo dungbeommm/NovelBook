@@ -17,6 +17,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import com.novel.book.app.R
 import androidx.credentials.ClearCredentialStateRequest
@@ -29,6 +30,8 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.AccountPicker
 import com.google.android.gms.common.ConnectionResult
@@ -95,6 +98,7 @@ sealed class DriveAuthOutcome {
 
     data class Failed(
         val message: String,
+        val allowBrowserFallback: Boolean = false,
     ) : DriveAuthOutcome()
 }
 
@@ -798,21 +802,43 @@ object GoogleAuthCoordinator {
         resultCode: Int,
         data: Intent?,
     ): DriveAuthOutcome {
-        if (resultCode == Activity.RESULT_CANCELED) {
-            return DriveAuthOutcome.Failed("Bạn đã huỷ cấp quyền Google Drive.")
+        if (data?.hasExtra(ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
+            return DriveAuthOutcome.Failed(
+                "Android không mở được màn hình cấp quyền Google Drive.",
+                allowBrowserFallback = true,
+            )
+        }
+        if (data == null) {
+            return DriveAuthOutcome.Failed("Google đóng yêu cầu cấp quyền Drive mà không trả kết quả.")
         }
         return try {
-            val result = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+            val result = Identity.getAuthorizationClient(context.findActivity() ?: context)
+                .getAuthorizationResultFromIntent(data)
             val token = result.accessToken?.trim().orEmpty()
-            if (DRIVE_APPDATA_SCOPE !in result.grantedScopes.orEmpty()) {
+            if (resultCode != Activity.RESULT_OK) {
+                DriveAuthOutcome.Failed("Google kết thúc yêu cầu cấp quyền Drive mà chưa cấp quyền.")
+            } else if (DRIVE_APPDATA_SCOPE !in result.grantedScopes.orEmpty()) {
                 DriveAuthOutcome.Failed("Chưa cấp quyền lưu dữ liệu ứng dụng trên Google Drive.")
             } else if (token.isNotBlank()) {
                 DriveAuthOutcome.Authorized(token)
             } else {
                 DriveAuthOutcome.Failed("Không lấy được token Google Drive sau khi cấp quyền.")
             }
-        } catch (t: Throwable) {
-            DriveAuthOutcome.Failed("Lỗi xác thực Google Drive: ${t.message ?: "không xác định"}")
+        } catch (error: ApiException) {
+            when (error.statusCode) {
+                CommonStatusCodes.CANCELED ->
+                    DriveAuthOutcome.Failed("Google đóng yêu cầu Drive trước khi cấp quyền.")
+                CommonStatusCodes.DEVELOPER_ERROR -> DriveAuthOutcome.Failed(
+                    "Google từ chối cấu hình OAuth của bản cài (mã 10). Kiểm tra package và SHA-1.",
+                    allowBrowserFallback = true,
+                )
+                else -> DriveAuthOutcome.Failed(
+                    "Google Drive không cấp quyền (mã ${error.statusCode}).",
+                    allowBrowserFallback = true,
+                )
+            }
+        } catch (_: Exception) {
+            DriveAuthOutcome.Failed("Không đọc được kết quả cấp quyền Google Drive.", allowBrowserFallback = true)
         }
     }
 
