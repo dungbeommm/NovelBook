@@ -65,6 +65,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
+import com.novel.book.app.presentation.useReaderWideLayout
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -76,8 +77,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 internal val ReaderPageGutter = 16.dp
-internal val ReaderMiniPlayerCorner = 28.dp
-private val MiniPlayerInset = 64.dp
+internal fun readerMiniPlayerCorner(wide: Boolean): Dp = if (wide) 32.dp else 28.dp
+private fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
 internal val readerNavigationItems = listOf(
     Tab.HOME to NavigationItem("Trang chủ", ReaderIcons.HomeScreen),
@@ -95,6 +96,7 @@ fun NbFloatingDock(
     maxWidth: Dp = 440.dp,
     navigation: (@Composable () -> Unit)? = null,
 ) {
+    val wide = useReaderWideLayout()
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -113,10 +115,10 @@ fun NbFloatingDock(
                         modifier = Modifier.fillMaxWidth()
                             .padding(bottom = if (navigation != null) 8.dp else 0.dp)
                             .then(fixedPlayerModifier),
-                        cornerRadius = ReaderMiniPlayerCorner,
+                        cornerRadius = readerMiniPlayerCorner(wide),
                         colors = CardDefaults.defaultColors(color = fixedPlayerColor),
                     ) {
-                        ReaderMiniPlayer(vm, ui, story, openPlayer)
+                        ReaderMiniPlayer(vm, ui, story, openPlayer, wide)
                     }
                 }
             }
@@ -150,8 +152,8 @@ private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
     it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
 }
 
-internal fun UiState.miniPlayerInset(): Dp =
-    if (taskbarStyle == TaskbarStyle.FIXED || miniPlayerStory() == null) 0.dp else MiniPlayerInset
+internal fun UiState.miniPlayerInset(wide: Boolean): Dp =
+    if (taskbarStyle == TaskbarStyle.FIXED || miniPlayerStory() == null) 0.dp else miniPlayerHeight(wide) + 12.dp
 
 @Composable
 private fun rememberOpenMiniPlayer(vm: PlayerViewModel, story: Story): () -> Unit {
@@ -176,6 +178,8 @@ internal fun ReaderFloatingMiniPlayer(
     if (ui.taskbarStyle == TaskbarStyle.FIXED) return
     val story = ui.miniPlayerStory() ?: return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
+    val wide = useReaderWideLayout()
+    val height = miniPlayerHeight(wide)
     val reveal = LocalPlayerReveal.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
@@ -188,8 +192,11 @@ internal fun ReaderFloatingMiniPlayer(
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomInset + 8.dp),
     ) {
         val density = LocalDensity.current
-        val width = if (compact) maxWidth.coerceAtMost(192.dp) else (maxWidth * 0.88f).coerceAtMost(324.dp)
-        var toolbarHeight by remember(compact, density) { mutableIntStateOf(with(density) { 52.dp.roundToPx() }) }
+        val width = if (compact) maxWidth.coerceAtMost(if (wide) 216.dp else 192.dp)
+            else (maxWidth * 0.88f).coerceAtMost(if (wide) 420.dp else 324.dp)
+        var toolbarHeight by remember(compact, density, height) {
+            mutableIntStateOf(with(density) { height.roundToPx() })
+        }
         val maxX = with(density) { (maxWidth - width).toPx() }.coerceAtLeast(0f)
         val maxY = (with(density) { maxHeight.toPx() } - toolbarHeight).coerceAtLeast(0f)
         val defaultX = if (!compact) 0.5f else if (rtl) 0f else 1f
@@ -234,13 +241,13 @@ internal fun ReaderFloatingMiniPlayer(
                 }
                 .then(surfaceModifier),
             color = color,
-            cornerRadius = ReaderMiniPlayerCorner,
+            cornerRadius = readerMiniPlayerCorner(wide),
             outSidePadding = PaddingValues(0.dp),
             shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
         ) {
             if (compact) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).swipeUpToOpen(ui, openPlayer).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = height).swipeUpToOpen(ui, openPlayer).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -252,7 +259,7 @@ internal fun ReaderFloatingMiniPlayer(
                     ) {
                         CoverArt(
                             story,
-                            modifier = Modifier.size(30.dp).onGloballyPositioned {
+                            modifier = Modifier.size(if (wide) 36.dp else 30.dp).onGloballyPositioned {
                                 reveal?.dockCover = it.readerBounds()
                                 reveal?.dockLabels = null
                             },
@@ -299,14 +306,14 @@ internal fun ReaderFloatingMiniPlayer(
                     }
                 }
             } else {
-                ReaderMiniPlayer(vm, ui, story, openPlayer)
+                ReaderMiniPlayer(vm, ui, story, openPlayer, wide)
             }
         }
     }
 }
 
 @Composable
-private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit) {
+private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit, wide: Boolean) {
     val colors = MiuixTheme.colorScheme
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
@@ -316,9 +323,9 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
     var dragDistance by remember(story.id) { mutableFloatStateOf(0f) }
 
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
             .swipeUpToOpen(ui, openPlayer)
-            .padding(start = 12.dp, end = 6.dp),
+            .padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 10.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -354,7 +361,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
         ) {
             CoverArt(
                 story,
-                modifier = Modifier.size(36.dp).onGloballyPositioned { reveal?.dockCover = it.readerBounds() },
+                modifier = Modifier.size(if (wide) 44.dp else 36.dp).onGloballyPositioned { reveal?.dockCover = it.readerBounds() },
                 corner = 6.dp,
                 sizeHintPx = 128,
             )

@@ -34,7 +34,7 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.ReaderMiniPlayerCorner
+import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.Icon
@@ -57,6 +57,10 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val landscapeShortcuts = listOf(
+    GlassNavigationItem(ReaderIcons.Recent, "Nghe gần đây", "Nghe gần đây"),
+)
+
 private val glassNavigationItems = readerNavigationItems.map { (_, item) ->
     GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
 }
@@ -76,6 +80,8 @@ internal fun ReaderScaffold(
     val colors = MiuixTheme.colorScheme
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
+    // The rail stays in window coordinates while the pager draws and moves adjacent pages.
+    val railBackdrop = if (wide && backdrop != null) rememberLayerBackdrop(backgroundColor = colors.surface) else null
     val rail = rememberGlassNavigationRailState()
     val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail) }
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -84,7 +90,7 @@ internal fun ReaderScaffold(
     val miniPlayerGlass = if (backdrop != null) {
         Modifier.glassPanel(
             backdrop = backdrop,
-            shape = GlassShape(ReaderMiniPlayerCorner),
+            shape = GlassShape(readerMiniPlayerCorner(wide)),
             material = dockMaterial,
             shading = false,
             stroke = GlassNavigationBarDefaults.stroke(),
@@ -93,6 +99,9 @@ internal fun ReaderScaffold(
     } else Modifier
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
+        if (railBackdrop != null) {
+            Box(Modifier.matchParentSize().layerBackdrop(railBackdrop).background(colors.surface))
+        }
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
@@ -125,7 +134,7 @@ internal fun ReaderScaffold(
                             padding.calculateRightPadding(layoutDirection)
                     }
                     CompositionLocalProvider(
-                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset()),
+                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
                         LocalReaderNavigationRail provides rail.takeIf { wide },
                     ) {
                         content(windowPadding)
@@ -139,12 +148,16 @@ internal fun ReaderScaffold(
         if (wide) {
             GlassNavigationRail(
                 items = landscapeNavigationItems,
-                selectedIndex = if (searchOpen) glassNavigationItems.size else pager.currentPage,
+                secondaryItems = landscapeShortcuts,
+                selectedIndex = if (searchOpen) glassNavigationItems.size else pager.settledPage,
                 onSelect = { index ->
-                    if (index == glassNavigationItems.size) toggleSearch()
-                    else vm.setTab(readerTabs[index])
+                    when (index) {
+                        glassNavigationItems.size -> toggleSearch()
+                        landscapeNavigationItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
+                        else -> vm.setTab(readerTabs[index])
+                    }
                 },
-                backdrop = backdrop,
+                backdrop = railBackdrop,
                 state = rail,
                 selectedColor = colors.primary,
                 expandContentDescription = "Mở rộng thanh điều hướng",

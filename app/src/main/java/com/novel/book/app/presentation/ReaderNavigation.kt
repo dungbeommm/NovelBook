@@ -79,6 +79,7 @@ import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
 import com.novel.book.app.presentation.screens.PlayerScreen
+import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
@@ -100,6 +101,7 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 
 internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+internal const val RECENT_LISTENING_SHEET = "recent_listening"
 
 @Composable
 internal fun useReaderWideLayout(): Boolean {
@@ -321,8 +323,9 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
         )
     }
 
-    if (ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters")) {
-        PlayerSheetModal(vm, ui)
+    when {
+        ui.sheet == RECENT_LISTENING_SHEET -> RecentListeningSheet(vm, ui)
+        ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> PlayerSheetModal(vm, ui)
     }
     PasteLinkDialog(vm, ui)
     if (ui.novelbook.exploreExt != null && !ui.storyDetail.isOpen && !ui.isPlayerOpen) {

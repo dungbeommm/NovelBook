@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,12 +30,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -248,6 +252,41 @@ private fun HomeSection(title: String, content: @Composable () -> Unit) {
             style = MiuixTheme.textStyles.title4,
         )
         content()
+    }
+}
+
+@Composable
+internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
+    val stories = remember(ui.historyItems) { vm.historyStories().distinctBy { it.id }.take(20) }
+    ReaderBottomSheet(
+        show = true,
+        title = "Nghe gần đây",
+        onDismissRequest = vm::closeSheet,
+        insideMargin = DpSize(0.dp, 8.dp),
+    ) {
+        if (stories.isEmpty()) {
+            Text(
+                "Chưa có truyện đã nghe",
+                modifier = Modifier.padding(ReaderPageGutter),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        } else {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                HomeListeningList(
+                    stories = stories,
+                    ui = ui,
+                    onOpen = { story ->
+                        vm.closeSheet()
+                        vm.openStoryDetail(story)
+                    },
+                    onPlay = { story ->
+                        vm.closeSheet()
+                        if (ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                    },
+                )
+            }
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
+import com.novel.book.app.presentation.components.ReaderDivider
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -56,7 +58,7 @@ internal fun ReaderScaffold(
             NavigationRail(expanded = windowWidth >= 1200.dp) {
                 readerNavigationItems.forEachIndexed { index, (tab, item) ->
                     NavigationRailItem(
-                        selected = !searchOpen && pager.currentPage == index,
+                        selected = !searchOpen && pager.settledPage == index,
                         icon = item.icon,
                         label = item.label,
                         onClick = { vm.setTab(tab) },
@@ -67,6 +69,13 @@ internal fun ReaderScaffold(
                     icon = ReaderIcons.Search,
                     label = "Tìm kiếm",
                     onClick = toggleSearch,
+                )
+                ReaderDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                NavigationRailItem(
+                    selected = false,
+                    icon = ReaderIcons.Recent,
+                    label = "Nghe gần đây",
+                    onClick = { vm.openSheet(RECENT_LISTENING_SHEET) },
                 )
             }
         }
@@ -124,7 +133,7 @@ internal fun ReaderScaffold(
                 val direction = LocalLayoutDirection.current
                 Box(Modifier.fillMaxSize()) {
                     val bottomInset = padding.calculateBottomPadding()
-                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
+                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide))) {
                         content(PaddingValues(
                             start = if (wide) 0.dp else padding.calculateStartPadding(direction),
                             end = padding.calculateEndPadding(direction),
