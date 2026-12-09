@@ -47,12 +47,13 @@ internal fun ReaderTopAppBar(
             content = actions,
         )
     }
+    val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     TopAppBar(
         modifier = Modifier.background(color).windowInsetsPadding(statusInsets),
         title = title,
         color = color,
-        expandable = expandable,
+        expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,
         navigationIcon = navigationIcon,

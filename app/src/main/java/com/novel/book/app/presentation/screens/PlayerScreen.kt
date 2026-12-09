@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -115,6 +116,7 @@ import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
@@ -171,6 +173,10 @@ internal fun PlayerScreen(
 ) {
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+    val wide = useReaderWideLayout()
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowHeight = with(LocalDensity.current) { windowSize.height.toDp() }
+    val persistentLyricsPane = wide && (windowSize.width < windowSize.height || windowHeight >= 600.dp)
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -178,7 +184,6 @@ internal fun PlayerScreen(
             .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val wide = maxWidth > maxHeight && maxWidth >= 600.dp
         val compactControls = maxHeight < 620.dp
         Column(
             Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
@@ -203,7 +208,25 @@ internal fun PlayerScreen(
             }
             PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
 
-            if (wide) {
+            if (persistentLyricsPane) {
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                ) {
+                    Column(Modifier.weight(0.45f).fillMaxHeight()) {
+                        PlayerModeContent(
+                            vm, ui, story, false, Modifier.weight(1f).fillMaxWidth(),
+                            dockArtwork, dockLabels, dockPlatter, animateVinyl,
+                        )
+                        ImmersivePlayerControls(vm, ui, lyrics = true, compact = compactControls, showLyricsToggle = false)
+                    }
+                    KaraokeLyricsList(
+                        vm, ui, Modifier.weight(0.55f).fillMaxHeight(),
+                        contentPadding = PaddingValues(vertical = 24.dp),
+                        onActiveLineClick = vm::togglePlay,
+                    )
+                }
+            } else if (wide) {
                 Row(
                     Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(36.dp),

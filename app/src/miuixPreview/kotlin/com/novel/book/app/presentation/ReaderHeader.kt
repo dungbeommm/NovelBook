@@ -92,13 +92,14 @@ internal fun ReaderTopAppBar(
             content = actions,
         )
     }
+    val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
         GlassTopAppBar(
             contentModifier = Modifier.windowInsetsPadding(statusInsets),
             title = title,
-            expandable = expandable,
+            expandable = useExpandedTitle,
             progressiveBlur = true,
             backdrop = backdrop,
             bandBrush = GlassTopAppBarDefaults.bandBrush(color),
@@ -113,7 +114,7 @@ internal fun ReaderTopAppBar(
             modifier = Modifier.background(color).windowInsetsPadding(statusInsets),
             title = title,
             color = color,
-            expandable = expandable,
+            expandable = useExpandedTitle,
             defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
