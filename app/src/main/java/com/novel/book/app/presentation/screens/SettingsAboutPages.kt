@@ -2,6 +2,7 @@ package com.novel.book.app.presentation.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,7 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,39 +71,49 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
     }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
 
-    InformationPageList {
+    val dark = colors.surface.luminance() < 0.5f
+    val background = Brush.linearGradient(
+        listOf(aboutPageTopColor(), if (dark) Color(0xFF402929) else Color(0xFFFFE1CC), colors.surface),
+    )
+    val titleColor = if (dark) Color(0xFFFFC9A6) else Color(0xFF873B1B)
+    val logoTint = Color(0xFFFFF2ED)
+    val heroSpacing = (LocalConfiguration.current.screenHeightDp * 0.1f).dp.coerceIn(28.dp, 90.dp)
+    val panelColors = CardDefaults.defaultColors(
+        color = colors.surface.copy(alpha = 0.84f),
+        contentColor = colors.onSurface,
+    )
+
+    InformationPageList(modifier = Modifier.background(background)) {
         item("about_brand") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(0.dp),
-                colors = CardDefaults.defaultColors(
-                    color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
-                ),
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = heroSpacing, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ReaderForegroundArtwork(
-                    modifier = Modifier.fillMaxWidth().height(132.dp),
-                    background = Brush.linearGradient(
-                        listOf(colors.secondaryContainer, colors.primaryContainer, colors.surface),
-                    ),
-                    tint = colors.onPrimaryContainer,
-                ) { foreground ->
-                    AppLogo(foreground.size(98.dp), tint = colors.onPrimaryContainer)
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                Card(
+                    modifier = Modifier.size(100.dp),
+                    cornerRadius = 28.dp,
+                    insideMargin = PaddingValues(0.dp),
                 ) {
-                    Text(
-                        "NovelBook Android",
-                        style = MiuixTheme.textStyles.title2,
-                        color = colors.onPrimaryContainer,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (!versionName.isNullOrBlank()) {
-                        Text("Phiên bản $versionName", style = MiuixTheme.textStyles.body2, color = colors.onPrimaryContainer)
+                    ReaderForegroundArtwork(
+                        modifier = Modifier.fillMaxSize(),
+                        background = Brush.linearGradient(
+                            listOf(Color(0xFFFFC494), Color(0xFFF47B82), Color(0xFFD94087)),
+                        ),
+                        tint = logoTint,
+                    ) { foreground ->
+                        AppLogo(foreground.size(68.dp), tint = logoTint)
                     }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "NovelBook Android",
+                    style = MiuixTheme.textStyles.title1,
+                    color = titleColor,
+                    textAlign = TextAlign.Center,
+                )
+                if (!versionName.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Phiên bản $versionName", style = MiuixTheme.textStyles.body2, color = colors.onSurface)
                 }
             }
         }
@@ -107,13 +121,10 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
         item("about_features") {
             Column {
                 SettingsSubHeader("Tính năng")
-                SettingsPreferenceGroup {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp), colors = panelColors) {
                     AboutInfoRow(ReaderIcons.Earphones, "Nghe truyện bằng AI", "Giọng trực tuyến và ngoại tuyến")
-                    ReaderDivider()
                     AboutInfoRow(ReaderIcons.Read, "Chế độ karaoke", "Cuộn theo câu đang phát và nhớ giọng theo từng truyện")
-                    ReaderDivider()
                     AboutInfoRow(ReaderIcons.Theme, "Tuỳ chỉnh giao diện", "Kiểu Taskbar và Mini Player")
-                    ReaderDivider()
                     AboutInfoRow(ReaderIcons.Backup, "Sao lưu và đồng bộ", "Khôi phục từ JSON hoặc đồng bộ qua Google Drive")
                 }
             }
@@ -122,13 +133,12 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
         item("about_credits") {
             Column {
                 SettingsSubHeader("Ghi công")
-                SettingsPreferenceGroup {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp), colors = panelColors) {
                     AboutInfoRow(
                         ReaderIcons.ThirdPartyAppsData,
                         "vBook · Darkrai9x",
                         "Chuẩn tiện ích mở rộng và danh mục mô hình giọng đọc ngoại tuyến",
                     )
-                    ReaderDivider()
                     AboutInfoRow(
                         ReaderIcons.HtmlViewer,
                         "Thư viện mã nguồn mở",
@@ -139,7 +149,7 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
         }
 
         item("about_reset") {
-            SettingsPreferenceGroup {
+            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp), colors = panelColors) {
                 ArrowPreference(
                     title = "Khôi phục giao diện mặc định",
                     summary = "Giao diện, phông chữ và hiệu ứng",
@@ -172,6 +182,10 @@ internal fun SettingsAboutPage(vm: PlayerViewModel) {
         }
     }
 }
+
+@Composable
+internal fun aboutPageTopColor(): Color =
+    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF352333) else Color(0xFFFBE4EF)
 
 @Composable
 private fun AboutInfoRow(icon: ImageVector, title: String, summary: String) {
@@ -258,9 +272,12 @@ internal fun SettingsFeedbackPage() {
 }
 
 @Composable
-private fun InformationPageList(content: LazyListScope.() -> Unit) {
+private fun InformationPageList(
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
             top = LocalSettingsHeaderInset.current + 8.dp,

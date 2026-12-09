@@ -367,6 +367,7 @@ fun SettingsScreen(vm: PlayerViewModel, ui: UiState, onSubpageChanged: (Boolean)
             }
             SettingsPageFrame(
                 title = routeTitle(route),
+                containerColor = if (route == SettingsRoute.ABOUT) aboutPageTopColor() else cs.surface,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = navigationActive,
                 expandable = route == null || route == SettingsRoute.APPEARANCE || route == SettingsRoute.VOICE_API,
@@ -500,6 +501,7 @@ internal fun SettingsPageFrame(
     onBack: (() -> Unit)?,
     navigationEnabled: Boolean = true,
     expandable: Boolean = onBack == null,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -508,17 +510,16 @@ internal fun SettingsPageFrame(
     val reportOverscroll = remember(scrollState) {
         { offset: Float -> scrollState.overscrollOffset = offset }
     }
-    val surface = MiuixTheme.colorScheme.surface
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = surface,
+            containerColor = containerColor,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = title,
                     expandable = expandable,
-                    color = surface,
+                    color = containerColor,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         if (onBack != null) {

@@ -57,6 +57,7 @@ import com.novel.book.app.presentation.components.ReaderDivider
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -111,6 +112,9 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     actions = {
                         ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
+                        }
+                        ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
+                            Icon(ReaderIcons.Profile, "Quản lý tài khoản")
                         }
                     },
                     bottomContent = {
