@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -111,7 +109,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StoryDetailScreen(
     vm: PlayerViewModel,
@@ -227,7 +224,6 @@ fun StoryDetailScreen(
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = cs.surface,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
@@ -280,7 +276,6 @@ fun StoryDetailScreen(
         ) { padding ->
             BoxWithConstraints(
                 Modifier.fillMaxSize().then(backdropModifier)
-                    .padding(top = padding.calculateTopPadding())
                     .consumeWindowInsets(padding)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .imePadding()
@@ -652,7 +647,7 @@ fun StoryDetailScreen(
                 if (twoPanes) {
                     val overviewWidth = (maxWidth * 0.38f).coerceIn(212.dp, 360.dp)
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+                        modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding() + 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Column(
@@ -678,14 +673,17 @@ fun StoryDetailScreen(
                     LazyColumn(
                         state = portraitListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 16.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(
+                            top = padding.calculateTopPadding() + 4.dp,
+                            bottom = 20.dp,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(key = "story_hero", contentType = "story_hero") {
                             storyHero(Modifier.padding(horizontal = ReaderPageGutter))
                         }
-                        stickyHeader(key = "story_tabs", contentType = "story_tabs") {
-                            Box(Modifier.fillMaxWidth().background(cs.surface)) { storyTabs() }
+                        item(key = "story_tabs", contentType = "story_tabs") {
+                            storyTabs()
                         }
                         sections(this)
                     }

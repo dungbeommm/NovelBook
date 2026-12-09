@@ -325,14 +325,6 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (showExplore && showGroups) {
-            TabRowWithContour(
-                tabs = listOf("Khám phá", "Thể loại"),
-                selectedTabIndex = if (explore.showGenres) 1 else 0,
-                onTabSelected = { vm.switchSearchExploreSection(it == 1) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         val source: @Composable (Modifier) -> Unit = { modifier ->
             ReaderDropdownPreference(
                 title = "Nguồn truyện",
@@ -385,6 +377,14 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                     }
                 }
             }
+        }
+        if (showExplore && showGroups) {
+            TabRowWithContour(
+                tabs = listOf("Khám phá", "Thể loại"),
+                selectedTabIndex = if (explore.showGenres) 1 else 0,
+                onTabSelected = { vm.switchSearchExploreSection(it == 1) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
