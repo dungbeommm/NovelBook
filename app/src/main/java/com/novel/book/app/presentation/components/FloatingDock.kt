@@ -92,7 +92,8 @@ fun NbFloatingDock(
     fixedPlayerModifier: Modifier = Modifier,
     fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     navigationHandlesSwipe: Boolean = false,
-    navigation: @Composable () -> Unit,
+    maxWidth: Dp = 440.dp,
+    navigation: (@Composable () -> Unit)? = null,
 ) {
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
@@ -102,14 +103,16 @@ fun NbFloatingDock(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        ) dock@{
             if (ui.taskbarStyle == TaskbarStyle.FIXED) {
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
                     Card(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).then(fixedPlayerModifier),
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(bottom = if (navigation != null) 8.dp else 0.dp)
+                            .then(fixedPlayerModifier),
                         cornerRadius = ReaderMiniPlayerCorner,
                         colors = CardDefaults.defaultColors(color = fixedPlayerColor),
                     ) {
@@ -117,6 +120,7 @@ fun NbFloatingDock(
                     }
                 }
             }
+            if (navigation == null) return@dock
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
             var swipe by remember { mutableFloatStateOf(0f) }

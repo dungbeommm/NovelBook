@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.lerp
@@ -98,6 +100,13 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 
 internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+
+@Composable
+internal fun useReaderWideLayout(): Boolean {
+    val window = LocalWindowInfo.current.containerSize
+    val width = with(LocalDensity.current) { window.width.toDp() }
+    return width >= 840.dp || (width >= 600.dp && window.height < window.width * 1.2f)
+}
 private val readerTravelSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 255f)
 private val playerSettleSpring = spring<Float>(dampingRatio = 1f, stiffness = 320f)
 
@@ -132,6 +141,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 
 @Composable
 private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
+    val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val snackbar = remember { SnackbarHostState() }
     val reveal = remember { PlayerRevealState() }
     LaunchedEffect(ui.errorMessage) {
@@ -274,9 +284,12 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState) {
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
     ) {
-        ReaderScaffold(vm, ui, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        ReaderScaffold(vm, ui, pager, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                ReaderTabs(vm, ui, Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)))
+                ReaderTabs(
+                    vm, ui, pager,
+                    Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                )
             }
         }
 
@@ -327,9 +340,8 @@ private fun pageEnterDuration(style: BackPreviewStyle): Int = if (style == BackP
 private fun pageExitDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 220 else 200
 
 @Composable
-private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, searchPreview: Modifier) {
+private fun ReaderTabs(vm: PlayerViewModel, ui: UiState, pager: PagerState, searchPreview: Modifier) {
     val holder = rememberSaveableStateHolder()
-    val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

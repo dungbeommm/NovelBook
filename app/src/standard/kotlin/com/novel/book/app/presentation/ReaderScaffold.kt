@@ -4,15 +4,25 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
@@ -22,6 +32,8 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -31,58 +43,96 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun ReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
+    pager: PagerState,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            NbFloatingDock(vm, ui) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FloatingNavigationBar(
-                        modifier = Modifier.weight(1f),
-                        defaultWindowInsetsPadding = false,
-                        horizontalOutSidePadding = 0.dp,
-                    ) {
-                        readerNavigationItems.forEach { (tab, item) ->
-                            FloatingNavigationBarItem(
-                                selected = ui.currentTab == tab,
-                                icon = item.icon,
-                                label = item.label,
-                                onClick = { vm.setTab(tab) },
-                            )
+    val wide = useReaderWideLayout()
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val searchOpen = ui.currentTab == Tab.SEARCH
+    val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
+    Row(Modifier.fillMaxSize()) {
+        if (wide) {
+            NavigationRail(expanded = windowWidth >= 1200.dp) {
+                readerNavigationItems.forEachIndexed { index, (tab, item) ->
+                    NavigationRailItem(
+                        selected = !searchOpen && pager.currentPage == index,
+                        icon = item.icon,
+                        label = item.label,
+                        onClick = { vm.setTab(tab) },
+                    )
+                }
+                NavigationRailItem(
+                    selected = searchOpen,
+                    icon = ReaderIcons.Search,
+                    label = "Tìm kiếm",
+                    onClick = toggleSearch,
+                )
+            }
+        }
+        Box(
+            Modifier.weight(1f).then(
+                if (wide) Modifier.windowInsetsPadding(
+                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.End),
+                ) else Modifier,
+            ),
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = {
+                    if (wide) {
+                        NbFloatingDock(vm, ui, maxWidth = 720.dp)
+                    } else {
+                        NbFloatingDock(vm, ui) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FloatingNavigationBar(
+                                    modifier = Modifier.weight(1f),
+                                    defaultWindowInsetsPadding = false,
+                                    horizontalOutSidePadding = 0.dp,
+                                ) {
+                                    readerNavigationItems.forEachIndexed { index, (tab, item) ->
+                                        FloatingNavigationBarItem(
+                                            selected = !searchOpen && pager.currentPage == index,
+                                            icon = item.icon,
+                                            label = item.label,
+                                            onClick = { vm.setTab(tab) },
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = toggleSearch,
+                                    minWidth = 54.dp,
+                                    minHeight = 54.dp,
+                                    backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Icon(
+                                        if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
+                                        if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
-                    IconButton(
-                        onClick = { if (ui.currentTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH) },
-                        minWidth = 54.dp,
-                        minHeight = 54.dp,
-                        backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
-                    ) {
-                        Icon(
-                            if (ui.currentTab == Tab.SEARCH) ReaderIcons.Back else ReaderIcons.Search,
-                            if (ui.currentTab == Tab.SEARCH) "Thoát tìm kiếm" else "Tìm kiếm",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
+                },
+                snackbarHost = snackbarHost,
+            ) { padding ->
+                val direction = LocalLayoutDirection.current
+                Box(Modifier.fillMaxSize()) {
+                    val bottomInset = padding.calculateBottomPadding()
+                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
+                        content(PaddingValues(
+                            start = if (wide) 0.dp else padding.calculateStartPadding(direction),
+                            end = padding.calculateEndPadding(direction),
+                        ))
                     }
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset)
                 }
             }
-        },
-        snackbarHost = snackbarHost,
-    ) { padding ->
-        Box(Modifier.fillMaxSize()) {
-            val bottomInset = padding.calculateBottomPadding()
-            CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset())) {
-                content(PaddingValues(
-                    start = padding.calculateStartPadding(LocalLayoutDirection.current),
-                    end = padding.calculateEndPadding(LocalLayoutDirection.current),
-                ))
-            }
-            ReaderFloatingMiniPlayer(vm, ui, bottomInset)
         }
     }
 }

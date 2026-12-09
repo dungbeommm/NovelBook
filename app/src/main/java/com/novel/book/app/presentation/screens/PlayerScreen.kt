@@ -5,6 +5,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -207,12 +209,39 @@ internal fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(36.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerModeTransition(
-                        vm, ui, story, lyrics, Modifier.weight(1f).fillMaxHeight(),
-                        dockArtwork, dockLabels, dockPlatter, animateVinyl,
+                    PlayerModeContent(
+                        vm, ui, story, false, Modifier.weight(0.45f).fillMaxHeight(),
+                        dockArtwork, dockLabels, dockPlatter, animateVinyl, showTitle = false,
                     )
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        ImmersivePlayerControls(vm, ui, lyrics, compact = true)
+                    Column(Modifier.weight(0.55f).fillMaxHeight()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
+                            PlayerLyricsToggle(vm, lyrics, landscape = true)
+                        }
+                        AnimatedContent(
+                            targetState = lyrics,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            transitionSpec = {
+                                if (ui.smoothAnimations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
+                                else EnterTransition.None togetherWith ExitTransition.None
+                            },
+                            label = "landscapePlayerPane",
+                        ) { showLyrics ->
+                            if (showLyrics) {
+                                KaraokeLyricsList(
+                                    vm, ui, Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                                    onActiveLineClick = vm::togglePlay,
+                                )
+                            } else {
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                    ImmersivePlayerControls(vm, ui, lyrics = false, compact = true, showLyricsToggle = false)
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -341,6 +370,7 @@ private fun PlayerModeContent(
     sharedTitle: Modifier,
     platterModifier: Modifier,
     animateVinyl: Boolean,
+    showTitle: Boolean = true,
 ) {
     Column(modifier) {
         if (lyrics) {
@@ -398,10 +428,12 @@ private fun PlayerModeContent(
                     }
                 }
             }
-            PlayerTitle(
-                vm, ui, story,
-                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).then(sharedTitle),
-            )
+            if (showTitle) {
+                PlayerTitle(
+                    vm, ui, story,
+                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).then(sharedTitle),
+                )
+            }
         }
     }
 }
@@ -430,7 +462,13 @@ private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier
 }
 
 @Composable
-private fun ImmersivePlayerControls(vm: PlayerViewModel, ui: UiState, lyrics: Boolean, compact: Boolean) {
+private fun ImmersivePlayerControls(
+    vm: PlayerViewModel,
+    ui: UiState,
+    lyrics: Boolean,
+    compact: Boolean,
+    showLyricsToggle: Boolean = true,
+) {
     val colors = MiuixTheme.colorScheme
     val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
 
@@ -439,13 +477,7 @@ private fun ImmersivePlayerControls(vm: PlayerViewModel, ui: UiState, lyrics: Bo
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiuixIconButton(onClick = vm::toggleKaraoke) {
-            MiuixIcon(
-                if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
-                if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
-                tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
-            )
-        }
+        if (showLyricsToggle) PlayerLyricsToggle(vm, lyrics)
         MiuixIconButton(onClick = { vm.openSheet("voice") }) {
             MiuixIcon(ReaderIcons.Microphone, "Chọn giọng đọc", tint = colors.onSurface.copy(alpha = 0.72f))
         }
@@ -472,6 +504,22 @@ private fun ImmersivePlayerControls(vm: PlayerViewModel, ui: UiState, lyrics: Bo
         PlayerAction(ReaderIcons.Sleep, "Hẹn giờ ngủ", active = sleepActive) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
+    }
+}
+
+@Composable
+private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean, landscape: Boolean = false) {
+    val colors = MiuixTheme.colorScheme
+    MiuixIconButton(onClick = vm::toggleKaraoke) {
+        MiuixIcon(
+            if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
+            when {
+                !lyrics -> "Hiện lời truyện"
+                landscape -> "Hiện điều khiển phát"
+                else -> "Hiện bìa truyện"
+            },
+            tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+        )
     }
 }
 
