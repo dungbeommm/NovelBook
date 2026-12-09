@@ -1,5 +1,9 @@
 package com.novel.book.app.presentation
 
+import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.compose.runtime.Composable
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import org.json.JSONObject
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
@@ -21,6 +25,7 @@ data class MiuixAppearance(
     val dim: Boolean = true,
     val blockInput: Boolean = true,
     val swipeBack: Boolean = true,
+    val glass: Boolean = true,
 ) {
     internal fun toJson(): JSONObject = JSONObject()
         .put("paletteStyle", paletteStyle.name)
@@ -34,6 +39,7 @@ data class MiuixAppearance(
         .put("dim", dim)
         .put("blockInput", blockInput)
         .put("swipeBack", swipeBack)
+        .put("glass", glass)
 
     companion object {
         internal val scaleRange = 85..115
@@ -52,6 +58,7 @@ data class MiuixAppearance(
                 dim = json.optBoolean("dim", defaults.dim),
                 blockInput = json.optBoolean("blockInput", defaults.blockInput),
                 swipeBack = json.optBoolean("swipeBack", defaults.swipeBack),
+                glass = json.optBoolean("glass", defaults.glass),
             )
         }
     }
@@ -64,3 +71,10 @@ internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> 
     updateUiState { it.copy(miuixAppearance = change(it.miuixAppearance)) }
     persist()
 }
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+internal fun supportsMiuixGlass(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+@Composable
+internal fun useMiuixGlass(): Boolean = supportsMiuixGlass() && LocalMiuixAppearance.current.glass

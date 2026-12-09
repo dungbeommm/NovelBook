@@ -4,7 +4,6 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-def miuixPreview = providers.gradleProperty("miuixPreview").map { it.toBoolean() }.getOrElse(false)
 def miuixVersion = "0.9.5-rc05"
 
 android {
@@ -14,7 +13,8 @@ android {
     }
 
     sourceSets.named("main") {
-        kotlin.directories.add(miuixPreview ? "src/miuixPreview/kotlin" : "src/standard/kotlin")
+        kotlin.directories.add("src/standard/kotlin")
+        kotlin.directories.add("src/miuixPreview/kotlin")
     }
 
     // Release signing is supplied only by local/GitHub environment variables.
@@ -34,7 +34,7 @@ android {
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
         applicationId = "com.novel.book.app"
-        minSdk = miuixPreview ? 33 : 26
+        minSdk = 26
         targetSdk = 36
         versionCode = 111
         versionName = "0.16"
@@ -77,11 +77,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            if (miuixPreview) {
-                applicationIdSuffix = ".miuix.ci"
-            }
-        }
         release {
             debuggable = false
             minifyEnabled = optimizeRelease
@@ -149,10 +144,8 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-preference:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-nav:${miuixVersion}"
     implementation "androidx.navigationevent:navigationevent-compose:1.2.0"
-    if (miuixPreview) {
-        implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
-        implementation "top.yukonga.miuix.kmp:miuix-glass:${miuixVersion}"
-    }
+    implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
+    implementation "top.yukonga.miuix.kmp:miuix-glass:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-icons-symbol:${miuixVersion}"
     implementation "androidx.activity:activity-compose:1.13.0"
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"

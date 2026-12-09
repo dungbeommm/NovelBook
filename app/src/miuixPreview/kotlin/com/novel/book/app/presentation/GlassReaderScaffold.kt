@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +56,8 @@ internal val landscapeNavigationItems = glassNavigationItems +
 internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigationRailState?> { null }
 
 @Composable
-internal fun ReaderScaffold(
+@RequiresApi(33)
+internal fun GlassReaderScaffold(
     vm: PlayerViewModel,
     ui: UiState,
     selectedPage: Int,

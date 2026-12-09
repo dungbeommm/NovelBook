@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,7 +51,8 @@ private class ReaderPopupAnchor {
 }
 
 @Composable
-internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+@RequiresApi(33)
+internal fun GlassReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
     val surfaceColor = MiuixTheme.colorScheme.surface
     val backdrop = if (blurEnabled && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surfaceColor)
@@ -78,7 +80,8 @@ internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable
 }
 
 @Composable
-internal fun ReaderDropdownPreference(
+@RequiresApi(33)
+internal fun GlassReaderDropdownPreference(
     title: String,
     items: List<String>,
     selectedIndex: Int,
@@ -104,7 +107,8 @@ internal fun ReaderDropdownPreference(
 }
 
 @Composable
-internal fun ReaderDialog(
+@RequiresApi(33)
+internal fun GlassReaderDialog(
     show: Boolean,
     title: String,
     onDismissRequest: () -> Unit,
@@ -122,7 +126,8 @@ internal fun ReaderDialog(
 }
 
 @Composable
-internal fun ReaderBottomSheet(
+@RequiresApi(33)
+internal fun GlassReaderBottomSheet(
     show: Boolean,
     onDismissRequest: () -> Unit,
     title: String? = null,
@@ -147,7 +152,8 @@ internal fun ReaderBottomSheet(
 }
 
 @Composable
-internal fun ReaderAnchoredPopup(
+@RequiresApi(33)
+internal fun GlassReaderAnchoredPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,
     maxHeight: Dp,

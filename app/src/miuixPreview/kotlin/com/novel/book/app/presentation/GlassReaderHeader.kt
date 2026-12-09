@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -64,7 +65,8 @@ internal val LocalPageMenus =
 internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
-internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+@RequiresApi(33)
+internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
@@ -83,7 +85,8 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
 }
 
 @Composable
-internal fun readerTopNavigationHeight(): Dp {
+@RequiresApi(33)
+internal fun readerTopNavigationHeightWithGlass(): Dp {
     if (LocalReaderNavigationRail.current?.expanded != false) return 0.dp
     val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     return with(LocalDensity.current) {
@@ -92,7 +95,8 @@ internal fun readerTopNavigationHeight(): Dp {
 }
 
 @Composable
-internal fun ReaderTopAppBar(
+@RequiresApi(33)
+internal fun GlassReaderTopAppBar(
     title: String,
     expandable: Boolean = true,
     color: Color = MiuixTheme.colorScheme.surface,
@@ -154,7 +158,8 @@ internal fun ReaderTopAppBar(
 
 
 @Composable
-internal fun ReaderOverflowMenu(
+@RequiresApi(33)
+internal fun GlassReaderOverflowMenu(
     description: String,
     show: Boolean,
     onShowChange: (Boolean) -> Unit,

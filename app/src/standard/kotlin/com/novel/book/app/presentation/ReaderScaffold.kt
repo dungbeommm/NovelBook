@@ -48,6 +48,10 @@ internal fun ReaderScaffold(
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderScaffold(vm, ui, selectedPage, snackbarHost, content)
+        return
+    }
     val wide = useReaderWideLayout()
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -97,18 +101,20 @@ internal fun ReaderScaffold(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                FloatingNavigationBar(
-                                    modifier = Modifier.weight(1f),
-                                    defaultWindowInsetsPadding = false,
-                                    horizontalOutSidePadding = 0.dp,
-                                ) {
-                                    readerNavigationItems.forEachIndexed { index, (tab, item) ->
-                                        FloatingNavigationBarItem(
-                                            selected = !searchOpen && selectedPage == index,
-                                            icon = item.icon,
-                                            label = item.label,
-                                            onClick = { vm.setTab(tab) },
-                                        )
+                                // The modifier on FloatingNavigationBar applies inside its Column.
+                                Box(Modifier.weight(1f)) {
+                                    FloatingNavigationBar(
+                                        defaultWindowInsetsPadding = false,
+                                        horizontalOutSidePadding = 0.dp,
+                                    ) {
+                                        readerNavigationItems.forEachIndexed { index, (tab, item) ->
+                                            FloatingNavigationBarItem(
+                                                selected = !searchOpen && selectedPage == index,
+                                                icon = item.icon,
+                                                label = item.label,
+                                                onClick = { vm.setTab(tab) },
+                                            )
+                                        }
                                     }
                                 }
                                 IconButton(

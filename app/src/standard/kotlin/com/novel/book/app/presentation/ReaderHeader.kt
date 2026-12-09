@@ -26,13 +26,18 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 @Composable
 internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+    if (useMiuixGlass()) {
+        GlassReaderPageBackdrop(content)
+        return
+    }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val scene = Modifier.background(MiuixTheme.colorScheme.surface)
     content(if (scrollFeedback) scene.scrollEndHaptic() else scene)
 }
 
 @Composable
-internal fun readerTopNavigationHeight(): Dp = 0.dp
+internal fun readerTopNavigationHeight(): Dp =
+    if (useMiuixGlass()) readerTopNavigationHeightWithGlass() else 0.dp
 
 @Composable
 internal fun ReaderTopAppBar(
@@ -42,9 +47,22 @@ internal fun ReaderTopAppBar(
     scrollBehavior: ScrollBehavior? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") hideTitleWithTopNavigation: Boolean = false,
+    hideTitleWithTopNavigation: Boolean = false,
     bottomContent: @Composable () -> Unit = {},
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderTopAppBar(
+            title,
+            expandable,
+            color,
+            scrollBehavior,
+            navigationIcon,
+            actions,
+            hideTitleWithTopNavigation,
+            bottomContent,
+        )
+        return
+    }
     val spacedActions: @Composable RowScope.() -> Unit = {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -21,6 +21,10 @@ internal fun ReaderOverflowMenu(
     actions: List<ReaderMenuAction>,
     triggerIcon: ImageVector = ReaderIcons.More,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderOverflowMenu(description, show, onShowChange, actions, triggerIcon)
+        return
+    }
     Box {
         IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
         WindowListPopup(

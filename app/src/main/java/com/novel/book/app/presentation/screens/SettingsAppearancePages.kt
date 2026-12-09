@@ -59,6 +59,7 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.MiuixPagerGesture
+import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -241,6 +242,14 @@ internal fun SettingsAppearancePage(
             Column {
                 SettingsSubHeader("Giao diện & tương tác")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    if (supportsMiuixGlass()) {
+                        SwitchPreference(
+                            title = "Giao diện Glass",
+                            summary = "Tắt để dùng Miuix thường",
+                            checked = appearance.glass,
+                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(glass = value) } },
+                        )
+                    }
                     SwitchPreference(
                         title = "Góc bo Squircle",
                         checked = appearance.squircle,

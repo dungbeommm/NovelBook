@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +41,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val LocalSceneBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
-internal fun ReaderGlassScene(
+@RequiresApi(33)
+internal fun GlassReaderScene(
     modifier: Modifier,
     background: @Composable () -> Unit,
     content: @Composable () -> Unit,
@@ -54,14 +56,15 @@ internal fun ReaderGlassScene(
             background()
         }
         CompositionLocalProvider(LocalSceneBackdrop provides backdrop) {
-            Box(Modifier.matchParentSize().readerGlassPanel(0.dp, surface, tintOpacity = 0.78f))
+            Box(Modifier.matchParentSize().readerGlassPanelWithGlass(0.dp, surface, tintOpacity = 0.78f))
             Box(Modifier.fillMaxSize()) { content() }
         }
     }
 }
 
 @Composable
-internal fun Modifier.readerGlassPanel(
+@RequiresApi(33)
+internal fun Modifier.readerGlassPanelWithGlass(
     corner: Dp,
     fill: Color = MiuixTheme.colorScheme.surface,
     tintOpacity: Float = 0.70f,
@@ -85,7 +88,8 @@ internal fun Modifier.readerGlassPanel(
 }
 
 @Composable
-internal fun ReaderGlassHeaderButton(
+@RequiresApi(33)
+internal fun GlassReaderHeaderButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
@@ -98,7 +102,8 @@ internal fun ReaderGlassHeaderButton(
 }
 
 @Composable
-internal fun ReaderForegroundArtwork(
+@RequiresApi(33)
+internal fun GlassReaderForegroundArtwork(
     modifier: Modifier,
     background: Brush,
     tint: Color,

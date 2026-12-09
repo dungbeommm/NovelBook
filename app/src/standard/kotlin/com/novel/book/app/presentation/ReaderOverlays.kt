@@ -21,6 +21,10 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable
 internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+    if (useMiuixGlass()) {
+        GlassReaderOverlayHost(blurEnabled, content)
+        return
+    }
     content()
 }
 
@@ -36,6 +40,20 @@ internal fun ReaderDropdownPreference(
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderDropdownPreference(
+            title,
+            items,
+            selectedIndex,
+            onSelectedIndexChange,
+            modifier,
+            enabled,
+            showValue,
+            summary,
+            insideMargin,
+        )
+        return
+    }
     WindowDropdownPreference(
         title = title,
         items = items,
@@ -57,6 +75,10 @@ internal fun ReaderDialog(
     summary: String? = null,
     content: @Composable () -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderDialog(show, title, onDismissRequest, summary, content)
+        return
+    }
     WindowDialog(show = show, title = title, summary = summary, onDismissRequest = onDismissRequest, content = content)
 }
 
@@ -71,6 +93,19 @@ internal fun ReaderBottomSheet(
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     content: @Composable () -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderBottomSheet(
+            show,
+            onDismissRequest,
+            title,
+            startAction,
+            insideMargin,
+            defaultWindowInsetsPadding,
+            sheetMaxWidth,
+            content,
+        )
+        return
+    }
     WindowBottomSheet(
         show = show,
         title = title,
@@ -94,6 +129,10 @@ internal fun ReaderAnchoredPopup(
     anchor: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderAnchoredPopup(show, onDismissRequest, maxHeight, minWidth, sampleBackdrop, anchor, content)
+        return
+    }
     Box {
         anchor()
         WindowListPopup(

@@ -20,6 +20,10 @@ internal fun ReaderGlassScene(
     background: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderScene(modifier, background, content)
+        return
+    }
     val surface = MiuixTheme.colorScheme.background
     Box(modifier.background(surface)) {
         Box(Modifier.matchParentSize()) { background() }
@@ -33,7 +37,11 @@ internal fun Modifier.readerGlassPanel(
     corner: Dp,
     fill: Color = MiuixTheme.colorScheme.surface,
     tintOpacity: Float = 0.70f,
-): Modifier = clip(RoundedCornerShape(corner)).background(fill.copy(alpha = tintOpacity))
+): Modifier = if (useMiuixGlass()) {
+    readerGlassPanelWithGlass(corner, fill, tintOpacity)
+} else {
+    clip(RoundedCornerShape(corner)).background(fill.copy(alpha = tintOpacity))
+}
 
 @Composable
 internal fun ReaderGlassHeaderButton(
@@ -42,6 +50,10 @@ internal fun ReaderGlassHeaderButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderHeaderButton(onClick, enabled, modifier, content)
+        return
+    }
     IconButton(
         onClick = onClick,
         enabled = enabled,
@@ -52,7 +64,6 @@ internal fun ReaderGlassHeaderButton(
     ) { content() }
 }
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun ReaderForegroundArtwork(
     modifier: Modifier,
@@ -60,6 +71,10 @@ internal fun ReaderForegroundArtwork(
     tint: Color,
     content: @Composable (Modifier) -> Unit,
 ) {
+    if (useMiuixGlass()) {
+        GlassReaderForegroundArtwork(modifier, background, tint, content)
+        return
+    }
     Box(modifier.background(background), contentAlignment = Alignment.Center) {
         content(Modifier)
     }
