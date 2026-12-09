@@ -12,9 +12,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +29,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -32,6 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -39,7 +47,10 @@ import com.novel.book.app.presentation.readerGlassPanel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
@@ -165,6 +176,16 @@ internal fun ReaderSearchField(
     glass: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    LaunchedEffect(query) {
+        // Results only need the string, while the editor owns the selection and IME composition.
+        if (query != input.text) input = TextFieldValue(query, TextRange(query.length))
+    }
+    fun updateInput(value: TextFieldValue) {
+        val textChanged = input.text != value.text
+        input = value
+        if (textChanged) onQueryChange(value.text)
+    }
     val colors = MiuixTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val collapse = {
@@ -177,23 +198,36 @@ internal fun ReaderSearchField(
         expanded = expanded,
         onExpandedChange = { if (it) expanded = true else collapse() },
         inputField = {
-            InputField(
-                query = query,
-                onQueryChange = { value ->
-                    // Leaving focus shouldn't erase submitted queries or the browser address.
-                    if (expanded || value.isNotEmpty()) onQueryChange(value)
-                },
-                onSearch = { value ->
+            TextField(
+                value = input,
+                onValueChange = ::updateInput,
+                modifier = Modifier.fillMaxWidth()
+                    .then(inputModifier)
+                    .onFocusChanged { expanded = it.isFocused }
+                    .then(if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier),
+                singleLine = true,
+                cornerRadius = 24.dp,
+                insideMargin = DpSize(12.dp, 10.dp),
+                label = label,
+                useLabelAsPlaceholder = true,
+                colors = TextFieldDefaults.textFieldColors(
+                    backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
+                    labelColor = colors.onSurfaceContainerHigh,
+                ),
+                leadingIcon = { Icon(ReaderIcons.Search, null, Modifier.size(20.dp)) },
+                trailingIcon = if (input.text.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { updateInput(TextFieldValue()) }) {
+                            Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(18.dp))
+                        }
+                    }
+                } else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    val value = input.text
                     collapse()
                     onSearch(value)
-                },
-                expanded = expanded,
-                onExpandedChange = { expanded = it },
-                label = label,
-                modifier = inputModifier.then(
-                    if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier,
-                ),
-                color = if (glass) Color.Transparent else colors.surfaceContainerHigh,
+                }),
             )
         },
         outsideEndAction = {
@@ -201,7 +235,7 @@ internal fun ReaderSearchField(
                 text = "Huỷ",
                 modifier = Modifier.clickable {
                     collapse()
-                    if (clearOnCancel) onQueryChange("")
+                    if (clearOnCancel) updateInput(TextFieldValue())
                 }.padding(start = 12.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
                 color = colors.primary,
             )

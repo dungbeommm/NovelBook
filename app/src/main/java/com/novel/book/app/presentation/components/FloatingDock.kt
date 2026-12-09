@@ -379,7 +379,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
             Column(Modifier.weight(1f).onGloballyPositioned { reveal?.dockLabels = it.readerBounds() }) {
                 Text(
                     story.title,
-                    style = MiuixTheme.textStyles.body1,
+                    style = MiuixTheme.textStyles.body2,
                     color = colors.onSurfaceContainer,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -387,7 +387,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 )
                 Text(
                     ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colors.onSurfaceContainer.copy(alpha = 0.74f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

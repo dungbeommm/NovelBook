@@ -40,25 +40,37 @@ internal fun ReaderPlayPauseButton(
     onClick: () -> Unit,
 ) {
     TransportButton(size, smooth, onClick = onClick) {
-        if (buffering) {
-            CircularProgressIndicator(
-                modifier = Modifier.size((iconSize * 0.75f).coerceAtMost(28.dp)),
-                strokeWidth = 2.dp,
-                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = tint),
+        ReaderPlayPauseIcon(playing, buffering, smooth, iconSize, tint, describeAction = true)
+    }
+}
+
+@Composable
+internal fun ReaderPlayPauseIcon(
+    playing: Boolean,
+    buffering: Boolean,
+    smooth: Boolean,
+    iconSize: Dp,
+    tint: Color,
+    describeAction: Boolean = false,
+) {
+    if (buffering) {
+        CircularProgressIndicator(
+            modifier = Modifier.size((iconSize * 0.75f).coerceAtMost(28.dp)),
+            strokeWidth = 2.dp,
+            colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = tint),
+        )
+    } else {
+        AnimatedContent(
+            targetState = playing,
+            transitionSpec = { Motion.playPauseIconTransition(smooth) },
+            label = "playerPlayPause",
+        ) { isPlaying ->
+            Icon(
+                painterResource(if (isPlaying) R.drawable.melox_player_pause else R.drawable.melox_player_play),
+                if (describeAction) if (isPlaying) "Tạm dừng" else "Phát" else null,
+                tint = tint,
+                modifier = Modifier.size(iconSize),
             )
-        } else {
-            AnimatedContent(
-                targetState = playing,
-                transitionSpec = { Motion.playPauseIconTransition(smooth) },
-                label = "playerPlayPause",
-            ) { isPlaying ->
-                Icon(
-                    painterResource(if (isPlaying) R.drawable.melox_player_pause else R.drawable.melox_player_play),
-                    if (isPlaying) "Tạm dừng" else "Phát",
-                    tint = tint,
-                    modifier = Modifier.size(iconSize),
-                )
-            }
         }
     }
 }

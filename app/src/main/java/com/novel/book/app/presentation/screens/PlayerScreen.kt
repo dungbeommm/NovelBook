@@ -255,16 +255,20 @@ internal fun PlayerScreen(
 
 @Composable
 private fun PlayerPlaybackStatus(ui: UiState) {
-    Box(
+    val status = when {
+        ui.isBuffering -> "Đang tải"
+        ui.isPlaying -> "Đang phát"
+        else -> "Đang tạm dừng"
+    }
+    AnimatedContent(
+        targetState = status,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
-    ) {
+        transitionSpec = { Motion.playPauseIconTransition(ui.smoothAnimations) },
+        label = "playbackStatus",
+    ) { label ->
         Text(
-            when {
-                ui.isBuffering -> "Đang tải"
-                ui.isPlaying -> "Đang phát"
-                else -> "Đang tạm dừng"
-            },
+            label,
             style = MiuixTheme.textStyles.title4,
             color = MiuixTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,

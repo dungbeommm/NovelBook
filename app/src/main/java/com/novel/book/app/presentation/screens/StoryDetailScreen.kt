@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -36,8 +35,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -72,6 +69,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -603,11 +601,15 @@ fun StoryDetailScreen(
                                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                             )
                                         }
+                                        val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
                                         DetailChapterRow(
                                             chapter = item,
+                                            playing = isActiveChapter && ui.isPlaying,
+                                            buffering = isActiveChapter && ui.isBuffering,
+                                            smooth = smooth,
                                             onClick = {
                                                 haptics.tap()
-                                                vm.playDetailChapter(item)
+                                                if (isActiveChapter && !item.locked) vm.togglePlay() else vm.playDetailChapter(item)
                                             },
                                         )
                                     }
@@ -646,19 +648,22 @@ fun StoryDetailScreen(
                 }
                 if (twoPanes) {
                     val overviewWidth = (maxWidth * 0.38f).coerceIn(212.dp, 360.dp)
+                    val headerInset = padding.calculateTopPadding()
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding() + 12.dp),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.width(overviewWidth)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .padding(start = ReaderPageGutter, bottom = 16.dp),
+                        LazyColumn(
+                            modifier = Modifier.width(overviewWidth).fillMaxHeight(),
+                            contentPadding = PaddingValues(
+                                start = ReaderPageGutter,
+                                top = headerInset + 4.dp,
+                                bottom = 16.dp,
+                            ),
                         ) {
-                            storyHero(Modifier)
+                            item(key = "story_overview") { storyHero(Modifier) }
                         }
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Column(Modifier.weight(1f).fillMaxHeight().padding(top = headerInset + 4.dp)) {
                             storyTabs()
                             LazyColumn(
                                 state = landscapeListState,
@@ -822,6 +827,9 @@ private fun DetailLinkRow(
 @Composable
 private fun DetailChapterRow(
     chapter: ChapterUiModel,
+    playing: Boolean,
+    buffering: Boolean,
+    smooth: Boolean,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
@@ -840,30 +848,21 @@ private fun DetailChapterRow(
     DetailCard(colors = CardDefaults.defaultColors(color = color)) {
         BasicComponent(
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            startAction = {
-                Text(
-                    text = chapter.index.toString(),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.widthIn(min = 28.dp),
-                )
-            },
             endActions = {
                 if (chapter.locked) {
                     Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
                 } else {
-                    Icon(
-                        ReaderIcons.Play,
-                        null,
-                        modifier = Modifier.size(18.dp),
+                    ReaderPlayPauseIcon(
+                        playing = playing,
+                        buffering = buffering,
+                        smooth = smooth,
+                        iconSize = 20.dp,
                         tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
                     )
                 }
             },
             role = Role.Button,
-            onClickLabel = "Nghe chương ${chapter.index}",
+            onClickLabel = if (playing) "Tạm dừng chương ${chapter.index}" else "Nghe chương ${chapter.index}",
             onClick = onClick,
         ) {
             Text(
