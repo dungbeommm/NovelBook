@@ -58,7 +58,7 @@ internal fun ReaderScaffold(
             NavigationRail(expanded = windowWidth >= 1200.dp) {
                 readerNavigationItems.forEachIndexed { index, (tab, item) ->
                     NavigationRailItem(
-                        selected = !searchOpen && pager.settledPage == index,
+                        selected = !searchOpen && pager.currentPage == index,
                         icon = item.icon,
                         label = item.label,
                         onClick = { vm.setTab(tab) },

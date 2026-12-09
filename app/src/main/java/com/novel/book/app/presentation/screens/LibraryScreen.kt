@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -67,6 +68,7 @@ import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetail
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.theme.nbCardSurface
@@ -104,6 +106,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.chapterTitle.isNotBlank() }
     }
 
+    val wide = useReaderWideLayout()
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
@@ -112,8 +115,6 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             topBar = {
                 ReaderTopAppBar(
                     title = "Thư viện",
-
-
                     scrollBehavior = scrollBehavior,
                     actions = {
                         ReaderGlassHeaderButton(onClick = openEpubPicker) {
@@ -128,7 +129,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
                             selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                             onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+                                .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
+                                .fillMaxWidth(),
                         )
                     },
                 )
@@ -149,10 +152,10 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                     )
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 132.dp),
+                        columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp),
                         contentPadding = PaddingValues(
                             start = ReaderPageGutter,
                             end = ReaderPageGutter,
@@ -168,6 +171,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                                 story = story,
                                 extension = ext,
                                 showProgressBar = ui.showCoverProgress,
+                                wide = wide,
                                 onClick = { vm.openStoryDetail(story) },
                                 onPlay = { vm.openPlayer(story) },
                                 onDelete = { vm.askDelete(story) },
@@ -298,6 +302,7 @@ private fun BookCard(
     story: Story,
     extension: NovelBookExtension? = null,
     showProgressBar: Boolean,
+    wide: Boolean,
     onClick: () -> Unit,
     onPlay: () -> Unit = onClick,
     onDelete: () -> Unit,
@@ -306,8 +311,113 @@ private fun BookCard(
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val coverCorner = rememberCoverCornerDp()
-    val menuBtnShape = RoundedCornerShape(13.dp)
     var menuExpanded by remember(story.id) { mutableStateOf(false) }
+
+    val menu: @Composable () -> Unit = {
+        ReaderAnchoredPopup(
+            show = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            maxHeight = 220.dp,
+            minWidth = 216.dp,
+            sampleBackdrop = false,
+            anchor = {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (wide) cs.surfaceContainerHigh else Color.Black.copy(alpha = 0.42f))
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Tuỳ chọn truyện"
+                        }
+                        .noGrayClick(onClick = { menuExpanded = true }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        ReaderIcons.More,
+                        contentDescription = null,
+                        tint = if (wide) cs.onSurface else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            },
+        ) {
+            BasicComponent(
+                title = "Thông tin truyện",
+                onClick = {
+                    haptics.tap()
+                    menuExpanded = false
+                    onClick()
+                },
+                startAction = { Icon(ReaderIcons.Read, null) },
+            )
+            BasicComponent(
+                title = "Nghe tiếp",
+                onClick = {
+                    haptics.tap()
+                    menuExpanded = false
+                    onPlay()
+                },
+                startAction = { Icon(ReaderIcons.Play, null) },
+            )
+            BasicComponent(
+                title = "Xoá khỏi tủ",
+                onClick = {
+                    haptics.tick()
+                    menuExpanded = false
+                    onDelete()
+                },
+                titleColor = BasicComponentDefaults.titleColor(cs.error),
+                startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
+            )
+        }
+    }
+    if (wide) {
+        val shape = nbCardShape(16.dp)
+        Row(
+            modifier.fillMaxWidth().nbCardSurface(shape = shape).clip(shape)
+                .noGrayCombinedClick(onClick = onClick, onLongClick = {
+                    haptics.tick()
+                    menuExpanded = true
+                })
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CoverArt(
+                story = story,
+                corner = 8.dp,
+                modifier = Modifier.size(width = 46.dp, height = 64.dp),
+                showProgressBar = showProgressBar,
+                sizeHintPx = 160,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    story.title,
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = listOfNotNull(
+                    story.author.takeIf { it.isNotBlank() },
+                    story.totalChapters.takeIf { it > 0 }?.let { "$it chương" },
+                ).joinToString(" · ")
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            menu()
+        }
+        return
+    }
 
     Column(
         modifier = modifier
@@ -394,65 +504,7 @@ private fun BookCard(
                     )
                 }
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                ReaderAnchoredPopup(
-                    show = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    maxHeight = 220.dp,
-                    minWidth = 216.dp,
-                    sampleBackdrop = false,
-                    anchor = {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.42f))
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "Tuỳ chọn truyện"
-                                }
-                                .noGrayClick(onClick = { menuExpanded = true }),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                ReaderIcons.More,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    },
-                ) {
-                    BasicComponent(
-                        title = "Thông tin truyện",
-                        onClick = {
-                            haptics.tap()
-                            menuExpanded = false
-                            onClick()
-                        },
-                        startAction = { Icon(ReaderIcons.Read, null) },
-                    )
-                    BasicComponent(
-                        title = "Nghe tiếp",
-                        onClick = {
-                            haptics.tap()
-                            menuExpanded = false
-                            onPlay()
-                        },
-                        startAction = { Icon(ReaderIcons.Play, null) },
-                    )
-                    BasicComponent(
-                        title = "Xoá khỏi tủ",
-                        onClick = {
-                            haptics.tick()
-                            menuExpanded = false
-                            onDelete()
-                        },
-                        titleColor = BasicComponentDefaults.titleColor(cs.error),
-                        startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
-                    )
-                }
-            }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { menu() }
         }
         Spacer(Modifier.height(8.dp))
         Text(

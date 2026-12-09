@@ -3,6 +3,7 @@ package com.novel.book.app.presentation.screens
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -37,6 +40,7 @@ import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.openExtensionsSettings
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderFilterTabs
@@ -61,6 +65,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scrollBehavior = MiuixScrollBehavior()
+    val wide = useReaderWideLayout()
     val query = ui.searchQuery
     val isLink = vm.isLinkQuery(query)
     val isBrowsing = query.isBlank()
@@ -136,7 +141,8 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                 )
             },
         ) { padding ->
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = if (wide && !isLink) GridCells.Adaptive(265.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize().then(backdropModifier),
                 contentPadding = PaddingValues(
                     start = ReaderPageGutter,
@@ -144,10 +150,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     top = padding.calculateTopPadding() + 8.dp,
                     bottom = 24.dp + LocalBottomBarInset.current,
                 ),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (isLink) {
-                    item(key = "link") {
+                    item(key = "link", span = { GridItemSpan(maxLineSpan) }) {
                         Card {
                             BasicComponent(
                                 title = "Mở liên kết truyện",
@@ -159,10 +166,10 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                 } else {
-                    item(key = "filters") { SearchFilters(vm, ui, showExplore = isBrowsing) }
+                    item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { SearchFilters(vm, ui, showExplore = isBrowsing, wide = wide) }
 
                     if (!isBrowsing) {
-                        item(key = "results_status") {
+                        item(key = "results_status", span = { GridItemSpan(maxLineSpan) }) {
                             BasicComponent(
                                 title = "Kết quả tìm kiếm",
                                 summary = when {
@@ -183,7 +190,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     }
 
                     if (isLoading && hits.isEmpty()) {
-                        item(key = "loading") {
+                        item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                                 horizontalArrangement = Arrangement.Center,
@@ -193,7 +200,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                     if (!isLoading && hits.isEmpty()) {
-                        item(key = "empty") {
+                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             when {
                                 ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
                                     "Chưa có nguồn truyện",
@@ -223,7 +230,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         )
                     }
                     if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
-                        item(key = "load_more") {
+                        item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             TextButton(
                                 text = if (loadingMore) "Đang tải…" else "Tải thêm",
                                 enabled = !loadingMore,
@@ -241,7 +248,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean) {
+private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean, wide: Boolean) {
     val sources = ui.webSearchSources.distinct()
     if (sources.isEmpty()) return
     val labels = remember(sources, ui.novelbook.installed) {
@@ -266,15 +273,18 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
-        ReaderDropdownPreference(
-            title = "Nguồn truyện",
-            items = labels,
-            selectedIndex = sources.indexOf(ui.selectedWebSearchSource),
-            onSelectedIndexChange = { index -> sources.getOrNull(index)?.let(vm::selectWebSearchSource) },
-        )
-        if (showExplore) {
+        val source: @Composable (Modifier) -> Unit = { modifier ->
+            ReaderDropdownPreference(
+                title = "Nguồn truyện",
+                modifier = modifier,
+                items = labels,
+                selectedIndex = sources.indexOf(ui.selectedWebSearchSource),
+                onSelectedIndexChange = { index -> sources.getOrNull(index)?.let(vm::selectWebSearchSource) },
+            )
+        }
+        val category: @Composable (Modifier) -> Unit = { modifier ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                modifier = modifier.fillMaxWidth().padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (tabs.isNotEmpty()) {
@@ -298,6 +308,19 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                     enabled = !explore.loadingTabs && !explore.loadingItems,
                 ) {
                     Icon(ReaderIcons.Refresh, "Tải lại danh mục")
+                }
+            }
+        }
+        BoxWithConstraints {
+            if (wide && showExplore && maxWidth >= 520.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    source(Modifier.weight(1f))
+                    category(Modifier.weight(1f))
+                }
+            } else {
+                Column {
+                    source(Modifier.fillMaxWidth())
+                    if (showExplore) category(Modifier.fillMaxWidth())
                 }
             }
         }
