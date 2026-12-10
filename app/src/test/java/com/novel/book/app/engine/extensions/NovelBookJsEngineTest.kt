@@ -764,8 +764,9 @@ class NovelBookJsEngineTest {
     fun resolvesExtensionCoversAgainstBookPagesAndKeepsReferrerPolicy() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic covers","source":"https://comic.example","type":"comic"},
-                "script":{"detail":"detail.js","search":"search.js"}}""",
+                "script":{"detail":"detail.js","search":"search.js","chap":"chap.js"}}""",
             mapOf(
+                "src/chap.js" to "function execute() { return Response.success([]); }",
                 "src/detail.js" to """
                     function execute(url) {
                         return Response.success({name:"Comic", cover:"./cover.png#referrerpolicy=no-referrer",
