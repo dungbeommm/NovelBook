@@ -36,8 +36,8 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 111
-        versionName = "0.16"
+        versionCode = 112
+        versionName = "0.17"
         resValue "string", "adblock_extension_download_url",
             providers.gradleProperty("adblockExtensionUrl").getOrElse(
                 "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/extensions/adblock/AdBlockExtension.json"
