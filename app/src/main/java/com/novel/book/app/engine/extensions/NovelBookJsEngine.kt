@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.engine.Covers
 import com.novel.book.app.model.ComicPageImage
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.function
@@ -367,16 +368,14 @@ object NovelBookJsEngine {
             else -> null
         } ?: throw IllegalStateException("Dữ liệu chi tiết truyện không hợp lệ.")
         val baseHost = obj.optStr("host").ifBlank { fallbackBase }
-        val coverRaw = obj.optStr("cover")
-        val resolvedCover = if (coverRaw.isBlank()) "" else {
-            NovelBookUrlNormalizer.resolveExtensionUrl(coverRaw, baseHost).ifBlank { coverRaw }
-        }
         val rawOutUrl = obj.optStr("url").ifBlank { targetUrl }
         val resolvedUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawOutUrl, baseHost).ifBlank { rawOutUrl }
         return NovelBookDetailResult(
             name = obj.optStr("name"),
             author = obj.optStr("author"),
-            cover = resolvedCover,
+            cover = Covers.resolveExtensionCover(
+                obj.optStr("cover"), obj.optStr("host").ifBlank { targetUrl }, obj.optStr("referrerpolicy"),
+            ),
             description = obj.optStr("description"),
             detail = obj.optStr("detail"),
             ongoing = obj.optBoolVal("ongoing", true),
@@ -604,11 +603,12 @@ object NovelBookJsEngine {
         val resolvedStoryUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawStoryUrl, baseHost).ifBlank { rawStoryUrl }
         val rawNext = obj.optStr("nextUrl").ifBlank { obj.optStr("next_url") }
         val rawPrev = obj.optStr("prevUrl").ifBlank { obj.optStr("prev_url") }
-        val rawCover = obj.optStr("cover")
         return NovelBookOpenResult(
             storyTitle = obj.optStr("storyTitle").ifBlank { obj.optStr("story_title") }.ifBlank { obj.optStr("name") },
             author = obj.optStr("author"),
-            cover = if (rawCover.isBlank()) "" else NovelBookUrlNormalizer.resolveExtensionUrl(rawCover, baseHost).ifBlank { rawCover },
+            cover = Covers.resolveExtensionCover(
+                obj.optStr("cover"), obj.optStr("host").ifBlank { resolvedStoryUrl }, obj.optStr("referrerpolicy"),
+            ),
             description = obj.optStr("description"),
             storyUrl = resolvedStoryUrl,
             chapterUrl = resolvedChapUrl,
@@ -943,14 +943,12 @@ object NovelBookJsEngine {
             val rawLink = obj.optStr("link").ifBlank { obj.optStr("url") }.trim()
             val resolvedLink = NovelBookUrlNormalizer.resolveExtensionUrl(rawLink, host).ifBlank { rawLink }
             if (title.isBlank() || resolvedLink.isBlank()) continue
-            val rawCover = obj.optStr("cover").trim()
-            val resolvedCover = if (rawCover.isBlank()) "" else {
-                NovelBookUrlNormalizer.resolveExtensionUrl(rawCover, host).ifBlank { rawCover }
-            }
             items += NovelBookBookItem(
                 name = title,
                 link = resolvedLink,
-                cover = resolvedCover,
+                cover = Covers.resolveExtensionCover(
+                    obj.optStr("cover"), obj.optStr("host").ifBlank { resolvedLink }, obj.optStr("referrerpolicy"),
+                ),
                 description = obj.optStr("description").trim(),
                 tag = obj.optStr("tag").trim(),
                 host = host,

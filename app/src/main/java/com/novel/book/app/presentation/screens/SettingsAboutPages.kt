@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +22,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.ReaderForegroundArtwork
+import com.novel.book.app.presentation.components.AppLogo
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,14 +41,53 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun SettingsAboutPage(listState: LazyListState) {
     val uri = LocalUriHandler.current
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
     InformationPageList(listState = listState) {
+        item("about_brand") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Card(
+                    modifier = Modifier.size(88.dp),
+                    cornerRadius = 24.dp,
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    val logoTint = Color(0xFFFFF2ED)
+                    ReaderForegroundArtwork(
+                        modifier = Modifier.fillMaxSize(),
+                        background = Brush.linearGradient(
+                            listOf(Color(0xFFFFC494), Color(0xFFF47B82), Color(0xFFD94087)),
+                        ),
+                        tint = logoTint,
+                    ) { foreground ->
+                        AppLogo(foreground.size(60.dp), tint = logoTint)
+                    }
+                }
+                Text("NovelBook Android", style = MiuixTheme.textStyles.title1, textAlign = TextAlign.Center)
+                if (versionName.isNotBlank()) {
+                    Text(
+                        "Phiên bản $versionName",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
         item("about_source") {
             SettingsPreferenceGroup {
                 ArrowPreference(

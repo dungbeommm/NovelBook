@@ -249,6 +249,11 @@ data class UiState(
     val comicImageSpacingDp: Int = 0,
 )
 
+internal val UiState.comicChapterLabel: String
+    get() = (if (isBuffering) "" else tocTitles.getOrNull(chapterNumber - 1).orEmpty()).trim()
+        .ifBlank { chapterTitle.trim() }
+        .ifBlank { "Chương $chapterNumber" }
+
 @Composable
 fun <T> StateFlow<T>.collectAsStateSafe(): State<T> = collectAsStateWithLifecycle()
 

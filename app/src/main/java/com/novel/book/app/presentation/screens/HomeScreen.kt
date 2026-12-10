@@ -303,6 +303,7 @@ private fun HomeRecommendations(
                             CoverArt(
                                 colorHex = coverColor,
                                 imageUrl = book.cover,
+                                bookUrl = book.link,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                                 corner = 0.dp,
                                 fallbackKey = book.link,

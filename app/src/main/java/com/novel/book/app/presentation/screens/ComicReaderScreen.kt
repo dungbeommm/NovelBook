@@ -91,6 +91,7 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.openStoryDetail
 import java.net.URI
@@ -347,7 +348,7 @@ fun ComicReaderScreen(
                 when {
                     ui.isBuffering && images.isEmpty() -> {
                         ComicLoadingState(
-                            chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                            chapterTitle = ui.comicChapterLabel,
                             isDark = isDark,
                         )
                     }
@@ -426,16 +427,14 @@ fun ComicReaderScreen(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.Black.copy(alpha = 0.62f),
                 ) {
-                    Text(
-                        text = buildString {
-                            append("Chương ${ui.chapterNumber}")
+                    ComicProgressLabel(
+                        title = ui.comicChapterLabel,
+                        suffix = buildString {
                             append(" · ${currentPage + 1}/$totalPages")
                             if (clockText.isNotBlank()) append(" · $clockText")
                         },
                         color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
             }
@@ -661,7 +660,7 @@ private fun WebtoonViewport(
                 ComicChapterEndCard(
                     story = story,
                     chapterNumber = ui.chapterNumber,
-                    chapterTitle = ui.chapterTitle,
+                    chapterTitle = ui.comicChapterLabel,
                     hasPrev = !story.prevUrl.isNullOrBlank() || ui.chapterNumber > 1,
                     hasNext = !story.nextUrl.isNullOrBlank() || (story.totalChapters > 0 && ui.chapterNumber < story.totalChapters),
                     onPrevChapter = onPrevChapter,
@@ -1016,7 +1015,7 @@ private fun ComicBottomHudDock(
     val noPadding = PaddingValues(0.dp)
     val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            ComicPageScrubber(ui.chapterNumber, currentPage, totalPages, onSeekPage)
+            ComicPageScrubber(ui.comicChapterLabel, currentPage, totalPages, onSeekPage)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -1072,8 +1071,30 @@ private fun ComicDockButton(
 }
 
 @Composable
+private fun ComicProgressLabel(
+    title: String,
+    suffix: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f, fill = false),
+            style = MiuixTheme.textStyles.footnote1,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (suffix.isNotEmpty()) {
+            Text(suffix, style = MiuixTheme.textStyles.footnote1, color = color, maxLines = 1)
+        }
+    }
+}
+
+@Composable
 private fun ComicPageScrubber(
-    chapterNumber: Int,
+    chapterTitle: String,
     currentPage: Int,
     totalPages: Int,
     onSeekPage: (Int) -> Unit,
@@ -1087,9 +1108,9 @@ private fun ComicPageScrubber(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Text(
-            text = if (totalPages > 0) "Chương $chapterNumber - Trang ${page + 1}/$totalPages" else "Chương $chapterNumber",
-            style = MiuixTheme.textStyles.footnote1,
+        ComicProgressLabel(
+            title = chapterTitle,
+            suffix = if (totalPages > 0) " · Trang ${page + 1}/$totalPages" else "",
             color = MiuixTheme.colorScheme.onSurface,
         )
         Slider(
@@ -1238,6 +1259,8 @@ private fun ComicLoadingState(
             CircularProgressIndicator(size = 34.dp)
             Text(
                 text = "Đang tải $chapterTitle...",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 style = MiuixTheme.textStyles.body1,
                 color = textColor,
                 textAlign = TextAlign.Center,

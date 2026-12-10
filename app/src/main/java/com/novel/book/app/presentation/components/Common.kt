@@ -29,6 +29,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
+import com.novel.book.app.engine.Covers
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -78,6 +79,7 @@ fun CoverArt(
     // Optional shape override (e.g. a playful tucked-corner silhouette for hero art).
     shape: Shape = RoundedCornerShape(corner),
     progress: Float? = null,
+    bookUrl: String? = null,
 ) {
     val context = LocalContext.current
     val fallback = CoverDefaults.forKey(fallbackKey.ifBlank { imageUrl ?: colorHex })
@@ -86,9 +88,10 @@ fun CoverArt(
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
     // search row cannot display another story's cached artwork.
-    val coverCacheKey = remember(fallbackKey, imageUrl, sizeHintPx) {
+    val coverReferer = remember(imageUrl, bookUrl) { imageUrl?.let { Covers.coverReferer(it, bookUrl) } }
+    val coverCacheKey = remember(fallbackKey, imageUrl, coverReferer, sizeHintPx) {
         imageUrl?.let { url ->
-            val identity = "${fallbackKey.ifBlank { url }}|$url|$sizeHintPx"
+            val identity = "${fallbackKey.ifBlank { url }}|$url|${coverReferer.orEmpty()}|$sizeHintPx"
             fastCoverCacheKey(identity)
         }
     }
@@ -98,7 +101,7 @@ fun CoverArt(
             1f to Color(0x99000000),
         )
     }
-    val imageRequest = remember(context, imageUrl, sizeHintPx, coverCacheKey) {
+    val imageRequest = remember(context, imageUrl, coverReferer, sizeHintPx, coverCacheKey) {
         imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
@@ -112,13 +115,7 @@ fun CoverArt(
                                 "AppleWebKit/537.36 (KHTML, like Gecko) " +
                                 "Chrome/122.0.0.0 Mobile Safari/537.36"
                         )
-                        if (runCatching {
-                                java.net.URI(url).host.orEmpty()
-                                    .endsWith("truyennet.org", ignoreCase = true)
-                            }.getOrDefault(false)
-                        ) {
-                            addHeader("Referer", "https://truyennet.org/")
-                        }
+                        coverReferer?.let { addHeader("Referer", it) }
                         // Cookie is attached by NovelBookApplication's OkHttp interceptor on
                         // an I/O thread, never while this list cell composes.
                     }
@@ -232,6 +229,7 @@ fun CoverArt(
         label = label,
         sizeHintPx = sizeHintPx,
         fallbackKey = story.id,
+        bookUrl = story.storyUrl ?: story.chapterUrl,
         shape = shape,
         progress = if (showProgressBar && story.progress > 0f) story.progress else null,
     )

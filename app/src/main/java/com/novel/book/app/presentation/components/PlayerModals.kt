@@ -180,6 +180,7 @@ private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
+    val isComic = ui.activeStory?.isComic == true
     var searchQuery by remember { mutableStateOf("") }
     val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber) {
         if (ui.chapterItems.isNotEmpty() || ui.chapterFilter != ChapterFilter.ALL) {
@@ -209,15 +210,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
-    val items = remember(allItems, searchQuery) {
+    val items = remember(allItems, searchQuery, isComic) {
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) {
             allItems
         } else {
             allItems.filter { item ->
                 item.title.lowercase().contains(q) ||
-                    "chương ${item.index}".contains(q) ||
-                    item.index.toString().contains(q)
+                    (!isComic && item.index.toString().contains(q))
             }
         }
     }
@@ -239,7 +239,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             label = "Tên hoặc số chương",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        val labels = listOf("Tất cả", "Đang nghe", "Đã nghe")
+        val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
+        else listOf("Tất cả", "Đang nghe", "Đã nghe")
         if (sidePane) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -303,14 +304,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 .padding(horizontal = 12.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
+                            if (!isComic || item.isCurrent) Box(
                                 modifier = Modifier.width(34.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        ReaderIcons.Play,
-                                        contentDescription = "Đang phát",
+                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -370,7 +371,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
                                             ReaderIcons.Ok,
-                                            contentDescription = "Đã nghe",
+                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
                                         )

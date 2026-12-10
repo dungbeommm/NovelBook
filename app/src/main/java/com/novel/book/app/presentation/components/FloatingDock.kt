@@ -63,6 +63,7 @@ import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
@@ -391,7 +392,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 )
                 Text(
                     if (story.isComic && ui.comicImages.isNotEmpty()) {
-                        "Chương ${ui.chapterNumber} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
+                        "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
                     } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
                     style = MiuixTheme.textStyles.footnote1,
                     color = colors.onSurfaceContainer.copy(alpha = 0.74f),

@@ -352,14 +352,13 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val source: @Composable (Modifier, Boolean) -> Unit = { modifier, alignCategory ->
+        val source: @Composable (Modifier) -> Unit = { modifier ->
             SearchSourcePreference(
                 sources = sources,
                 ui = ui,
                 onSelect = vm::selectWebSearchSource,
                 onOpenExtensions = vm::openExtensionsSettings,
                 modifier = modifier,
-                alignCategory = alignCategory,
             )
         }
         val category: @Composable (Modifier) -> Unit = { modifier ->
@@ -395,12 +394,12 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             BoxWithConstraints {
                 if (wide && showExplore && maxWidth >= 520.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        source(Modifier.weight(1f), false)
+                        source(Modifier.weight(1f))
                         category(Modifier.weight(1f))
                     }
                 } else {
                     Column {
-                        source(Modifier.fillMaxWidth(), showExplore)
+                        source(Modifier.fillMaxWidth())
                         if (showExplore) category(Modifier.fillMaxWidth())
                     }
                 }
@@ -426,7 +425,6 @@ private fun SearchSourcePreference(
     onSelect: (String) -> Unit,
     onOpenExtensions: () -> Unit,
     modifier: Modifier,
-    alignCategory: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     val options = remember(sources, ui.novelbook.installed) {
@@ -453,7 +451,7 @@ private fun SearchSourcePreference(
     }
     BasicComponent(
         title = "Nguồn truyện",
-        modifier = modifier.padding(end = if (alignCategory) SearchActionSize + SearchActionEndInset else 0.dp),
+        modifier = modifier,
         onClick = { open = true },
         onClickLabel = "Chọn nguồn truyện",
         endActions = {
@@ -494,6 +492,7 @@ private fun ComicSearchResultCard(
         CoverArt(
             colorHex = CoverDefaults.colorForKey(hit.url),
             imageUrl = hit.coverUrl,
+            bookUrl = hit.url,
             modifier = Modifier.fillMaxWidth().aspectRatio(0.76f),
             corner = 0.dp,
             sizeHintPx = 320,
@@ -553,6 +552,7 @@ private fun SearchResultRow(
                 CoverArt(
                     colorHex = CoverDefaults.colorForKey(hit.url),
                     imageUrl = hit.coverUrl,
+                    bookUrl = hit.url,
                     modifier = Modifier.width(48.dp).height(66.dp),
                     corner = 8.dp,
                     sizeHintPx = 160,

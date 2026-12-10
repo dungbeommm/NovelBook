@@ -761,6 +761,37 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun resolvesExtensionCoversAgainstBookPagesAndKeepsReferrerPolicy() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic covers","source":"https://comic.example","type":"comic"},
+                "script":{"detail":"detail.js","search":"search.js"}}""",
+            mapOf(
+                "src/detail.js" to """
+                    function execute(url) {
+                        return Response.success({name:"Comic", cover:"./cover.png#referrerpolicy=no-referrer",
+                            referrerpolicy:"origin"});
+                    }
+                """.trimIndent(),
+                "src/search.js" to """
+                    function execute(query, page) {
+                        return Response.success([{name:"Comic", link:"/series/book",
+                            cover:"//images.example/cover.png#referrerpolicy=no-referrer"}]);
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val bookUrl = "https://comic.example/series/book"
+        val detail = NovelBookJsEngine.detail(extension, bookUrl)
+        assertEquals("https://comic.example/series/cover.png#referrerpolicy=origin", detail.cover)
+        val cover = NovelBookJsEngine.search(extension, "Comic").items.single().cover
+        assertEquals("https://images.example/cover.png#referrerpolicy=no-referrer", cover)
+        assertEquals("https://comic.example/", com.novel.book.app.engine.Covers.coverReferer(detail.cover, bookUrl))
+        assertEquals(null, com.novel.book.app.engine.Covers.coverReferer(cover, bookUrl))
+        assertEquals(bookUrl, com.novel.book.app.engine.Covers.coverReferer(cover.substringBefore('#'), bookUrl))
+    }
+
+    @Test
     fun preservesComicFallbackUrlsAndReferrerPolicies() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic fixture","source":"https://comic.example","type":"comic"},

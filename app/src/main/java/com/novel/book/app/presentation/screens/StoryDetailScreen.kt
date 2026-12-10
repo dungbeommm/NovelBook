@@ -65,6 +65,7 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -343,7 +344,12 @@ fun StoryDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = if (isComic) "Đang đọc chương $activeChapterNum" else "Đang nghe chương $activeChapterNum",
+                                        text = if (isComic) {
+                                            val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
+                                            "Đang đọc · ${title.ifBlank { "Chương $activeChapterNum" }}"
+                                        } else "Đang nghe chương $activeChapterNum",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = cs.onSurfaceSecondary,
                                         modifier = Modifier.weight(1f),
@@ -877,7 +883,7 @@ private fun DetailChapterRow(
             },
             role = Role.Button,
             onClickLabel = when {
-                isComic -> "Đọc chương ${chapter.index}"
+                isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
                 playing -> "Tạm dừng chương ${chapter.index}"
                 else -> "Nghe chương ${chapter.index}"
             },

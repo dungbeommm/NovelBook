@@ -233,7 +233,9 @@ object ReadingEngine {
                         ?: cachedToc.chapters.getOrNull(idx + 1)?.url
                     val prevUrl = chapter.prevUrl?.takeIf { it.isNotBlank() }
                         ?: cachedToc.chapters.getOrNull(idx - 1)?.url
-                    val chTitle = chapter.title.ifBlank { cachedToc.chapters[idx].title }
+                    val tocTitle = cachedToc.chapters[idx].title
+                    val chTitle = if (chapter.isComic) tocTitle.ifBlank { chapter.title }
+                    else chapter.title.ifBlank { tocTitle }
                     val storyTitle = chapter.storyTitle.ifBlank { meta.title }
                     return@synchronized Triple(
                         chapter.copy(
