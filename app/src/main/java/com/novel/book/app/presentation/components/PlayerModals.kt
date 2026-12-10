@@ -217,7 +217,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
         } else {
             allItems.filter { item ->
                 item.title.lowercase().contains(q) ||
-                    (!isComic && item.index.toString().contains(q))
+                    (!isComic && "chương ${item.index}".contains(q))
             }
         }
     }
