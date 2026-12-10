@@ -4,15 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
-import android.view.PixelCopy
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -22,9 +17,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,8 +45,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,20 +65,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +80,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
@@ -102,8 +96,10 @@ import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.DEFAULT_SEED
 import com.novel.book.app.model.MIUIX_MONET
 import com.novel.book.app.model.UiStyle
+import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -117,13 +113,10 @@ import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.coroutines.resume
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,6 +131,11 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 
@@ -164,6 +162,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var amoledDark by mutableStateOf(false)
     private var appearance by mutableStateOf(MiuixAppearance())
     private var appBlur by mutableStateOf(16)
+    private var smoothAnimations by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val transparent = android.graphics.Color.TRANSPARENT
@@ -180,11 +179,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             loadedSettings?.let { settings ->
                 uiTheme = settings.uiTheme
                 colorMode = settings.colorMode
-                seedColor = hex(MIUIX_MONET[settings.monetSeed] ?: settings.accentColor)
+                seedColor = if (settings.colorMode == ColorMode.COVER_ART && intent.hasExtra(EXTRA_COVER_SEED)) {
+                    Color(intent.getIntExtra(EXTRA_COVER_SEED, 0))
+                } else hex(MIUIX_MONET[settings.monetSeed] ?: DEFAULT_ACCENT)
                 uiStyle = settings.uiStyle
                 amoledDark = settings.amoledDark
                 appearance = settings.miuixAppearance
                 appBlur = settings.appBlur
+                smoothAnimations = settings.smoothAnimations
                 BrowserSession.applyBrowserPreferences(
                     allowJs = settings.browserAllowJs,
                     allowCookies = settings.browserAllowCookies,
@@ -246,13 +248,16 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 uiTheme = uiTheme,
                 colorMode = colorMode,
                 seedColor = seedColor,
+                followActiveCover = colorMode == ColorMode.COVER_ART,
+                coverImageUrl = intent.getStringExtra(EXTRA_COVER_URL),
+                smoothAnimations = smoothAnimations,
                 uiStyle = uiStyle,
                 amoledDark = amoledDark,
                 appearance = appearance,
                 appBlurDp = appBlur,
             ) {
                 // WebView must render directly to the window, outside Compose backdrop recording.
-                ReaderOverlayHost(blurEnabled = false) { BrowserScreen() }
+                ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
             }
         }
     }
@@ -268,8 +273,29 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
-    private fun BrowserScreen() {
+    private fun BrowserScreen(dark: Boolean) {
         val cs = MiuixTheme.colorScheme
+        val density = LocalDensity.current
+        val statusInset = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
+        LaunchedEffect(cs, dark, statusInset) {
+            BrowserSession.applyHomePalette(
+                mapOf(
+                    "--bg" to cs.surface.toCss(),
+                    "--surface-lowest" to cs.surfaceContainer.toCss(),
+                    "--surface-high" to cs.surfaceContainerHigh.toCss(),
+                    "--primary" to cs.primary.toCss(),
+                    "--primary-container" to cs.primaryContainer.toCss(),
+                    "--on-primary-container" to cs.onPrimaryContainer.toCss(),
+                    "--secondary-container" to cs.secondaryContainer.toCss(),
+                    "--on-secondary-container" to cs.onSecondaryContainer.toCss(),
+                    "--on-surface" to cs.onSurface.toCss(),
+                    "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
+                    "--outline-variant" to cs.dividerLine.toCss(),
+                    "--top-inset" to "${statusInset}px",
+                ),
+                dark = dark,
+            )
+        }
         val haptics = rememberHaptics()
         val history by BrowserHistoryManager.items.collectAsState()
         var menuOpen by remember { mutableStateOf(false) }
@@ -300,7 +326,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             Column(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .statusBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -488,33 +513,36 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         AnimatedVisibility(
             visible = visible,
             modifier = modifier,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
+            enter = if (smoothAnimations) slideInVertically(tween(220, easing = FastOutSlowInEasing)) else EnterTransition.None,
+            exit = if (smoothAnimations) slideOutVertically(tween(220, easing = FastOutSlowInEasing)) else ExitTransition.None,
         ) {
             val corner = 28.dp
             val shape = RoundedCornerShape(corner)
             val translucent = useMiuixGlass() && appBlur > 0
-            val rim = if (translucent) {
-                Modifier.border(1.dp, cs.onSurface.copy(alpha = 0.10f), shape)
+            val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
+            val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                backdrop.SampleWindow(window, visible)
+                Modifier.browserBackdropBounds(backdrop).glassPanel(
+                    backdrop = backdrop,
+                    shape = GlassShape(corner),
+                    material = GlassNavigationBarDefaults.material(),
+                    stroke = GlassNavigationBarDefaults.stroke(),
+                    shadow = GlassShadows.Float,
+                    shading = false,
+                )
             } else Modifier
             FloatingToolbar(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .then(rim),
-                color = if (captureBackdrop) Color.Transparent else {
+                    .then(glass),
+                color = if (backdrop != null) Color.Transparent else {
                     cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f)
                 },
+                shadowElevation = if (backdrop != null) 0.dp else 4.dp,
                 cornerRadius = corner,
                 outSidePadding = PaddingValues(0.dp),
             ) {
                 Box(Modifier.fillMaxWidth().clip(shape)) {
-                    if (captureBackdrop) {
-                        BrowserDockBackdrop(
-                            enabled = visible,
-                            color = cs.surfaceContainer,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -551,72 +579,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             )
         }
     }
-
-    @Composable
-    private fun BrowserDockBackdrop(enabled: Boolean, color: Color, modifier: Modifier) {
-        var areaInPopup by remember { mutableStateOf<Rect?>(null) }
-        var frame by remember { mutableStateOf<ImageBitmap?>(null) }
-        val popupView = LocalView.current
-        val decor = window.decorView
-        val handler = remember { Handler(Looper.getMainLooper()) }
-        LaunchedEffect(enabled, areaInPopup, popupView) {
-            val area = areaInPopup ?: return@LaunchedEffect
-            val popupLocation = IntArray(2)
-            val decorLocation = IntArray(2)
-            while (enabled) {
-                if (decor.hasWindowFocus() && popupView.isShown && !isFinishing) {
-                    popupView.getLocationOnScreen(popupLocation)
-                    decor.getLocationOnScreen(decorLocation)
-                    val source = Rect(area)
-                    source.offset(popupLocation[0] - decorLocation[0], popupLocation[1] - decorLocation[1])
-                    if (source.intersect(0, 0, decor.width, decor.height)) {
-                        copyDockBackdrop(source, handler)?.let { frame = it }
-                    }
-                }
-                delay(100)
-            }
-        }
-        Box(
-            modifier.background(color).onGloballyPositioned { coordinates ->
-                val origin = coordinates.positionInRoot()
-                val left = origin.x.roundToInt()
-                val top = origin.y.roundToInt()
-                areaInPopup = Rect(left, top, left + coordinates.size.width, top + coordinates.size.height)
-            },
-        ) {
-            frame?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = null,
-                    modifier = Modifier.matchParentSize().blur(appBlur.dp),
-                    contentScale = ContentScale.FillBounds,
-                )
-                Box(Modifier.matchParentSize().background(color.copy(alpha = 0.60f)))
-            }
-        }
-    }
-
-    private suspend fun copyDockBackdrop(source: Rect, handler: Handler): ImageBitmap? =
-        suspendCancellableCoroutine { continuation ->
-            val image = Bitmap.createBitmap(
-                (source.width() / 4).coerceAtLeast(1),
-                (source.height() / 4).coerceAtLeast(1),
-                Bitmap.Config.ARGB_8888,
-            )
-            try {
-                PixelCopy.request(window, source, image, { result ->
-                    if (result == PixelCopy.SUCCESS && continuation.isActive) {
-                        continuation.resume(image.asImageBitmap())
-                    } else {
-                        image.recycle()
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                }, handler)
-            } catch (_: IllegalArgumentException) {
-                image.recycle()
-                continuation.resume(null)
-            }
-        }
 
     @Composable
     private fun BrowserAddressField(
@@ -692,16 +654,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     ) {
         val shape = RoundedCornerShape(28.dp)
         val colors = MiuixTheme.colorScheme
-        ReaderBottomSheet(
-            show = show,
-            title = "Trình duyệt",
-            insideMargin = DpSize(16.dp, 12.dp),
-            modifier = Modifier.navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                .clip(shape)
-                .border(1.dp, colors.dividerLine, shape),
-            onDismissRequest = onDismiss,
-        ) {
+        val panel = Modifier.navigationBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+            .clip(shape)
+        val content: @Composable () -> Unit = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -718,10 +674,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                 onDismiss()
                             },
                         )
-                        BrowserMenuItem(ReaderIcons.Theme, "Đổi giao diện sáng/tối") {
-                            onDismiss()
-                            BrowserSession.toggleHomeTheme()
-                        }
+
                     }
                 }
                 SettingsPreferenceGroup {
@@ -753,6 +706,37 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 text = "Về NovelBook",
                 onClick = { finish() },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+        if (useMiuixGlass() && appBlur > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (show) {
+                Dialog(
+                    onDismissRequest = onDismiss,
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    val backdrop = remember(colors.surface) { BrowserWindowBackdrop(colors.surface) }
+                    backdrop.SampleWindow(window, enabled = true)
+                    ReaderOverlayHost(blurEnabled = false) {
+                        GlassBottomSheet(
+                            show = true,
+                            title = "Trình duyệt",
+                            backdrop = backdrop,
+                            modifier = panel.browserBackdropBounds(backdrop),
+                            insideMargin = DpSize(16.dp, 12.dp),
+                            containerColor = colors.surface,
+                            onDismissRequest = onDismiss,
+                        ) { content() }
+                    }
+                }
+            }
+        } else {
+            ReaderBottomSheet(
+                show = show,
+                title = "Trình duyệt",
+                insideMargin = DpSize(16.dp, 12.dp),
+                modifier = panel.border(1.dp, colors.dividerLine, shape),
+                onDismissRequest = onDismiss,
+                content = content,
             )
         }
     }
@@ -1101,9 +1085,21 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         return chapter
     }
 
+    private fun Color.toCss(): String = "#" + (toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+
     companion object {
         /** URL tùy chọn để mở ngay khi khởi động trình duyệt. */
         const val EXTRA_URL = "browser_open_url"
+        private const val EXTRA_COVER_URL = "browser_cover_url"
+        private const val EXTRA_COVER_SEED = "browser_cover_seed"
+
+        internal fun createIntent(context: Context, url: String, vm: PlayerViewModel): Intent {
+            val story = vm.ui.value.activeStory?.takeIf { it.id != placeholderStory.id }
+            return Intent(context, SourceBrowserActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_COVER_URL, story?.coverUrl)
+                .putExtra(EXTRA_COVER_SEED, vm.currentSeedColor().toArgb())
+        }
 
         private val BrowserHomeCategories = listOf(
             "Tất cả", "Phổ biến", "Dịch & Convert", "Light Novel", "Sáng tác & Sách", "Ngôn tình & Đam mỹ",

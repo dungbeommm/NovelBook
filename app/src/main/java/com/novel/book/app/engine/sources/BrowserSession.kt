@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -77,6 +78,7 @@ object BrowserSession {
     private var navigationGeneration = 0L
     private var navigationUrl: String? = null
     private var loadingMainFrame = false
+    private var homePaletteScript: String? = null
 
     class ChapterSnapshot internal constructor(
         val url: String,
@@ -168,6 +170,7 @@ object BrowserSession {
                             try { view?.evaluateJavascript(cosmetic, null) } catch (_: Exception) {}
                         }
                     }
+                    if (url == HOME_URL) homePaletteScript?.let(::runHomeScript)
                     if (visible && !url.isNullOrBlank()) {
                         BrowserHistoryManager.record(
                             context = Config.appContext,
@@ -292,7 +295,12 @@ object BrowserSession {
         runHomeScript("window.filterBrowserSources?.(${JsonPrimitive(query)}, ${JsonPrimitive(category ?: "all")})")
     }
 
-    fun toggleHomeTheme() = runHomeScript("window.toggleBrowserHomeTheme?.()")
+    fun applyHomePalette(colors: Map<String, String>, dark: Boolean) {
+        val palette = JsonObject(colors.mapValues { JsonPrimitive(it.value) })
+        val script = "window.applyBrowserHomePalette?.($palette, $dark)"
+        homePaletteScript = script
+        runHomeScript(script)
+    }
 
     private fun runHomeScript(script: String) {
         val web = webView ?: return

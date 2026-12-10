@@ -5,7 +5,6 @@ package com.novel.book.app.presentation.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -786,8 +785,8 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Thông tin và liên kết")
         SettingsPreferenceGroup {
-            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url) }
-            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url) }
+            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
+            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
             ArrowPreference(
                 title = "Xem thông tin truyện",
                 onClick = {
@@ -800,7 +799,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlayerLinkInfoRow(label: String, url: String) {
+private fun PlayerLinkInfoRow(label: String, url: String, vm: PlayerViewModel) {
     val context = LocalContext.current
     BasicComponent(
         title = label,
@@ -816,8 +815,7 @@ private fun PlayerLinkInfoRow(label: String, url: String) {
             if (url.startsWith("http")) {
                 IconButton(onClick = {
                     context.startActivity(
-                        Intent(context, SourceBrowserActivity::class.java)
-                            .putExtra(SourceBrowserActivity.EXTRA_URL, url),
+                        SourceBrowserActivity.createIntent(context, url, vm),
                     )
                 }) {
                     Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(18.dp))

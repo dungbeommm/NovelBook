@@ -6,14 +6,6 @@
     <title>Nguồn truyện Tiếng Việt · NovelBook</title>
     <meta name="description" content="Danh sách web truyện chữ tiếng Việt trên trình duyệt NovelBook" />
 
-    <script>
-      (function () {
-        const saved = localStorage.getItem("theme");
-        if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-          document.documentElement.classList.add("dark");
-        }
-      })();
-    </script>
 
     <style>
       :root {
@@ -71,6 +63,7 @@
         color: var(--on-surface);
         line-height: 1.45;
         min-height: 100vh;
+        padding-top: var(--top-inset, 0px);
         -webkit-font-smoothing: antialiased;
       }
 
@@ -215,17 +208,15 @@
         border-radius: 8px;
       }
 
-      .t-phobien { background: #dce1ff; color: #1a3282; }
-      .t-dich { background: #d6f5e3; color: #0b5a34; }
-      .t-ln { background: #f3e0ff; color: #5b2189; }
-      .t-sangtac { background: #ffe8cc; color: #8c4400; }
-      .t-ngontinh { background: #ffe0ec; color: #8d1d4f; }
+      .t-phobien, .t-ln {
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+      }
 
-      html.dark .t-phobien { background: #243875; color: #c7d6ff; }
-      html.dark .t-dich { background: #143f29; color: #96eab9; }
-      html.dark .t-ln { background: #3f225c; color: #e2c2ff; }
-      html.dark .t-sangtac { background: #4d2e0d; color: #ffd099; }
-      html.dark .t-ngontinh { background: #4d1b32; color: #ffb8d4; }
+      .t-dich, .t-sangtac, .t-ngontinh {
+        background: var(--secondary-container);
+        color: var(--on-secondary-container);
+      }
 
       .open-icon {
         color: var(--on-surface-variant);
@@ -552,10 +543,13 @@
         update();
       };
 
-      window.toggleBrowserHomeTheme = function () {
-        const nextDark = !document.documentElement.classList.contains("dark");
-        document.documentElement.classList.toggle("dark", nextDark);
-        localStorage.setItem("theme", nextDark ? "dark" : "light");
+      window.applyBrowserHomePalette = function (palette, dark) {
+        const root = document.documentElement;
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+        for (const [name, value] of Object.entries(palette)) {
+          root.style.setProperty(name, value);
+        }
       };
 
       update();

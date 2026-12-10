@@ -514,8 +514,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 },
                 onClick = {
                     context.startActivity(
-                        Intent(context, SourceBrowserActivity::class.java)
-                            .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+                        SourceBrowserActivity.createIntent(context, vm.browserUrl(), vm),
                     )
                 },
             )

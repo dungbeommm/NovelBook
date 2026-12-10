@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,8 +96,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val openBrowser = {
         keyboard?.hide()
         context.startActivity(
-            Intent(context, SourceBrowserActivity::class.java)
-                .putExtra(SourceBrowserActivity.EXTRA_URL, BrowserOpenPolicy.HOME),
+            SourceBrowserActivity.createIntent(context, BrowserOpenPolicy.HOME, vm),
         )
     }
     val openExtensions = {

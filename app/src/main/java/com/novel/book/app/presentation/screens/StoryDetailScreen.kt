@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -159,8 +158,7 @@ fun StoryDetailScreen(
     fun openInBrowser(url: String) {
         if (url.isBlank()) return
         context.startActivity(
-            Intent(context, SourceBrowserActivity::class.java)
-                .putExtra(SourceBrowserActivity.EXTRA_URL, url),
+            SourceBrowserActivity.createIntent(context, url, vm),
         )
     }
 
