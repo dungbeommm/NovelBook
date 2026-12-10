@@ -4,10 +4,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -19,8 +24,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,11 +67,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.novel.book.app.engine.BrowserOpenPolicy
@@ -99,10 +117,13 @@ import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -258,7 +279,23 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         var desktopMode by remember { mutableStateOf(isDesktopPage()) }
 
         var addressFocused by remember { mutableStateOf(false) }
+        var editPopupAddress by remember { mutableStateOf(false) }
+        var popupKeyboardOpened by remember { mutableStateOf(false) }
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val blurDock = useMiuixGlass() && appBlur > 0
+        val overlayOpen = menuOpen || historyOpen || findOpen
+        val requestFocus = remember { FocusRequester() }
+        LaunchedEffect(editPopupAddress, keyboardVisible) {
+            if (!editPopupAddress) {
+                popupKeyboardOpened = false
+            } else if (keyboardVisible) {
+                popupKeyboardOpened = true
+            } else if (popupKeyboardOpened) {
+                editPopupAddress = false
+                addressFocused = false
+            }
+        }
+
         Surface(Modifier.fillMaxSize(), color = cs.surface) {
             Column(
                 Modifier.fillMaxSize()
@@ -299,17 +336,55 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         loading = loadProgress in 1..99 && !browserUnavailable,
                         modifier = Modifier.align(Alignment.Center),
                     )
-                    BrowserDock(
-                        visible = (!controlsHidden || addressFocused || menuOpen) &&
-                            (!keyboardVisible || addressFocused),
-                        keyboardVisible = keyboardVisible,
-                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-                        onFocusChanged = { focused ->
-                            addressFocused = focused
-                            if (focused) controlsHidden = false
-                        },
-                        onMenu = { menuOpen = true },
-                    )
+                    val dockVisible = (!controlsHidden || addressFocused) && (!keyboardVisible || addressFocused)
+                    if (blurDock && !editPopupAddress) {
+                        if (!overlayOpen) {
+                            // A separate window keeps the dock out of the source used by PixelCopy.
+                            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth()) {
+                                Spacer(Modifier.height(1.dp))
+                                Popup(
+                                    alignment = Alignment.BottomCenter,
+                                    properties = PopupProperties(
+                                        focusable = false,
+                                        dismissOnBackPress = false,
+                                        dismissOnClickOutside = false,
+                                        clippingEnabled = false,
+                                    ),
+                                ) {
+                                    BrowserDock(
+                                        visible = dockVisible,
+                                        keyboardVisible = false,
+                                        modifier = Modifier,
+                                        captureBackdrop = true,
+                                        onMenu = { menuOpen = true },
+                                        address = { addressModifier ->
+                                            BrowserAddressPreview(addressModifier) { editPopupAddress = true }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        BrowserDock(
+                            visible = dockVisible || editPopupAddress,
+                            keyboardVisible = keyboardVisible || editPopupAddress,
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                            onMenu = { menuOpen = true },
+                            address = { addressModifier ->
+                                BrowserAddressField(
+                                    modifier = addressModifier,
+                                    inputModifier = if (editPopupAddress) Modifier.focusRequester(requestFocus) else Modifier,
+                                    onFocusChanged = { focused ->
+                                        val wasFocused = addressFocused
+                                        addressFocused = focused
+                                        if (focused) controlsHidden = false
+                                        if (wasFocused && !focused) editPopupAddress = false
+                                    },
+                                )
+                                if (editPopupAddress) LaunchedEffect(requestFocus) { requestFocus.requestFocus() }
+                            },
+                        )
+                    }
                 }
                 DisposableEffect(Unit) {
                     onDispose {
@@ -405,8 +480,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         visible: Boolean,
         keyboardVisible: Boolean,
         modifier: Modifier,
-        onFocusChanged: (Boolean) -> Unit,
+        captureBackdrop: Boolean = false,
         onMenu: () -> Unit,
+        address: @Composable (Modifier) -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
         AnimatedVisibility(
@@ -416,35 +492,136 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             exit = slideOutVertically { it },
         ) {
             val corner = 28.dp
+            val shape = RoundedCornerShape(corner)
             val translucent = useMiuixGlass() && appBlur > 0
             val rim = if (translucent) {
-                Modifier.border(1.dp, cs.onSurface.copy(alpha = 0.10f), RoundedCornerShape(corner))
+                Modifier.border(1.dp, cs.onSurface.copy(alpha = 0.10f), shape)
             } else Modifier
             FloatingToolbar(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .then(rim),
-                color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
+                color = if (captureBackdrop) Color.Transparent else {
+                    cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f)
+                },
                 cornerRadius = corner,
                 outSidePadding = PaddingValues(0.dp),
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    BrowserAddressField(
-                        modifier = Modifier.fillMaxWidth(),
-                        onFocusChanged = onFocusChanged,
-                    )
-                    if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
+                Box(Modifier.fillMaxWidth().clip(shape)) {
+                    if (captureBackdrop) {
+                        BrowserDockBackdrop(
+                            enabled = visible,
+                            color = cs.surfaceContainer,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        address(Modifier.fillMaxWidth())
+                        if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
+                    }
                 }
             }
         }
     }
 
     @Composable
+    private fun BrowserAddressPreview(modifier: Modifier, onClick: () -> Unit) {
+        val colors = MiuixTheme.colorScheme
+        val home = currentUrl == BrowserOpenPolicy.HOME
+        val address = if (home) homeQuery else currentUrl.takeUnless { it == "about:blank" }.orEmpty()
+        val placeholder = if (home) "Tìm nguồn hoặc nhập địa chỉ" else "Nhập địa chỉ hoặc tìm kiếm"
+        Row(
+            modifier.height(44.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.surfaceContainerHigh.copy(alpha = 0.78f))
+                .clickable(onClickLabel = "Sửa địa chỉ hoặc tìm kiếm", onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(ReaderIcons.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+            Text(
+                address.ifBlank { placeholder },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (address.isBlank()) colors.onSurfaceContainerHigh else colors.onSurface,
+            )
+        }
+    }
+
+    @Composable
+    private fun BrowserDockBackdrop(enabled: Boolean, color: Color, modifier: Modifier) {
+        var areaInPopup by remember { mutableStateOf<Rect?>(null) }
+        var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+        val popupView = LocalView.current
+        val decor = window.decorView
+        val handler = remember { Handler(Looper.getMainLooper()) }
+        LaunchedEffect(enabled, areaInPopup, popupView) {
+            val area = areaInPopup ?: return@LaunchedEffect
+            val popupLocation = IntArray(2)
+            val decorLocation = IntArray(2)
+            while (enabled) {
+                if (decor.hasWindowFocus() && popupView.isShown && !isFinishing) {
+                    popupView.getLocationOnScreen(popupLocation)
+                    decor.getLocationOnScreen(decorLocation)
+                    val source = Rect(area)
+                    source.offset(popupLocation[0] - decorLocation[0], popupLocation[1] - decorLocation[1])
+                    if (source.intersect(0, 0, decor.width, decor.height)) {
+                        copyDockBackdrop(source, handler)?.let { frame = it }
+                    }
+                }
+                delay(100)
+            }
+        }
+        Box(
+            modifier.background(color).onGloballyPositioned { coordinates ->
+                val origin = coordinates.positionInRoot()
+                val left = origin.x.roundToInt()
+                val top = origin.y.roundToInt()
+                areaInPopup = Rect(left, top, left + coordinates.size.width, top + coordinates.size.height)
+            },
+        ) {
+            frame?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize().blur(appBlur.dp),
+                    contentScale = ContentScale.FillBounds,
+                )
+                Box(Modifier.matchParentSize().background(color.copy(alpha = 0.60f)))
+            }
+        }
+    }
+
+    private suspend fun copyDockBackdrop(source: Rect, handler: Handler): ImageBitmap? =
+        suspendCancellableCoroutine { continuation ->
+            val image = Bitmap.createBitmap(
+                (source.width() / 4).coerceAtLeast(1),
+                (source.height() / 4).coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+            try {
+                PixelCopy.request(window, source, image, { result ->
+                    if (result == PixelCopy.SUCCESS && continuation.isActive) {
+                        continuation.resume(image.asImageBitmap())
+                    } else {
+                        image.recycle()
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }, handler)
+            } catch (_: IllegalArgumentException) {
+                image.recycle()
+                continuation.resume(null)
+            }
+        }
+
+    @Composable
     private fun BrowserAddressField(
         modifier: Modifier = Modifier,
+        inputModifier: Modifier = Modifier,
         onFocusChanged: (Boolean) -> Unit,
     ) {
         val home = currentUrl == BrowserOpenPolicy.HOME
@@ -462,7 +639,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             },
             label = if (home) "Tìm nguồn hoặc nhập địa chỉ" else "Nhập địa chỉ hoặc tìm kiếm",
             modifier = modifier,
-            inputModifier = Modifier.onFocusChanged {
+            inputModifier = inputModifier.onFocusChanged {
                 onFocusChanged(it.isFocused)
                 if (!it.isFocused) draft = address
             },
