@@ -336,6 +336,7 @@ private fun BookCard(
     val menu: @Composable () -> Unit = {
         ReaderOverflowMenu(
             description = "Tuỳ chọn truyện",
+            triggerSize = 30.dp,
             show = menuExpanded,
             onShowChange = { menuExpanded = it },
             actions = listOf(
@@ -452,7 +453,7 @@ private fun BookCard(
                     contentDescription = extension?.metadata?.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .size(32.dp).clip(RoundedCornerShape(8.dp)),
+                        .size(24.dp).clip(RoundedCornerShape(6.dp)),
                 )
             }
             if (story.totalChapters > 0) {

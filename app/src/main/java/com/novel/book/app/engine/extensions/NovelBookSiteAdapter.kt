@@ -2,6 +2,7 @@ package com.novel.book.app.engine.extensions
 
 import org.jsoup.Jsoup
 import com.novel.book.app.engine.Cleaner
+import com.novel.book.app.engine.ApiError
 import com.novel.book.app.engine.sources.AutonomousSiteAdapter
 import com.novel.book.app.engine.sources.BaseSiteAdapter
 import com.novel.book.app.engine.sources.ChapterData
@@ -53,6 +54,9 @@ class NovelBookSiteAdapter(
         val resolvedChapUrl = NovelBookUrlNormalizer.resolveExtensionUrl(url, baseUrl).ifBlank { url.trim() }
         val isComic = chapRes.isComic || chapRes.images.isNotEmpty() ||
             NovelBookExtensionPolicy.isComicType(extension.metadata.type)
+        if (isComic && chapRes.images.isEmpty()) {
+            throw ApiError(422, "Tiện ích ${extension.metadata.name} không trả hình ảnh chương truyện tranh")
+        }
         return ChapterData(
             title = chapRes.title.trim(),
             content = cleaned,

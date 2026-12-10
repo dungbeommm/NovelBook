@@ -1,6 +1,7 @@
 package com.novel.book.app.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 enum class StorySourceType { ONLINE, EPUB }
 
@@ -46,6 +47,14 @@ internal enum class StoryCategory(val label: String) {
         COMICS -> story.isComic
     }
 }
+
+@Immutable
+@Serializable
+data class ComicPageImage(
+    val url: String,
+    val fallbackUrls: List<String> = emptyList(),
+    val referrerPolicy: String? = null,
+)
 
 enum class ComicReadingMode(val id: String, val label: String) {
     WEBTOON("webtoon", "Cuộn dọc"),

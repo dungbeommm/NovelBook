@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -778,6 +779,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             prevUrl = chapter.chapterLink("prev_url"),
             chapterTitle = chapter.optString("title"),
             extensionId = extId,
+            isComic = chapter.optBoolean("is_comic", false),
         )
         persistProgress()
         _ui.update {
@@ -933,8 +935,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val chapterUrl = res.optString("chapter_url", url).ifBlank { url }
                 val coverUrl = res.optString("cover_url", "")
                 val author = res.optString("author", "")
-                val comicImages = res.optJSONArray("images")?.let { arr ->
-                    (0 until arr.length()).mapNotNull { i -> arr.optString(i).trim().takeIf { it.isNotBlank() } }
+                val comicImages = res.optJSONArray("comic_pages")?.let { pages ->
+                    runCatching { Json.decodeFromString<List<ComicPageImage>>(pages.toString()) }.getOrNull()
+                } ?: res.optJSONArray("images")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { ComicPageImage(it) }
+                    }
                 }.orEmpty()
                 val isComicChapter = res.optBoolean("is_comic", false) || comicImages.isNotEmpty() ||
                     requestedStory?.isComic == true
@@ -4362,6 +4368,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     storyUrl = storyUrl, chapterUrl = chapterUrl, nextUrl = nextUrl, prevUrl = prevUrl,
                     chapterTitle = chTitle,
                     extensionId = extId,
+                    isComic = res.optBoolean("is_comic", false),
                 )
                 delay(120)
                 _ui.update { it.copy(paste = it.paste.copy(analyzing = false, step = 3, result = PasteResult(story, source))) }

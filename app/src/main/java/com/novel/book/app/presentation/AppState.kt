@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.model.ComicPageImage
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
@@ -233,7 +235,7 @@ data class UiState(
     val storyDetail: StoryDetailUiState = StoryDetailUiState(),
     val pendingSettingsRoute: String? = null,
     val standaloneSettingsRoute: String? = null,
-    val comicImages: List<String> = emptyList(),
+    val comicImages: List<ComicPageImage> = emptyList(),
     val comicPageIndex: Int = 0,
     val comicReadingMode: com.novel.book.app.model.ComicReadingMode = com.novel.book.app.model.ComicReadingMode.WEBTOON,
     val comicScaleMode: com.novel.book.app.model.ComicImageScaleMode = com.novel.book.app.model.ComicImageScaleMode.FIT_WIDTH,

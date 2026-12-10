@@ -1,5 +1,7 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.model.ComicPageImage
+
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -368,7 +370,7 @@ data class NovelBookTocSnapshot(
 data class NovelBookChapterResult(
     val content: String,
     val title: String = "",
-    val images: List<String> = emptyList(),
+    val images: List<ComicPageImage> = emptyList(),
     val isComic: Boolean = false,
 )
 

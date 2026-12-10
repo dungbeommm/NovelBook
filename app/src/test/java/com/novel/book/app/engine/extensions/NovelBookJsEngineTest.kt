@@ -755,9 +755,34 @@ class NovelBookJsEngineTest {
                 "https://comic.example/series/pages/2.png",
                 "https://cdn.example/images/3.jpg",
             ),
-            chapter.images,
+            chapter.images.map { it.url },
         )
         assertEquals("", chapter.content)
+    }
+
+    @Test
+    fun preservesComicFallbackUrlsAndReferrerPolicies() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic fixture","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf("src/detail.js" to "function execute() {}", "src/chap.js" to """
+                function execute(url) {
+                    return Response.success({data: {pages: [
+                        {link:"./page-1.jpg", fallback:["//mirror.example/1.jpg", "./page-1.jpg"],
+                            referrerpolicy:"origin"},
+                        "https://cdn.example/2.jpg#referrerpolicy=no-referrer"
+                    ]}});
+                }
+            """.trimIndent()),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://comic.example/series/chapter-1")
+        assertEquals(2, chapter.images.size)
+        assertEquals("https://comic.example/series/page-1.jpg", chapter.images[0].url)
+        assertEquals(listOf("https://mirror.example/1.jpg"), chapter.images[0].fallbackUrls)
+        assertEquals("origin", chapter.images[0].referrerPolicy)
+        assertEquals("https://cdn.example/2.jpg", chapter.images[1].url)
+        assertEquals("no-referrer", chapter.images[1].referrerPolicy)
     }
 
     @Test

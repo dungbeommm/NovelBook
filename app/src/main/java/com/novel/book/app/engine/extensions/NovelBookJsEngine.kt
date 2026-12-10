@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.model.ComicPageImage
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.function
 import kotlinx.coroutines.CancellationException
@@ -672,62 +673,68 @@ object NovelBookJsEngine {
         )
     }
 
-    private fun extractComicImages(data: JsonElement?, baseUrl: String): List<String> {
-        fun normalizeImg(raw: String): String? {
-            val trimmed = raw.trim()
-            if (trimmed.isBlank()) return null
-            if (trimmed.startsWith("data:image/", ignoreCase = true)) return trimmed
-            if (trimmed.startsWith("//")) return "https:$trimmed"
-            if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
-                return trimmed
-            }
-            if (trimmed.startsWith("/") || trimmed.contains(".jpg", true) || trimmed.contains(".jpeg", true) ||
-                trimmed.contains(".png", true) || trimmed.contains(".webp", true) || trimmed.contains(".gif", true) ||
-                trimmed.contains(".avif", true)
-            ) {
-                return runCatching { java.net.URI(baseUrl).resolve(trimmed.replace(" ", "%20")).toASCIIString() }.getOrNull()
-            }
-            return null
+    private fun extractComicImages(data: JsonElement?, baseUrl: String): List<ComicPageImage> {
+        fun normalize(raw: String): String? {
+            val value = raw.trim()
+            if (value.isBlank() || value.startsWith('<')) return null
+            if (value.startsWith("data:image/", ignoreCase = true)) return value
+            return runCatching {
+                java.net.URI(baseUrl).resolve(value.replace(" ", "%20"))
+                    .takeIf { it.scheme.equals("https", true) || it.scheme.equals("http", true) }
+                    ?.takeIf { it.host != null }
+                    ?.toASCIIString()
+            }.getOrNull()
         }
-        fun looksLikeImageUrl(url: String): Boolean {
-            val lower = url.lowercase()
-            return lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:image/")
+
+        fun page(raw: String, policy: String = "", fallback: List<String> = emptyList()): ComicPageImage? {
+            val fromFragment = raw.substringAfterLast("#referrerpolicy=", "")
+            val url = normalize(if (fromFragment.isNotEmpty()) raw.substringBeforeLast("#referrerpolicy=") else raw)
+                ?: return null
+            val referrerPolicy = policy.ifBlank { fromFragment }.trim().lowercase()
+                .takeIf { it == "no-referrer" || it == "origin" }
+            return ComicPageImage(
+                url = url,
+                fallbackUrls = fallback.mapNotNull(::normalize).distinct().filterNot { it == url },
+                referrerPolicy = referrerPolicy,
+            )
         }
-        return when (data) {
-            is JsonArray -> {
-                val urls = data.mapNotNull { el ->
-                    when (el) {
-                        is JsonPrimitive -> el.takeUnless { it is JsonNull }?.content?.let(::normalizeImg)
-                        is JsonObject -> {
-                            val candidate = el.optStr("link")
-                                .ifBlank { el.optStr("url") }
-                                .ifBlank { el.optStr("src") }
-                                .ifBlank { el.optStr("image") }
-                                .ifBlank { el.optStr("data") }
-                            normalizeImg(candidate)
-                        }
-                        else -> null
+
+        fun extract(el: JsonElement?, depth: Int): List<ComicPageImage> {
+            if (depth > 5) return emptyList()
+            return when (el) {
+                is JsonArray -> el.flatMap { extract(it, depth + 1) }
+                is JsonObject -> {
+                    val link = el.optStr("link").ifBlank { el.optStr("url") }
+                        .ifBlank { el.optStr("src") }.ifBlank { el.optStr("image") }
+                        .ifBlank { (el["data"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty() }
+                    val fallbacks = (el["fallback"] as? JsonArray).orEmpty().mapNotNull {
+                        (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
                     }
-                }.filter(::looksLikeImageUrl)
-                urls
-            }
-            is JsonObject -> {
-                val arr = (data["images"] as? JsonArray) ?: (data["data"] as? JsonArray)
-                if (arr != null) extractComicImages(arr, baseUrl) else emptyList()
-            }
-            else -> {
-                val html = data.asTextOrEmpty()
-                if (!html.contains("<img", ignoreCase = true)) return emptyList()
-                val doc = org.jsoup.Jsoup.parseBodyFragment(html, baseUrl)
-                doc.select("img").mapNotNull { img ->
-                    val rawSrc = img.attr("data-original")
-                        .ifBlank { img.attr("data-src") }
-                        .ifBlank { img.attr("data-lazy-src") }
-                        .ifBlank { img.attr("src") }
-                    normalizeImg(rawSrc)
-                }.filter(::looksLikeImageUrl)
+                    val image = page(link, el.optStr("referrerpolicy"), fallbacks)
+                    if (image != null) listOf(image)
+                    else sequenceOf("images", "pages", "data", "content", "html")
+                        .map { extract(el[it], depth + 1) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+                }
+                is JsonPrimitive -> {
+                    if (!el.isString) return emptyList()
+                    val value = el.content
+                    if (value.contains("<img", ignoreCase = true)) {
+                        val doc = org.jsoup.Jsoup.parseBodyFragment(value, baseUrl)
+                        doc.select("img").mapNotNull { img ->
+                            val src = img.attr("data-original")
+                                .ifBlank { img.attr("data-src") }
+                                .ifBlank { img.attr("data-lazy-src") }
+                                .ifBlank { img.attr("src") }
+                            page(src, img.attr("referrerpolicy"))
+                        }
+                    } else if (depth > 0 || value.startsWith("http", ignoreCase = true) || value.startsWith("data:image/")) {
+                        listOfNotNull(page(value))
+                    } else emptyList()
+                }
+                null -> emptyList()
             }
         }
+        return extract(data, 0)
     }
 
     /** Executes `search.js(query, page)`. */

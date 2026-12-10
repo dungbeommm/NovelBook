@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -169,6 +170,7 @@ internal fun GlassReaderOverflowMenu(
     actions: List<ReaderMenuAction>,
     triggerIcon: ImageVector = ReaderIcons.More,
     inlineTrigger: Boolean = false,
+    triggerSize: Dp? = null,
 ) {
     val anchor = rememberGlassPopupAnchor()
     val rootMenus = LocalRootPageMenus.current
@@ -178,12 +180,13 @@ internal fun GlassReaderOverflowMenu(
         if (inlineTrigger) {
             Row { DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
         } else {
-            Icon(triggerIcon, description)
+            Icon(triggerIcon, description, modifier = if (triggerSize != null) Modifier.size(16.dp) else Modifier)
         }
     }
+    val buttonSize = triggerSize ?: GlassTopAppBarDefaults.ButtonSize
     val buttonModifier = Modifier.glassPopupAnchor(
         anchor,
-        cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+        cornerRadius = buttonSize / 2,
         floating = !inlineTrigger,
     )
     val buttonIcon: @Composable () -> Unit = {
@@ -192,7 +195,12 @@ internal fun GlassReaderOverflowMenu(
     if (inlineTrigger) {
         Box(modifier = buttonModifier) { buttonIcon() }
     } else {
-        GlassIconButton(onClick = { onShowChange(!show) }, modifier = buttonModifier, content = buttonIcon)
+        GlassIconButton(
+            onClick = { onShowChange(!show) },
+            modifier = buttonModifier,
+            size = buttonSize,
+            content = buttonIcon,
+        )
     }
     val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
         if (actions.any { it.children.isNotEmpty() }) {

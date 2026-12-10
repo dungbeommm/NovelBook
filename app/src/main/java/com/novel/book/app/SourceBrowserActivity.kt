@@ -22,7 +22,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -89,8 +88,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
@@ -141,7 +138,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.Colors
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
@@ -722,11 +718,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
     ) {
-        val shape = RoundedCornerShape(28.dp)
-        val colors = MiuixTheme.colorScheme
-        val panel = Modifier.navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-            .clip(shape)
         val content: @Composable () -> Unit = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
@@ -778,37 +769,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
-        if (useMiuixGlass() && appBlur > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (show) {
-                Dialog(
-                    onDismissRequest = onDismiss,
-                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-                ) {
-                    val backdrop = remember(colors.surface) { BrowserWindowBackdrop(colors.surface) }
-                    backdrop.SampleWindow(window, enabled = true)
-                    ReaderOverlayHost(blurEnabled = false) {
-                        GlassBottomSheet(
-                            show = true,
-                            title = "Trình duyệt",
-                            backdrop = backdrop,
-                            modifier = panel.browserBackdropBounds(backdrop),
-                            insideMargin = DpSize(16.dp, 12.dp),
-                            containerColor = colors.surface,
-                            onDismissRequest = onDismiss,
-                        ) { content() }
-                    }
-                }
-            }
-        } else {
-            ReaderBottomSheet(
-                show = show,
-                title = "Trình duyệt",
-                insideMargin = DpSize(16.dp, 12.dp),
-                modifier = panel.border(1.dp, colors.dividerLine, shape),
-                onDismissRequest = onDismiss,
-                content = content,
-            )
-        }
+        ReaderBottomSheet(
+            show = show,
+            title = "Trình duyệt",
+            insideMargin = DpSize(16.dp, 12.dp),
+            onDismissRequest = onDismiss,
+            content = content,
+        )
     }
 
     @Composable

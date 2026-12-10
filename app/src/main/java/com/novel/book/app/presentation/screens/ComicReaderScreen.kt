@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.model.ComicImageScaleMode
+import com.novel.book.app.model.ComicPageImage
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.model.ComicScreenOrientation
 import com.novel.book.app.model.Story
@@ -126,16 +127,18 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun deriveReferer(chapterUrl: String?, storyUrl: String?): String? {
-    val candidate = chapterUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
-        ?: storyUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
-        ?: return null
-    return runCatching {
-        val uri = URI(candidate)
-        val scheme = uri.scheme ?: return@runCatching candidate
-        val host = uri.host ?: return@runCatching candidate
-        "$scheme://$host/"
-    }.getOrDefault(candidate)
+private fun comicChapterReferer(chapterUrl: String?, storyUrl: String?): String? =
+    sequenceOf(chapterUrl, storyUrl).filterNotNull().firstNotNullOfOrNull { candidate ->
+        runCatching { URI(candidate.substringBefore('#')) }.getOrNull()
+            ?.takeIf { it.host != null && (it.scheme.equals("https", true) || it.scheme.equals("http", true)) }
+            ?.toASCIIString()
+    }
+
+private fun comicImageReferer(chapterReferer: String?, policy: String?): String? {
+    if (chapterReferer == null || policy == "no-referrer") return null
+    if (policy != "origin") return chapterReferer
+    val uri = URI(chapterReferer)
+    return URI(uri.scheme, null, uri.host, uri.port, "/", null, null).toASCIIString()
 }
 
 @Composable
@@ -154,7 +157,7 @@ fun ComicReaderScreen(
     val totalPages = images.size
     val currentPage = ui.comicPageIndex.coerceIn(0, (totalPages - 1).coerceAtLeast(0))
     val referer = remember(story.chapterUrl, story.storyUrl) {
-        deriveReferer(story.chapterUrl, story.storyUrl)
+        comicChapterReferer(story.chapterUrl, story.storyUrl)
     }
 
     var hudVisible by remember(story.id, story.chapterUrl) { mutableStateOf(false) }
@@ -565,7 +568,7 @@ private const val ChapterEndItemKey = "chapter_end_footer"
 
 @Composable
 private fun WebtoonViewport(
-    images: List<String>,
+    images: List<ComicPageImage>,
     listState: LazyListState,
     footerGap: Dp,
     story: Story,
@@ -640,10 +643,10 @@ private fun WebtoonViewport(
         ) {
             itemsIndexed(
                 items = images,
-                key = { idx, url -> "$idx:$url" },
-            ) { index, imageUrl ->
+                key = { index, image -> "$index:${image.url}" },
+            ) { index, image ->
                 ComicImagePage(
-                    imageUrl = imageUrl,
+                    image = image,
                     pageIndex = index,
                     totalPages = images.size,
                     referer = referer,
@@ -672,7 +675,7 @@ private fun WebtoonViewport(
 
 @Composable
 private fun PagedComicViewport(
-    images: List<String>,
+    images: List<ComicPageImage>,
     pagerState: androidx.compose.foundation.pager.PagerState,
     isRtl: Boolean,
     scaleMode: ComicImageScaleMode,
@@ -762,7 +765,7 @@ private fun PagedComicViewport(
                 },
         ) {
             ComicImagePage(
-                imageUrl = images[page],
+                image = images[page],
                 pageIndex = page,
                 totalPages = images.size,
                 referer = referer,
@@ -777,7 +780,7 @@ private fun PagedComicViewport(
 
 @Composable
 private fun ComicImagePage(
-    imageUrl: String,
+    image: ComicPageImage,
     pageIndex: Int,
     totalPages: Int,
     referer: String?,
@@ -788,15 +791,19 @@ private fun ComicImagePage(
 ) {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
-    var retryNonce by remember(imageUrl, reloadAllNonce) { mutableIntStateOf(0) }
+    var retryNonce by remember(image, referer, reloadAllNonce) { mutableIntStateOf(0) }
+    var candidateIndex by remember(image, referer, reloadAllNonce, retryNonce) { mutableIntStateOf(0) }
+    val requestedIndex = candidateIndex
+    val imageUrl = if (requestedIndex == 0) image.url else image.fallbackUrls[requestedIndex - 1]
+    val imageReferer = remember(referer, image.referrerPolicy) { comicImageReferer(referer, image.referrerPolicy) }
 
-    val request = remember(imageUrl, referer, reloadAllNonce, retryNonce) {
+    val request = remember(imageUrl, imageReferer, reloadAllNonce, retryNonce) {
         ImageRequest.Builder(context)
             .data(imageUrl)
             .apply {
                 addHeader("User-Agent", COMIC_MOBILE_USER_AGENT)
-                if (!referer.isNullOrBlank()) {
-                    addHeader("Referer", referer)
+                if (imageReferer != null && !imageUrl.startsWith("data:", ignoreCase = true)) {
+                    addHeader("Referer", imageReferer)
                 }
                 setParameter("retry_nonce", "${reloadAllNonce}_$retryNonce", memoryCacheKey = null)
             }
@@ -843,6 +850,11 @@ private fun ComicImagePage(
                             fontSize = 12.sp,
                         )
                     }
+                }
+            },
+            onError = {
+                if (candidateIndex == requestedIndex && requestedIndex < image.fallbackUrls.size) {
+                    candidateIndex++
                 }
             },
             error = {
