@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -382,13 +384,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             // A separate window keeps the dock out of the source used by PixelCopy.
                             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth()) {
                                 Spacer(Modifier.height(1.dp))
+                                val touchFlags = if (dockVisible) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
                                 Popup(
                                     alignment = Alignment.BottomCenter,
                                     properties = PopupProperties(
-                                        focusable = false,
+                                        flags = LayoutParams.FLAG_NOT_FOCUSABLE or
+                                            LayoutParams.FLAG_LAYOUT_NO_LIMITS or touchFlags,
                                         dismissOnBackPress = false,
                                         dismissOnClickOutside = false,
-                                        clippingEnabled = false,
                                     ),
                                 ) {
                                     MiuixTheme(colors = cs) {
@@ -537,7 +540,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 progress.snapTo(target)
             }
         }
-        if (!visible && progress.value == 0f) return
+        // Keep the glass popup measured while hidden so Android keeps its window at the dock anchor.
+        if (!captureBackdrop && !visible && progress.value == 0f) return
 
         val corner = 28.dp
         val circle = 44.dp
@@ -561,6 +565,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         Box(
             modifier.widthIn(max = 440.dp).fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { if (!visible) hideFromAccessibility() }
                 .graphicsLayer {
                     alpha = FastOutSlowInEasing.transform((progress.value / fadeEnd).coerceIn(0f, 1f))
                 },
