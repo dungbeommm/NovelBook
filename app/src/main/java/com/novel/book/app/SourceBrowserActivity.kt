@@ -18,8 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,19 +63,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -113,6 +121,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -122,7 +131,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
@@ -519,56 +527,102 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         address: @Composable (Modifier) -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
-        val progress by animateFloatAsState(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = if (smoothAnimations) tween(270, easing = LinearEasing) else snap(),
-            label = "Browser dock visibility",
-        )
-        if (visible || progress > 0f) {
-            val corner = 28.dp
-            val shape = RoundedCornerShape(corner)
-            val translucent = useMiuixGlass() && appBlur > 0
-            val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
-            val glass = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                backdrop.SampleWindow(window, visible)
-                Modifier.browserBackdropBounds(backdrop).glassPanel(
-                    backdrop = backdrop,
-                    shape = GlassShape(corner),
-                    material = GlassNavigationBarDefaults.material(),
-                    stroke = GlassNavigationBarDefaults.stroke(),
-                    shadow = GlassShadows.Float,
-                    shading = false,
-                )
-            } else Modifier
-            FloatingToolbar(
-                modifier = modifier.widthIn(max = 440.dp).fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .graphicsLayer {
-                        // The same timeline reverses: morph in the upper half, fade in the lower half.
-                        val morph = FastOutSlowInEasing.transform(((progress - 0.45f) / 0.55f).coerceIn(0f, 1f))
-                        scaleX = 0.62f + 0.38f * morph
-                        scaleY = 0.72f + 0.28f * morph
-                        alpha = FastOutSlowInEasing.transform((progress / 0.45f).coerceIn(0f, 1f))
-                    }
-                    .then(glass),
-                color = if (backdrop != null) Color.Transparent else {
-                    cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f)
-                },
-                shadowElevation = if (backdrop != null) 0.dp else 4.dp,
-                cornerRadius = corner,
-                outSidePadding = PaddingValues(0.dp),
-            ) {
-                Box(Modifier.fillMaxWidth().clip(shape)) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        address(Modifier.fillMaxWidth())
-                        if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
-                    }
-                }
+        val progress = remember { Animatable(if (visible) 1f else 0f) }
+        LaunchedEffect(visible, smoothAnimations) {
+            val target = if (visible) 1f else 0f
+            if (smoothAnimations) {
+                val duration = (320f * abs(target - progress.value)).roundToInt()
+                progress.animateTo(target, tween(duration, easing = LinearEasing))
+            } else {
+                progress.snapTo(target)
             }
         }
+        if (!visible && progress.value == 0f) return
+
+        val corner = 28.dp
+        val circle = 44.dp
+        val fadeEnd = 0.36f
+        fun morphFraction() = FastOutSlowInEasing.transform(
+            ((progress.value - fadeEnd) / (1f - fadeEnd)).coerceIn(0f, 1f),
+        )
+
+        val translucent = useMiuixGlass() && appBlur > 0
+        val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
+        val shell = Modifier.matchParentSize().layout { measurable, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val size = dockMorphSize(width, height, circle.roundToPx(), morphFraction())
+            val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+            layout(width, height) {
+                placeable.place((width - size.width) / 2, (height - size.height) / 2)
+            }
+        }
+
+        Box(
+            modifier.widthIn(max = 440.dp).fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .graphicsLayer {
+                    alpha = FastOutSlowInEasing.transform((progress.value / fadeEnd).coerceIn(0f, 1f))
+                },
+        ) {
+            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                backdrop.SampleWindow(window, visible)
+                Box(
+                    shell.browserBackdropBounds(backdrop).glassPanel(
+                        backdrop = backdrop,
+                        shape = GlassShape(corner),
+                        material = GlassNavigationBarDefaults.material(),
+                        stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
+                        shading = false,
+                    ),
+                )
+            } else {
+                Surface(
+                    modifier = shell,
+                    shape = RoundedCornerShape(corner),
+                    color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
+                    shadowElevation = 4.dp,
+                ) {}
+            }
+
+            // Keep the address and buttons at their normal size while the shell changes shape.
+            Column(
+                Modifier.fillMaxWidth()
+                    .drawWithContent {
+                        val morph = morphFraction()
+                        if (morph > 0.62f) {
+                            val bounds = dockMorphSize(
+                                size.width.roundToInt(), size.height.roundToInt(), circle.roundToPx(), morph,
+                            )
+                            val left = (size.width - bounds.width) / 2f
+                            val top = (size.height - bounds.height) / 2f
+                            val radius = minOf(corner.toPx(), bounds.width / 2f, bounds.height / 2f)
+                            val outline = Path().apply {
+                                addRoundRect(RoundRect(
+                                    Rect(left, top, left + bounds.width, top + bounds.height),
+                                    CornerRadius(radius),
+                                ))
+                            }
+                            clipPath(outline) { this@drawWithContent.drawContent() }
+                        }
+                    }
+                    .graphicsLayer { alpha = ((morphFraction() - 0.62f) / 0.38f).coerceIn(0f, 1f) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                address(Modifier.fillMaxWidth())
+                if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
+            }
+        }
+    }
+
+    private fun dockMorphSize(width: Int, height: Int, circle: Int, morph: Float): IntSize {
+        val diameter = minOf(width, height, circle)
+        return IntSize(
+            (diameter + (width - diameter) * morph).roundToInt(),
+            (diameter + (height - diameter) * morph).roundToInt(),
+        )
     }
 
     @Composable
