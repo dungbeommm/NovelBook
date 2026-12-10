@@ -91,8 +91,8 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
-import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
@@ -102,6 +102,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -111,19 +112,10 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
-import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
@@ -238,7 +230,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 appearance = appearance,
                 appBlurDp = appBlur,
             ) {
-                ReaderOverlayHost(blurEnabled = appBlur > 0) { BrowserScreen() }
+                // WebView must render directly to the window, outside Compose backdrop recording.
+                ReaderOverlayHost(blurEnabled = false) { BrowserScreen() }
             }
         }
     }
@@ -266,10 +259,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
         var addressFocused by remember { mutableStateOf(false) }
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        val dockBackdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            useMiuixGlass() && appBlur > 0
-        ) rememberLayerBackdrop(backgroundColor = cs.surface) else null
-
         Surface(Modifier.fillMaxSize(), color = cs.surface) {
             Column(
                 Modifier.fillMaxSize()
@@ -278,22 +267,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (loadProgress in 1..99 && !browserUnavailable) {
-                    LinearProgressIndicator(
-                        progress = { loadProgress / 100f },
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = cs.primary,
-                            backgroundColor = Color.Transparent,
-                        ),
-                    )
-                } else {
-                    Spacer(Modifier.height(2.dp))
-                }
                 Box(Modifier.weight(1f).fillMaxWidth().background(cs.background)) {
                     AndroidView(
-                        modifier = Modifier.fillMaxSize()
-                            .then(if (dockBackdrop != null) Modifier.layerBackdrop(dockBackdrop) else Modifier),
+                        modifier = Modifier.fillMaxSize(),
                         factory = { context ->
                             BrowserFrame(context) { hidden -> controlsHidden = hidden }.also { frame ->
                                 webContainer = frame
@@ -319,12 +295,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             )
                         }
                     }
+                    BrowserPageLoading(
+                        loading = loadProgress in 1..99 && !browserUnavailable,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                     BrowserDock(
                         visible = (!controlsHidden || addressFocused || menuOpen) &&
                             (!keyboardVisible || addressFocused),
                         keyboardVisible = keyboardVisible,
                         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-                        backdrop = dockBackdrop,
                         onFocusChanged = { focused ->
                             addressFocused = focused
                             if (focused) controlsHidden = false
@@ -398,11 +377,34 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
+    private fun BrowserPageLoading(loading: Boolean, modifier: Modifier = Modifier) {
+        var visible by remember { mutableStateOf(false) }
+        LaunchedEffect(loading) {
+            if (loading) {
+                delay(180)
+                visible = true
+            } else {
+                visible = false
+            }
+        }
+        if (loading && visible) {
+            Surface(
+                modifier = modifier.size(52.dp).semantics { contentDescription = "Đang tải trang" },
+                color = MiuixTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun BrowserDock(
         visible: Boolean,
         keyboardVisible: Boolean,
         modifier: Modifier,
-        backdrop: LayerBackdrop?,
         onFocusChanged: (Boolean) -> Unit,
         onMenu: () -> Unit,
     ) {
@@ -414,31 +416,25 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             exit = slideOutVertically { it },
         ) {
             val corner = 28.dp
-            val glass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null
-            val panel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null) {
-                Modifier.glassPanel(
-                    backdrop = backdrop,
-                    shape = GlassShape(corner),
-                    material = GlassNavigationBarDefaults.material(),
-                    stroke = GlassNavigationBarDefaults.stroke(),
-                    shadow = GlassShadows.Float,
-                    shading = false,
-                )
+            val translucent = useMiuixGlass() && appBlur > 0
+            val rim = if (translucent) {
+                Modifier.border(1.dp, cs.onSurface.copy(alpha = 0.10f), RoundedCornerShape(corner))
             } else Modifier
             FloatingToolbar(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .then(panel),
-                color = if (glass) Color.Transparent else cs.surfaceContainer,
+                    .then(rim),
+                color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
                 cornerRadius = corner,
-                shadowElevation = if (glass) 0.dp else 4.dp,
                 outSidePadding = PaddingValues(0.dp),
             ) {
-                Column(Modifier.fillMaxWidth().padding(4.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     BrowserAddressField(
                         modifier = Modifier.fillMaxWidth(),
                         onFocusChanged = onFocusChanged,
-                        glass = glass,
                     )
                     if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
                 }
@@ -450,7 +446,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private fun BrowserAddressField(
         modifier: Modifier = Modifier,
         onFocusChanged: (Boolean) -> Unit,
-        glass: Boolean,
     ) {
         val home = currentUrl == BrowserOpenPolicy.HOME
         val address = currentUrl.takeUnless { it == "about:blank" || home }.orEmpty()
@@ -472,7 +467,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 if (!it.isFocused) draft = address
             },
             clearOnCancel = false,
-            glass = glass,
             onSearch = { value -> value.trim().takeIf(String::isNotEmpty)?.let(::openUrl) },
         )
     }
@@ -482,7 +476,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val cs = MiuixTheme.colorScheme
         val canListen = remember(currentUrl) { UrlPolicy.isHttpOrHttpsAllowed(currentUrl) }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
