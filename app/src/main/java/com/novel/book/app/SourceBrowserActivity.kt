@@ -17,23 +17,30 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,14 +54,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.ReadingEngine
+import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
 import com.novel.book.app.model.ColorMode
@@ -71,6 +84,7 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
@@ -82,10 +96,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -94,13 +106,14 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderAnchoredPopup
 
-/** Browser MD3/Monet, bố cục gọn theo mẫu Via và dùng chung WebView tải truyện ngầm. */
+/** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
     private var currentUrl by mutableStateOf("")
     private var currentTitle by mutableStateOf("")
@@ -158,7 +171,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         runCatching { com.novel.book.app.engine.Store.getHistory().firstOrNull() }.getOrNull()
                     } else null
                     fun value(key: String) = (latest?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    com.novel.book.app.engine.BrowserOpenPolicy.resolve(
+                    BrowserOpenPolicy.resolve(
                         explicit = explicitUrl,
                         chapterUrl = value("chapterUrl"),
                         storyUrl = value("storyUrl"),
@@ -221,149 +234,94 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val cs = MiuixTheme.colorScheme
         val haptics = rememberHaptics()
         val history by BrowserHistoryManager.items.collectAsState()
-        var addressDraft by remember { mutableStateOf(currentUrl) }
-        var addressFocused by remember { mutableStateOf(false) }
         var menuOpen by remember { mutableStateOf(false) }
         var historyOpen by remember { mutableStateOf(false) }
         var findOpen by remember { mutableStateOf(false) }
         var findQuery by remember { mutableStateOf("") }
         var desktopMode by remember { mutableStateOf(isDesktopPage()) }
 
-        LaunchedEffect(currentUrl, addressFocused) {
-            if (!addressFocused && currentUrl.isNotBlank() && currentUrl != "about:blank") {
-                addressDraft = currentUrl
-            }
-        }
-
-        Surface(
-            Modifier.fillMaxSize(),
-            color = cs.background,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                Surface(
-                    color = cs.surface,
-                    shadowElevation = 0.dp,
-                ) {
-                    Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ReaderGlassHeaderButton(onClick = {
-                                haptics.tap()
-                                openBrowserHome()
-                            }) {
-                                Icon(ReaderIcons.HomeScreen, "Trang chủ", Modifier.size(22.dp))
-                            }
-
-                            ReaderSearchField(
-                                query = addressDraft,
-                                onQueryChange = { addressDraft = it },
-                                label = "Tìm kiếm hoặc nhập địa chỉ",
-                                modifier = Modifier.weight(1f),
-                                inputModifier = Modifier.onFocusChanged { addressFocused = it.isFocused },
-                                clearOnCancel = false,
-                                onSearch = { openUrl(it.trim()) },
-                            )
-
-                            BrowserMenu(
-                                expanded = menuOpen,
-                                onDismiss = { menuOpen = false },
-                                canGoBack = canGoBackState,
-                                canGoForward = canGoForwardState,
-                                desktopMode = desktopMode,
-                                onHistory = {
-                                    menuOpen = false
-                                    historyOpen = true
-                                },
-                                onFindInPage = {
-                                    menuOpen = false
-                                    findOpen = true
-                                },
-                                onDesktopMode = { enabled ->
-                                    menuOpen = false
-                                    desktopMode = enabled
-                                    setDesktopPage(enabled)
-                                },
-                                onCloseBrowser = {
-                                    menuOpen = false
-                                    finish()
-                                },
-                                anchor = {
-                                    ReaderGlassHeaderButton(onClick = {
-                                        haptics.tap()
-                                        menuOpen = true
-                                    }) {
-                                        Icon(ReaderIcons.More, "Menu trình duyệt", Modifier.size(22.dp))
-                                    }
-                                },
-                            )
+        Surface(Modifier.fillMaxSize(), color = cs.surface) {
+            Column(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding()
+                    .imePadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ReaderTopAppBar(
+                    title = "Trình duyệt",
+                    expandable = false,
+                    navigationIcon = {
+                        ReaderGlassHeaderButton(onClick = { finish() }) {
+                            Icon(ReaderIcons.Back, "Về NovelBook", Modifier.size(22.dp))
                         }
-                        if (loadProgress in 0..99) {
-                            LinearProgressIndicator(
-                                progress = { loadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                    foregroundColor = cs.primary,
-                                    backgroundColor = Color.Transparent,
-                                ),
-                            )
-                        } else {
-                            Spacer(Modifier.height(2.dp))
-                        }
-                    }
-                }
-
-                Box(Modifier.weight(1f).fillMaxWidth().background(cs.surface)) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { context ->
-                            FrameLayout(context).also { frame ->
-                                webContainer = frame
-                                attachBrowser(frame)
-                            }
-                        },
-                    )
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            detachBrowser()
-                            webContainer = null
-                        }
-                    }
-
-                    // Giữ hành động nghe tách khỏi thanh điều hướng, giống một FAB
-                    // thực thụ và không làm các nút browser bị phình to.
-                    FloatingActionButton(
-                        onClick = {
-                            haptics.snap()
-                            listenCurrentChapter()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(14.dp)
-                            .size(48.dp),
-                        shape = CircleShape,
-                        containerColor = cs.primaryContainer,
-                    ) {
-                        CompositionLocalProvider(LocalContentColor provides cs.onPrimaryContainer) {
-                        if (preparingChapter) {
-                            CircularProgressIndicator(
-                                Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else BrowserIcon(
-                            ReaderIcons.SoundWave,
-                            "Nghe chương này",
-                            cs.onPrimaryContainer,
-                            22,
+                    },
+                    actions = {
+                        BrowserMenu(
+                            expanded = menuOpen,
+                            onDismiss = { menuOpen = false },
+                            desktopMode = desktopMode,
+                            onHistory = {
+                                menuOpen = false
+                                historyOpen = true
+                            },
+                            onFindInPage = {
+                                menuOpen = false
+                                findOpen = true
+                            },
+                            onDesktopMode = { enabled ->
+                                menuOpen = false
+                                desktopMode = enabled
+                                setDesktopPage(enabled)
+                            },
+                            anchor = {
+                                ReaderGlassHeaderButton(onClick = {
+                                    haptics.tap()
+                                    menuOpen = true
+                                }) {
+                                    Icon(ReaderIcons.More, "Menu trình duyệt", Modifier.size(22.dp))
+                                }
+                            },
                         )
-                    }
+                    },
+                    bottomContent = {
+                        Column {
+                            BrowserAddressField(
+                                Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 8.dp),
+                            )
+                            if (loadProgress in 1..99) {
+                                LinearProgressIndicator(
+                                    progress = { loadProgress / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                        foregroundColor = cs.primary,
+                                        backgroundColor = Color.Transparent,
+                                    ),
+                                )
+                            } else {
+                                Spacer(Modifier.height(2.dp))
+                            }
+                        }
+                    },
+                )
+                AndroidView(
+                    modifier = Modifier.weight(1f).fillMaxWidth().background(cs.background),
+                    factory = { context ->
+                        FrameLayout(context).also { frame ->
+                            webContainer = frame
+                            attachBrowser(frame)
+                        }
+                    },
+                )
+                DisposableEffect(Unit) {
+                    onDispose {
+                        detachBrowser()
+                        webContainer = null
                     }
                 }
-
+                if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                    BrowserToolbar()
+                }
             }
         }
 
@@ -405,19 +363,96 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
+    private fun BrowserAddressField(modifier: Modifier = Modifier) {
+        val colors = MiuixTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val address = currentUrl.takeUnless { it == "about:blank" || it.startsWith(BrowserOpenPolicy.HOME) }
+            .orEmpty()
+        var focused by remember { mutableStateOf(false) }
+        var input by remember { mutableStateOf(TextFieldValue(address)) }
+        LaunchedEffect(address, focused) {
+            if (!focused) input = TextFieldValue(address)
+        }
+        TextField(
+            value = input,
+            onValueChange = { input = it },
+            modifier = modifier.onFocusChanged { focused = it.isFocused },
+            singleLine = true,
+            cornerRadius = 24.dp,
+            insideMargin = DpSize(12.dp, 10.dp),
+            label = "Nhập địa chỉ hoặc tìm kiếm",
+            useLabelAsPlaceholder = true,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = colors.surfaceContainerHigh,
+                labelColor = colors.onSurfaceContainerHigh,
+            ),
+            leadingIcon = {
+                Icon(
+                    ReaderIcons.Search,
+                    null,
+                    Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp),
+                    tint = colors.onSurfaceContainerHigh,
+                )
+            },
+            trailingIcon = if (focused && input.text.isNotEmpty()) {
+                {
+                    IconButton(onClick = { input = TextFieldValue() }) {
+                        Icon(ReaderIcons.Close1, "Xóa địa chỉ", Modifier.size(20.dp))
+                    }
+                }
+            } else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = {
+                val target = input.text.trim()
+                focusManager.clearFocus(force = true)
+                if (target.isNotEmpty()) openUrl(target)
+            }),
+        )
+    }
+
+    @Composable
+    private fun BrowserToolbar() {
+        val haptics = rememberHaptics()
+        val canListen = remember(currentUrl) { UrlPolicy.isHttpOrHttpsAllowed(currentUrl) }
+        FloatingToolbar(
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            outSidePadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            cornerRadius = 28.dp,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrowserIconButton(ReaderIcons.Back, "Lùi trang", canGoBackState) { goBackPage() }
+                BrowserIconButton(ReaderIcons.Forward, "Tiến trang", canGoForwardState) { goForwardPage() }
+                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ trình duyệt", true) { openBrowserHome() }
+                BrowserIconButton(ReaderIcons.Refresh, "Tải lại trang", currentUrl.isNotBlank()) { reloadPage() }
+                TextButton(
+                    text = if (preparingChapter) "Đang tải" else "Nghe chương",
+                    enabled = canListen && !preparingChapter,
+                    onClick = {
+                        haptics.snap()
+                        listenCurrentChapter()
+                    },
+                    minHeight = 44.dp,
+                    insideMargin = PaddingValues(horizontal = 10.dp),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
+        }
+    }
+
+    @Composable
     private fun BrowserMenu(
         expanded: Boolean,
         onDismiss: () -> Unit,
-        canGoBack: Boolean,
-        canGoForward: Boolean,
         desktopMode: Boolean,
         onHistory: () -> Unit,
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
-        onCloseBrowser: () -> Unit,
         anchor: @Composable () -> Unit,
     ) {
-        val cs = MiuixTheme.colorScheme
         ReaderAnchoredPopup(
             show = expanded,
             onDismissRequest = onDismiss,
@@ -426,32 +461,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             dimBehind = true,
             anchor = anchor,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
-                    onDismiss()
-                    goBackPage()
-                }
-                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
-                    onDismiss()
-                    goForwardPage()
-                }
-                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
-                    onDismiss()
-                    reloadPage()
-                }
-                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
-                    onDismiss()
-                    openBrowserHome()
-                }
-            }
-            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
-                onDismiss()
-                listenCurrentChapter()
-            }
             BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
             BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
             BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
@@ -472,14 +481,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 onDismiss()
                 openExternal()
             }
-            BasicComponent(
-                title = "Đóng trình duyệt",
-                onClick = onCloseBrowser,
-                titleColor = BasicComponentDefaults.titleColor(cs.error),
-                startAction = {
-                    Icon(ReaderIcons.Close1, null, tint = cs.error)
-                },
-            )
         }
     }
 
@@ -669,7 +670,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         description: String,
         enabled: Boolean,
         size: Int = 44,
-        iconSize: Int = 23,
+        iconSize: Int = 22,
         action: () -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
@@ -705,7 +706,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private fun listenCurrentChapter() {
         val url = browserUrl()
-        if (!com.novel.book.app.engine.UrlPolicy.isHttpOrHttpsAllowed(url)) {
+        if (!UrlPolicy.isHttpOrHttpsAllowed(url)) {
             Toast.makeText(this, "Hãy mở một trang truyện hoặc trang chương hợp lệ trước", Toast.LENGTH_SHORT).show()
             return
         }

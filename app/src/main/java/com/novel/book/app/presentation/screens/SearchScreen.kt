@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.collapseHeaderOnScroll
@@ -97,7 +98,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
         keyboard?.hide()
         context.startActivity(
             Intent(context, SourceBrowserActivity::class.java)
-                .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+                .putExtra(SourceBrowserActivity.EXTRA_URL, BrowserOpenPolicy.HOME),
         )
     }
     val openExtensions = {
@@ -177,7 +178,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                         }
                         ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
-                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", Modifier.size(22.dp))
+                            Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(22.dp))
                         }
                         ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
                             Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))
