@@ -143,8 +143,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         override fun play() = togglePlayIfPaused()
         override fun pause() = pauseFromMedia()
         override fun stop() = stopFromMedia()
-        override fun next() = nextChapter()
-        override fun prev() = prevChapter()
+        override fun next() {
+            if (s.activeStory?.isComic != true) nextChapter()
+        }
+
+        override fun prev() {
+            if (s.activeStory?.isComic != true) prevChapter()
+        }
         override fun seekTo(positionMs: Long) = seekToMediaPosition(positionMs)
     }
     private val pcmEngine: GaplessAudioEngine by lazy {
@@ -708,6 +713,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 activeStory = story,
+                comicImages = emptyList(),
+                comicPageIndex = 0,
                 isPlayerOpen = true,
                 hiddenMiniPlayerStoryId = null,
                 sheet = null,
@@ -718,7 +725,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         // Chon truyen KHAC -> doc luon truyen vua chon.
-        loadChapter(url, autoPlay = true, baseStory = story, resumeSentence = resumeIdx)
+        loadChapter(url, autoPlay = !story.isComic, baseStory = story, resumeSentence = resumeIdx)
     }
 
     fun browserUrl(): String = com.novel.book.app.engine.BrowserOpenPolicy.resolve(
@@ -773,6 +780,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 activeStory = story,
+                comicImages = emptyList(),
+                comicPageIndex = 0,
                 isPlayerOpen = true,
                 hiddenMiniPlayerStoryId = null,
                 sheet = null,
@@ -1748,6 +1757,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- playback ----------
     fun togglePlay() {
+        if (s.activeStory?.isComic == true) return
         if (s.sentences.isEmpty()) {
             if (s.chapterLoadError != null) retryChapterLoad?.invoke()
             return
@@ -1767,10 +1777,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         stopPlayback()
         runCatching { ReadingPlaybackService.stop(getApplication()) }
     }
-
-    /** Collector ReaderActivity hoi: con giu foreground media session khong. */
-    fun wantsMediaSession(): Boolean =
-        !mediaSessionDismissed && s.activeStory != null
 
     private fun requestAudioFocus(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -3470,7 +3476,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             story = st,
             chapterId = StoryIds.chapterId(url, s.chapterNumber),
             chapterTitle = s.chapterTitle,
-            sentenceIndex = s.activeSentenceIndex,
+            sentenceIndex = if (st.isComic) s.comicPageIndex else s.activeSentenceIndex,
             sentenceCount = units,
             completed = false,
         )
@@ -4395,6 +4401,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- media metadata ----------
     private fun publishPlayback() {
         val st = s.activeStory
+        if (st?.isComic == true) {
+            val meta = PlaybackMetadata()
+            _ui.update { it.copy(playback = meta) }
+            syncPlaybackService(meta)
+            return
+        }
         val meta = PlaybackMetadata(
             storyId = st?.id ?: "",
             storyTitle = st?.title ?: "NovelBook",
@@ -4420,7 +4432,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncPlaybackService(meta: PlaybackMetadata) {
-        if (mediaSessionDismissed || s.activeStory == null) {
+        val story = s.activeStory
+        if (mediaSessionDismissed || story == null || story.isComic) {
             runCatching { ReadingPlaybackService.stop(getApplication()) }
         } else {
             runCatching { ReadingPlaybackService.update(getApplication(), meta) }
@@ -4439,7 +4452,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val url = story.chapterUrl ?: return
         val sentenceCount = if (story.isComic) s.comicImages.size else s.sentences.size
         if (sentenceCount == 0) return
-        val sentenceIndex = s.activeSentenceIndex.coerceAtLeast(0)
+        val sentenceIndex = if (story.isComic) s.comicPageIndex else s.activeSentenceIndex.coerceAtLeast(0)
         val progress = if (story.isComic) s.progress else if (sentenceCount > 0) {
             (sentenceIndex.toFloat() / sentenceCount).coerceIn(0f, 1f)
         } else s.progress.coerceIn(0f, 1f)

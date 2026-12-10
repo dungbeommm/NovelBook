@@ -160,7 +160,7 @@ fun NbFloatingDock(
 }
 
 private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
-    it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
+    !it.isComic && it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
 }
 
 internal fun UiState.miniPlayerInset(wide: Boolean): Dp =

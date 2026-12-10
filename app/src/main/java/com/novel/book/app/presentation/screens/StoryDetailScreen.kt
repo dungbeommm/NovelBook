@@ -168,13 +168,14 @@ fun StoryDetailScreen(
         story.currentChapter > 1 ||
         !story.chapterUrl.isNullOrBlank()
     val isActiveStory = ui.activeStory?.let { vm.isSameStory(it, story) } == true
+    val isComic = story.isComic || (isActiveStory && ui.activeStory?.isComic == true)
     val activeChapterNum = if (isActiveStory) ui.chapterNumber else story.currentChapter
     val playerHasChapter = ui.sentences.isNotEmpty() || ui.comicImages.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
     val playLabel = when {
-        story.isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
-        story.isComic && hasListeningProgress -> "Đọc tiếp"
-        story.isComic -> "Đọc từ đầu"
+        isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
+        isComic && hasListeningProgress -> "Đọc tiếp"
+        isComic -> "Đọc từ đầu"
         isActiveStory && playerHasChapter -> "Mở trình phát"
         hasListeningProgress -> "Nghe tiếp"
         else -> "Nghe từ đầu"
@@ -198,7 +199,7 @@ fun StoryDetailScreen(
         else -> story.source.orEmpty()
     }
     val storyMetadata = listOfNotNull(
-        if (story.isComic) "Truyện tranh" else null,
+        if (isComic) "Truyện tranh" else null,
         totalCount.takeIf { it > 0 }?.let { "$it chương" },
         statusText,
         sourceChipText.takeIf { it.isNotBlank() },
@@ -341,7 +342,7 @@ fun StoryDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Đang nghe chương $activeChapterNum",
+                                        text = if (isComic) "Đang đọc chương $activeChapterNum" else "Đang nghe chương $activeChapterNum",
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = cs.onSurfaceSecondary,
                                         modifier = Modifier.weight(1f),
@@ -365,7 +366,7 @@ fun StoryDetailScreen(
                         ) {
                             DetailAction(
                                 label = playLabel,
-                                icon = ReaderIcons.Play,
+                                icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
                                 modifier = Modifier.weight(1.4f),
                                 showIcon = !twoPanes,
                                 emphasized = true,
@@ -498,7 +499,7 @@ fun StoryDetailScreen(
                                             }
                                             if (detail.readingChapterUrl.isNotBlank()) {
                                                 DetailLinkRow(
-                                                    label = "Liên kết chương đang nghe",
+                                                    label = if (isComic) "Liên kết chương đang đọc" else "Liên kết chương đang nghe",
                                                     url = detail.readingChapterUrl,
                                                     onCopy = { copyUrlToClipboard(detail.readingChapterUrl, "liên kết chương") },
                                                     onOpen = if (detail.readingChapterUrl.startsWith("http")) {
@@ -606,12 +607,17 @@ fun StoryDetailScreen(
                                         val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
                                         DetailChapterRow(
                                             chapter = item,
+                                            isComic = isComic,
                                             playing = isActiveChapter && ui.isPlaying,
                                             buffering = isActiveChapter && ui.isBuffering,
                                             smooth = smooth,
                                             onClick = {
                                                 haptics.tap()
-                                                if (isActiveChapter && !item.locked) vm.togglePlay() else vm.playDetailChapter(item)
+                                                when {
+                                                    isActiveChapter && !item.locked && isComic -> vm.playFromStoryDetail()
+                                                    isActiveChapter && !item.locked -> vm.togglePlay()
+                                                    else -> vm.playDetailChapter(item)
+                                                }
                                             },
                                         )
                                     }
@@ -829,6 +835,7 @@ private fun DetailLinkRow(
 @Composable
 private fun DetailChapterRow(
     chapter: ChapterUiModel,
+    isComic: Boolean,
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
@@ -841,10 +848,12 @@ private fun DetailChapterRow(
         cs.surfaceContainer
     }
     val status = when {
+        chapter.isCurrent && isComic -> "Đang đọc"
         chapter.isCurrent -> "Đang nghe"
+        chapter.status == ChapterListenStatus.COMPLETED && isComic -> "Đã đọc"
         chapter.status == ChapterListenStatus.COMPLETED -> "Đã nghe"
         chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f ->
-            "Nghe ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
+            "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
     DetailCard(colors = CardDefaults.defaultColors(color = color)) {
@@ -853,6 +862,8 @@ private fun DetailChapterRow(
             endActions = {
                 if (chapter.locked) {
                     Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
+                } else if (isComic) {
+                    Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
                 } else {
                     ReaderPlayPauseIcon(
                         playing = playing,
@@ -864,7 +875,11 @@ private fun DetailChapterRow(
                 }
             },
             role = Role.Button,
-            onClickLabel = if (playing) "Tạm dừng chương ${chapter.index}" else "Nghe chương ${chapter.index}",
+            onClickLabel = when {
+                isComic -> "Đọc chương ${chapter.index}"
+                playing -> "Tạm dừng chương ${chapter.index}"
+                else -> "Nghe chương ${chapter.index}"
+            },
             onClick = onClick,
         ) {
             Text(

@@ -151,7 +151,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                     bottomContent = {
                         ReaderHeaderMorphSlot(filtersExpanded, expandedSlot = true, smooth = smooth) {
                             ReaderFilterTabs(
-                                tabs = listOf("Tất cả ($totalCount)", "Đang nghe ($readingCount)"),
+                                tabs = listOf("Tất cả ($totalCount)", "Đang đọc/nghe ($readingCount)"),
                                 selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
                                 onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
                                 modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
@@ -372,13 +372,13 @@ private fun BookCard(
                 startAction = { Icon(ReaderIcons.Read, null) },
             )
             BasicComponent(
-                title = "Nghe tiếp",
+                title = if (story.isComic) "Đọc tiếp" else "Nghe tiếp",
                 onClick = {
                     haptics.tap()
                     menuExpanded = false
                     onPlay()
                 },
-                startAction = { Icon(ReaderIcons.Play, null) },
+                startAction = { Icon(if (story.isComic) ReaderIcons.Book else ReaderIcons.Play, null) },
             )
             BasicComponent(
                 title = "Xoá khỏi tủ",

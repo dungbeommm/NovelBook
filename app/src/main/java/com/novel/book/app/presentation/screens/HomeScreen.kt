@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -75,10 +76,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         (listOfNotNull(ui.activeStory) + history + savedProgress)
             .filterNot { it.id == placeholderStory.id }
             .distinctBy { it.id }
-            .take(6)
     }
-    val recentStories = remember(history, resumeStories) {
-        val resumeIds = resumeStories.map { it.id }.toSet()
+    val resumeAudio = remember(resumeStories) { resumeStories.filterNot { it.isComic }.take(6) }
+    val resumeComics = remember(resumeStories) { resumeStories.filter { it.isComic }.take(6) }
+    val recentStories = remember(history, resumeAudio, resumeComics) {
+        val resumeIds = (resumeAudio + resumeComics).map { it.id }.toSet()
         history.filterNot { it.id in resumeIds }.take(5)
     }
     @Suppress("DEPRECATION")
@@ -195,11 +197,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                 }
-                if (resumeStories.isNotEmpty()) {
+                if (resumeAudio.isNotEmpty()) {
                     item(key = "resume") {
                         HomeSection("Tiếp tục nghe") {
-                            HomeListeningList(
-                                stories = resumeStories,
+                            HomeActivityList(
+                                stories = resumeAudio,
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
                                 onPlay = { story ->
@@ -210,15 +212,28 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     }
                 }
 
+                if (resumeComics.isNotEmpty()) {
+                    item(key = "resume_comics") {
+                        HomeSection("Tiếp tục đọc truyện tranh") {
+                            HomeActivityList(
+                                stories = resumeComics,
+                                ui = ui,
+                                onOpen = { vm.openStoryDetail(it) },
+                                onPlay = vm::openPlayer,
+                            )
+                        }
+                    }
+                }
+
                 if (recentStories.isNotEmpty()) {
                     item(key = "history") {
-                        HomeSection("Nghe gần đây") {
-                            HomeListeningList(
+                        HomeSection("Hoạt động gần đây") {
+                            HomeActivityList(
                                 stories = recentStories,
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
                                 onPlay = { story ->
-                                    if (ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                                    if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
                                 },
                             )
                         }
@@ -246,20 +261,20 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
     val stories = remember(ui.historyItems) { vm.historyStories().distinctBy { it.id }.take(20) }
     ReaderBottomSheet(
         show = true,
-        title = "Nghe gần đây",
+        title = "Hoạt động gần đây",
         onDismissRequest = vm::closeSheet,
         insideMargin = DpSize(0.dp, 8.dp),
     ) {
         if (stories.isEmpty()) {
             Text(
-                "Chưa có truyện đã nghe",
+                "Chưa có truyện đã đọc hoặc nghe",
                 modifier = Modifier.padding(ReaderPageGutter),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         } else {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-                HomeListeningList(
+                HomeActivityList(
                     stories = stories,
                     ui = ui,
                     onOpen = { story ->
@@ -268,7 +283,7 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
                     },
                     onPlay = { story ->
                         vm.closeSheet()
-                        if (ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                        if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
                     },
                 )
             }
@@ -277,7 +292,7 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun HomeListeningList(
+private fun HomeActivityList(
     stories: List<Story>,
     ui: UiState,
     onOpen: (Story) -> Unit,
@@ -302,15 +317,25 @@ private fun HomeListeningList(
                     )
                 },
                 endActions = {
-                    ReaderPlayPauseButton(
-                        playing = active && ui.isPlaying,
-                        buffering = active && ui.isBuffering,
-                        smooth = ui.smoothAnimations,
-                        size = 44.dp,
-                        iconSize = 19.dp,
-                        tint = if (active) colors.primary else colors.onSurface,
-                        onClick = { onPlay(story) },
-                    )
+                    if (story.isComic) {
+                        IconButton(
+                            onClick = { onPlay(story) },
+                            minWidth = 44.dp,
+                            minHeight = 44.dp,
+                        ) {
+                            Icon(ReaderIcons.Book, "Đọc tiếp", tint = colors.onSurface, modifier = Modifier.size(19.dp))
+                        }
+                    } else {
+                        ReaderPlayPauseButton(
+                            playing = active && ui.isPlaying,
+                            buffering = active && ui.isBuffering,
+                            smooth = ui.smoothAnimations,
+                            size = 44.dp,
+                            iconSize = 19.dp,
+                            tint = if (active) colors.primary else colors.onSurface,
+                            onClick = { onPlay(story) },
+                        )
+                    }
                 },
                 onClick = { onOpen(story) },
             ) {
