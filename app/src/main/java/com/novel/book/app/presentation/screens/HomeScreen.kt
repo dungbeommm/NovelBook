@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -34,6 +36,11 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.engine.UrlPolicy
+import com.novel.book.app.engine.extensions.NovelBookBookItem
+import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -42,14 +49,18 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.RecommendationCard
+import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
-import com.novel.book.app.presentation.openStoryDetailFromSearch
+import com.novel.book.app.presentation.openStoryDetailFromExplore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -59,6 +70,8 @@ import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -95,16 +108,21 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             if (link != null && link != dismissedLink) dismissedLink = null
         }
     }
-    LaunchedEffect(ui.currentTab) {
-        if (ui.currentTab == Tab.HOME) vm.prepareWebSearchSources()
+    val sources = remember(ui.novelbook.installed, ui.selectedWebSearchSource) {
+        ui.novelbook.installed.filter {
+            it.enabled && (!it.scripts.home.isNullOrBlank() || !it.scripts.genre.isNullOrBlank())
+        }.sortedByDescending { NovelBookExtensionStore.searchKeyFor(it) == ui.selectedWebSearchSource }
     }
-    val recommendations = remember(ui.webSuggestions, ui.webSuggestionsSource, ui.selectedWebSearchSource) {
-        ui.webSuggestions
-            .takeIf { ui.webSuggestionsSource == ui.selectedWebSearchSource }
-            .orEmpty()
-            .distinctBy { it.url }
-            .take(8)
+    val audioSources = remember(sources) {
+        sources.filter { NovelBookExtensionPolicy.isTextNovelType(it.metadata.type) }
     }
+    val comicSources = remember(sources) {
+        sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
+    }
+    var retryAudio by remember { mutableStateOf(0) }
+    var retryComics by remember { mutableStateOf(0) }
+    val audio = rememberHomeRecommendations(audioSources, ui.novelbook.configValues, retryAudio)
+    val comics = rememberHomeRecommendations(comicSources, ui.novelbook.configValues, retryComics)
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
@@ -149,53 +167,25 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item(key = "recommendations") {
-                    HomeSection("Đề xuất") {
-                        when {
-                            recommendations.isNotEmpty() -> BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val gutter = ReaderPageGutter
-                                val coverWidth = ((maxWidth - gutter * 2 - 16.dp) / 2.7f).coerceIn(1.dp, 146.dp)
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = gutter),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    items(recommendations, key = { it.url }) { book ->
-                                        RecommendationCard(
-                                            title = book.title,
-                                            url = book.url,
-                                            coverUrl = book.coverUrl,
-                                            width = coverWidth,
-                                            onClick = { vm.openStoryDetailFromSearch(book) },
-                                        )
-                                    }
-                                }
-                            }
-                            ui.webSuggestionsLoading -> Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                CircularProgressIndicator(size = 20.dp)
-                            }
-                            else -> Card(
-                                Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                if (ui.webSearchSources.isEmpty()) {
-                                    ArrowPreference(
-                                        title = "Khám phá nguồn truyện",
-                                        summary = "Bật tiện ích để xem đề xuất",
-                                        onClick = vm::openExtensionsSettings,
-                                    )
-                                } else {
-                                    ArrowPreference(
-                                        title = "Chưa có truyện đề xuất",
-                                        summary = "Thử tải lại danh sách",
-                                        onClick = vm::refreshSearchExplore,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                item(key = "audio_recommendations") {
+                    HomeRecommendations(
+                        title = "Đề xuất truyện audio",
+                        hasSource = audioSources.isNotEmpty(),
+                        recommendations = audio,
+                        onBrowseSources = vm::openExtensionsSettings,
+                        onRetry = { retryAudio++ },
+                        onOpen = vm::openStoryDetailFromExplore,
+                    )
+                }
+                item(key = "comic_recommendations") {
+                    HomeRecommendations(
+                        title = "Đề xuất truyện tranh",
+                        hasSource = comicSources.isNotEmpty(),
+                        recommendations = comics,
+                        onBrowseSources = vm::openExtensionsSettings,
+                        onRetry = { retryComics++ },
+                        onOpen = vm::openStoryDetailFromExplore,
+                    )
                 }
                 if (resumeAudio.isNotEmpty()) {
                     item(key = "resume") {
@@ -244,14 +234,118 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     }
 }
 
+private data class HomeRecommendationShelf(
+    val source: NovelBookExtension,
+    val books: List<NovelBookBookItem>,
+)
+
+private data class HomeRecommendationsState(
+    val loading: Boolean = false,
+    val shelf: HomeRecommendationShelf? = null,
+)
+
+@Composable
+private fun rememberHomeRecommendations(
+    sources: List<NovelBookExtension>,
+    sourceConfig: Map<String, Map<String, String>>,
+    retry: Int,
+): HomeRecommendationsState {
+    val state by produceState(HomeRecommendationsState(), sources, sourceConfig, retry) {
+        value = HomeRecommendationsState(loading = sources.isNotEmpty())
+        val shelf = withContext(Dispatchers.IO) {
+            for (source in sources.take(2)) {
+                val books = try {
+                    withTimeoutOrNull(12_000L) {
+                        val tabs = NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }
+                        val tab = tabs.firstOrNull() ?: return@withTimeoutOrNull emptyList()
+                        NovelBookJsEngine.browseTab(source, tab.script, tab.input, "").items
+                            .filter { it.link.isNotBlank() && it.name.isNotBlank() }
+                            .distinctBy { it.link }
+                            .take(8)
+                    }.orEmpty()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (books.isNotEmpty()) return@withContext HomeRecommendationShelf(source, books)
+            }
+            null
+        }
+        value = HomeRecommendationsState(shelf = shelf)
+    }
+    return state
+}
+
+@Composable
+private fun HomeRecommendations(
+    title: String,
+    hasSource: Boolean,
+    recommendations: HomeRecommendationsState,
+    onBrowseSources: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (NovelBookBookItem, NovelBookExtension) -> Unit,
+) {
+    HomeSection(title) {
+        val shelf = recommendations.shelf
+        if (shelf != null && hasSource) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gutter = TopAppBarDefaults.TitlePadding
+                val width = ((maxWidth - gutter * 2 - 22.dp) / 2.65f).coerceIn(1.dp, 164.dp)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = gutter),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(shelf.books, key = { it.link }) { book ->
+                        Card(
+                            modifier = Modifier.width(width),
+                            cornerRadius = 16.dp,
+                            insideMargin = PaddingValues(0.dp),
+                            onClick = { onOpen(book, shelf.source) },
+                        ) {
+                            CoverArt(
+                                colorHex = CoverDefaults.colorForKey(book.link),
+                                imageUrl = book.cover,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
+                                corner = 0.dp,
+                                fallbackKey = book.link,
+                                sizeHintPx = 360,
+                            )
+                            Text(
+                                book.name,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                style = MiuixTheme.textStyles.body2,
+                                minLines = 2,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (recommendations.loading && hasSource) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(size = 20.dp)
+            }
+        } else {
+            Card(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
+                ArrowPreference(
+                    title = if (hasSource) "Tải lại đề xuất" else "Chọn nguồn truyện",
+                    summary = if (hasSource) null else "Bật tiện ích có danh mục khám phá",
+                    onClick = if (hasSource) onRetry else onBrowseSources,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            title,
-            modifier = Modifier.padding(horizontal = ReaderPageGutter + 4.dp),
-            style = MiuixTheme.textStyles.title4,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SmallTitle(title, insideMargin = PaddingValues(horizontal = TopAppBarDefaults.TitlePadding, vertical = 4.dp))
         content()
     }
 }

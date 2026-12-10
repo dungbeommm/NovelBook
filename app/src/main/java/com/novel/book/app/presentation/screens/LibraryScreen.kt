@@ -1,8 +1,6 @@
 package com.novel.book.app.presentation.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -32,11 +31,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,8 +51,6 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
-import com.novel.book.app.presentation.components.collapseHeaderOnScroll
-import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -61,25 +60,25 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
-import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.nbCardShape
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderAnchoredPopup
 
@@ -91,96 +90,68 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val openEpubPicker = {
         epubPicker.launch(arrayOf("application/epub+zip", "application/zip"))
     }
-    val stories = remember(ui.libraryItems, ui.libFilter, ui.activeStory) { vm.libraryStories() }
-    val totalCount = remember(ui.libraryItems) {
-        ui.libraryItems.count { it.id != placeholderStory.id }
+    var showComics by rememberSaveable { mutableStateOf(false) }
+    val tabState = rememberSaveableStateHolder()
+    val allStories = remember(ui.libraryItems, ui.activeStory) {
+        vm.libraryStories("all").filterNot { it.id == placeholderStory.id }
     }
-    val readingCount = remember(ui.libraryItems, ui.activeStory) {
-        val active = ui.activeStory
-        ui.libraryItems
-            .asSequence()
-            .filter { it.id != placeholderStory.id }
-            .map { if (active != null && it.id == active.id) active else it }
-            .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.sentenceCount > 0 || it.chapterTitle.isNotBlank() }
+    val inProgress = remember(ui.libraryItems, ui.activeStory) {
+        vm.libraryStories("reading").filterNot { it.id == placeholderStory.id }
     }
-
+    val category = remember(allStories, showComics) { allStories.filter { it.isComic == showComics } }
+    val categoryInProgress = remember(inProgress, showComics) { inProgress.filter { it.isComic == showComics } }
+    val reading = ui.libFilter == "reading"
+    val stories = if (reading) categoryInProgress else category
+    val comicCount = allStories.count { it.isComic }
     val wide = useReaderWideLayout()
-    var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val scrollBehavior = MiuixScrollBehavior()
-    val collapsedFilter: @Composable () -> Unit = {
-        ReaderGlassHeaderButton(
-            onClick = { filtersExpanded = true },
-            enabled = !filtersExpanded,
-        ) {
-            Icon(ReaderIcons.Tune, "Mở bộ lọc thư viện")
-        }
-    }
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
-            modifier = Modifier.fillMaxSize()
-                .collapseHeaderOnScroll(
-                    scrollBehavior = scrollBehavior,
-                    controlExpanded = filtersExpanded,
-                    smooth = smooth,
-                    onCollapse = { filtersExpanded = false },
-                    onExpand = { filtersExpanded = true },
-                ),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = "Thư viện",
                     scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        if (wide) {
-                            ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth, content = collapsedFilter)
-                        }
-                    },
                     actions = {
-                        if (!wide) {
-                            ReaderHeaderMorphSlot(!filtersExpanded, expandedSlot = false, smooth = smooth, content = collapsedFilter)
-                        }
-                        ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                            Icon(ReaderIcons.Import, "Nhập EPUB")
+                        if (!showComics) {
+                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
+                                Icon(ReaderIcons.Import, "Nhập EPUB")
+                            }
                         }
                         ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Paste, "Dán liên kết")
                         }
                     },
                     bottomContent = {
-                        ReaderHeaderMorphSlot(filtersExpanded, expandedSlot = true, smooth = smooth) {
-                            ReaderFilterTabs(
-                                tabs = listOf("Tất cả ($totalCount)", "Đang đọc/nghe ($readingCount)"),
-                                selectedTabIndex = if (ui.libFilter == "reading") 1 else 0,
-                                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-                                    .then(if (wide) Modifier.widthIn(max = 340.dp) else Modifier)
-                                    .fillMaxWidth(),
-                            )
-                        }
+                        TabRow(
+                            tabs = listOf("Truyện audio (${allStories.size - comicCount})", "Truyện tranh ($comicCount)"),
+                            selectedTabIndex = if (showComics) 1 else 0,
+                            onTabSelected = { showComics = it == 1 },
+                            modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 6.dp)
+                                .widthIn(max = 380.dp).fillMaxWidth(),
+                        )
                     },
                 )
             },
         ) { insets ->
-            AnimatedContent(
-                targetState = Pair(stories.isEmpty(), ui.libFilter),
-                modifier = Modifier.fillMaxSize().then(backdropModifier),
-                transitionSpec = { Motion.tabFadeThroughTransform(smooth) },
-                label = "libraryContentFadeThrough",
-            ) { (isEmpty, _) ->
-                if (isEmpty) {
+            tabState.SaveableStateProvider(showComics) {
+                if (category.isEmpty()) {
                     EmptyLibrary(
-                        modifier = Modifier.fillMaxSize().padding(top = insets.calculateTopPadding()),
+                        comics = showComics,
+                        modifier = Modifier.fillMaxSize().then(backdropModifier)
+                            .padding(top = insets.calculateTopPadding()),
                         onPaste = vm::openPaste,
                         onEpub = openEpubPicker,
                     )
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(backdropModifier)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(
                             start = ReaderPageGutter,
                             end = ReaderPageGutter,
@@ -188,6 +159,21 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             bottom = 24.dp + LocalBottomBarInset.current,
                         ),
                     ) {
+                        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+                            ReaderFilterTabs(
+                                tabs = listOf("Tất cả", if (showComics) "Đang đọc" else "Đang nghe"),
+                                selectedTabIndex = if (reading) 1 else 0,
+                                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
+                                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
+                            )
+                        }
+                        if (stories.isEmpty()) {
+                            item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
+                                Card(Modifier.fillMaxWidth()) {
+                                    Text(if (showComics) "Chưa có truyện đang đọc" else "Chưa có truyện đang nghe")
+                                }
+                            }
+                        }
                         items(stories, key = Story::id, contentType = { "book" }) { story ->
                             val ext = remember(story.extensionId, story.storyUrl, ui.novelbook.installed) {
                                 resolveStoryExtension(story, ui.novelbook.installed)
@@ -216,79 +202,77 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun EmptyLibrary(
+    comics: Boolean,
     modifier: Modifier = Modifier,
     onPaste: () -> Unit,
     onEpub: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val cardShape = nbCardShape(28.dp)
     Box(
         modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(
-                start = 24.dp,
-                end = 24.dp,
+                start = ReaderPageGutter,
+                end = ReaderPageGutter,
                 top = 8.dp,
                 bottom = 8.dp + LocalBottomBarInset.current,
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .nbCardSurface(shape = cardShape)
-                .clip(cardShape)
-                .padding(horizontal = 28.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Card(
+            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            insideMargin = PaddingValues(horizontal = 24.dp, vertical = 26.dp),
         ) {
-            Box(
-                Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(cs.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    ReaderIcons.Book,
-                    contentDescription = null,
-                    modifier = Modifier.size(34.dp),
-                    tint = cs.onPrimaryContainer,
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cs.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (comics) ReaderIcons.Photos else ReaderIcons.Book,
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                        tint = cs.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    if (comics) "Chưa có truyện tranh" else "Chưa có truyện audio",
+                    style = MiuixTheme.textStyles.title2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.Center,
                 )
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "Bắt đầu tủ sách của bạn",
-                style = MiuixTheme.textStyles.title2,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Dán liên kết truyện online hoặc nhập sách EPUB từ thiết bị.",
-                style = MiuixTheme.textStyles.body1,
-                color = cs.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onPaste,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                Icon(ReaderIcons.Paste, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Dán liên kết", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onEpub,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-            ) {
-                Icon(ReaderIcons.Import, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Nhập EPUB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (comics) "Mở liên kết truyện tranh để thêm vào thư viện."
+                    else "Mở liên kết truyện hoặc nhập EPUB để nghe.",
+                    style = MiuixTheme.textStyles.body1,
+                    color = cs.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onPaste,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Icon(ReaderIcons.Paste, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Dán liên kết", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!comics) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = onEpub, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                        Icon(ReaderIcons.Import, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Nhập EPUB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -321,7 +305,6 @@ private fun resolveStoryExtension(
     return null
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookCard(
     story: Story,
@@ -392,71 +375,72 @@ private fun BookCard(
             )
         }
     }
+    val onLongPress = {
+        haptics.tick()
+        menuExpanded = true
+    }
     if (wide) {
-        val shape = nbCardShape(16.dp)
-        Row(
-            modifier.fillMaxWidth().nbCardSurface(shape = shape).clip(shape)
-                .noGrayCombinedClick(onClick = onClick, onLongClick = {
-                    haptics.tick()
-                    menuExpanded = true
-                })
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(10.dp),
+            onClick = onClick,
+            onLongPress = onLongPress,
         ) {
-            CoverArt(
-                story = story,
-                corner = 8.dp,
-                modifier = Modifier.size(width = 46.dp, height = 64.dp),
-                showProgressBar = showProgressBar,
-                sizeHintPx = 160,
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    story.title,
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverArt(
+                    story = story,
+                    corner = 8.dp,
+                    modifier = Modifier.size(width = 46.dp, height = 64.dp),
+                    showProgressBar = showProgressBar,
+                    sizeHintPx = 160,
                 )
-                val subtitle = listOfNotNull(
-                    story.author.takeIf { it.isNotBlank() },
-                    story.totalChapters.takeIf { it > 0 }?.let { "$it chương" },
-                ).joinToString(" · ")
-                if (subtitle.isNotEmpty()) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        subtitle,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = cs.onSurfaceVariantSummary,
-                        maxLines = 1,
+                        story.title,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val subtitle = listOfNotNull(
+                        story.author.takeIf { it.isNotBlank() },
+                        story.totalChapters.takeIf { it > 0 }?.let { "$it chương" },
+                    ).joinToString(" · ")
+                    if (subtitle.isNotEmpty()) {
+                        Text(
+                            subtitle,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = cs.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                menu()
             }
-            menu()
         }
         return
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .noGrayCombinedClick(
-                onClick = onClick,
-                onLongClick = {
-                    haptics.tick()
-                    menuExpanded = true
-                },
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = coverCorner,
+        insideMargin = PaddingValues(0.dp),
+        onClick = onClick,
+        onLongPress = onLongPress,
     ) {
         Box(Modifier.fillMaxWidth()) {
             CoverArt(
                 story = story,
-                corner = coverCorner,
-                modifier = Modifier.fillMaxWidth().aspectRatio(0.70f),
-                showProgressBar = false,
+                corner = 0.dp,
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
+                showProgressBar = showProgressBar,
                 sizeHintPx = 420,
             )
             val extLogoModel: Any? = remember(extension) {
@@ -526,16 +510,15 @@ private fun BookCard(
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { menu() }
         }
-        Spacer(Modifier.height(8.dp))
         Text(
             story.title,
-            style = MiuixTheme.textStyles.title4,
+            style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
-            maxLines = 1,
+            minLines = 2,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
 }

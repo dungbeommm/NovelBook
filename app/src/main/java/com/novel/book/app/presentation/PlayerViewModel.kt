@@ -613,9 +613,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun findStory(id: String): Story? = allStories().firstOrNull { it.id == id }
 
-    fun libraryStories(): List<Story> {
+    fun libraryStories(filter: String = s.libFilter): List<Story> {
         val active=s.activeStory;val base=s.libraryItems.map{if(active!=null&&it.id==active.id)active else it}
-        return when (s.libFilter) {
+        return when (filter) {
             "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.sentenceCount>0||it.chapterTitle.isNotBlank() }
             "completed" -> base.filter { it.totalChapters in 1..it.currentChapter && it.progress >= 0.95f }
             else -> base.distinctBy { it.id }
