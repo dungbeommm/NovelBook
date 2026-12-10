@@ -2,7 +2,7 @@
 
 NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn web, nhập sách EPUB và theo dõi tiến độ trong một thư viện chung. Ứng dụng dùng Kotlin, Jetpack Compose và Miuix, với bố cục cho màn hình dọc và ngang.
 
-**[Tải NovelBook v0.17](https://github.com/tuankietcom3130-lgtm/NovelBook/releases/tag/v0.17)** · [Các bản phát hành](https://github.com/tuankietcom3130-lgtm/NovelBook/releases) · [Báo lỗi](https://github.com/tuankietcom3130-lgtm/NovelBook/issues)
+**[Tải NovelBook v0.18](https://github.com/tuankietcom3130-lgtm/NovelBook/releases/tag/v0.18)** · [Các bản phát hành](https://github.com/tuankietcom3130-lgtm/NovelBook/releases) · [Báo lỗi](https://github.com/tuankietcom3130-lgtm/NovelBook/issues)
 
 ## Xem trước
 
@@ -73,7 +73,7 @@ NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn w
 
 ## Cài đặt
 
-Tải `NovelBook-v0.17.apk` trong phần **Assets** của bản phát hành. APK được build cho **ARM64 (`arm64-v8a`)** và yêu cầu **Android 8.0 trở lên**. Nếu Android yêu cầu, cấp quyền cài ứng dụng từ nguồn bạn dùng để mở tệp APK.
+Tải `NovelBook-v0.18.apk` trong phần **Assets** của bản phát hành. APK được build cho **ARM64 (`arm64-v8a`)** và yêu cầu **Android 8.0 trở lên**. Nếu Android yêu cầu, cấp quyền cài ứng dụng từ nguồn bạn dùng để mở tệp APK.
 
 Bản release dùng package `com.novel.book.app`. Bản debug từ nhánh `ui/miuix` dùng `com.novel.book.app.debug` để cài thử song song với release.
 
