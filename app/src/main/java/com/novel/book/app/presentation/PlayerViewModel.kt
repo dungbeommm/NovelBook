@@ -3114,6 +3114,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             "vieneu_nano" to "VieNeu Nano",
             "supertonic" to "Supertonic",
             "korva" to "Korva",
+            "exttts" to "Extension TTS",
             "edge" to "Edge TTS",
             "capcut" to "CapCut TTS (vi-VN)",
             "gtts" to "Google Translate TTS",

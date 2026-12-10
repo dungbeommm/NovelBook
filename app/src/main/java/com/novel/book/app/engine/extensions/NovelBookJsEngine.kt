@@ -685,7 +685,7 @@ object NovelBookJsEngine {
                 trimmed.contains(".png", true) || trimmed.contains(".webp", true) || trimmed.contains(".gif", true) ||
                 trimmed.contains(".avif", true)
             ) {
-                return NovelBookUrlNormalizer.resolveExtensionUrl(trimmed, baseUrl).takeIf { it.isNotBlank() }
+                return runCatching { java.net.URI(baseUrl).resolve(trimmed.replace(" ", "%20")).toASCIIString() }.getOrNull()
             }
             return null
         }

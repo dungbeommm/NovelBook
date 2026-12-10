@@ -1,12 +1,12 @@
 package com.novel.book.app.engine.speech
 
-import android.util.Base64
 import android.util.Log
 import android.os.SystemClock
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -144,7 +144,7 @@ class ExtensionTtsProvider : TtsProvider {
             val cleanedB64 = base64Audio
                 .substringAfter("base64,", base64Audio)
                 .replace(Regex("\\s+"), "")
-            val bytes = Base64.decode(cleanedB64, Base64.DEFAULT)
+            val bytes = Base64.getDecoder().decode(cleanedB64)
             if (bytes.isEmpty()) {
                 lastError = "Extension ${ext.metadata.name} trả về âm thanh rỗng"
                 null

@@ -1,7 +1,9 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.engine.speech.ExtensionTtsProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,6 +14,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
+import java.util.Base64
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -727,6 +731,79 @@ class NovelBookJsEngineTest {
         assertNotNull(picked)
         assertEquals(extConfigured.id, picked!!.id)
         assertTrue(extUnconfigured.id != picked.id)
+    }
+
+    @Test
+    fun readsComicPagesInOrderAndResolvesRelativeImageUrls() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic fixture","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf("src/detail.js" to "function execute() {}", "src/chap.js" to """
+                function execute(url) {
+                    return Response.success(["/images/1.webp", {src:"pages/2.png"},
+                        "//cdn.example/images/3.jpg", ""], "Chương 1");
+                }
+            """.trimIndent()),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://comic.example/series/chapter-1")
+        assertTrue(chapter.isComic)
+        assertEquals("Chương 1", chapter.title)
+        assertEquals(
+            listOf(
+                "https://comic.example/images/1.webp",
+                "https://comic.example/series/pages/2.png",
+                "https://cdn.example/images/3.jpg",
+            ),
+            chapter.images,
+        )
+        assertEquals("", chapter.content)
+    }
+
+    @Test
+    fun discoversExtensionVoiceSynthesizesAndHonorsDisabledState() = runBlocking {
+        val audio = "RIFF-test-audio".toByteArray()
+        val base64 = Base64.getEncoder().encodeToString(audio)
+        val extension = installFixture(
+            """{"metadata":{"name":"Voice fixture","source":"https://voice.example","type":"tts"},
+                "script":{"voice":"voice.js","tts":"tts.js"},
+                "config":{"max_length":120,"preload_parallel":false}}""",
+            mapOf(
+                "src/voice.js" to """
+                    function execute() {
+                        return Response.success([{id:"vi", name:"Giọng thử", language:"vi-VN"}]);
+                    }
+                """.trimIndent(),
+                "src/tts.js" to """
+                    function execute(text, voice) {
+                        if (text !== "Xin chào" || voice !== "vi") return Response.error("wrong input");
+                        return Response.success("data:audio/wav;base64,$base64");
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val provider = ExtensionTtsProvider()
+        provider.refreshVoices()
+        val voice = "exttts:${extension.id}:vi"
+        assertEquals(voice, provider.voiceList.single()["voice_id"]?.jsonPrimitive?.content)
+        assertEquals(120, provider.policyForVoice(voice)?.maxLength)
+        assertArrayEquals(audio, provider.synthesize("Xin chào", voice, 1.0, 1.0))
+
+        NovelBookExtensionStore.setEnabled(extension.id, false)
+        assertTrue(provider.voiceList.isEmpty())
+        assertNull(provider.synthesize("Xin chào", voice, 1.0, 1.0))
+    }
+
+    private fun installFixture(manifest: String, scripts: Map<String, String>): NovelBookExtension {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            for ((path, content) in mapOf("plugin.json" to manifest) + scripts) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return NovelBookExtensionInstaller.installZipBytesInternal(output.toByteArray())
     }
 
     private fun installSampleExtension(

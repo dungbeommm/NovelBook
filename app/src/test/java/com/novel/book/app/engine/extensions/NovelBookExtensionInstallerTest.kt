@@ -193,6 +193,28 @@ class NovelBookExtensionInstallerTest {
     }
 
     @Test
+    fun syncsAllFourBuiltInCategoriesAndSkipsOfflineModelsInExtensionList() {
+        val codec = NovelBookMahoaCodec
+        val fixtureItems = mapOf(
+            codec.TRUYEN_CHU_CATALOG_URL to """{"type":"novel","file":"novel.mahoa.txt"}""",
+            codec.TRUYEN_TRANH_CATALOG_URL to """{"type":"comic","file":"comic.mahoa.txt"}""",
+            codec.ENGINE_TTS_CATALOG_URL to """
+                {"type":"tts","file":"voice.mahoa.txt"},
+                {"type":"tts-model","file":"offline.mahoa.txt"}
+            """.trimIndent(),
+            codec.MODULE_EXT_CATALOG_URL to "",
+        )
+        val synced = codec.BUILTIN_CATALOG_REPOS.map { repo ->
+            val listing = """{"type":"extensions","encoded":true,"items":[${fixtureItems.getValue(repo.url)}]}"""
+            NovelBookExtensionInstaller.syncRepoFromBytes(repo.url, listing.toByteArray())
+        }
+        assertEquals(listOf("Truyện Chữ", "Truyện Tranh", "Giọng Đọc", "Mở Rộng"), synced.map { it.repo.name })
+        assertEquals(listOf("novel", "comic", "tts"), synced.flatMap { it.items }.map { it.type })
+        assertTrue(synced.last().items.isEmpty())
+        assertEquals(4, NovelBookExtensionStore.snapshot().repos.size)
+    }
+
+    @Test
     fun setsDefaultRegistryUrlHandlesBareHostsAndRegexpMirrorChapters() {
         val customRegistry = """
             {

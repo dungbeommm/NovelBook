@@ -11,19 +11,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -39,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -57,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -78,7 +71,12 @@ import com.novel.book.app.model.ComicImageScaleMode
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.model.ComicScreenOrientation
 import com.novel.book.app.model.Story
+import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -96,10 +94,14 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -309,231 +311,231 @@ fun ComicReaderScreen(
         }
     }
 
-    val readerBg = if (isDark) Color(0xFF0A0A0C) else Color(0xFFF3F4F6)
+    val readerBg = cs.background
     val dimOverlayAlpha = if (isDark && ui.comicDimNightImages) 0.28f else 0f
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(readerBg),
-    ) {
-        when {
-            ui.isBuffering && images.isEmpty() -> {
-                ComicLoadingState(
-                    chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                    isDark = isDark,
-                )
-            }
-            ui.chapterLoadError != null && images.isEmpty() -> {
-                ComicErrorState(
-                    errorMessage = ui.chapterLoadError,
-                    onRetry = { vm.reloadCurrentComicChapter() },
-                    onOpenChapters = { vm.openSheet("chapters") },
-                    onBack = { vm.closePlayer() },
-                )
-            }
-            images.isEmpty() -> {
-                ComicErrorState(
-                    errorMessage = "Chương này chưa có hình ảnh để hiển thị.",
-                    onRetry = { vm.reloadCurrentComicChapter() },
-                    onOpenChapters = { vm.openSheet("chapters") },
-                    onBack = { vm.closePlayer() },
-                )
-            }
-            ui.comicReadingMode == ComicReadingMode.WEBTOON -> {
-                WebtoonViewport(
-                    images = images,
-                    listState = listState,
-                    story = story,
-                    ui = ui,
-                    referer = referer,
-                    reloadAllNonce = reloadAllNonce,
-                    dimOverlayAlpha = dimOverlayAlpha,
-                    onToggleHud = { hudVisible = !hudVisible },
-                    onPrevChapter = { vm.prevChapter() },
-                    onNextChapter = { vm.nextChapter() },
-                    onReloadChapter = {
-                        reloadAllNonce++
-                        vm.reloadCurrentComicChapter()
-                    },
-                )
-            }
-            else -> {
-                PagedComicViewport(
-                    images = images,
-                    pagerState = pagerState,
-                    isRtl = ui.comicReadingMode == ComicReadingMode.RTL,
-                    scaleMode = ui.comicScaleMode,
-                    doubleTapZoom = ui.comicDoubleTapZoom,
-                    referer = referer,
-                    reloadAllNonce = reloadAllNonce,
-                    dimOverlayAlpha = dimOverlayAlpha,
-                    onToggleHud = { hudVisible = !hudVisible },
-                    onTurnPage = { delta ->
-                        val nextIdx = pagerState.currentPage + delta
-                        when {
-                            nextIdx in 0 until totalPages -> {
-                                scope.launch { pagerState.animateScrollToPage(nextIdx) }
-                            }
-                            nextIdx < 0 -> vm.prevChapter()
-                            else -> vm.nextChapter()
-                        }
-                    },
-                )
-            }
-        }
-
-        // Subtle floating status pill when HUD is hidden.
-        AnimatedVisibility(
-            visible = !hudVisible && ui.comicShowProgress && totalPages > 0,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color.Black.copy(alpha = 0.62f),
-            ) {
-                Text(
-                    text = buildString {
-                        append("Ch. ${ui.chapterNumber}")
-                        append(" · ${currentPage + 1}/$totalPages")
-                        if (clockText.isNotBlank()) append(" · $clockText")
-                    },
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        // Compact floating auto-scroll controller when auto-scroll is active and HUD is hidden.
-        AnimatedVisibility(
-            visible = autoScrollActive && !hudVisible && ui.comicReadingMode == ComicReadingMode.WEBTOON,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color.Black.copy(alpha = 0.72f),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    IconButton(
-                        onClick = { autoScrollPaused = !autoScrollPaused },
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (autoScrollPaused) ReaderIcons.Play else ReaderIcons.Pause,
-                            contentDescription = if (autoScrollPaused) "Tiếp tục cuộn" else "Tạm dừng cuộn",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+    ReaderPageBackdrop { backdropModifier ->
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(backdropModifier).background(readerBg)) {
+                when {
+                    ui.isBuffering && images.isEmpty() -> {
+                        ComicLoadingState(
+                            chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                            isDark = isDark,
                         )
                     }
-                    IconButton(
-                        onClick = { vm.setComicAutoScrollSpeed((ui.comicAutoScrollSpeed - 0.2f).coerceAtLeast(0.4f)) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(ReaderIcons.Minus, "Chậm hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                    ui.chapterLoadError != null && images.isEmpty() -> {
+                        ComicErrorState(
+                            errorMessage = ui.chapterLoadError,
+                            onRetry = { vm.reloadCurrentComicChapter() },
+                            onOpenChapters = { vm.openSheet("chapters") },
+                            onBack = { vm.closePlayer() },
+                        )
                     }
-                    Text(
-                        text = String.format(Locale.US, "%.1fx", ui.comicAutoScrollSpeed),
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    IconButton(
-                        onClick = { vm.setComicAutoScrollSpeed((ui.comicAutoScrollSpeed + 0.2f).coerceAtMost(3.0f)) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(ReaderIcons.Add, "Nhanh hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                    images.isEmpty() -> {
+                        ComicErrorState(
+                            errorMessage = "Chương này chưa có hình ảnh để hiển thị.",
+                            onRetry = { vm.reloadCurrentComicChapter() },
+                            onOpenChapters = { vm.openSheet("chapters") },
+                            onBack = { vm.closePlayer() },
+                        )
                     }
-                    IconButton(
-                        onClick = {
-                            autoScrollActive = false
-                            autoScrollPaused = false
-                        },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(ReaderIcons.Close1, "Tắt cuộn tự động", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    ui.comicReadingMode == ComicReadingMode.WEBTOON -> {
+                        WebtoonViewport(
+                            images = images,
+                            listState = listState,
+                            story = story,
+                            ui = ui,
+                            referer = referer,
+                            reloadAllNonce = reloadAllNonce,
+                            dimOverlayAlpha = dimOverlayAlpha,
+                            onToggleHud = { hudVisible = !hudVisible },
+                            onPrevChapter = { vm.prevChapter() },
+                            onNextChapter = { vm.nextChapter() },
+                            onReloadChapter = {
+                                reloadAllNonce++
+                                vm.reloadCurrentComicChapter()
+                            },
+                        )
+                    }
+                    else -> {
+                        PagedComicViewport(
+                            images = images,
+                            pagerState = pagerState,
+                            isRtl = ui.comicReadingMode == ComicReadingMode.RTL,
+                            scaleMode = ui.comicScaleMode,
+                            doubleTapZoom = ui.comicDoubleTapZoom,
+                            referer = referer,
+                            reloadAllNonce = reloadAllNonce,
+                            dimOverlayAlpha = dimOverlayAlpha,
+                            onToggleHud = { hudVisible = !hudVisible },
+                            onTurnPage = { delta ->
+                                val nextIdx = pagerState.currentPage + delta
+                                when {
+                                    nextIdx in 0 until totalPages -> {
+                                        scope.launch { pagerState.animateScrollToPage(nextIdx) }
+                                    }
+                                    nextIdx < 0 -> vm.prevChapter()
+                                    else -> vm.nextChapter()
+                                }
+                            },
+                        )
                     }
                 }
             }
-        }
 
-        // Top HUD bar.
-        AnimatedVisibility(
-            visible = hudVisible,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            ComicTopHudBar(
-                story = story,
-                chapterNumber = ui.chapterNumber,
-                chapterTitle = ui.chapterTitle,
-                onBack = { vm.closePlayer() },
-                onReload = {
-                    reloadAllNonce++
-                    vm.reloadCurrentComicChapter()
-                },
-                onOpenDetail = { vm.openStoryDetail(story) },
-            )
-        }
+            // Subtle floating status pill when HUD is hidden.
+            AnimatedVisibility(
+                visible = !hudVisible && ui.comicShowProgress && totalPages > 0,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.62f),
+                ) {
+                    Text(
+                        text = buildString {
+                            append("Chương ${ui.chapterNumber}")
+                            append(" · ${currentPage + 1}/$totalPages")
+                            if (clockText.isNotBlank()) append(" · $clockText")
+                        },
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
 
-        // Bottom HUD dock.
-        AnimatedVisibility(
-            visible = hudVisible,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            ComicBottomHudDock(
-                ui = ui,
-                currentPage = currentPage,
-                totalPages = totalPages,
-                autoScrollActive = autoScrollActive,
-                onSeekPage = jumpToPage,
-                onPrevChapter = { vm.prevChapter() },
-                onNextChapter = { vm.nextChapter() },
-                onOpenChapters = {
-                    hudVisible = false
-                    vm.openSheet("chapters")
-                },
-                onCycleReadingMode = {
-                    val modes = ComicReadingMode.entries
-                    val next = modes[(modes.indexOf(ui.comicReadingMode) + 1) % modes.size]
-                    vm.setComicReadingMode(next)
-                },
-                onToggleAutoScrollOrScale = {
-                    if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
-                        autoScrollActive = !autoScrollActive
-                        autoScrollPaused = false
-                        if (autoScrollActive) hudVisible = false
-                    } else {
-                        val scales = ComicImageScaleMode.entries
-                        val next = scales[(scales.indexOf(ui.comicScaleMode) + 1) % scales.size]
-                        vm.setComicScaleMode(next)
+            // Compact floating auto-scroll controller when auto-scroll is active and HUD is hidden.
+            AnimatedVisibility(
+                visible = autoScrollActive && !hudVisible && ui.comicReadingMode == ComicReadingMode.WEBTOON,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        IconButton(
+                            onClick = { autoScrollPaused = !autoScrollPaused },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (autoScrollPaused) ReaderIcons.Play else ReaderIcons.Pause,
+                                contentDescription = if (autoScrollPaused) "Tiếp tục cuộn" else "Tạm dừng cuộn",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { vm.setComicAutoScrollSpeed((ui.comicAutoScrollSpeed - 0.2f).coerceAtLeast(0.4f)) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(ReaderIcons.Minus, "Chậm hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        Text(
+                            text = String.format(Locale.US, "%.1fx", ui.comicAutoScrollSpeed),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        IconButton(
+                            onClick = { vm.setComicAutoScrollSpeed((ui.comicAutoScrollSpeed + 0.2f).coerceAtMost(3.0f)) },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(ReaderIcons.Add, "Nhanh hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                autoScrollActive = false
+                                autoScrollPaused = false
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(ReaderIcons.Close1, "Tắt cuộn tự động", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                        }
                     }
-                },
-                onToggleDimNight = { vm.setComicDimNightImages(!ui.comicDimNightImages) },
-                onOpenSettings = {
-                    hudVisible = false
-                    showSettings = true
-                },
-            )
+                }
+            }
+
+            // Top HUD bar.
+            AnimatedVisibility(
+                visible = hudVisible,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                ComicTopHudBar(
+                    story = story,
+                    chapterNumber = ui.chapterNumber,
+                    chapterTitle = ui.chapterTitle,
+                    onBack = { vm.closePlayer() },
+                    onReload = {
+                        reloadAllNonce++
+                        vm.reloadCurrentComicChapter()
+                    },
+                    onOpenDetail = { vm.openStoryDetail(story) },
+                )
+            }
+
+            // Bottom HUD dock.
+            AnimatedVisibility(
+                visible = hudVisible,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                ComicBottomHudDock(
+                    ui = ui,
+                    currentPage = currentPage,
+                    totalPages = totalPages,
+                    autoScrollActive = autoScrollActive,
+                    onSeekPage = jumpToPage,
+                    onPrevChapter = { vm.prevChapter() },
+                    onNextChapter = { vm.nextChapter() },
+                    onOpenChapters = {
+                        hudVisible = false
+                        vm.openSheet("chapters")
+                    },
+                    onCycleReadingMode = {
+                        val modes = ComicReadingMode.entries
+                        val next = modes[(modes.indexOf(ui.comicReadingMode) + 1) % modes.size]
+                        vm.setComicReadingMode(next)
+                    },
+                    onToggleAutoScrollOrScale = {
+                        if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
+                            autoScrollActive = !autoScrollActive
+                            autoScrollPaused = false
+                            if (autoScrollActive) hudVisible = false
+                        } else {
+                            val scales = ComicImageScaleMode.entries
+                            val next = scales[(scales.indexOf(ui.comicScaleMode) + 1) % scales.size]
+                            vm.setComicScaleMode(next)
+                        }
+                    },
+                    onToggleDimNight = { vm.setComicDimNightImages(!ui.comicDimNightImages) },
+                    onOpenSettings = {
+                        hudVisible = false
+                        showSettings = true
+                    },
+                )
+            }
         }
     }
 
@@ -954,57 +956,33 @@ private fun ComicTopHudBar(
     onReload: () -> Unit,
     onOpenDetail: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        cs.surface.copy(alpha = 0.96f),
-                        cs.surface.copy(alpha = 0.88f),
-                    ),
-                ),
+    ReaderTopAppBar(
+        title = story.title.ifBlank { "Truyện tranh" },
+        expandable = false,
+        navigationIcon = {
+            ReaderGlassHeaderButton(onClick = onBack) {
+                Icon(ReaderIcons.Back, contentDescription = "Quay lại")
+            }
+        },
+        actions = {
+            ReaderGlassHeaderButton(onClick = onReload) {
+                Icon(ReaderIcons.Refresh, contentDescription = "Tải lại chương")
+            }
+            ReaderGlassHeaderButton(onClick = onOpenDetail) {
+                Icon(ReaderIcons.Info, contentDescription = "Thông tin truyện")
+            }
+        },
+        bottomContent = {
+            Text(
+                text = chapterTitle.ifBlank { "Chương $chapterNumber" },
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             )
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(ReaderIcons.Back, contentDescription = "Quay lại", tint = cs.onSurface)
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp),
-            ) {
-                Text(
-                    text = story.title.ifBlank { "Truyện tranh" },
-                    style = MiuixTheme.textStyles.title4,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = chapterTitle.ifBlank { "Chương $chapterNumber" },
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onReload) {
-                Icon(ReaderIcons.Refresh, contentDescription = "Tải lại chương", tint = cs.onSurface)
-            }
-            IconButton(onClick = onOpenDetail) {
-                Icon(ReaderIcons.Info, contentDescription = "Thông tin truyện", tint = cs.onSurface)
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -1023,17 +1001,23 @@ private fun ComicBottomHudDock(
     onOpenSettings: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    Surface(
-        color = cs.surface.copy(alpha = 0.95f),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val backdrop = LocalHeaderBackdrop.current
+    val corner = 28.dp
+    val shape = RoundedCornerShape(corner)
+    val dock = if (backdrop != null) {
+        Modifier.glassPanel(
+            backdrop = backdrop,
+            shape = GlassShape(corner),
+            material = GlassNavigationBarDefaults.material(),
+            stroke = GlassNavigationBarDefaults.stroke(),
+        )
+    } else {
+        Modifier.clip(shape).background(cs.surfaceContainer)
+    }
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().then(dock).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Chapter skip + page scrubber row.
             Row(
@@ -1111,92 +1095,26 @@ private fun ComicPageScrubber(
     onSeekPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val maxIndex = (totalPages - 1).coerceAtLeast(1)
-    var dragFraction by remember(currentPage, totalPages) {
-        mutableFloatStateOf(if (totalPages <= 1) 1f else currentPage.toFloat() / maxIndex.toFloat())
-    }
-    var dragging by remember { mutableStateOf(false) }
-
-    val displayFraction = if (dragging) {
-        dragFraction
-    } else if (totalPages <= 1) {
-        1f
-    } else {
-        (currentPage.toFloat() / maxIndex.toFloat()).coerceIn(0f, 1f)
-    }
-    val displayPage = if (totalPages <= 0) 0 else (displayFraction * maxIndex).roundToInt().coerceIn(0, totalPages - 1) + 1
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier,
-    ) {
+    val lastPage = (totalPages - 1).coerceAtLeast(0)
+    var pendingFraction by remember(totalPages) { mutableStateOf<Float?>(null) }
+    val fraction = pendingFraction ?: if (lastPage > 0) currentPage.toFloat() / lastPage else 0f
+    val page = (fraction * lastPage).roundToInt().coerceIn(0, lastPage)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
         Text(
-            text = if (totalPages > 0) "Trang $displayPage / $totalPages" else "0 / 0",
+            text = if (totalPages > 0) "Trang ${page + 1} / $totalPages" else "Chưa có trang",
             style = MiuixTheme.textStyles.footnote1,
-            color = cs.onSurfaceVariantSummary,
-            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        Spacer(Modifier.height(4.dp))
-        BoxWithConstraints(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-                .pointerInput(totalPages) {
-                    if (totalPages <= 1) return@pointerInput
-                    detectTapGestures { offset ->
-                        val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        dragFraction = frac
-                        onSeekPage((frac * maxIndex).roundToInt())
-                    }
-                }
-                .pointerInput(totalPages) {
-                    if (totalPages <= 1) return@pointerInput
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            dragging = true
-                            dragFraction = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        },
-                        onDragEnd = {
-                            dragging = false
-                            onSeekPage((dragFraction * maxIndex).roundToInt())
-                        },
-                        onDragCancel = { dragging = false },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            val frac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            dragFraction = frac
-                        },
-                    )
-                },
-        ) {
-            val trackHeight = 6.dp
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(trackHeight)
-                    .clip(CircleShape)
-                    .background(cs.onSurface.copy(alpha = 0.14f)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(displayFraction.coerceIn(0.02f, 1f))
-                    .height(trackHeight)
-                    .clip(CircleShape)
-                    .background(cs.primary),
-            )
-            val thumbSize = 16.dp
-            val travelWidth = (maxWidth - thumbSize).coerceAtLeast(0.dp)
-            Box(
-                modifier = Modifier
-                    .padding(start = travelWidth * displayFraction)
-                    .size(thumbSize)
-                    .clip(CircleShape)
-                    .background(cs.primary)
-                    .border(2.dp, cs.surface, CircleShape),
-            )
-        }
+        Slider(
+            value = fraction,
+            onValueChange = { pendingFraction = it },
+            onValueChangeFinished = {
+                pendingFraction?.let { onSeekPage((it * lastPage).roundToInt()) }
+                pendingFraction = null
+            },
+            enabled = lastPage > 0,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1209,28 +1127,24 @@ private fun ComicHudActionItem(
 ) {
     val cs = MiuixTheme.colorScheme
     val tint = if (active) cs.primary else cs.onSurface
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+    IconButton(
+        onClick = onClick,
+        minWidth = 44.dp,
+        minHeight = 44.dp,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(21.dp),
-        )
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            color = if (active) cs.primary else cs.onSurfaceVariantSummary,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+            Text(
+                text = label,
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (active) cs.primary else cs.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1256,19 +1170,18 @@ private fun ComicReaderSettingsSheet(
         ) {
             SmallTitle(text = "Chế độ đọc")
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    ComicOptionPillRow(
-                        options = ComicReadingMode.entries.map { it to it.label },
-                        selected = ui.comicReadingMode,
-                        onSelect = vm::setComicReadingMode,
+                Column {
+                    ReaderDropdownPreference(
+                        title = "Kiểu lật trang",
+                        items = ComicReadingMode.entries.map { it.label },
+                        selectedIndex = ui.comicReadingMode.ordinal,
+                        onSelectedIndexChange = { vm.setComicReadingMode(ComicReadingMode.entries[it]) },
                     )
-                    ComicOptionPillRow(
-                        options = ComicImageScaleMode.entries.map { it to it.label },
-                        selected = ui.comicScaleMode,
-                        onSelect = vm::setComicScaleMode,
+                    ReaderDropdownPreference(
+                        title = "Tỷ lệ ảnh",
+                        items = ComicImageScaleMode.entries.map { it.label },
+                        selectedIndex = ui.comicScaleMode.ordinal,
+                        onSelectedIndexChange = { vm.setComicScaleMode(ComicImageScaleMode.entries[it]) },
                     )
                 }
             }
@@ -1338,55 +1251,11 @@ private fun ComicReaderSettingsSheet(
 
             SmallTitle(text = "Định hướng màn hình")
             Card(modifier = Modifier.fillMaxWidth()) {
-                Box(modifier = Modifier.padding(12.dp)) {
-                    ComicOptionPillRow(
-                        options = ComicScreenOrientation.entries.map { it to it.label },
-                        selected = ui.comicOrientation,
-                        onSelect = vm::setComicOrientation,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> ComicOptionPillRow(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        options.forEach { (value, label) ->
-            val isSelected = value == selected
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (isSelected) cs.primary.copy(alpha = 0.16f)
-                        else cs.surfaceVariant.copy(alpha = 0.5f),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isSelected) cs.primary else Color.Transparent,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) cs.primary else cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ReaderDropdownPreference(
+                    title = "Hướng màn hình",
+                    items = ComicScreenOrientation.entries.map { it.label },
+                    selectedIndex = ui.comicOrientation.ordinal,
+                    onSelectedIndexChange = { vm.setComicOrientation(ComicScreenOrientation.entries[it]) },
                 )
             }
         }

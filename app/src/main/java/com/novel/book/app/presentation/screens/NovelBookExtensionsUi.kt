@@ -99,6 +99,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -579,34 +580,12 @@ internal fun NovelBookCatalogDownloadSheet(
 
                 // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
                 if (orderedRepos.size > 1) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items(orderedRepos, key = { "tab_${it.url}" }, contentType = { "repo_tab" }) { repo ->
-                            val selected = repo.url == activeRepo?.url
-                            Button(
-                                onClick = { vm.selectNovelBookCatalogRepo(repo.url) },
-                                colors = if (selected) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minHeight = 36.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                if (selected) {
-                                    Icon(ReaderIcons.Ok, null, Modifier.size(15.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                        displayRepoName(repo),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                            }
-                        }
-                    }
+                    TabRow(
+                        tabs = orderedRepos.map(::displayRepoName),
+                        selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
+                        onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
+                        height = 36.dp,
+                    )
                 }
 
                 // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
