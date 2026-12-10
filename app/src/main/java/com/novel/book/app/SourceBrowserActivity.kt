@@ -182,10 +182,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     override fun onCreate(savedInstanceState: Bundle?) {
         val transparent = android.graphics.Color.TRANSPARENT
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(transparent, transparent))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isNavigationBarContrastEnforced = false
-        }
         super.onCreate(savedInstanceState)
+        window.applyReaderEdgeToEdge()
 
         val isFreshLaunch = savedInstanceState == null
         val explicitUrl = intent?.getStringExtra(EXTRA_URL)

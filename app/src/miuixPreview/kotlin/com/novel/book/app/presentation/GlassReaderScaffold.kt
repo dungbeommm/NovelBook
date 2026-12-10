@@ -87,6 +87,7 @@ internal fun GlassReaderScaffold(
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = colors.surface,
             bottomBar = {
                 if (wide) {
                     Box(Modifier.fillMaxWidth().padding(railPadding)) {

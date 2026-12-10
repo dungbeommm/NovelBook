@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.engine.UrlPolicy
@@ -53,6 +56,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.openExtensionsSettings
@@ -93,8 +97,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             .filterNot { it.id == placeholderStory.id }
             .distinctBy { it.id }
     }
-    val resumeAudio = remember(resumeStories) { resumeStories.filterNot { it.isComic }.take(6) }
-    val resumeComics = remember(resumeStories) { resumeStories.filter { it.isComic }.take(6) }
+    var resumeCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
+    val visibleResume = remember(resumeStories, resumeCategory) {
+        if (resumeCategory == StoryCategory.ALL) recentActivity(resumeStories, limit = 6)
+        else resumeStories.filter(resumeCategory::includes).take(6)
+    }
     val recentStories = remember(history) { recentActivity(history, limit = 5) }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -187,30 +194,34 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                         onOpen = vm::openStoryDetailFromExplore,
                     )
                 }
-                if (resumeAudio.isNotEmpty()) {
+                if (resumeStories.isNotEmpty()) {
                     item(key = "resume") {
-                        HomeSection("Tiếp tục nghe") {
-                            HomeActivityList(
-                                stories = resumeAudio,
-                                ui = ui,
-                                onOpen = { vm.openStoryDetail(it) },
-                                onPlay = { story ->
-                                    if (ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
-                                },
+                        HomeSection("Đọc và nghe tiếp") {
+                            ReaderFilterTabs(
+                                tabs = StoryCategory.entries.map { it.label },
+                                selectedTabIndex = resumeCategory.ordinal,
+                                onTabSelected = { resumeCategory = StoryCategory.entries[it] },
+                                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
+                                    .widthIn(max = 380.dp).fillMaxWidth(),
+                                glass = true,
                             )
-                        }
-                    }
-                }
-
-                if (resumeComics.isNotEmpty()) {
-                    item(key = "resume_comics") {
-                        HomeSection("Tiếp tục đọc truyện tranh") {
-                            HomeActivityList(
-                                stories = resumeComics,
-                                ui = ui,
-                                onOpen = { vm.openStoryDetail(it) },
-                                onPlay = vm::openPlayer,
-                            )
+                            if (visibleResume.isEmpty()) {
+                                Text(
+                                    "Chưa có truyện trong mục này",
+                                    modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            } else {
+                                HomeActivityList(
+                                    stories = visibleResume,
+                                    ui = ui,
+                                    onOpen = { vm.openStoryDetail(it) },
+                                    onPlay = { story ->
+                                        if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

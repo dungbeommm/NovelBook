@@ -35,6 +35,18 @@ data class Story(
     val isComic: Boolean = false,
 )
 
+internal enum class StoryCategory(val label: String) {
+    ALL("Tất cả"),
+    TEXT("Truyện chữ"),
+    COMICS("Truyện tranh");
+
+    fun includes(story: Story): Boolean = when (this) {
+        ALL -> true
+        TEXT -> !story.isComic
+        COMICS -> story.isComic
+    }
+}
+
 enum class ComicReadingMode(val id: String, val label: String) {
     WEBTOON("webtoon", "Cuộn dọc"),
     LTR("ltr", "Trái → Phải"),

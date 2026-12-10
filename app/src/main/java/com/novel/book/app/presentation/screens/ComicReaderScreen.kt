@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -67,7 +66,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -75,8 +73,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.core.view.WindowCompat
-import androidx.core.view.ViewCompat
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -153,7 +149,6 @@ fun ComicReaderScreen(
     val cs = MiuixTheme.colorScheme
     val isDark = cs.surface.luminance() < 0.45f
     val scope = rememberCoroutineScope()
-    ComicNavigationBar(activity)
 
     val images = ui.comicImages
     val totalPages = images.size
@@ -983,45 +978,6 @@ private fun ComicTopHudBar(
             }
         },
     )
-}
-
-@Suppress("DEPRECATION")
-@Composable
-private fun ComicNavigationBar(activity: Activity?) {
-    val orientation = LocalConfiguration.current.orientation
-    DisposableEffect(activity, orientation) {
-        val window = activity?.window ?: return@DisposableEffect onDispose {}
-        val previousColor = window.navigationBarColor
-        val previousDivider = if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor else null
-        val previousContrast = if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced else null
-        val previousCutout = if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode else null
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 28) {
-            window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
-        }
-        ViewCompat.requestApplyInsets(window.decorView)
-        onDispose {
-            window.navigationBarColor = previousColor
-            if (Build.VERSION.SDK_INT >= 28 && previousDivider != null && previousCutout != null) {
-                window.navigationBarDividerColor = previousDivider
-                window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = previousCutout }
-            }
-            if (Build.VERSION.SDK_INT >= 29 && previousContrast != null) {
-                window.isNavigationBarContrastEnforced = previousContrast
-            }
-        }
-    }
 }
 
 @Composable

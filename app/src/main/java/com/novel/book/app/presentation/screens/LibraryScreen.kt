@@ -48,6 +48,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.model.Story
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
@@ -82,18 +83,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderAnchoredPopup
 
-private enum class LibraryCategory(val label: String) {
-    ALL("Tất cả"),
-    TEXT("Truyện chữ"),
-    COMICS("Truyện tranh");
-
-    fun includes(story: Story): Boolean = when (this) {
-        ALL -> true
-        TEXT -> !story.isComic
-        COMICS -> story.isComic
-    }
-}
-
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -102,9 +91,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val openEpubPicker = {
         epubPicker.launch(arrayOf("application/epub+zip", "application/zip"))
     }
-    var selectedCategory by rememberSaveable { mutableStateOf(LibraryCategory.ALL) }
+    var selectedCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     var filterOpen by remember { mutableStateOf(false) }
-    val showComics = selectedCategory == LibraryCategory.COMICS
+    val showComics = selectedCategory == StoryCategory.COMICS
     val tabState = rememberSaveableStateHolder()
     val allStories = remember(ui.libraryItems, ui.activeStory) {
         vm.libraryStories("all").filterNot { it.id == placeholderStory.id }
@@ -116,9 +105,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val reading = ui.libFilter == "reading"
     val stories = if (reading) inProgress.filter(selectedCategory::includes) else category
     val progressLabel = when (selectedCategory) {
-        LibraryCategory.ALL -> "Đang đọc hoặc nghe"
-        LibraryCategory.TEXT -> "Đang nghe"
-        LibraryCategory.COMICS -> "Đang đọc"
+        StoryCategory.ALL -> "Đang đọc hoặc nghe"
+        StoryCategory.TEXT -> "Đang nghe"
+        StoryCategory.COMICS -> "Đang đọc"
     }
     val wide = useReaderWideLayout()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
@@ -149,9 +138,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                     },
                     bottomContent = {
                         ReaderFilterTabs(
-                            tabs = LibraryCategory.entries.map { it.label },
+                            tabs = StoryCategory.entries.map { it.label },
                             selectedTabIndex = selectedCategory.ordinal,
-                            onTabSelected = { selectedCategory = LibraryCategory.entries[it] },
+                            onTabSelected = { selectedCategory = StoryCategory.entries[it] },
                             modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
                                 .widthIn(max = 380.dp).fillMaxWidth(),
                             glass = true,
@@ -218,13 +207,13 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun EmptyLibrary(
-    category: LibraryCategory,
+    category: StoryCategory,
     modifier: Modifier = Modifier,
     onPaste: () -> Unit,
     onEpub: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val comics = category == LibraryCategory.COMICS
+    val comics = category == StoryCategory.COMICS
     Box(
         modifier
             .fillMaxWidth()
@@ -259,9 +248,9 @@ private fun EmptyLibrary(
                 Spacer(Modifier.height(18.dp))
                 Text(
                     when (category) {
-                        LibraryCategory.ALL -> "Thư viện chưa có truyện"
-                        LibraryCategory.TEXT -> "Chưa có truyện chữ"
-                        LibraryCategory.COMICS -> "Chưa có truyện tranh"
+                        StoryCategory.ALL -> "Thư viện chưa có truyện"
+                        StoryCategory.TEXT -> "Chưa có truyện chữ"
+                        StoryCategory.COMICS -> "Chưa có truyện tranh"
                     },
                     style = MiuixTheme.textStyles.title2,
                     fontWeight = FontWeight.SemiBold,

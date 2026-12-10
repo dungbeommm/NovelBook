@@ -460,7 +460,8 @@ private fun SearchSourcePreference(
                 show = open,
                 onShowChange = { open = it },
                 actions = groups,
-                triggerIcon = ReaderIcons.ChevronForward,
+                triggerIcon = ReaderIcons.CallOutMenu,
+                inlineTrigger = true,
             )
         },
     )
@@ -487,27 +488,27 @@ private fun ComicSearchResultCard(
             sizeHintPx = 320,
             fallbackKey = hit.url,
         )
-        Text(
-            hit.title,
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 9.dp),
-            style = MiuixTheme.textStyles.body1,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 5.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
         ) {
-            Text(
-                hit.source.removePrefix("www."),
-                modifier = Modifier.weight(1f),
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    hit.title,
+                    style = MiuixTheme.textStyles.body1,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    hit.source.removePrefix("www."),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             SearchActionButton(
                 icon = ReaderIcons.Book,
                 description = "Đọc chương đầu",

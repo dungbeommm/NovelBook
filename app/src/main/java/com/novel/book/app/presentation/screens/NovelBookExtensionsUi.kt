@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -99,7 +101,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -580,11 +582,14 @@ internal fun NovelBookCatalogDownloadSheet(
 
                 // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
                 if (orderedRepos.size > 1) {
-                    TabRow(
+                    val minTabWidth = with(LocalDensity.current) { 92.sp.toDp() }
+                    TabRowWithContour(
                         tabs = orderedRepos.map(::displayRepoName),
                         selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
                         onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
-                        height = 36.dp,
+                        minWidth = minTabWidth,
+                        maxWidth = maxOf(160.dp, minTabWidth),
+                        height = 42.dp,
                     )
                 }
 
