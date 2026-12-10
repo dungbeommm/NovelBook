@@ -16,14 +16,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +68,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -132,15 +130,19 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
 import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+
+/** The reader's resolved Miuix palette, including dynamic, cover art and AMOLED colors. */
+internal object BrowserReaderPalette {
+    var colors by mutableStateOf<Colors?>(null)
+}
 
 /** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
@@ -254,12 +256,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 appearance = appearance,
                 appBlurDp = appBlur,
             ) {
-                val surface = MiuixTheme.colorScheme.surface
-                LaunchedEffect(surface) {
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
+                val colors = BrowserReaderPalette.colors ?: MiuixTheme.colorScheme
+                MiuixTheme(colors = colors) {
+                    val surface = MiuixTheme.colorScheme.surface
+                    LaunchedEffect(surface) {
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
+                    }
+                    // WebView renders directly to the window, outside Compose backdrop recording.
+                    ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
                 }
-                // WebView must render directly to the window, outside Compose backdrop recording.
-                ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
             }
         }
     }
@@ -279,26 +284,24 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val cs = MiuixTheme.colorScheme
         val density = LocalDensity.current
         val statusInset = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
-        LaunchedEffect(cs, dark, statusInset) {
-            BrowserSession.applyHomePalette(
-                mapOf(
-                    "--bg" to cs.surface.toCss(),
-                    "--surface-lowest" to cs.surfaceContainer.toCss(),
-                    "--surface-low" to cs.surfaceContainerHigh.toCss(),
-                    "--surface-high" to cs.surfaceContainerHigh.toCss(),
-                    "--primary" to cs.primary.toCss(),
-                    "--primary-container" to cs.primaryContainer.toCss(),
-                    "--on-primary-container" to cs.onPrimaryContainer.toCss(),
-                    "--secondary-container" to cs.secondaryContainer.toCss(),
-                    "--on-secondary-container" to cs.onSecondaryContainer.toCss(),
-                    "--on-surface" to cs.onSurface.toCss(),
-                    "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
-                    "--outline-variant" to cs.dividerLine.toCss(),
-                    "--top-inset" to "${statusInset}px",
-                ),
-                dark = dark,
-                backgroundColor = cs.surface.toArgb(),
-            )
+        val webPalette = mapOf(
+            "--bg" to cs.surface.toCss(),
+            "--surface-lowest" to cs.surfaceContainer.toCss(),
+            "--surface-low" to cs.surfaceContainerHigh.toCss(),
+            "--surface-high" to cs.surfaceContainerHigh.toCss(),
+            "--primary" to cs.primary.toCss(),
+            "--primary-container" to cs.primaryContainer.toCss(),
+            "--on-primary-container" to cs.onPrimaryContainer.toCss(),
+            "--secondary-container" to cs.secondaryContainer.toCss(),
+            "--on-secondary-container" to cs.onSecondaryContainer.toCss(),
+            "--on-surface" to cs.onSurface.toCss(),
+            "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
+            "--outline-variant" to cs.dividerLine.toCss(),
+            "--top-inset" to "${statusInset}px",
+        )
+        val pageBackground = cs.surface.toArgb()
+        LaunchedEffect(webPalette, dark, pageBackground) {
+            BrowserSession.applyHomePalette(webPalette, dark, pageBackground)
         }
         val haptics = rememberHaptics()
         val history by BrowserHistoryManager.items.collectAsState()
@@ -516,15 +519,12 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         address: @Composable (Modifier) -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
-        AnimatedVisibility(
-            visible = visible,
-            modifier = modifier,
-            enter = if (smoothAnimations) slideInVertically(tween(220, easing = FastOutSlowInEasing)) else EnterTransition.None,
-            exit = if (smoothAnimations) {
-                slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { height -> height / 3 } +
-                    fadeOut(tween(130, delayMillis = 140, easing = FastOutSlowInEasing))
-            } else ExitTransition.None,
-        ) {
+        val progress by animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = if (smoothAnimations) tween(270, easing = LinearEasing) else snap(),
+            label = "Browser dock visibility",
+        )
+        if (visible || progress > 0f) {
             val corner = 28.dp
             val shape = RoundedCornerShape(corner)
             val translucent = useMiuixGlass() && appBlur > 0
@@ -534,17 +534,22 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 Modifier.browserBackdropBounds(backdrop).glassPanel(
                     backdrop = backdrop,
                     shape = GlassShape(corner),
-                    material = GlassNavigationBarDefaults.material().copy(
-                        third = GlassColorLayer(cs.surface.copy(alpha = 0.72f), GlassColorBlendMode.SrcOver),
-                    ),
+                    material = GlassNavigationBarDefaults.material(),
                     stroke = GlassNavigationBarDefaults.stroke(),
                     shadow = GlassShadows.Float,
                     shading = false,
                 )
             } else Modifier
             FloatingToolbar(
-                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                modifier = modifier.widthIn(max = 440.dp).fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .graphicsLayer {
+                        // The same timeline reverses: morph in the upper half, fade in the lower half.
+                        val morph = FastOutSlowInEasing.transform(((progress - 0.45f) / 0.55f).coerceIn(0f, 1f))
+                        scaleX = 0.62f + 0.38f * morph
+                        scaleY = 0.72f + 0.28f * morph
+                        alpha = FastOutSlowInEasing.transform((progress / 0.45f).coerceIn(0f, 1f))
+                    }
                     .then(glass),
                 color = if (backdrop != null) Color.Transparent else {
                     cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f)

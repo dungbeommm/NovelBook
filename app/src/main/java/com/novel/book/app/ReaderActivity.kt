@@ -1,6 +1,7 @@
 package com.novel.book.app
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.isSystemInDarkTheme
 
 import android.content.Intent
@@ -34,6 +35,7 @@ import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.ThemeRevealOverlay
 import com.novel.book.app.presentation.motion.rememberThemeRevealState
 import com.novel.book.app.presentation.theme.ReaderTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -110,6 +112,8 @@ class ReaderActivity : ComponentActivity() {
                     appBlurDp = ui.appBlur,
                     appearance = ui.miuixAppearance,
                 ) {
+                    val readerColors = MiuixTheme.colorScheme
+                    SideEffect { BrowserReaderPalette.colors = readerColors }
                     CompositionLocalProvider(
                         LocalHapticConfig provides HapticConfig(
                             enabled = ui.hapticEnabled,
