@@ -178,7 +178,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                         }
                         ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
-                            Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(22.dp))
+                            Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(25.dp))
                         }
                         ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
                             Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))

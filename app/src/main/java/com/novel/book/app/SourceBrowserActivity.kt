@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -12,12 +13,14 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,6 +91,8 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
+import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
@@ -111,6 +117,13 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
@@ -119,6 +132,7 @@ import com.novel.book.app.presentation.ReaderDialog
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
     private var currentUrl by mutableStateOf("")
     private var homeQuery by mutableStateOf("")
+    private var homeCategory by mutableIntStateOf(0)
     private var currentTitle by mutableStateOf("")
     private var loadProgress by mutableIntStateOf(0)
     private var canGoBackState by mutableStateOf(false)
@@ -139,7 +153,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var appBlur by mutableStateOf(16)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        val transparent = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(transparent, transparent))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         super.onCreate(savedInstanceState)
 
         val isFreshLaunch = savedInstanceState == null
@@ -248,13 +266,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
         var addressFocused by remember { mutableStateOf(false) }
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val dockBackdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            useMiuixGlass() && appBlur > 0
+        ) rememberLayerBackdrop(backgroundColor = cs.surface) else null
 
         Surface(Modifier.fillMaxSize(), color = cs.surface) {
             Column(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .statusBarsPadding()
-                    .navigationBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -272,7 +292,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().background(cs.background)) {
                     AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .then(if (dockBackdrop != null) Modifier.layerBackdrop(dockBackdrop) else Modifier),
                         factory = { context ->
                             BrowserFrame(context) { hidden -> controlsHidden = hidden }.also { frame ->
                                 webContainer = frame
@@ -302,7 +323,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         visible = (!controlsHidden || addressFocused || menuOpen) &&
                             (!keyboardVisible || addressFocused),
                         keyboardVisible = keyboardVisible,
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                        backdrop = dockBackdrop,
                         onFocusChanged = { focused ->
                             addressFocused = focused
                             if (focused) controlsHidden = false
@@ -380,6 +402,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         visible: Boolean,
         keyboardVisible: Boolean,
         modifier: Modifier,
+        backdrop: LayerBackdrop?,
         onFocusChanged: (Boolean) -> Unit,
         onMenu: () -> Unit,
     ) {
@@ -390,29 +413,34 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            val corner = 28.dp
+            val glass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null
+            val panel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null) {
+                Modifier.glassPanel(
+                    backdrop = backdrop,
+                    shape = GlassShape(corner),
+                    material = GlassNavigationBarDefaults.material(),
+                    stroke = GlassNavigationBarDefaults.stroke(),
+                    shadow = GlassShadows.Float,
+                    shading = false,
+                )
+            } else Modifier
+            FloatingToolbar(
+                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .then(panel),
+                color = if (glass) Color.Transparent else cs.surfaceContainer,
+                cornerRadius = corner,
+                shadowElevation = if (glass) 0.dp else 4.dp,
+                outSidePadding = PaddingValues(0.dp),
             ) {
-                FloatingToolbar(
-                    color = cs.surfaceContainer,
-                    cornerRadius = 28.dp,
-                    outSidePadding = PaddingValues(0.dp),
-                ) {
+                Column(Modifier.fillMaxWidth().padding(4.dp)) {
                     BrowserAddressField(
-                        modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         onFocusChanged = onFocusChanged,
+                        glass = glass,
                     )
-                }
-                if (!keyboardVisible) {
-                    FloatingToolbar(
-                        color = cs.surfaceContainer,
-                        cornerRadius = 28.dp,
-                        outSidePadding = PaddingValues(0.dp),
-                    ) {
-                        BrowserToolbar(onMenu = onMenu)
-                    }
+                    if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
                 }
             }
         }
@@ -422,6 +450,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private fun BrowserAddressField(
         modifier: Modifier = Modifier,
         onFocusChanged: (Boolean) -> Unit,
+        glass: Boolean,
     ) {
         val home = currentUrl == BrowserOpenPolicy.HOME
         val address = currentUrl.takeUnless { it == "about:blank" || home }.orEmpty()
@@ -431,7 +460,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             onQueryChange = { query ->
                 if (home) {
                     homeQuery = query
-                    BrowserSession.filterHomeSources(query)
+                    applyHomeFilter()
                 } else {
                     draft = query
                 }
@@ -443,6 +472,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 if (!it.isFocused) draft = address
             },
             clearOnCancel = false,
+            glass = glass,
             onSearch = { value -> value.trim().takeIf(String::isNotEmpty)?.let(::openUrl) },
         )
     }
@@ -489,17 +519,40 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
     ) {
+        val shape = RoundedCornerShape(28.dp)
+        val colors = MiuixTheme.colorScheme
         ReaderBottomSheet(
             show = show,
             title = "Trình duyệt",
-            insideMargin = DpSize(16.dp, 8.dp),
+            insideMargin = DpSize(16.dp, 12.dp),
+            modifier = Modifier.navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                .clip(shape)
+                .border(1.dp, colors.dividerLine, shape),
             onDismissRequest = onDismiss,
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())
-                    .navigationBarsPadding().padding(bottom = 12.dp),
+                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (currentUrl == BrowserOpenPolicy.HOME) {
+                    SettingsPreferenceGroup {
+                        ReaderDropdownPreference(
+                            title = "Danh mục nguồn",
+                            items = BrowserHomeCategories,
+                            selectedIndex = homeCategory,
+                            onSelectedIndexChange = { index ->
+                                homeCategory = index
+                                applyHomeFilter()
+                                onDismiss()
+                            },
+                        )
+                        BrowserMenuItem(ReaderIcons.Theme, "Đổi giao diện sáng/tối") {
+                            onDismiss()
+                            BrowserSession.toggleHomeTheme()
+                        }
+                    }
+                }
                 SettingsPreferenceGroup {
                     BrowserMenuItem(ReaderIcons.Search, "Tìm trong trang", onFindInPage)
                     BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
@@ -524,12 +577,12 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         openExternal()
                     }
                 }
-                TextButton(
-                    text = "Về NovelBook",
-                    onClick = { finish() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
+            TextButton(
+                text = "Về NovelBook",
+                onClick = { finish() },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
     }
 
@@ -817,6 +870,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         if (currentUrl != url) {
             controlsHidden = false
             homeQuery = ""
+            homeCategory = 0
         }
         currentUrl = url
         if (url.isNotBlank()) browserUnavailable = false
@@ -829,10 +883,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     override fun onTitleChanged(title: String) { currentTitle = title }
     override fun onProgressChanged(progress: Int) {
         loadProgress = progress
-        if (progress == 100 && currentUrl == BrowserOpenPolicy.HOME && homeQuery.isNotEmpty()) {
-            BrowserSession.filterHomeSources(homeQuery)
-        }
+        if (progress == 100 && currentUrl == BrowserOpenPolicy.HOME) applyHomeFilter()
     }
+    private fun applyHomeFilter() {
+        val category = if (homeCategory == 0) null else BrowserHomeCategories.getOrNull(homeCategory)
+        BrowserSession.filterHomeSources(homeQuery, category)
+    }
+
     override fun onNavigationChanged(canGoBack: Boolean, canGoForward: Boolean) {
         canGoBackState = canGoBack
         canGoForwardState = canGoForward
@@ -848,7 +905,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     protected open fun openBrowserHome() {
         requestedUrl = BrowserOpenPolicy.HOME
         homeQuery = ""
+        homeCategory = 0
         controlsHidden = false
+        applyHomeFilter()
         BrowserSession.home()
     }
     protected open fun goBackPage() = BrowserSession.goBack()
@@ -874,6 +933,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     companion object {
         /** URL tùy chọn để mở ngay khi khởi động trình duyệt. */
         const val EXTRA_URL = "browser_open_url"
+
+        private val BrowserHomeCategories = listOf(
+            "Tất cả", "Phổ biến", "Dịch & Convert", "Light Novel", "Sáng tác & Sách", "Ngôn tình & Đam mỹ",
+        )
     }
 }
 

@@ -134,10 +134,12 @@ internal fun GlassReaderBottomSheet(
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     GlassBottomSheet(
         show = show,
+        modifier = modifier,
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,

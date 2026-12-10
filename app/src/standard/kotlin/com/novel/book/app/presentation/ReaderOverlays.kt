@@ -149,6 +149,7 @@ internal fun ReaderBottomSheet(
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     if (useMiuixGlass()) {
@@ -160,13 +161,14 @@ internal fun ReaderBottomSheet(
             insideMargin,
             defaultWindowInsetsPadding,
             sheetMaxWidth,
+            modifier,
             content,
         )
         return
     }
     WindowBottomSheet(
         show = show,
-        modifier = Modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
+        modifier = modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,
