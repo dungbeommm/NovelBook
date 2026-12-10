@@ -8,22 +8,58 @@ NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn w
 
 <table>
   <tr>
-    <th>Trang chủ</th>
-    <th>Thư viện và nhập EPUB</th>
-    <th>Chi tiết truyện</th>
+    <th>Thư viện</th>
+    <th>Tìm kiếm</th>
+    <th>Trình phát</th>
   </tr>
   <tr>
-    <td><img src="docs/previews/trang-chu.jpg" alt="Trang chủ với đề xuất và danh sách tiếp tục nghe" width="220"></td>
-    <td><img src="docs/previews/thu-vien-epub.jpg" alt="Thư viện và hộp thoại nhập sách EPUB" width="220"></td>
-    <td><img src="docs/previews/chi-tiet-truyen.jpg" alt="Chi tiết truyện với ảnh bìa và mục lục" width="220"></td>
+    <td><img src="docs/previews/thu-vien.jpg" alt="Danh sách truyện đã lưu và sách EPUB" width="220"></td>
+    <td><img src="docs/previews/tim-kiem.jpg" alt="Tìm truyện theo tên, tác giả hoặc liên kết" width="220"></td>
+    <td><img src="docs/previews/trinh-phat.jpg" alt="Trình phát dọc với ảnh bìa và nút điều khiển" width="220"></td>
   </tr>
 </table>
 
-**Trình phát ở chế độ ngang**
+<details>
+<summary>Xem thêm 5 màn hình dọc</summary>
 
-<img src="docs/previews/trinh-phat-ngang.jpg" alt="Trình phát NovelBook với ảnh bìa bên trái và điều khiển bên phải" width="720">
+<table>
+  <tr>
+    <th>Mở từ liên kết</th>
+    <th>Chi tiết truyện</th>
+    <th>Nhập EPUB</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trang-chu.jpg" alt="Trang chủ với đề xuất và hộp thoại mở truyện từ liên kết" width="220"></td>
+    <td><img src="docs/previews/chi-tiet-truyen.jpg" alt="Thông tin truyện, tiến độ nghe và mục lục" width="220"></td>
+    <td><img src="docs/previews/thu-vien-epub.jpg" alt="Hộp thoại nhập EPUB thành công với các nút nghe ngay và lưu vào thư viện" width="220"></td>
+  </tr>
+</table>
 
-Ảnh chụp từ các bản phát triển của NovelBook.
+<table>
+  <tr>
+    <th>Theo dõi nội dung</th>
+    <th>Cài đặt</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trinh-phat-noi-dung.jpg" alt="Trình phát dọc làm nổi bật đoạn văn đang nghe" width="220"></td>
+    <td><img src="docs/previews/cai-dat.jpg" alt="Các mục giao diện, giọng đọc, thống kê và sao lưu" width="220"></td>
+  </tr>
+</table>
+
+</details>
+
+### Trình phát ở chế độ ngang
+
+<table>
+  <tr>
+    <th>Trình phát ngang</th>
+    <th>Theo dõi nội dung ở chế độ ngang</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trinh-phat-ngang.jpg" alt="Ảnh bìa bên trái và điều khiển phát bên phải" width="350"></td>
+    <td><img src="docs/previews/trinh-phat-ngang-noi-dung.jpg" alt="Đoạn văn bên trái và điều khiển phát bên phải" width="350"></td>
+  </tr>
+</table>
 
 ## NovelBook làm được gì?
 
