@@ -28,21 +28,25 @@ internal fun ReaderOverflowMenu(
         IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
         WindowCascadingListPopup(
             show = show,
-            entries = listOf(DropdownEntry(actions.map { action ->
-                DropdownItem(
-                    text = action.title,
-                    icon = if (action.icon != null) {
-                        { modifier -> Icon(action.icon, null, modifier) }
-                    } else null,
-                    selected = action.selected,
-                    onClick = {
-                        onShowChange(false)
-                        action.onClick()
-                    },
-                )
-            })),
+            entries = listOf(DropdownEntry(actions.map { it.toDropdownItem { onShowChange(false) } })),
             onDismissRequest = { onShowChange(false) },
             maxHeight = 240.dp,
         )
     }
 }
+
+internal fun ReaderMenuAction.toDropdownItem(onDismiss: () -> Unit): DropdownItem = DropdownItem(
+    text = title,
+    icon = if (icon != null) {
+        { modifier -> Icon(icon, null, modifier) }
+    } else null,
+    selected = selected,
+    summary = summary,
+    children = children.takeIf { it.isNotEmpty() }?.map { it.toDropdownItem(onDismiss) },
+    onClick = if (children.isEmpty()) {
+        {
+            onDismiss()
+            onClick()
+        }
+    } else null,
+)

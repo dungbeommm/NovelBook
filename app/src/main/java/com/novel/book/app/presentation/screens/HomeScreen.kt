@@ -95,10 +95,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     }
     val resumeAudio = remember(resumeStories) { resumeStories.filterNot { it.isComic }.take(6) }
     val resumeComics = remember(resumeStories) { resumeStories.filter { it.isComic }.take(6) }
-    val recentStories = remember(history, resumeAudio, resumeComics) {
-        val resumeIds = (resumeAudio + resumeComics).map { it.id }.toSet()
-        history.filterNot { it.id in resumeIds }.take(5)
-    }
+    val recentStories = remember(history) { recentActivity(history, limit = 5) }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
@@ -294,7 +291,7 @@ private fun HomeRecommendations(
         if (shelf != null && hasSource) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val spacing = 12.dp
-                val width = ((maxWidth - ReaderPageGutter * 2 - spacing) / 2).coerceIn(1.dp, 190.dp)
+                val width = ((maxWidth - ReaderPageGutter * 2 - spacing * 2) / 2.65f).coerceIn(1.dp, 146.dp)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = ReaderPageGutter),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -379,9 +376,19 @@ private fun HomeSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
+private fun recentActivity(history: List<Story>, limit: Int): List<Story> {
+    val ordered = history.distinctBy(Story::id)
+        .sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
+    val recent = ordered.take(limit)
+    val first = recent.firstOrNull() ?: return recent
+    if (recent.any { it.isComic != first.isComic }) return recent
+    val otherType = ordered.firstOrNull { it.isComic != first.isComic } ?: return recent
+    return recent.take(limit - 1) + otherType
+}
+
 @Composable
 internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
-    val stories = remember(ui.historyItems) { vm.historyStories().distinctBy { it.id }.take(20) }
+    val stories = remember(ui.historyItems) { recentActivity(vm.historyStories(), limit = 20) }
     ReaderBottomSheet(
         show = true,
         title = "Hoạt động gần đây",

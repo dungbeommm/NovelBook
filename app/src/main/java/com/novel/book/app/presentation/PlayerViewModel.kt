@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookTab
@@ -4219,10 +4220,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val chapterUrl = res.optString("first_chapter_url")
                     if (chapterUrl.isBlank()) { lastError = "Khong tim thay chuong dau."; continue }
-                    val source = pinnedExtId
-                        ?.let { com.novel.book.app.engine.extensions.NovelBookExtensionStore.findById(it)?.metadata?.name }
-                        ?.takeIf { it.isNotBlank() }
-                        ?: StoryIds.sourceLabel(storyUrl)
+                    val metadata = pinnedExtId?.let { NovelBookExtensionStore.findById(it)?.metadata }
+                        ?: NovelBookExtensionStore.findForUrl(storyUrl)?.metadata
+                    val source = metadata?.name?.takeIf { it.isNotBlank() } ?: StoryIds.sourceLabel(storyUrl)
                     val story = Story(
                         id = StoryIds.storyId(storyUrl = storyUrl, chapterUrl = chapterUrl,
                             title = res.optString("story_title").ifBlank { hit.title }, source = source),
@@ -4244,6 +4244,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         nextUrl = res.chapterLink("next_chapter_url"),
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
+                        isComic = NovelBookExtensionPolicy.isComicType(metadata?.type),
                     )
                     if (fromDetailStoryId != null) {
                         if (!s.storyDetail.isOpen || s.storyDetail.story?.id != fromDetailStoryId) {
@@ -4257,6 +4258,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             webOpeningUrl = null,
                             activeStory = story,
+                            comicImages = emptyList(),
+                            comicPageIndex = 0,
                             isPlayerOpen = true,
                             hiddenMiniPlayerStoryId = null,
                             sheet = null,
@@ -4266,7 +4269,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             chapterTitle = story.chapterTitle,
                         )
                     }
-                    // autoPlay = true -> tai xong chuong 1 la doc luon.
                     playChapterUrl(chapterUrl, story)
                     return@launch
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -4294,7 +4296,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mo 1 URL chuong va phat ngay (dung cho luong "bam ket qua la nghe"). */
     private fun playChapterUrl(chapterUrl: String, baseStory: Story) =
-        loadChapter(chapterUrl, autoPlay = true, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
+        loadChapter(chapterUrl, autoPlay = !baseStory.isComic, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
 
     // ---------- sleep ----------
     private fun startSleepTimer() = viewModelScope.launch {

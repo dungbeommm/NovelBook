@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -22,17 +21,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -51,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,11 +67,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -153,6 +163,11 @@ fun ComicReaderScreen(
     }
 
     var hudVisible by remember(story.id, story.chapterUrl) { mutableStateOf(false) }
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val systemInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+    val systemBottom = systemInsets.asPaddingValues().calculateBottomPadding()
+    val footerGap = maxOf(systemBottom + 24.dp, if (hudVisible) with(density) { dockHeightPx.toDp() } + 12.dp else 0.dp)
     var showSettings by remember { mutableStateOf(false) }
     var autoScrollActive by remember(story.chapterUrl) { mutableStateOf(false) }
     var autoScrollPaused by remember(story.chapterUrl) { mutableStateOf(false) }
@@ -230,6 +245,15 @@ fun ComicReaderScreen(
 
     // Shared scroll/pager state synced with vm.setComicPageIndex.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentPage)
+    LaunchedEffect(hudVisible, dockHeightPx, listState, ui.comicReadingMode) {
+        if (!hudVisible || dockHeightPx <= 0 || ui.comicReadingMode != ComicReadingMode.WEBTOON) return@LaunchedEffect
+        withFrameNanos { }
+        val layout = listState.layoutInfo
+        val footer = layout.visibleItemsInfo.firstOrNull { it.key == ChapterEndItemKey } ?: return@LaunchedEffect
+        val clearance = dockHeightPx + with(density) { 8.dp.roundToPx() }
+        val covered = footer.offset + footer.size - (layout.viewportEndOffset - clearance)
+        if (covered > 0) listState.scrollBy(covered.toFloat())
+    }
     val pagerState = rememberPagerState(
         initialPage = currentPage,
         pageCount = { totalPages.coerceAtLeast(1) },
@@ -349,6 +373,7 @@ fun ComicReaderScreen(
                         WebtoonViewport(
                             images = images,
                             listState = listState,
+                            footerGap = footerGap,
                             story = story,
                             ui = ui,
                             referer = referer,
@@ -396,7 +421,7 @@ fun ComicReaderScreen(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(systemInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Surface(
@@ -424,7 +449,7 @@ fun ComicReaderScreen(
                 exit = fadeOut() + slideOutVertically { it / 2 },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(systemInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Surface(
@@ -484,12 +509,11 @@ fun ComicReaderScreen(
                 visible = hudVisible,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .windowInsetsPadding(systemInsets.only(WindowInsetsSides.Horizontal)),
             ) {
                 ComicTopHudBar(
                     story = story,
-                    chapterNumber = ui.chapterNumber,
-                    chapterTitle = ui.chapterTitle,
                     onBack = { vm.closePlayer() },
                     onReload = {
                         reloadAllNonce++
@@ -511,6 +535,7 @@ fun ComicReaderScreen(
                     currentPage = currentPage,
                     totalPages = totalPages,
                     autoScrollActive = autoScrollActive,
+                    onHeightChanged = { dockHeightPx = it },
                     onSeekPage = jumpToPage,
                     onPrevChapter = { vm.prevChapter() },
                     onNextChapter = { vm.nextChapter() },
@@ -541,10 +566,13 @@ fun ComicReaderScreen(
     }
 }
 
+private const val ChapterEndItemKey = "chapter_end_footer"
+
 @Composable
 private fun WebtoonViewport(
     images: List<String>,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
+    footerGap: Dp,
     story: Story,
     ui: UiState,
     referer: String?,
@@ -613,7 +641,7 @@ private fun WebtoonViewport(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(ui.comicImageSpacingDp.dp),
-            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(bottom = footerGap),
         ) {
             itemsIndexed(
                 items = images,
@@ -631,7 +659,7 @@ private fun WebtoonViewport(
                 )
             }
 
-            item(key = "chapter_end_footer") {
+            item(key = ChapterEndItemKey) {
                 ComicChapterEndCard(
                     story = story,
                     chapterNumber = ui.chapterNumber,
@@ -926,16 +954,7 @@ private fun ComicChapterEndCard(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Text(
-                text = "Tải lại chương",
-                style = MiuixTheme.textStyles.body2,
-                color = cs.primary,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onReloadChapter)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            TextButton(text = "Tải lại chương", onClick = onReloadChapter)
         }
     }
 }
@@ -943,8 +962,6 @@ private fun ComicChapterEndCard(
 @Composable
 private fun ComicTopHudBar(
     story: Story,
-    chapterNumber: Int,
-    chapterTitle: String,
     onBack: () -> Unit,
     onReload: () -> Unit,
     onOpenDetail: () -> Unit,
@@ -965,38 +982,40 @@ private fun ComicTopHudBar(
                 Icon(ReaderIcons.Info, contentDescription = "Thông tin truyện")
             }
         },
-        bottomContent = {
-            Text(
-                text = chapterTitle.ifBlank { "Chương $chapterNumber" },
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-            )
-        },
     )
 }
 
 @Suppress("DEPRECATION")
 @Composable
 private fun ComicNavigationBar(activity: Activity?) {
-    DisposableEffect(activity) {
+    val orientation = LocalConfiguration.current.orientation
+    DisposableEffect(activity, orientation) {
         val window = activity?.window ?: return@DisposableEffect onDispose {}
         val previousColor = window.navigationBarColor
         val previousDivider = if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor else null
         val previousContrast = if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced else null
+        val previousCutout = if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode else null
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 28) {
             window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
         }
         if (Build.VERSION.SDK_INT >= 29) {
             window.isNavigationBarContrastEnforced = false
         }
+        ViewCompat.requestApplyInsets(window.decorView)
         onDispose {
             window.navigationBarColor = previousColor
-            if (Build.VERSION.SDK_INT >= 28 && previousDivider != null) {
+            if (Build.VERSION.SDK_INT >= 28 && previousDivider != null && previousCutout != null) {
                 window.navigationBarDividerColor = previousDivider
+                window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = previousCutout }
             }
             if (Build.VERSION.SDK_INT >= 29 && previousContrast != null) {
                 window.isNavigationBarContrastEnforced = previousContrast
@@ -1011,6 +1030,7 @@ private fun ComicBottomHudDock(
     currentPage: Int,
     totalPages: Int,
     autoScrollActive: Boolean,
+    onHeightChanged: (Int) -> Unit,
     onSeekPage: (Int) -> Unit,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
@@ -1019,12 +1039,16 @@ private fun ComicBottomHudDock(
     onOpenSettings: () -> Unit,
 ) {
     val backdrop = LocalHeaderBackdrop.current
-    val modifier = Modifier.navigationBarsPadding().padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+    val modifier = Modifier.onSizeChanged { onHeightChanged(it.height) }
+        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+        ))
+        .padding(horizontal = ReaderPageGutter, vertical = 6.dp)
         .widthIn(max = 420.dp).fillMaxWidth()
     val noPadding = PaddingValues(0.dp)
     val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            ComicPageScrubber(currentPage, totalPages, onSeekPage)
+            ComicPageScrubber(ui.chapterNumber, currentPage, totalPages, onSeekPage)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -1081,6 +1105,7 @@ private fun ComicDockButton(
 
 @Composable
 private fun ComicPageScrubber(
+    chapterNumber: Int,
     currentPage: Int,
     totalPages: Int,
     onSeekPage: (Int) -> Unit,
@@ -1095,7 +1120,7 @@ private fun ComicPageScrubber(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(
-            text = if (totalPages > 0) "Trang ${page + 1} / $totalPages" else "Chưa có trang",
+            text = if (totalPages > 0) "Chương $chapterNumber - Trang ${page + 1}/$totalPages" else "Chương $chapterNumber",
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.onSurface,
         )
