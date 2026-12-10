@@ -545,10 +545,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
         val corner = 28.dp
         val circle = 44.dp
-        val fadeEnd = 0.36f
-        fun morphFraction() = FastOutSlowInEasing.transform(
-            ((progress.value - fadeEnd) / (1f - fadeEnd)).coerceIn(0f, 1f),
-        )
+        // Drive both the outline and opacity from the same reversible fraction.
+        fun morphFraction() = FastOutSlowInEasing.transform(progress.value)
 
         val translucent = useMiuixGlass() && appBlur > 0
         val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
@@ -566,9 +564,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             modifier.widthIn(max = 440.dp).fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .semantics { if (!visible) hideFromAccessibility() }
-                .graphicsLayer {
-                    alpha = FastOutSlowInEasing.transform((progress.value / fadeEnd).coerceIn(0f, 1f))
-                },
+                .graphicsLayer { alpha = morphFraction() },
         ) {
             val shell = Modifier.matchParentSize().then(shellLayout)
             if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
