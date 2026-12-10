@@ -186,6 +186,7 @@ internal fun ReaderAnchoredPopup(
     maxHeight: Dp,
     minWidth: Dp = ListPopupDefaults.MinWidth,
     sampleBackdrop: Boolean = true,
+    dimBehind: Boolean = false,
     anchor: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -199,7 +200,7 @@ internal fun ReaderAnchoredPopup(
             show = show,
             onDismissRequest = onDismissRequest,
             alignment = PopupPositionProvider.Align.End,
-            enableWindowDim = false,
+            enableWindowDim = dimBehind,
             maxHeight = maxHeight,
             minWidth = minWidth,
         ) {

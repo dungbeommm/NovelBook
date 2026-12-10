@@ -42,7 +42,6 @@ internal fun ReaderOverflowMenu(
                 )
             })),
             onDismissRequest = { onShowChange(false) },
-            enableWindowDim = false,
             maxHeight = 240.dp,
         )
     }

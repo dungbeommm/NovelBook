@@ -423,6 +423,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             onDismissRequest = onDismiss,
             minWidth = 288.dp,
             maxHeight = 432.dp,
+            dimBehind = true,
             anchor = anchor,
         ) {
             Row(
