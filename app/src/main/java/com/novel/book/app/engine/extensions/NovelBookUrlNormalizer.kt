@@ -28,6 +28,7 @@ object NovelBookUrlNormalizer {
         """^https?://gitlab\.com/([^/]+)/([^/]+)/-/blob/([^/]+)/(.+)$""",
         RegexOption.IGNORE_CASE,
     )
+    private val EXPLICIT_SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
     private val BLOCKED_HOSTNAMES = setOf("localhost", "ip6-localhost", "ip6-loopback")
 
     /**
@@ -96,6 +97,7 @@ object NovelBookUrlNormalizer {
             raw.startsWith("https://", ignoreCase = true) -> raw
             raw.startsWith("//") -> "https:$raw"
             raw.startsWith("http://", ignoreCase = true) -> raw
+            EXPLICIT_SCHEME.containsMatchIn(raw) -> return ""
             base.isNotBlank() -> {
                 // Match NovelBook's qpg.v: host.trimEnd('/') + "/" + url.trimStart('/')
                 // Avoids Java URI("https://host").resolve("truyen/a") -> "https://hosttruyen/a".

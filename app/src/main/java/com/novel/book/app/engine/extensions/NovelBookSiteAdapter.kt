@@ -51,10 +51,14 @@ class NovelBookSiteAdapter(
         val cleaned = formatContentToText(chapRes.content)
         val baseUrl = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val resolvedChapUrl = NovelBookUrlNormalizer.resolveExtensionUrl(url, baseUrl).ifBlank { url.trim() }
+        val isComic = chapRes.isComic || chapRes.images.isNotEmpty() ||
+            NovelBookExtensionPolicy.isComicType(extension.metadata.type)
         return ChapterData(
             title = chapRes.title.trim(),
             content = cleaned,
             chapterUrl = resolvedChapUrl,
+            images = chapRes.images,
+            isComic = isComic,
         )
     }
 

@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -42,7 +37,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -51,7 +45,15 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlin.math.min
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun parseSvgPath(pathData: String, evenOdd: Boolean = false): Path =
     PathParser().parsePathString(pathData).toPath().apply {
@@ -98,7 +100,7 @@ private val AppLogoWavePath by lazy {
 @Composable
 fun AppLogo(
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    tint: Color = MiuixTheme.colorScheme.onPrimaryContainer,
 ) {
     Canvas(modifier = modifier.defaultCanvasSize(28.dp)) {
         drawInViewport(108f, 108f) {
@@ -213,9 +215,9 @@ fun GoogleAvatar(
     modifier: Modifier = Modifier,
     photoUrl: String = "",
     showGoogleBadge: Boolean = false,
-    badgeBorderColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    badgeBorderColor: Color = MiuixTheme.colorScheme.surfaceVariant,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val seed = email.trim().ifBlank { name.trim() }
     val bgColor = remember(seed, cs.primary) {
         if (seed.isEmpty() || (email.isBlank() && name.trim() == "Độc giả NovelBook")) {
@@ -284,12 +286,12 @@ fun GoogleSignInButton(
     label: String = "Tiếp tục với Google",
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val containerColor = if (isDark) Color(0xFF131314) else Color.White
     val contentColor = if (isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F)
     val borderColor = if (isDark) Color(0xFF8E918F) else Color(0xFF747775)
 
-    Surface(
+    MiuixSurface(
         onClick = onClick,
         enabled = !isLoading,
         shape = CircleShape,
@@ -304,18 +306,18 @@ fun GoogleSignInButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
+                MiuixProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = contentColor,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = contentColor),
                 )
             } else {
                 GoogleGLogo(size = 18.dp)
             }
             Spacer(Modifier.width(10.dp))
-            Text(
+            MiuixText(
                 text = if (isLoading) "Đang kết nối Google…" else label,
-                style = MaterialTheme.typography.labelLarge.copy(
+                style = MiuixTheme.textStyles.subtitle.copy(
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
                 ),
@@ -445,7 +447,7 @@ fun SourceBadge(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val clean = remember(domain) {
         domain.trim()
             .removePrefix("https://")

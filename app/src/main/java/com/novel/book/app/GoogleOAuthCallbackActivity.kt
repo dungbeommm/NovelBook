@@ -2,6 +2,7 @@ package com.novel.book.app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 
@@ -11,13 +12,24 @@ import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 class GoogleOAuthCallbackActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GoogleAuthCoordinator.deliverOAuthRedirect(intent?.data)
+        deliverRedirect(intent?.data)
         finish()
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        GoogleAuthCoordinator.deliverOAuthRedirect(intent?.data)
+        deliverRedirect(intent?.data)
         finish()
+    }
+
+    private fun deliverRedirect(uri: Uri?) {
+        if (uri == null) return
+        val expected = Uri.parse(GoogleAuthCoordinator.getOAuthRedirectUri(this))
+        if (uri.scheme == expected.scheme &&
+            uri.encodedAuthority == expected.encodedAuthority &&
+            uri.encodedPath == expected.encodedPath
+        ) {
+            GoogleAuthCoordinator.deliverOAuthRedirect(uri)
+        }
     }
 }

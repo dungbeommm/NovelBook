@@ -1,15 +1,9 @@
 @file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-
-import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +13,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,47 +26,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.AddLink
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Update
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextField
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,16 +47,19 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
-import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.presentation.PlayerViewModel
@@ -107,25 +68,45 @@ import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.M3ExpressiveSwitch
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.importNovelBookZipUri
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.loadMoreNovelBookExplore
-import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.openNovelBookExplore
+import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playNovelBookExploreItem
 import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.removeNovelBookExtension
 import com.novel.book.app.presentation.removeNovelBookRepo
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
+import com.novel.book.app.presentation.syncBuiltInNovelBookRepos
 import com.novel.book.app.presentation.selectNovelBookExploreTab
 import com.novel.book.app.presentation.setNovelBookCatalogFilter
 import com.novel.book.app.presentation.theme.nbCardShape
-import com.novel.book.app.presentation.theme.nbCardSurface
 import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
+import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -244,30 +225,30 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 
     if (novelbook.installed.isEmpty()) {
         item("novelbook_installed_empty", contentType = "empty") {
-            val cs = MaterialTheme.colorScheme
+            val cs = MiuixTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nbCardSurface(shape = RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(22.dp)).background(cs.surface)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
-                    Icons.Outlined.Extension,
+                    ReaderIcons.ThirdPartyAppsData,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(32.dp),
                 )
                 Text(
                     text = "Chưa cài tiện ích mở rộng nào",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                 )
                 Text(
                     text = "Mở trang tải tiện ích để cài từ kho hoặc bấm nút 3 chấm để nhập file .zip / liên kết.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -276,18 +257,17 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                     Button(
                         onClick = onOpenStore,
                         modifier = Modifier.weight(1f),
-                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
-                        Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Tải tiện ích", maxLines = 1)
                     }
-                    FilledTonalButton(
+                    Button(
                         onClick = onOpenImport,
                         modifier = Modifier.weight(1f),
-                        shape = CircleShape,
                     ) {
-                        Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Nhập tiện ích", maxLines = 1)
                     }
@@ -296,17 +276,17 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
         }
     } else if (filteredInstalled.isEmpty()) {
         item("novelbook_search_empty", contentType = "empty") {
-            val cs = MaterialTheme.colorScheme
+            val cs = MiuixTheme.colorScheme
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = cs.surfaceContainerLow,
+                color = cs.surfaceVariant,
             ) {
                 Text(
                     text = "Không tìm thấy tiện ích đã cài khớp \"$q\".",
                     modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         }
@@ -332,30 +312,30 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 }
 
 @Composable
-internal fun NovelBookImportExtensionSheet(
+internal fun NovelBookImportExtensionDialog(
     vm: PlayerViewModel,
     ui: UiState,
+    show: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    ReaderDialog(
+        show = show,
+        title = "Nhập tiện ích mở rộng",
         onDismissRequest = onDismiss,
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = cs.surface,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().imePadding().heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsSheetHeader(
-                title = "Nhập tiện ích mở rộng",
-                onClose = onDismiss,
+            NovelBookImporterForm(vm, ui)
+            TextButton(
+                text = "Đóng",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 44.dp,
+                insideMargin = PaddingValues(vertical = 8.dp),
             )
-            NovelBookImporterCard(vm = vm, ui = ui)
         }
     }
 }
@@ -382,12 +362,15 @@ private fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
 }
 
 private fun isBuiltInNovelBookRepo(repo: NovelBookRepo): Boolean =
-    repo.url.equals(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL, ignoreCase = true) ||
+    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.isBuiltInCatalogUrl(repo.url) ||
         repo.url.contains("uri410/", ignoreCase = true)
 
 private fun displayRepoName(repo: NovelBookRepo): String {
+    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(repo.url)?.let {
+        return it.label
+    }
     if (isBuiltInNovelBookRepo(repo) || repo.name.contains("uri410/", ignoreCase = true)) {
-        return "Kho NovelBook"
+        return repo.name.takeIf { it.isNotBlank() && !it.contains("uri410/", ignoreCase = true) } ?: "Kho NovelBook"
     }
     return repo.name.substringBefore(" (http").trim().ifBlank { "Kho tiện ích" }
 }
@@ -399,21 +382,38 @@ internal fun NovelBookCatalogDownloadSheet(
     onOpenImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MiuixTheme.colorScheme
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
     val novelbook = ui.novelbook
     var selectedTab by remember { mutableStateOf(CatalogFilterTab.ALL) }
 
-    // Tự động đồng bộ kho tiện ích mặc định nếu người dùng chưa có kho nào.
-    LaunchedEffect(novelbook.repos.isEmpty()) {
-        if (novelbook.repos.isEmpty() && novelbook.installingUrl == null) {
-            vm.addOrDownloadNovelBookUrl(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL)
+    // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
+    // nếu chưa có hoặc còn dùng kho ext.json cũ.
+    val needsBuiltInSync = remember(novelbook.repos) {
+        val urls = novelbook.repos.map { it.url.lowercase() }.toSet()
+        val hasLegacy = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL.lowercase() in urls
+        val missingAny = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.any {
+            it.url.lowercase() !in urls
+        }
+        hasLegacy || missingAny
+    }
+    LaunchedEffect(needsBuiltInSync) {
+        if (needsBuiltInSync && novelbook.installingUrl == null) {
+            vm.syncBuiltInNovelBookRepos()
         }
     }
 
-    val activeRepo = novelbook.repos.firstOrNull { it.url == novelbook.catalogRepoUrl }
-        ?: novelbook.repos.firstOrNull()
+    val orderedRepos = remember(novelbook.repos) {
+        val builtInOrder = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS
+            .mapIndexed { index, spec -> spec.url.lowercase() to index }
+            .toMap()
+        novelbook.repos.sortedWith(
+            compareBy<NovelBookRepo> { builtInOrder[it.url.lowercase()] ?: Int.MAX_VALUE }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+    val activeRepo = orderedRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
+        ?: orderedRepos.firstOrNull()
     val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
     val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
@@ -437,19 +437,20 @@ internal fun NovelBookCatalogDownloadSheet(
     val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
     val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
-    LaunchedEffect(updatableCount) {
-        if (selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) {
+    LaunchedEffect(updatableCount, addonCount, webNovelCount) {
+        if ((selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) ||
+            (selectedTab == CatalogFilterTab.ADDON && addonCount == 0) ||
+            (selectedTab == CatalogFilterTab.WEB_NOVEL && (addonCount == 0 || webNovelCount == 0))
+        ) {
             selectedTab = CatalogFilterTab.ALL
         }
     }
 
-    ModalBottomSheet(
+    ReaderBottomSheet(
+        show = true,
+        title = "Kho tiện ích",
+        insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = cs.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -460,97 +461,39 @@ internal fun NovelBookCatalogDownloadSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header gọn gàng: tiêu đề + thống kê + nút làm mới / nhập / đóng
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Tải tiện ích mở rộng",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = when {
-                        syncingInitial -> "Đang đồng bộ danh sách nguồn truyện…"
-                        rawItems.isNotEmpty() -> buildString {
-                            append("${rawItems.size} nguồn truyện")
-                            if (installedCount > 0) append(" · $installedCount đã cài")
-                            if (updatableCount > 0) append(" · $updatableCount cập nhật")
-                        }
-                        else -> "Duyệt và cài nguồn đọc truyện trực tiếp"
-                    }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val summary = when {
+                    syncingInitial -> "Đang đồng bộ kho…"
+                    rawItems.isEmpty() -> "Nguồn đọc truyện"
+                    else -> "${rawItems.size} nguồn · $installedCount đã cài"
                 }
-
+                Text(
+                    summary,
+                    modifier = Modifier.weight(1f),
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
+                )
                 if (activeRepo != null) {
-                    Surface(
-                        onClick = { if (!repoBusy) vm.refreshNovelBookRepo(activeRepo.url) },
-                        shape = CircleShape,
-                        color = cs.surfaceContainerHigh,
-                        modifier = Modifier.size(38.dp),
+                    ReaderGlassHeaderButton(
+                        onClick = { vm.refreshNovelBookRepo(activeRepo.url) },
+                        enabled = !repoBusy,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (repoBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = cs.primary,
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Outlined.Refresh,
-                                    contentDescription = "Làm mới danh sách",
-                                    tint = cs.onSurface,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
+                        if (repoBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(ReaderIcons.Refresh, "Làm mới kho", Modifier.size(21.dp))
                         }
                     }
                 }
-
-                Surface(
-                    onClick = {
-                        onDismiss()
-                        onOpenImport()
-                    },
-                    shape = CircleShape,
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Outlined.AddLink,
-                            contentDescription = "Nhập tiện ích thủ công",
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = cs.surfaceContainerHigh,
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Đóng",
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                ReaderGlassHeaderButton(onClick = {
+                    onDismiss()
+                    onOpenImport()
+                }) {
+                    Icon(ReaderIcons.Link, "Nhập tiện ích thủ công", Modifier.size(21.dp))
                 }
             }
 
@@ -558,7 +501,7 @@ internal fun NovelBookCatalogDownloadSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .nbCardSurface(shape = RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(22.dp)).background(cs.surface)
                         .padding(horizontal = 20.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -567,7 +510,7 @@ internal fun NovelBookCatalogDownloadSheet(
                         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                         Text(
                             text = "Đang tải danh sách tiện ích…",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Medium),
                             color = cs.onSurface,
                         )
                     } else {
@@ -579,7 +522,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Outlined.Extension,
+                                ReaderIcons.ThirdPartyAppsData,
                                 contentDescription = null,
                                 tint = cs.onPrimaryContainer,
                                 modifier = Modifier.size(24.dp),
@@ -587,35 +530,37 @@ internal fun NovelBookCatalogDownloadSheet(
                         }
                         Text(
                             text = "Chưa có kho tiện ích nào",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
                             color = cs.onSurface,
                         )
                         Text(
                             text = "Tải danh sách nguồn truyện mặc định hoặc nhập tệp .zip / liên kết thủ công.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Button(
-                                onClick = {
-                                    vm.addOrDownloadNovelBookUrl(
-                                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL,
-                                    )
-                                },
-                                shape = CircleShape,
+                                onClick = { vm.syncBuiltInNovelBookRepos() },
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 48.dp,
+                                colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
-                                Icon(Icons.Outlined.Download, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Tải kho mặc định")
                             }
-                            FilledTonalButton(
+                            Button(
                                 onClick = {
                                     onDismiss()
                                     onOpenImport()
                                 },
-                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 48.dp,
                             ) {
-                                Icon(Icons.Outlined.AddLink, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Nhập thủ công")
                             }
@@ -623,81 +568,43 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
             } else {
-                // Thanh tìm kiếm dạng pill mượt mà
-                val filterQuery = novelbook.catalogFilterQuery
                 if (rawItems.size >= 5) {
-                    TextField(
-                        value = filterQuery,
-                        onValueChange = { vm.setNovelBookCatalogFilter(it) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape),
-                        shape = CircleShape,
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        },
-                        placeholder = {
-                            Text(
-                                "Tìm trong ${rawItems.size} nguồn truyện…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingIcon = if (filterQuery.isNotBlank()) {
-                            {
-                                IconButton(
-                                    onClick = { vm.setNovelBookCatalogFilter("") },
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(Icons.Filled.Close, "Xoá lọc", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = cs.surfaceContainerHigh,
-                            unfocusedContainerColor = cs.surfaceContainerLow,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
+                    ReaderSearchField(
+                        query = novelbook.catalogFilterQuery,
+                        onQueryChange = vm::setNovelBookCatalogFilter,
+                        label = "Tên tiện ích hoặc địa chỉ web",
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                // Thanh chọn kho khi có từ 2 kho trở lên (không hiện link kho mặc định)
-                if (novelbook.repos.size > 1) {
+                // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
+                if (orderedRepos.size > 1) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(novelbook.repos, key = { "tab_${it.url}" }, contentType = { "repo_tab" }) { repo ->
+                        items(orderedRepos, key = { "tab_${it.url}" }, contentType = { "repo_tab" }) { repo ->
                             val selected = repo.url == activeRepo?.url
-                            FilterChip(
-                                selected = selected,
+                            Button(
                                 onClick = { vm.selectNovelBookCatalogRepo(repo.url) },
-                                shape = CircleShape,
-                                label = {
-                                    Text(
+                                colors = if (selected) {
+                                    ButtonDefaults.buttonColorsPrimary()
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                },
+                                minHeight = 36.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                if (selected) {
+                                    Icon(ReaderIcons.Ok, null, Modifier.size(15.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
                                         displayRepoName(repo),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                },
-                                leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, null, Modifier.size(15.dp)) }
-                                } else {
-                                    null
-                                },
-                            )
+                            }
                         }
                     }
                 }
@@ -707,7 +614,7 @@ internal fun NovelBookCatalogDownloadSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .nbCardSurface(shape = RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp)).background(cs.surface)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -715,15 +622,15 @@ internal fun NovelBookCatalogDownloadSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 displayRepoName(activeRepo),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                style = MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold),
                                 color = cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "${activeRepo.itemCount} nguồn truyện",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = cs.onSurfaceVariantSummary,
                             )
                         }
                         IconButton(
@@ -732,7 +639,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
-                                Icons.Outlined.DeleteOutline,
+                                ReaderIcons.Delete,
                                 contentDescription = "Xoá kho",
                                 tint = cs.error,
                                 modifier = Modifier.size(18.dp),
@@ -741,41 +648,27 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
 
-                // Bộ lọc nhanh: Tất cả, Bổ sung, Web truyện
                 if (rawItems.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item("filter_all") {
-                            FilterChip(
-                                selected = selectedTab == CatalogFilterTab.ALL,
-                                onClick = { selectedTab = CatalogFilterTab.ALL },
-                                shape = CircleShape,
-                                label = { Text("Tất cả (${rawItems.size})") },
-                            )
-                        }
-                        item("filter_addon") {
-                            FilterChip(
-                                selected = selectedTab == CatalogFilterTab.ADDON,
-                                onClick = { selectedTab = CatalogFilterTab.ADDON },
-                                shape = CircleShape,
-                                label = { Text("Bổ sung ($addonCount)") },
-                            )
-                        }
-                        item("filter_web_novel") {
-                            FilterChip(
-                                selected = selectedTab == CatalogFilterTab.WEB_NOVEL,
-                                onClick = { selectedTab = CatalogFilterTab.WEB_NOVEL },
-                                shape = CircleShape,
-                                label = { Text("Web truyện ($webNovelCount)") },
-                            )
-                        }
-                        if (updatableCount > 0) {
-                            item("filter_updatable") {
-                                FilterChip(
-                                    selected = selectedTab == CatalogFilterTab.UPDATABLE,
-                                    onClick = { selectedTab = CatalogFilterTab.UPDATABLE },
-                                    shape = CircleShape,
-                                    label = { Text("Cập nhật ($updatableCount)") },
-                                )
+                    val isBuiltInCategory = activeRepo != null &&
+                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
+                    val filters = buildList {
+                        add(CatalogFilterTab.ALL to "Tất cả")
+                        if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
+                        if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
+                        if (updatableCount > 0) add(CatalogFilterTab.UPDATABLE to "Cập nhật ($updatableCount)")
+                    }
+                    if (filters.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(filters, key = { it.first.name }) { (filter, title) ->
+                                Button(
+                                    onClick = { selectedTab = filter },
+                                    colors = if (selectedTab == filter) ButtonDefaults.buttonColorsPrimary()
+                                    else ButtonDefaults.buttonColors(),
+                                    minHeight = 36.dp,
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -808,7 +701,7 @@ private fun NovelBookBannerCard(
     isError: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val container = if (isError) cs.errorContainer else cs.secondaryContainer
     val content = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
     Surface(
@@ -822,7 +715,7 @@ private fun NovelBookBannerCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                if (isError) ReaderIcons.Error1 else ReaderIcons.AuthenticityCheck,
                 contentDescription = null,
                 tint = content,
                 modifier = Modifier.size(18.dp),
@@ -830,11 +723,11 @@ private fun NovelBookBannerCard(
             Text(
                 text = message,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
+                style = MiuixTheme.textStyles.body2,
                 color = content,
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.Close, "Đóng", tint = content, modifier = Modifier.size(16.dp))
+                Icon(ReaderIcons.Close1, "Đóng", tint = content, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -842,116 +735,95 @@ private fun NovelBookBannerCard(
 
 @Composable
 private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
-    val cs = MaterialTheme.colorScheme
-    val novelbook = ui.novelbook
-    var urlInput by remember { mutableStateOf("") }
-    val busy = novelbook.installingUrl != null
-
-    val zipPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) vm.importNovelBookZipUri(uri)
-    }
-
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceVariant,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "Thêm kho hoặc gói Extension",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                )
-                Text(
-                    "Dán link plugin.json / plugin.zip hoặc chọn tệp .zip",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+        NovelBookImporterForm(vm, ui, Modifier.padding(16.dp))
+    }
+}
 
-            TextField(
-                value = urlInput,
-                onValueChange = { urlInput = it },
-                singleLine = true,
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.55f),
-                    unfocusedContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.4f),
-                    disabledContainerColor = cs.surfaceContainerHighest.copy(alpha = 0.25f),
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                ),
-                placeholder = {
-                    Text(
-                        "https://.../plugin.json",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
-                },
-                trailingIcon = if (urlInput.isNotBlank()) {
-                    {
-                        IconButton(onClick = { urlInput = "" }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Filled.Close, "Xoá link", modifier = Modifier.size(16.dp))
-                        }
+@Composable
+private fun NovelBookImporterForm(
+    vm: PlayerViewModel,
+    ui: UiState,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MiuixTheme.colorScheme
+    val novelbook = ui.novelbook
+    var urlInput by remember { mutableStateOf("") }
+    val busy = novelbook.installingUrl != null
+    val inputFill = cs.onSurface.copy(alpha = 0.10f)
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importNovelBookZipUri(uri)
+    }
+    val submit = {
+        if (urlInput.isNotBlank() && !busy) vm.addOrDownloadNovelBookUrl(urlInput.trim())
+    }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Dán liên kết plugin.json, plugin.zip hoặc chọn tệp ZIP trên thiết bị.",
+            style = MiuixTheme.textStyles.body2,
+            color = cs.onSurfaceSecondary,
+        )
+        TextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 22.dp,
+            insideMargin = DpSize(14.dp, 10.dp),
+            textStyle = MiuixTheme.textStyles.body2,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = inputFill,
+                labelColor = cs.onSurfaceSecondary,
+            ),
+            trailingIcon = if (urlInput.isBlank()) null else {
+                {
+                    IconButton(onClick = { urlInput = "" }, enabled = !busy, modifier = Modifier.size(44.dp)) {
+                        Icon(ReaderIcons.Close1, "Xoá liên kết", modifier = Modifier.size(16.dp))
                     }
-                } else {
-                    null
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (urlInput.isNotBlank() && !busy) {
-                            vm.addOrDownloadNovelBookUrl(urlInput)
-                        }
-                    },
-                ),
-            )
-
-            if (busy) {
-                if (novelbook.installProgress in 0..100) {
-                    LinearProgressIndicator(
-                        progress = { novelbook.installProgress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            label = "Liên kết tiện ích",
+            useLabelAsPlaceholder = true,
+        )
+        if (busy) {
+            if (novelbook.installProgress in 0..100) {
+                LinearProgressIndicator(
+                    progress = { novelbook.installProgress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = {
+                    zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
-                FilledTonalButton(
-                    onClick = { vm.addOrDownloadNovelBookUrl(urlInput) },
-                    enabled = !busy && urlInput.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).height(40.dp),
-                ) {
-                    Text(if (busy) "Đang tải..." else "Tải / Thêm", maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = {
-                        zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
-                    },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier.height(40.dp),
-                ) {
-                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Chọn ZIP", maxLines = 1)
-                }
+                Text("Chọn ZIP", style = MiuixTheme.textStyles.body2)
+            }
+            Button(
+                onClick = submit,
+                enabled = !busy && urlInput.isNotBlank(),
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(if (busy) "Đang tải…" else "Thêm từ link", style = MiuixTheme.textStyles.body2)
             }
         }
     }
@@ -969,65 +841,46 @@ private fun NovelBookInstalledExtensionCard(
     onSaveConfig: (Map<String, String>) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val domain = remember(ext, configValues) { ext.effectiveDomain(configValues) }
     var showConfigDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Surface(
+    Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = cs.surfaceContainerLow,
+        insideMargin = PaddingValues(0.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        SwitchPreference(
+            title = ext.metadata.name,
+            summary = buildString {
+                append("v${ext.metadata.version}")
+                if (domain.isNotBlank()) append(" · $domain")
+                if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
+            },
+            checked = ext.enabled,
+            onCheckedChange = onToggle,
+            startAction = {
                 ExtensionIconBox(
                     localIconFile = ext.localIconFile(),
                     iconUrl = ext.iconUrl,
                     fallbackLabel = ext.metadata.name,
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        ext.metadata.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = buildString {
-                        append("v${ext.metadata.version}")
-                        if (domain.isNotBlank()) append(" · $domain")
-                        if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
-                    }
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (ext.metadata.description.isNotBlank()) {
-                        Text(
-                            ext.metadata.description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                M3ExpressiveSwitch(
-                    checked = ext.enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-
-            HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant.copy(alpha = 0.4f))
+            },
+        )
+        if (ext.metadata.description.isNotBlank()) {
+            Text(
+                ext.metadata.description,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                style = MiuixTheme.textStyles.footnote2,
+                color = cs.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1035,26 +888,26 @@ private fun NovelBookInstalledExtensionCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (!ext.scripts.home.isNullOrBlank() || !ext.scripts.genre.isNullOrBlank()) {
-                    TextButton(
+                    Button(
                         onClick = onExplore,
                         enabled = ext.enabled && !isBusy,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Icon(Icons.Outlined.Explore, null, modifier = Modifier.size(16.dp))
+                        Icon(ReaderIcons.Compass, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Khám phá", maxLines = 1)
                     }
                 }
                 if (repoUpdateItem != null) {
-                    TextButton(
+                    Button(
                         onClick = onUpdate,
                         enabled = !isBusy,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Outlined.Update, null, modifier = Modifier.size(16.dp))
+                            Icon(ReaderIcons.Update, null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(5.dp))
                         Text("Cập nhật v${repoUpdateItem.version}", maxLines = 1)
@@ -1062,10 +915,10 @@ private fun NovelBookInstalledExtensionCard(
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showConfigDialog = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Tune, "Cấu hình", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Tune, "Cấu hình", tint = cs.onSurfaceVariantSummary, modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.DeleteOutline, "Xoá extension", tint = cs.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(ReaderIcons.Delete, "Xoá extension", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -1113,11 +966,12 @@ private fun NovelBookInstalledExtensionCard(
             loadingFields = false
         }
 
-        AlertDialog(
+        ReaderDialog(
+            show = true,
+            title = "Cấu hình ${ext.metadata.name}",
             onDismissRequest = { showConfigDialog = false },
-            title = { Text("Cấu hình ${ext.metadata.name}") },
-            text = {
-                Column(
+        ) {
+            Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
@@ -1130,21 +984,21 @@ private fun NovelBookInstalledExtensionCard(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text("Đang tải tuỳ chọn cài đặt...", style = MaterialTheme.typography.bodySmall)
+                            Text("Đang tải tuỳ chọn cài đặt...", style = MiuixTheme.textStyles.body2)
                         }
                     }
                     if (!loadError.isNullOrBlank()) {
                         Text(
                             text = loadError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MiuixTheme.textStyles.body2,
                             color = cs.error,
                         )
                     }
                     if (!loadingFields && resolvedFields.isEmpty()) {
                         Text(
                             text = "Extension không khai báo trường cấu hình nào.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
                     }
                     for (field in resolvedFields) {
@@ -1160,16 +1014,16 @@ private fun NovelBookInstalledExtensionCard(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text(field.title, style = MaterialTheme.typography.bodyMedium)
+                                        Text(field.title, style = MiuixTheme.textStyles.body1)
                                         if (field.description.isNotBlank()) {
                                             Text(
                                                 field.description,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                color = cs.onSurfaceVariantSummary,
                                             )
                                         }
                                     }
-                                    M3ExpressiveSwitch(
+                                    ReaderSwitch(
                                         checked = checked,
                                         onCheckedChange = { draft[field.key] = if (it) "true" else "false" },
                                     )
@@ -1177,12 +1031,12 @@ private fun NovelBookInstalledExtensionCard(
                             }
                             field.options.isNotEmpty() || modeLower == "select" -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(field.title, style = MaterialTheme.typography.labelLarge)
+                                    Text(field.title, style = MiuixTheme.textStyles.subtitle)
                                     if (field.description.isNotBlank()) {
                                         Text(
                                             field.description,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = cs.onSurfaceVariantSummary,
                                         )
                                     }
                                     FlowRow(
@@ -1191,11 +1045,18 @@ private fun NovelBookInstalledExtensionCard(
                                     ) {
                                         val selectedVal = draft[field.key].orEmpty()
                                         for (opt in field.options) {
-                                            FilterChip(
-                                                selected = selectedVal == opt.value,
+                                            Button(
                                                 onClick = { draft[field.key] = opt.value },
-                                                label = { Text(opt.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                            )
+                                                colors = if (selectedVal == opt.value) {
+                                                    ButtonDefaults.buttonColorsPrimary()
+                                                } else {
+                                                    ButtonDefaults.buttonColors()
+                                                },
+                                                minHeight = 36.dp,
+                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(opt.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
                                         }
                                     }
                                 }
@@ -1205,13 +1066,9 @@ private fun NovelBookInstalledExtensionCard(
                                     field.key.contains("pass", ignoreCase = true) ||
                                     field.key.contains("secret", ignoreCase = true)
                                 val visible = revealedPasswords[field.key] == true
-                                OutlinedTextField(
+                                TextField(
                                     value = draft[field.key].orEmpty(),
                                     onValueChange = { draft[field.key] = it },
-                                    label = { Text(field.title) },
-                                    supportingText = if (field.description.isNotBlank()) {
-                                        { Text(field.description) }
-                                    } else null,
                                     singleLine = true,
                                     visualTransformation = if (isPassword && !visible) {
                                         PasswordVisualTransformation()
@@ -1220,50 +1077,75 @@ private fun NovelBookInstalledExtensionCard(
                                     },
                                     trailingIcon = if (isPassword) {
                                         {
-                                            TextButton(onClick = { revealedPasswords[field.key] = !visible }) {
-                                                Text(if (visible) "Ẩn" else "Hiện", style = MaterialTheme.typography.labelSmall)
-                                            }
+                                            TextButton(
+                                                text = if (visible) "Ẩn" else "Hiện",
+                                                onClick = { revealedPasswords[field.key] = !visible },
+                                                textStyle = MiuixTheme.textStyles.footnote2,
+                                            )
                                         }
                                     } else null,
                                     modifier = Modifier.fillMaxWidth(),
+                                    label = field.title,
                                 )
+                                if (field.description.isNotBlank()) {
+                                    Text(
+                                        field.description,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = cs.onSurfaceVariantSummary,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 TextButton(
-                    enabled = !loadingFields,
-                    onClick = {
-                        onSaveConfig(draft.toMap())
-                        showConfigDialog = false
-                    },
-                ) { Text("Lưu") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfigDialog = false }) { Text("Huỷ") }
-            },
-        )
+                        text = "Huỷ",
+                        onClick = { showConfigDialog = false },
+                    )
+                TextButton(
+                        text = "Lưu",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        enabled = !loadingFields,
+                        onClick = {
+                            onSaveConfig(draft.toMap())
+                            showConfigDialog = false
+                        },
+                    )
+            }
+        }
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        ReaderDialog(
+            show = true,
+            title = "Xoá extension?",
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Xoá extension?") },
-            text = { Text("Gỡ bỏ \"${ext.metadata.name}\" và dữ liệu lưu trữ riêng của extension này?") },
-            confirmButton = {
+        ) {
+            Text("Gỡ bỏ \"${ext.metadata.name}\" và dữ liệu lưu trữ riêng của extension này?")
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                    },
-                ) { Text("Xoá", color = cs.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Huỷ") }
-            },
-        )
+                        text = "Huỷ",
+                        onClick = { confirmDelete = false },
+                    )
+                TextButton(
+                        text = "Xoá",
+                        onClick = {
+                            confirmDelete = false
+                            onDelete()
+                        },
+                        colors = readerDestructiveTextButtonColors(),
+                    )
+            }
+        }
     }
 }
 
@@ -1296,15 +1178,15 @@ private fun LazyListScope.novelbookReposCatalogItems(
 
     if (filteredItems.isEmpty()) {
         item("novelbook_repo_empty", contentType = "empty") {
-            val cs = MaterialTheme.colorScheme
+            val cs = MiuixTheme.colorScheme
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = cs.surfaceContainerLow,
+                color = cs.surfaceVariant,
             ) {
                 Text(
                     text = when {
-                        rawItems.isEmpty() -> "Kho chưa có nguồn truyện nào."
+                        rawItems.isEmpty() -> "Chưa có tiện ích nào trong mục này."
                         filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp \"$filterQuery\"."
                         selectedTab == CatalogFilterTab.ADDON -> "Chưa có tiện ích bổ sung nào trong kho."
                         selectedTab == CatalogFilterTab.WEB_NOVEL -> "Chưa có nguồn web truyện nào trong kho."
@@ -1312,8 +1194,8 @@ private fun LazyListScope.novelbookReposCatalogItems(
                         else -> "Không có tiện ích phù hợp bộ lọc hiện tại."
                     },
                     modifier = Modifier.padding(18.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                 )
             }
         }
@@ -1364,7 +1246,7 @@ private fun NovelBookRepoCatalogItemRow(
     alternativeNames: List<String>,
     onInstall: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val needsUpdate = installed != null && item.version > installed.metadata.version
     val upToDate = installed != null && !needsUpdate
     val sourceHost = remember(item.source) { NovelBookExtensionPolicy.normalizeHost(item.source) }
@@ -1388,8 +1270,8 @@ private fun NovelBookRepoCatalogItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .nbCardSurface(shape = RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainer)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -1408,7 +1290,7 @@ private fun NovelBookRepoCatalogItemRow(
             ) {
                 Text(
                     text = item.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1416,8 +1298,8 @@ private fun NovelBookRepoCatalogItemRow(
                 if (subtitleText.isNotBlank()) {
                     Text(
                         text = subtitleText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1425,8 +1307,8 @@ private fun NovelBookRepoCatalogItemRow(
                 if (extraDesc.isNotBlank()) {
                     Text(
                         text = extraDesc,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.85f),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1444,10 +1326,10 @@ private fun NovelBookRepoCatalogItemRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Filled.Check, null, modifier = Modifier.size(14.dp))
+                        Icon(ReaderIcons.Ok, null, modifier = Modifier.size(14.dp))
                         Text(
                             "Đã cài",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -1459,44 +1341,39 @@ private fun NovelBookRepoCatalogItemRow(
                     "HTTP 404" in errorText -> "Link 404"
                     else -> "Thử lại"
                 }
-                FilledTonalButton(
+                Button(
                     onClick = onInstall,
-                    shape = CircleShape,
-                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cs.errorContainer,
+                    colors = ButtonDefaults.buttonColors(
+                        color = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp),
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Outlined.ErrorOutline, null, modifier = Modifier.size(15.dp))
+                    Icon(ReaderIcons.Error1, null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(errLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    Text(errLabel, style = MiuixTheme.textStyles.footnote1, maxLines = 1, softWrap = false)
                 }
             } else {
-                FilledTonalButton(
+                Button(
                     onClick = onInstall,
                     enabled = !busy,
-                    shape = CircleShape,
                     colors = if (needsUpdate) {
-                        androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                            containerColor = cs.primary,
-                            contentColor = cs.onPrimary,
-                        )
+                        ButtonDefaults.buttonColorsPrimary()
                     } else {
-                        androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                            containerColor = cs.primaryContainer,
+                        ButtonDefaults.buttonColors(
+                            color = cs.primaryContainer,
                             contentColor = cs.onPrimaryContainer,
                         )
                     },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp),
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     if (busy) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
-                            if (needsUpdate) Icons.Outlined.Update else Icons.Outlined.Download,
+                            if (needsUpdate) ReaderIcons.Update else ReaderIcons.Download,
                             null,
                             modifier = Modifier.size(15.dp),
                         )
@@ -1504,7 +1381,7 @@ private fun NovelBookRepoCatalogItemRow(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (needsUpdate) "Cập nhật" else "Tải",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -1526,7 +1403,7 @@ private fun NovelBookRepoCatalogItemRow(
                 Text(
                     text = hint,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = cs.onErrorContainer,
                 )
             }
@@ -1540,7 +1417,7 @@ private fun ExtensionIconBox(
     iconUrl: String,
     fallbackLabel: String,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val model: Any? = localIconFile ?: iconUrl.takeIf { it.startsWith("https://") }
     Box(
@@ -1563,7 +1440,7 @@ private fun ExtensionIconBox(
                     .clip(RoundedCornerShape(12.dp)),
             )
         } else {
-            Icon(Icons.Outlined.Extension, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            Icon(ReaderIcons.ThirdPartyAppsData, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1575,19 +1452,16 @@ private fun ExtensionIconBox(
 fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
     val novelbook = ui.novelbook
     val ext = novelbook.exploreExt ?: return
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
     val allTabs = remember(novelbook.exploreTabs, novelbook.exploreGenreTabs) {
         novelbook.exploreTabs + novelbook.exploreGenreTabs
     }
 
-    ModalBottomSheet(
+    ReaderBottomSheet(
+        show = true,
+        insideMargin = DpSize.Zero,
         onDismissRequest = { vm.closeNovelBookExplore() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.statusBarsPadding().displayCutoutPadding(),
-        containerColor = cs.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -1604,21 +1478,18 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         ext.metadata.name,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         ext.effectiveDomain().ifBlank { ext.metadata.source },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                IconButton(onClick = { vm.closeNovelBookExplore() }) {
-                    Icon(Icons.Filled.Close, "Đóng")
                 }
             }
 
@@ -1627,20 +1498,27 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(allTabs, key = { "${it.script}|${it.input}|${it.title}" }, contentType = { "explore_tab" }) { tab ->
                         val selected = tab == novelbook.exploreSelectedTab
-                        FilterChip(
-                            selected = selected,
+                        Button(
                             onClick = { vm.selectNovelBookExploreTab(tab) },
-                            label = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }
-                            } else null,
-                        )
+                            colors = if (selected) {
+                                ButtonDefaults.buttonColorsPrimary()
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            if (selected) {
+                                Icon(ReaderIcons.Ok, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = cs.outlineVariant)
             Spacer(Modifier.height(10.dp))
 
             when {
@@ -1660,16 +1538,14 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                     ) {
                         Text(
                             novelbook.exploreError,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body1,
+                            color = cs.onSurfaceVariantSummary,
                         )
                         novelbook.exploreSelectedTab?.let { curTab ->
-                            OutlinedButton(
+                            Button(
                                 onClick = { vm.selectNovelBookExploreTab(curTab) },
-                                shape = CircleShape,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
                             ) {
-                                Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
+                                Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Thử lại")
                             }
@@ -1696,10 +1572,9 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    FilledTonalButton(
+                                    Button(
                                         onClick = { vm.loadMoreNovelBookExplore() },
                                         enabled = !novelbook.exploreLoadingMore,
-                                        shape = CircleShape,
                                     ) {
                                         if (novelbook.exploreLoadingMore) {
                                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1724,12 +1599,12 @@ private fun ExploreBookRow(
     onPlay: () -> Unit,
     onClick: () -> Unit = onPlay,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val shape = nbCardShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .nbCardSurface(shape = shape)
+            .clip(shape).background(cs.surface)
             .clip(shape)
             .noGrayClick(onClick = onClick)
             .padding(12.dp),
@@ -1749,7 +1624,7 @@ private fun ExploreBookRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 item.name,
-                style = MaterialTheme.typography.titleSmall,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1757,8 +1632,8 @@ private fun ExploreBookRow(
             if (item.description.isNotBlank()) {
                 Text(
                     item.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1771,7 +1646,7 @@ private fun ExploreBookRow(
                 ) {
                     Text(
                         item.tag,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1783,7 +1658,7 @@ private fun ExploreBookRow(
             CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
         } else {
             IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.PlayArrow, "Nghe ngay", tint = cs.primary)
+                Icon(ReaderIcons.Play, "Nghe ngay", tint = cs.primary)
             }
         }
     }

@@ -13,11 +13,9 @@ object TextPipeline {
         if (ReadingPreferences.shouldNormalizeVietnamese(input)) VietNormalizer.normalize(input)
         else input.trim()
 
-    /** Chuẩn hóa theo provider; CapCut có thêm lớp làm sạch SSML riêng. */
-    fun normalizeForTts(input: String, voiceId: String?): String =
-        if (voiceId?.startsWith("capcut:", ignoreCase = true) == true) {
-            CapcutVietnameseNormalizer.normalize(input)
-        } else if (!ReadingPreferences.shouldNormalizeVietnamese(input)) {
+    /** Chuẩn hóa văn bản theo cài đặt ngôn ngữ hiện tại. */
+    fun normalizeForTts(input: String, @Suppress("UNUSED_PARAMETER") voiceId: String?): String =
+        if (!ReadingPreferences.shouldNormalizeVietnamese(input)) {
             input.trim()
         } else {
             VietNormalizer.normalize(input)

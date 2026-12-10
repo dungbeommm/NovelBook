@@ -2,12 +2,12 @@ package com.novel.book.app.engine.speech
 
 /** Voice-key validation and migration for the supported speech providers. */
 object TtsVoicePolicy {
-    const val DEFAULT_VOICE = "gtts:vi"
+    const val DEFAULT_VOICE = "android:default"
 
     const val NANO_V4_MODEL = "vieneu-v3-nano-v4"
     private val oldNanoModels = setOf("vieneu-v3-nano", "vieneu-v3-nano-v2", "vieneu-v3-nano-v3")
 
-    private val providers = setOf("android", "edge", "capcut", "gtts", "gemini", "zalo", "tiktok", "novelbook")
+    private val providers = setOf("android", "novelbook", "exttts")
 
     fun migrate(key: String?): String {
         if (key.isNullOrBlank()) return DEFAULT_VOICE

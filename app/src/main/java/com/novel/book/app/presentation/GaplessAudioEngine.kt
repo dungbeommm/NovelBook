@@ -106,6 +106,11 @@ class GaplessAudioEngine(
 
     fun isRendering(): Boolean = !paused && curIndex >= 0 && track != null
 
+    fun renderedFramePosition(): Long? = synchronized(trackLock) {
+        if (!isRendering()) return@synchronized null
+        runCatching { track?.playbackHeadPosition?.toLong()?.and(0xFFFF_FFFFL) }.getOrNull()
+    }
+
     /** Thoi gian da phat trong doan hien tai (ms, da tinh ca toc do). */
     fun withinChunkMs(): Long {
         val started = curStartedAt

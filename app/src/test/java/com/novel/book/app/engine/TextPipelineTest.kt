@@ -63,7 +63,7 @@ class TextPipelineTest {
     fun capcutPipelineCleansInvisibleCharactersAndLineBreaks() {
         assertEquals(
             "Xin chào, thế giới.",
-            TextPipeline.normalizeForTts("Xin\u200B chào\nthế giới.", "capcut:vi_female_huong")
+            TextPipeline.normalizeForTts("Xin\u200B chào\nthế giới.", "exttts:demo:vi_female_huong")
         )
     }
 

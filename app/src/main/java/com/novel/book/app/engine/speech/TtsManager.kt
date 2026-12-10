@@ -3,28 +3,25 @@ package com.novel.book.app.engine.speech
 import android.content.Context
 import android.util.Log
 import com.novel.book.app.engine.ApiError
-import com.novel.book.app.engine.Config
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Quan ly toan bo provider TTS.
- * Voice key dang "provider:voice_id".
+ * Manages TTS providers:
+ * - `android`: local device TextToSpeech engine
+ * - `novelbook`: local offline AI models
+ * - `exttts`: online TTS solely via installed `type = "tts"` extensions
  */
 object TtsManager {
 
     private const val TAG = "TtsManager"
 
     private lateinit var android: AndroidTtsProvider
-    private lateinit var edge: EdgeTtsProvider
-    private lateinit var capcut: CapcutTtsProvider
-    private lateinit var gtts: GttsProvider
-    private lateinit var tiktok: TikTokTtsProvider
     private lateinit var novelbook: NovelBookTtsProvider
-    @Volatile private var cloud: Map<String, TtsProvider> = emptyMap()
-    /** Nguon giong bi tat trong Cai dat (key provider, chu thuong). */
+    private lateinit var exttts: ExtensionTtsProvider
+
     @Volatile var disabledProviders: Set<String> = emptySet()
         private set
 
@@ -34,15 +31,14 @@ object TtsManager {
 
     fun isProviderDisabled(providerKey: String): Boolean =
         providerKey.lowercase() in disabledProviders
+
     @Volatile private var initialized = false
-    /** Giữ để thử init lại khi lần init lúc mở app đã thất bại. */
     @Volatile private var appContext: Context? = null
 
-    /** Thong diep loi gan nhat — UI doc de hien thi cu the. */
     @Volatile var lastError: String? = null
         private set
 
-    const val DEFAULT_VOICE = "gtts:vi"
+    const val DEFAULT_VOICE = TtsVoicePolicy.DEFAULT_VOICE
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -50,22 +46,13 @@ object TtsManager {
         synchronized(this) {
             if (initialized) return
             android = AndroidTtsProvider(context)
-            edge = EdgeTtsProvider()
-            capcut = CapcutTtsProvider(context.applicationContext)
-            gtts = GttsProvider()
-            tiktok = TikTokTtsProvider()
             novelbook = NovelBookTtsProvider()
+            exttts = ExtensionTtsProvider()
             NovelBookTtsRuntime.initialize(context.applicationContext)
-            reloadCloudProviders()
             initialized = true
         }
     }
 
-    /**
-     * Init lúc mở app mà lỗi thì trước đây TTS chết cả phiên (NovelBookApplication
-     * chỉ ghi log). Nay lần synthesize đầu tiên thử init lại một lần; init()
-     * tự đồng bộ bằng synchronized nên nhiều lời gọi đồng thời vẫn an toàn.
-     */
     private fun ensureInitialized() {
         if (initialized) return
         val ctx = appContext ?: return
@@ -76,13 +63,25 @@ object TtsManager {
         }
     }
 
-    fun reloadCloudProviders() {
-        synchronized(this) {
-            val next = LinkedHashMap<String, TtsProvider>()
-            GeminiTtsProvider(Config.geminiApiKey).let { if (it.isConfigured()) next["gemini"] = it }
-            ZaloTtsProvider(Config.zaloApiKey).let { if (it.isConfigured()) next["zalo"] = it }
-            cloud = next
+    fun invalidateExtensionVoices(extensionId: String? = null) {
+        if (initialized) {
+            exttts.invalidate(extensionId)
         }
+    }
+
+    fun ttsPolicyForVoice(voiceKey: String?): com.novel.book.app.engine.extensions.NovelBookTtsPolicy? {
+        if (voiceKey.isNullOrBlank()) return null
+        if (!voiceKey.startsWith(ExtensionTtsProvider.PREFIX, ignoreCase = true)) return null
+        return if (initialized) exttts.policyForVoice(voiceKey) else {
+            val normalized = voiceKey.substring(ExtensionTtsProvider.PREFIX.length)
+            val sep = normalized.indexOf(':')
+            if (sep <= 0) null else com.novel.book.app.engine.extensions.NovelBookExtensionStore
+                .findById(normalized.substring(0, sep))?.ttsPolicy
+        }
+    }
+
+    fun reloadCloudProviders() {
+        invalidateExtensionVoices()
     }
 
     fun clearLastError() { lastError = null }
@@ -97,16 +96,10 @@ object TtsManager {
         if (idx < 0) return null to key
         val provider = key.substring(0, idx).lowercase()
         val voiceId = key.substring(idx + 1)
-        val cloudSnapshot = cloud
         return when (provider) {
             "android" -> android to voiceId
-            "edge" -> edge to voiceId
-            "capcut" -> capcut to voiceId
-            "gtts" -> gtts to voiceId
-            "tiktok" -> tiktok to voiceId
             "novelbook" -> novelbook to voiceId
-            // Cloud providers nhan FULL key (gemini:Kore / zalo:1) de map dung bang giong.
-            in cloudSnapshot.keys -> cloudSnapshot[provider] to key
+            "exttts" -> exttts to voiceId
             else -> null to voiceId
         }
     }
@@ -121,7 +114,7 @@ object TtsManager {
         val key = TtsVoicePolicy.migrate(voiceKey)
         val requestedProvider = key.substringBefore(':').lowercase()
         if (isProviderDisabled(requestedProvider)) {
-            noteError("Nguồn giọng ${requestedProvider} đang tắt trong Cài đặt → Âm thanh & giọng đọc")
+            noteError("Nguồn giọng $requestedProvider đang tắt trong Cài đặt → Âm thanh & giọng đọc")
             return null
         }
         if (requestedProvider == "novelbook") {
@@ -135,22 +128,14 @@ object TtsManager {
         val (provider, voiceId) = providerFor(key)
         if (provider == null) {
             noteError("Không nhận diện được giọng: $key")
-            // Invalid voice keys still prefer online speech; do not silently
-            // switch the user's requested Google-online default to device TTS.
-            if (!isProviderDisabled("gtts")) gtts.synthesize(text, "vi", speed, pitch)?.let { return it }
-            if (!isProviderDisabled("edge")) return edge.synthesize(text, "vi-VN-HoaiMyNeural", speed, pitch)
             return null
         }
         return try {
             val audio = provider.synthesize(text, voiceId, speed, pitch)
             if (audio == null || audio.isEmpty()) {
                 val detail = when (provider) {
-                    is GeminiTtsProvider -> provider.lastError
-                    is EdgeTtsProvider -> provider.lastError
-                    is TikTokTtsProvider -> provider.lastError
-                    is ZaloTtsProvider -> provider.lastError
-                    is GttsProvider -> provider.lastError
                     is AndroidTtsProvider -> provider.lastError
+                    is ExtensionTtsProvider -> provider.lastError
                     else -> null
                 }
                 noteError(detail ?: "Giọng ${key.substringBefore(':')} không tạo được âm thanh")
@@ -183,28 +168,20 @@ object TtsManager {
                 if (seen.add(id)) out.add(v)
             }
         }
+        add(exttts.voiceList)
         add(android.voiceList)
-        add(edge.voiceList)
-        add(capcut.voiceList)
-        add(gtts.voiceList)
-        add(tiktok.voiceList)
         add(novelbook.voiceList)
-        for (p in cloud.values) add(p.voiceList)
         return out
     }
 
     fun statusMap(): Map<String, Any> {
         ensureInitialized()
-        val cloudSnapshot = cloud
         if (!initialized) {
             return mapOf(
                 "android_available" to false,
-                "edge_available" to false,
-                "capcut_available" to false,
-                "gtts_available" to false,
-                "tiktok_available" to false,
                 "novelbook_available" to false,
-                "cloud_providers" to cloudSnapshot.keys.toList(),
+                "exttts_available" to false,
+                "cloud_providers" to emptyList<String>(),
                 "total_voices" to 0,
                 "default_voice" to DEFAULT_VOICE,
                 "last_error" to (lastError ?: ""),
@@ -212,12 +189,9 @@ object TtsManager {
         }
         return mapOf(
             "android_available" to true,
-            "edge_available" to true,
-            "capcut_available" to true,
-            "gtts_available" to true,
-            "tiktok_available" to tiktok.isConfigured(),
             "novelbook_available" to novelbook.isConfigured(),
-            "cloud_providers" to cloudSnapshot.keys.toList(),
+            "exttts_available" to exttts.isConfigured(),
+            "cloud_providers" to emptyList<String>(),
             "total_voices" to getAllVoices().size,
             "default_voice" to DEFAULT_VOICE,
             "last_error" to (lastError ?: ""),
@@ -228,17 +202,13 @@ object TtsManager {
         ensureInitialized()
         if (!initialized) return emptyList()
         val list = ArrayList<ProviderInfo>()
-        list.add(ProviderInfo("android", "Android TTS", true, true, android.voiceList.size))
-        list.add(ProviderInfo("edge", "Edge TTS", true, true, edge.voiceList.size))
-        list.add(ProviderInfo("capcut", "CapCut TTS (vi-VN)", true, true, capcut.voiceList.size))
-        list.add(ProviderInfo("gtts", "Google Translate TTS", true, true, gtts.voiceList.size))
-        list.add(ProviderInfo("tiktok", "TikTok TTS (trực tuyến)", tiktok.isConfigured(), true, tiktok.voiceList.size))
+        list.add(ProviderInfo("android", "Android TTS (Thiết bị)", true, true, android.voiceList.size))
         list.add(ProviderInfo("novelbook", "NovelBook AI (ngoại tuyến)", novelbook.isConfigured(), true, novelbook.voiceList.size))
-        for ((key, p) in cloud) list.add(ProviderInfo(key, key, p.isConfigured(), false, p.voiceList.size))
+        list.add(ProviderInfo("exttts", "Extension TTS (trực tuyến)", exttts.isConfigured(), true, exttts.voiceList.size))
         return list
     }
 
     data class ProviderInfo(val key: String, val name: String, val configured: Boolean, val free: Boolean, val voices: Int)
 
-    fun cloudProviderKeys(): List<String> = cloud.keys.toList()
+    fun cloudProviderKeys(): List<String> = emptyList()
 }

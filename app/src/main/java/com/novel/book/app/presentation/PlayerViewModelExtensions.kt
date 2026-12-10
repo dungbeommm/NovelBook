@@ -22,6 +22,51 @@ fun PlayerViewModel.selectNovelBookCatalogRepo(repoUrl: String) {
     updateUiState { it.copy(novelbook = it.novelbook.copy(catalogRepoUrl = repoUrl)) }
 }
 
+fun PlayerViewModel.syncBuiltInNovelBookRepos() {
+    if (ui.value.novelbook.installingUrl != null) return
+    launchIo {
+        updateUiState {
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    installingUrl = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
+                    installProgress = -1,
+                    statusMessage = null,
+                    errorMessage = null,
+                )
+            )
+        }
+        runCatching {
+            NovelBookExtensionInstaller.syncBuiltInRepos(appCtx())
+        }.onSuccess { syncedList ->
+            refreshExtensionStatus()
+            val totalItems = syncedList.sumOf { it.items.size }
+            val currentRepoUrl = ui.value.novelbook.catalogRepoUrl
+            val keepCurrent = syncedList.any { it.repo.url.equals(currentRepoUrl, ignoreCase = true) }
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        catalogRepoUrl = if (keepCurrent) currentRepoUrl else com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
+                        statusMessage = "Đã đồng bộ ${syncedList.size} mục kho (${totalItems} tiện ích)",
+                        errorMessage = null,
+                    )
+                )
+            }
+        }.onFailure { err ->
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        installingUrl = null,
+                        installProgress = -1,
+                        errorMessage = err.message ?: "Không tải được kho tiện ích mặc định.",
+                    )
+                )
+            }
+        }
+    }
+}
+
 fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
     updateUiState { it.copy(novelbook = it.novelbook.copy(catalogFilterQuery = query)) }
 }
@@ -29,13 +74,15 @@ fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
 fun PlayerViewModel.openSettingsRoute(route: String) {
     updateUiState {
         it.copy(
-            currentTab = com.novel.book.app.model.Tab.SETTINGS,
-            isPlayerOpen = false,
             sheet = null,
             pasteOpen = false,
-            pendingSettingsRoute = route,
+            standaloneSettingsRoute = route,
         )
     }
+}
+
+internal fun PlayerViewModel.dismissStandaloneSettings() {
+    updateUiState { it.copy(standaloneSettingsRoute = null) }
 }
 
 fun PlayerViewModel.openExtensionsSettings() {
@@ -72,9 +119,9 @@ fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
             reloadWebSearchSources()
             val msg = when (outcome) {
                 is NovelBookExtensionInstaller.InstallOutcome.RepoSynced -> buildString {
-                    append("Đã thêm kho \"${outcome.repo.name}\" (${outcome.items.size} extension truyện chữ)")
+                    append("Đã thêm kho \"${outcome.repo.name}\" (${outcome.items.size} tiện ích)")
                     if (outcome.skippedNonNovelCount > 0) {
-                        append(" · đã lọc ${outcome.skippedNonNovelCount} mục không phải truyện chữ")
+                        append(" · đã bỏ qua ${outcome.skippedNonNovelCount} mục không hỗ trợ")
                     }
                 }
                 is NovelBookExtensionInstaller.InstallOutcome.ExtensionInstalled ->
@@ -174,7 +221,7 @@ fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
                         repoItems = snapshot.repoItems,
                         busyKeys = it.novelbook.busyKeys - repoUrl,
                         itemErrors = it.novelbook.itemErrors - prevPaths - newPaths,
-                        statusMessage = "Đã làm mới kho \"${synced.repo.name}\" (${synced.items.size} truyện chữ)",
+                        statusMessage = "Đã làm mới kho \"${synced.repo.name}\" (${synced.items.size} tiện ích)",
                     )
                 )
             }

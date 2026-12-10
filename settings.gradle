@@ -1,4 +1,15 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            // Resolve the Kotlin plugins directly when their marker artifacts are unavailable.
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.serialization" && requested.version != null) {
+                useModule("org.jetbrains.kotlin:kotlin-serialization:${requested.version}")
+            }
+            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose" && requested.version != null) {
+                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
+            }
+        }
+    }
     repositories {
         google()
         mavenCentral()

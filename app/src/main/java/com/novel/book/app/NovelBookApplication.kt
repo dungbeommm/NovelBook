@@ -47,15 +47,62 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        val coverInterceptor = okhttp3.Interceptor { chain ->
+            val orig = chain.request()
+            val url = orig.url
+            val originReferer = "${url.scheme}://${url.host}/"
+            val builder = orig.newBuilder()
+            if (orig.header("User-Agent").isNullOrBlank()) {
+                builder.header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
+                        "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+                )
+            }
+            if (orig.header("Accept").isNullOrBlank()) {
+                builder.header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            }
+            val effectiveReferer = orig.header("Referer")?.takeIf { it.isNotBlank() } ?: originReferer
+            if (orig.header("Referer").isNullOrBlank()) {
+                builder.header("Referer", effectiveReferer)
+            }
+            if (orig.header("Cookie").isNullOrBlank()) {
+                val cookie = runCatching {
+                    val cm = android.webkit.CookieManager.getInstance()
+                    cm.getCookie(url.toString())?.takeIf { it.isNotBlank() }
+                        ?: cm.getCookie(effectiveReferer)?.takeIf { it.isNotBlank() }
+                }.getOrNull()
+                if (!cookie.isNullOrBlank()) {
+                    builder.header("Cookie", cookie)
+                }
+            }
+            val firstReq = builder.build()
+            val response = chain.proceed(firstReq)
+            if (response.code == 403 || response.code == 401) {
+                val altReferer = if (effectiveReferer != originReferer) originReferer else null
+                response.close()
+                val retryBuilder = firstReq.newBuilder()
+                if (altReferer != null) {
+                    retryBuilder.header("Referer", altReferer)
+                } else {
+                    retryBuilder.removeHeader("Referer")
+                }
+                chain.proceed(retryBuilder.build())
+            } else {
+                response
+            }
+        }
         val ok = try {
             HttpClient.sharedClient.newBuilder()
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .addInterceptor(coverInterceptor)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
                 .build()
         } catch (_: Exception) {
             AppDns.clientBuilder()
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .addInterceptor(coverInterceptor)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
                 .build()
         }
         val isLowRamDevice = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)

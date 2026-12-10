@@ -792,9 +792,14 @@ object ReadingEngine {
         tocIndex: Int = 0,
         totalChapters: Int = 0,
     ): String {
+        val isComic = chapter.isComic || chapter.images.isNotEmpty()
         val content = chapter.content.lineSequence().filterNot { it.startsWith("[ảnh]", ignoreCase = true) }
             .joinToString("\n").trim()
-        if (content.none(Char::isLetterOrDigit)) throw ApiError(422, "Nguồn không trả nội dung chương")
+        if (isComic) {
+            if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
+        } else if (content.none(Char::isLetterOrDigit)) {
+            throw ApiError(422, "Nguồn không trả nội dung chương")
+        }
         val storyTitle = listOf(chapter.storyTitle, meta.title)
             .asSequence()
             .map { Cleaner.cleanStoryTitle(it, chapter.title) }
@@ -802,6 +807,10 @@ object ReadingEngine {
         return buildJsonObject {
             put("title", chapter.title)
             put("content", content)
+            put("is_comic", isComic)
+            if (chapter.images.isNotEmpty()) {
+                put("images", JsonArray(chapter.images.map(::JsonPrimitive)))
+            }
             put("story_title", storyTitle)
             put("author", meta.author)
             put("next_url", chapter.nextUrl.orEmpty())
@@ -1249,11 +1258,8 @@ object ReadingEngine {
     fun ttsStatus(): String {
         val st = TtsManager.statusMap()
         return buildJsonObject {
-            put("android_available", true)
-            put("edge_available", true)
-            put("gtts_available", true)
-            put("capcut_available", true)
-            put("tiktok_available", (st["tiktok_available"] as? Boolean) ?: false)
+            put("android_available", (st["android_available"] as? Boolean) ?: true)
+            put("exttts_available", (st["exttts_available"] as? Boolean) ?: false)
             put("cloud_providers", JsonArray(TtsManager.cloudProviderKeys().map { JsonPrimitive(it) }))
             put("total_voices", (st["total_voices"] as? Int) ?: 0)
             put("default_voice", TtsManager.DEFAULT_VOICE)
@@ -1314,11 +1320,10 @@ object ReadingEngine {
         val pitch = (body["pitch"]?.jsonPrimitive?.doubleOrNull ?: 1.0).coerceIn(0.5, 2.0)
 
         val cacheKey = "$voiceId|${"%.2f".format(java.util.Locale.US, speed)}|${"%.2f".format(java.util.Locale.US, pitch)}|$text"
-        // Preserve the provider-specific cache and retry policy.
-        val cacheable = !voiceId.startsWith("capcut:", ignoreCase = true)
+        val cacheable = true
         var audio: ByteArray? = if (cacheable) ttsCacheGet(cacheKey) else null
         if (audio == null) {
-            val maxAttempts = if (voiceId.startsWith("capcut:") || voiceId.startsWith("tiktok:")) 1 else 3
+            val maxAttempts = 2
             for (attempt in 0 until maxAttempts) {
                 audio = try {
                     TtsManager.synthesize(text, voiceId, speed, pitch)

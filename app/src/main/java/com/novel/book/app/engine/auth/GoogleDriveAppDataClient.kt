@@ -54,8 +54,9 @@ sealed class DriveDownloadResult {
 private class DriveHttpException(
     val code: Int,
     override val message: String,
+    val insufficientScope: Boolean,
 ) : IOException(message) {
-    val isAuthError: Boolean get() = code == 401
+    val isAuthError: Boolean get() = code == 401 || insufficientScope
     val isRetryable: Boolean get() = code == 429 || code in 500..599
 }
 
@@ -105,6 +106,14 @@ object GoogleDriveAppDataClient {
         return out
     }
 
+    private fun driveHttpError(code: Int, body: String, action: String): DriveHttpException {
+        val missingScope = code == 403 && (
+            body.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT") ||
+                body.contains("insufficientPermissions")
+            )
+        return DriveHttpException(code, friendlyHttpMessage(code, action), missingScope)
+    }
+
     private fun friendlyHttpMessage(code: Int, action: String): String = when (code) {
         401 -> "Phiên Google Drive đã hết hạn. Vui lòng đồng bộ hoặc đăng nhập lại."
         403 -> "Chưa có quyền truy cập Google Drive hoặc Google Drive API chưa được bật."
@@ -148,7 +157,7 @@ object GoogleDriveAppDataClient {
                 httpClient.newCall(req).execute().use { resp ->
                     val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        throw DriveHttpException(resp.code, friendlyHttpMessage(resp.code, "Kiểm tra Google Drive"))
+                        throw driveHttpError(resp.code, body, "Kiểm tra Google Drive")
                     }
                     parseFilesList(body)
                 }
@@ -218,7 +227,7 @@ object GoogleDriveAppDataClient {
                 httpClient.newCall(request).execute().use { resp ->
                     val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        throw DriveHttpException(resp.code, friendlyHttpMessage(resp.code, "Tải lên Drive"))
+                        throw driveHttpError(resp.code, body, "Tải lên Drive")
                     }
                     runCatching { JSONObject(body).optString("id") }
                         .getOrDefault("")
@@ -271,7 +280,7 @@ object GoogleDriveAppDataClient {
                 httpClient.newCall(req).execute().use { resp ->
                     val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        throw DriveHttpException(resp.code, friendlyHttpMessage(resp.code, "Tải xuống Drive"))
+                        throw driveHttpError(resp.code, body, "Tải xuống Drive")
                     }
                     body
                 }

@@ -1,68 +1,103 @@
-<h1 align="center">NovelBook</h1>
+# NovelBook
 
-<p align="center">
-  <a href="https://github.com/dungbeommm/NovelBook/releases/tag/v0.02-beta"><img src="https://img.shields.io/github/v/release/dungbeommm/NovelBook?include_prereleases&style=for-the-badge&label=Beta&color=7c5cff" alt="Latest beta release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/dungbeommm/NovelBook?style=for-the-badge&label=License&color=0e75b6" alt="License"></a>
-</p>
+NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn web, nhập sách EPUB và theo dõi tiến độ trong một thư viện chung. Ứng dụng dùng Kotlin, Jetpack Compose và Miuix, với bố cục cho màn hình dọc và ngang.
 
-<p align="center"><strong>Đọc truyện theo cách của bạn.</strong></p>
+**[Tải NovelBook v0.18](https://github.com/tuankietcom3130-lgtm/NovelBook/releases/tag/v0.18)** · [Các bản phát hành](https://github.com/tuankietcom3130-lgtm/NovelBook/releases) · [Báo lỗi](https://github.com/tuankietcom3130-lgtm/NovelBook/issues)
 
-<p align="center">
-Đọc truyện trực tuyến, nhập sách EPUB và nghe truyện bằng giọng đọc tổng hợp, trong một ứng dụng Android dùng Kotlin và Jetpack Compose.
-</p>
+## Xem trước
 
-<p align="center"><a href="https://github.com/dungbeommm/NovelBook/releases/tag/v0.02-beta"><strong>⬇ Tải NovelBook beta mới nhất</strong></a></p>
+<table>
+  <tr>
+    <th>Thư viện</th>
+    <th>Tìm kiếm</th>
+    <th>Trình phát</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/thu-vien.jpg" alt="Danh sách truyện đã lưu và sách EPUB" width="220"></td>
+    <td><img src="docs/previews/tim-kiem.jpg" alt="Tìm truyện theo tên, tác giả hoặc liên kết" width="220"></td>
+    <td><img src="docs/previews/trinh-phat.jpg" alt="Trình phát dọc với ảnh bìa và nút điều khiển" width="220"></td>
+  </tr>
+</table>
 
-> [!NOTE]
-> NovelBook đang ở giai đoạn beta. Bản hiện tại là **0.02 beta**.
+<details>
+<summary>Xem thêm 5 màn hình dọc</summary>
 
-## Tính năng
+<table>
+  <tr>
+    <th>Mở từ liên kết</th>
+    <th>Chi tiết truyện</th>
+    <th>Nhập EPUB</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trang-chu.jpg" alt="Trang chủ với đề xuất và hộp thoại mở truyện từ liên kết" width="220"></td>
+    <td><img src="docs/previews/chi-tiet-truyen.jpg" alt="Thông tin truyện, tiến độ nghe và mục lục" width="220"></td>
+    <td><img src="docs/previews/thu-vien-epub.jpg" alt="Hộp thoại nhập EPUB thành công với các nút nghe ngay và lưu vào thư viện" width="220"></td>
+  </tr>
+</table>
 
-| | |
-|---|---|
-| 📚 **Đọc truyện trực tuyến** | Duyệt các nguồn truyện, mở chương và lưu tiến độ đọc. |
-| 📖 **Đọc sách EPUB** | Nhập sách EPUB, xem mục lục và tiếp tục đọc chương đang dở. |
-| 🔊 **Nghe truyện** | Phát giọng đọc tổng hợp, nghe khi chuyển ứng dụng và điều khiển từ thông báo Android. |
-| 🗣️ **Giọng đọc ngoại tuyến** | Tải model giọng đọc AI ngoại tuyến (Piper, ViFast, VieNeu, Korva) để nghe trực tiếp trên thiết bị. |
-| 🎨 **Giao diện Android hiện đại** | Jetpack Compose Material 3, hỗ trợ giao diện sáng và tối. |
-| 🌐 **Nguồn web mở rộng** | Hỗ trợ cài đặt tiện ích mở rộng (extension) và cập nhật bộ lọc chặn quảng cáo. |
+<table>
+  <tr>
+    <th>Theo dõi nội dung</th>
+    <th>Cài đặt</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trinh-phat-noi-dung.jpg" alt="Trình phát dọc làm nổi bật đoạn văn đang nghe" width="220"></td>
+    <td><img src="docs/previews/cai-dat.jpg" alt="Các mục giao diện, giọng đọc, thống kê và sao lưu" width="220"></td>
+  </tr>
+</table>
 
-## Tải xuống
+</details>
 
-Tải APK Android tại [GitHub Releases](https://github.com/dungbeommm/NovelBook/releases/tag/v0.02-beta).
+### Trình phát ở chế độ ngang
 
-Bản beta hiện tại: [NovelBook-v0.02-beta.apk](https://github.com/dungbeommm/NovelBook/releases/download/v0.02-beta/NovelBook-v0.02-beta.apk)
+<table>
+  <tr>
+    <th>Trình phát ngang</th>
+    <th>Theo dõi nội dung ở chế độ ngang</th>
+  </tr>
+  <tr>
+    <td><img src="docs/previews/trinh-phat-ngang.jpg" alt="Ảnh bìa bên trái và điều khiển phát bên phải" width="350"></td>
+    <td><img src="docs/previews/trinh-phat-ngang-noi-dung.jpg" alt="Đoạn văn bên trái và điều khiển phát bên phải" width="350"></td>
+  </tr>
+</table>
 
-Thiết bị cần Android 8.0 trở lên. APK hiện được build cho ARM64.
+## NovelBook làm được gì?
 
-## Build
+- **Tìm và đọc truyện.** Tìm theo tên hoặc tác giả, duyệt theo nguồn và thể loại, hoặc dán liên kết để mở truyện. Trang chi tiết có thông tin truyện, mục lục và tìm chương theo tên hoặc số chương. Thư viện lưu truyện và tiến độ để bạn nghe tiếp.
+- **Nhập EPUB.** Chọn tệp EPUB trên máy, xem bìa và mục lục sau khi nhập, rồi nghe ngay hoặc lưu sách vào thư viện. EPUB đã nhập có thể mở ngoại tuyến. Muốn nghe khi mất mạng, hãy chọn giọng đọc có thể chạy trên thiết bị.
+- **Nghe và điều khiển phát.** Nghe khi chuyển ứng dụng, dùng mini player hoặc điều khiển từ thông báo Android. Có chế độ xem lời truyện theo câu, đổi chương, chỉnh tốc độ và độ cao giọng, đặt hẹn giờ tắt.
+- **Chọn giọng đọc.** Dùng giọng hệ thống Android, các nguồn giọng trực tuyến hoặc tải mô hình ngoại tuyến như Piper, ViFast, VieNeu và Korva. Một số nguồn trực tuyến cần Internet hoặc cấu hình API riêng. Bạn cũng có thể thêm quy tắc phát âm cho các từ hay tên riêng.
+- **Xem thống kê.** Theo dõi số chương hoặc thời gian nghe theo ngày, tuần và tháng, kèm số liệu theo từng truyện.
+- **Sao lưu và khôi phục.** Xuất dữ liệu sang JSON hoặc dùng Google Drive để sao lưu thư viện, lịch sử, tiến độ và các cài đặt được hỗ trợ. Bản sao trên Drive nằm trong thư mục dữ liệu riêng của NovelBook. Đăng nhập Google là tùy chọn.
+- **Tùy chỉnh giao diện và nguồn truyện.** Chọn Miuix thường hoặc Miuix Glass trên thiết bị tương thích, chỉnh màu và bố cục trình phát. Có thể cài tiện ích để mở thêm nguồn truyện và quản lý bộ lọc chặn quảng cáo trong trình duyệt của ứng dụng.
 
-Cần JDK 25, Android SDK 36 và Android Build Tools 36.0.0.
+## Cài đặt
+
+Tải `NovelBook-v0.18.apk` trong phần **Assets** của bản phát hành. APK được build cho **ARM64 (`arm64-v8a`)** và yêu cầu **Android 8.0 trở lên**. Nếu Android yêu cầu, cấp quyền cài ứng dụng từ nguồn bạn dùng để mở tệp APK.
+
+Bản release dùng package `com.novel.book.app`. Bản debug từ nhánh `ui/miuix` dùng `com.novel.book.app.debug` để cài thử song song với release.
+
+## Phát triển
+
+Nhánh [`ui/miuix`](https://github.com/tuankietcom3130-lgtm/NovelBook/tree/ui/miuix) chứa giao diện Miuix và các thay đổi đang phát triển. Với nhánh này, workflow hiện dùng JDK 25, Android SDK 37.2 và Build Tools 36.0.0.
 
 ```bash
-./gradlew testDebugUnitTest standaloneJavaTests lintDebug assembleDebug
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest standaloneJavaTests :app:lintDebug
 ```
 
-APK debug xuất tại `app/build/outputs/apk/debug/`. GitHub Actions kiểm tra các thay đổi trên `main` và tạo bản phát hành có ký khi push tag dạng `v*`. Ví dụ phiên bản `0.02 beta` dùng tag `v0.02-beta`.
+APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI từ artifact **NovelBook-Miuix-debug** trong [GitHub Actions](https://github.com/tuankietcom3130-lgtm/NovelBook/actions/workflows/android.yml). Workflow phát hành dùng tag dạng `v*` khớp với `versionName` và ký bằng keystore release được cấu hình trong Actions Secrets.
 
-## Cấu trúc mã nguồn
-
-Mã ứng dụng nằm trong `app/src/main/java/com/novel/book/app`. Ứng dụng dùng `com.novel.book.app` làm application ID.
-
-| Gói | Chức năng |
+| Vị trí | Nội dung |
 |---|---|
-| `presentation` | Màn hình, điều hướng, giao diện và chuyển động Compose |
-| `model` | Dữ liệu truyện, chương, tiến độ và định danh |
-| `engine/sources` | Cấu hình và trích xuất nội dung từ các nguồn web |
-| `engine/ebooks` | Nhập sách và đọc EPUB |
-| `engine/speech` | Giọng đọc trực tuyến, model giọng đọc AI ngoại tuyến và phát âm thanh |
-| `engine/catalog` | Cài đặt và cập nhật bộ phân tích và extension |
+| `app/src/main/java/com/novel/book/app/presentation` | Màn hình, điều hướng, trình phát và trạng thái giao diện |
+| `app/src/main/java/com/novel/book/app/model` | Mô hình truyện, chương, nguồn và tiến độ |
+| `app/src/main/java/com/novel/book/app/engine` | Đọc nguồn web, EPUB, giọng đọc, tiện ích và Google Drive |
+| `app/src/standard`, `app/src/miuixPreview` | Thành phần giao diện Miuix thường và Miuix Glass |
 
-## Ghi công (Credits)
+## Ghi công và quyền riêng tư
 
-- **vBook (Darkrai9x)**: Chuẩn hệ sinh thái tiện ích mở rộng (extension) và danh mục model giọng đọc AI ngoại tuyến ([vbook-settings](https://github.com/Darkrai9x/vbook-settings)).
-- Các thành phần mã nguồn mở khác: Piper, ViFast, VieNeu, Korva, QuickJS và Jetpack Compose Material 3.
-
----
-
-<p align="center">Được xây dựng để việc đọc và nghe truyện liền mạch hơn.</p>
+- [NovelBook gốc](https://github.com/dungbeommm/NovelBook) của **dungbeommm**.
+- **vBook (Darkrai9x)**, định dạng tiện ích và danh mục giọng ngoại tuyến trong [vbook-settings](https://github.com/Darkrai9x/vbook-settings).
+- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix), Jetpack Compose, QuickJS và các dự án giọng đọc được tích hợp.
+- [Chính sách quyền riêng tư và điều khoản](https://github.com/tuankietcom3130-lgtm/NovelBook/tree/novelbook-pages/docs).

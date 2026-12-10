@@ -99,6 +99,8 @@ data class PlaybackProgressState(
     val progress: Float = 0f,
 )
 
+internal const val SETTINGS_HOME_ROUTE = "settings_home"
+
 @Immutable
 data class UiState(
     val currentTab: Tab = Tab.HOME,
@@ -194,15 +196,17 @@ data class UiState(
     val paste: PasteState = PasteState(),
     val epubImport: EpubImportState = EpubImportState(),
     val pitch: Float = 1.0f,
-    val uiStyle: com.novel.book.app.model.UiStyle = com.novel.book.app.model.UiStyle.MD3,
-    val taskbarStyle: com.novel.book.app.model.TaskbarStyle = com.novel.book.app.model.TaskbarStyle.FLOATING_PILL,
+    val uiStyle: com.novel.book.app.model.UiStyle = com.novel.book.app.model.UiStyle.MIUIX,
+    val taskbarStyle: com.novel.book.app.model.TaskbarStyle = com.novel.book.app.model.TaskbarStyle.FIXED,
     val amoledDark: Boolean = false,
     val coverRadius: com.novel.book.app.model.CoverRadiusStyle = com.novel.book.app.model.CoverRadiusStyle.SOFT,
     val showCoverProgress: Boolean = true,
     val smoothAnimations: Boolean = true,
+    val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
+    val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: com.novel.book.app.model.PlayerLayoutStyle = com.novel.book.app.model.PlayerLayoutStyle.FULL,
-    val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.WAVE,
+    val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
     val readerFontFamily: com.novel.book.app.model.ReaderFontFamily = com.novel.book.app.model.ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
     val googleProfile: com.novel.book.app.model.GoogleProfile = com.novel.book.app.model.GoogleProfile(),
@@ -212,6 +216,7 @@ data class UiState(
     val driveBackups: List<com.novel.book.app.model.DriveBackupEntry> = emptyList(),
     val backupRetentionCount: Int = 5,
     val lastBackupAt: Long = 0L,
+    val lastDriveSyncAt: Long = 0L,
     val browserSearchEngine: String = "google",
     val browserTextZoom: Int = 100,
     val browserRestoreTabs: Boolean = true,
@@ -227,6 +232,20 @@ data class UiState(
     val novelbook: NovelBookUiState = NovelBookUiState(),
     val storyDetail: StoryDetailUiState = StoryDetailUiState(),
     val pendingSettingsRoute: String? = null,
+    val standaloneSettingsRoute: String? = null,
+    val comicImages: List<String> = emptyList(),
+    val comicPageIndex: Int = 0,
+    val comicReadingMode: com.novel.book.app.model.ComicReadingMode = com.novel.book.app.model.ComicReadingMode.WEBTOON,
+    val comicScaleMode: com.novel.book.app.model.ComicImageScaleMode = com.novel.book.app.model.ComicImageScaleMode.FIT_WIDTH,
+    val comicDimNightImages: Boolean = true,
+    val comicKeepScreenOn: Boolean = true,
+    val comicShowProgress: Boolean = true,
+    val comicDoubleTapZoom: Boolean = true,
+    val comicAutoScrollSpeed: Float = 1.0f,
+    val comicBrightness: Float = -1f,
+    val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
+    val comicImageSpacingDp: Int = 0,
+    val naturalSentencePause: Boolean = false,
 )
 
 @Composable

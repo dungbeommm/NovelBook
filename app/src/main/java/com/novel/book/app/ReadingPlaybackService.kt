@@ -27,7 +27,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.novel.book.app.model.PlaybackMetadata
-import com.novel.book.app.presentation.components.CoverDefaults
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
@@ -343,12 +342,12 @@ class ReadingPlaybackService : Service() {
                                         "AppleWebKit/537.36 (KHTML, like Gecko) " +
                                         "Chrome/122.0.0.0 Mobile Safari/537.36",
                                 )
-                            if (runCatching {
-                                    java.net.URI(url).host.orEmpty()
-                                        .endsWith("truyennet.org", ignoreCase = true)
-                                }.getOrDefault(false)
-                            ) {
-                                reqBuilder.header("Referer", "https://truyennet.org/")
+                            reqBuilder.header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                            runCatching {
+                                val uri = java.net.URI(url)
+                                val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: "https"
+                                val host = uri.host?.takeIf { it.isNotBlank() }
+                                if (host != null) reqBuilder.header("Referer", "$scheme://$host/")
                             }
                             com.novel.book.app.engine.HttpClient.sharedClient.newCall(reqBuilder.build()).execute().use { resp ->
                                 if (!resp.isSuccessful || destroyed || Thread.currentThread().isInterrupted) return@use null
@@ -379,7 +378,7 @@ class ReadingPlaybackService : Service() {
                         }.getOrNull()
                     }
                     else -> null
-                } ?: runCatching { BitmapFactory.decodeResource(resources, CoverDefaults.forKey(sid)) }.getOrNull()
+                }
                 if (bmp == null || destroyed || Thread.currentThread().isInterrupted) return@submit
                 val w = bmp.width
                 val h = bmp.height

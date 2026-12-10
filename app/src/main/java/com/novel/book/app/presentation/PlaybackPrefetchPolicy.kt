@@ -16,15 +16,17 @@ internal object PlaybackPrefetchPolicy {
      */
     const val PREFETCH_STAGGER_MS = 150L
 
-    fun isSerializedProvider(voiceId: String): Boolean =
-        voiceId.startsWith("capcut:", ignoreCase = true)
+    fun isSerializedProvider(voiceId: String): Boolean {
+        val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
+        return policy != null && !policy.preloadParallel
+    }
 
-    /**
-     * Độ sâu cửa sổ prefetch lúc vào chương. CapCut khớp đúng số lane song song
-     * của provider (3); các provider khác giữ nguyên hành vi cũ (4).
-     */
-    fun parallelPrefetchCount(voiceId: String): Int =
-        if (isSerializedProvider(voiceId)) 3 else 4
+    fun isParallelPrefetch(voiceId: String): Boolean = !isSerializedProvider(voiceId)
+
+    fun parallelPrefetchCount(voiceId: String): Int {
+        val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
+        return policy?.preloadSize?.takeIf { it > 0 }?.coerceIn(1, 10) ?: 4
+    }
 
     /** Warm câu đầu chương kế vẫn chỉ áp dụng cho CapCut (provider cloud chậm nhất). */
     fun shouldWarmSerializedNext(

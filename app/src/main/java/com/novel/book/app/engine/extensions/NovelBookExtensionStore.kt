@@ -56,6 +56,9 @@ object NovelBookExtensionStore {
 
     fun enabledExtensions(): List<NovelBookExtension> = _state.value.installed.filter { it.enabled }
 
+    fun ttsExtensions(): List<NovelBookExtension> =
+        enabledExtensions().filter { NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+
     fun searchableExtensions(): List<NovelBookExtension> =
         enabledExtensions().filter { !it.scripts.search.isNullOrBlank() }
 
@@ -345,7 +348,7 @@ object NovelBookExtensionStore {
         val manifestFile = File(root, "plugin.json")
         if (!manifestFile.isFile) return ext
         val manifest = runCatching {
-            json.parseToJsonElement(manifestFile.readText(Charsets.UTF_8).removePrefix("﻿")).jsonObject
+            json.parseToJsonElement(manifestFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")).jsonObject
         }.getOrNull() ?: return ext
         val scriptObj = manifest.optObj("script")
         fun validScript(raw: String?): String? {

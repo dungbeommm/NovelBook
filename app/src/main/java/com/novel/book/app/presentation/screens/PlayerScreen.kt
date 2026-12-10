@@ -1,46 +1,43 @@
 package com.novel.book.app.presentation.screens
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.draw.drawWithCache
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.PI
-import com.novel.book.app.presentation.openSettingsRoute
-import com.novel.book.app.presentation.components.noGrayCombinedClick
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.ContentCopy
-import android.widget.Toast
-import android.content.Context
-import android.content.ClipboardManager
 import android.content.ClipData
-
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,108 +46,102 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Subject
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.os.Build
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
-import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
+import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.M3ExpressiveSlider
-import com.novel.book.app.presentation.components.Radii
-import com.novel.book.app.presentation.components.WaveSeekBar
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
+import com.novel.book.app.presentation.components.TransportButton
 import com.novel.book.app.presentation.components.noGrayClick
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import com.novel.book.app.presentation.motion.pressScale
+import com.novel.book.app.presentation.components.noGrayCombinedClick
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.motion.renderScale
+import com.novel.book.app.presentation.openSettingsRoute
+import com.novel.book.app.presentation.openStoryDetail
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import com.novel.book.app.presentation.theme.hex
-import com.novel.book.app.presentation.theme.nbAppBackground
 import com.novel.book.app.presentation.theme.nbControlShape
-import com.novel.book.app.presentation.theme.nbPillButtonSurface
-import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.isActive
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 private fun fmtMs(ms: Long): String {
-    val sec = (ms / 1000).toInt().coerceAtLeast(0)
-    return "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    val seconds = ms.coerceAtLeast(0) / 1000
+    val hours = seconds / 3600
+    val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
+    val remainder = (seconds % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:$minutes:$remainder" else "$minutes:$remainder"
 }
 
 private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
@@ -159,604 +150,439 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
     ReaderFontFamily.SANS -> FontFamily.SansSerif
 }
 
-/**
- * Full-screen audio player supporting [PlayerLayoutStyle] (`FULL`, `KARAOKE`, `NIGHT`)
- * and [PlayerSeekStyle] (`WAVE`, `LINEAR`, `VINYL`), preserving cover palette backdrop,
- * pull-down collapse via [PlayerMorphHost], tap-cover play/pause, swipe-cover chapter skip,
- * and karaoke reading controls.
- */
 @Composable
-fun PlayerScreen(vm: PlayerViewModel, ui: UiState) {
+internal fun rememberPlayerBackdrop(story: Story): Brush {
+    val colors = MiuixTheme.colorScheme
+    val dark = LocalUiStyleConfig.current.isDark
+    val seed = rememberCoverSeedColor(story.coverUrl, colors.primary)
+    return remember(colors.surface, colors.primaryContainer, seed, dark) {
+        Brush.verticalGradient(
+            listOf(
+                lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
+                lerp(colors.surface, colors.primaryContainer, if (dark) 0.20f else 0.16f),
+                colors.surface,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun PlayerScreen(
+    vm: PlayerViewModel,
+    ui: UiState,
+    dockArtwork: Modifier,
+    dockLabels: Modifier,
+    dockPlatter: Modifier,
+    animateVinyl: Boolean,
+) {
     val story = ui.activeStory ?: return
-    val styleConfig = LocalUiStyleConfig.current
-    val baseScheme = MaterialTheme.colorScheme
-    val isClassicMinimal = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
-    val isNightLayout = false
-    val activeScheme = baseScheme
+    val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+    val wide = useReaderWideLayout()
 
-    MaterialTheme(colorScheme = activeScheme) {
-        val cs = MaterialTheme.colorScheme
-        val tintTarget = rememberCoverSeedColor(
-            imageUrl = story.coverUrl.ifBlank { null },
-            fallback = hex(story.color),
-        )
-        val tint by animateColorAsState(
-            targetValue = tintTarget,
-            animationSpec = Motion.effectsColorSlow(styleConfig.smoothAnimations),
-            label = "playerAmbientTint",
-        )
-        val rootBackdropModifier = Modifier.fillMaxSize().nbAppBackground()
-
-        Box(rootBackdropModifier) {
-            if (ui.playerBlur > 0 && story.coverUrl.isNotBlank()) {
-                val backgroundAlpha = (0.08f + ui.playerBlur * 0.0032f).coerceIn(0.08f, 0.30f)
-                val blurDp = (ui.playerBlur * 0.45f).coerceIn(8f, 28f).dp
-                CoverArt(
-                    colorHex = story.color,
-                    imageUrl = story.coverUrl,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(blurDp) else Modifier)
-                        .graphicsLayer {
-                            alpha = backgroundAlpha
-                            scaleX = 1.14f
-                            scaleY = 1.14f
-                        },
-                    corner = 0.dp,
-                    label = null,
-                    sizeHintPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 128 else 72,
-                    fallbackKey = story.id,
-                    shape = RoundedCornerShape(0.dp),
-                )
-            }
-            PlayerMeshBackdrop(
-                primaryTint = tint,
-                secondaryTint = cs.primary,
-                tertiaryTint = cs.tertiary,
-                surfaceColor = cs.surface,
-                animate = ui.isPlaying && styleConfig.smoothAnimations,
-                isDark = styleConfig.isDark,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isNightLayout) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color(0x550B0704)),
-                )
-            }
-
-            AnimatedContent(
-                targetState = Pair(ui.isKaraoke, ui.playerLayoutStyle),
-                transitionSpec = { Motion.tabFadeThroughTransform(styleConfig.smoothAnimations, styleConfig.style) },
-                label = "playerModeTransition",
-            ) { (karaoke, layoutStyle) ->
-                if (karaoke) {
-                    KaraokeView(vm, ui, story = story, isNight = isNightLayout)
-                } else {
-                    when (layoutStyle) {
-                        PlayerLayoutStyle.KARAOKE -> KaraokeLayoutPlayerView(vm, ui, story = story)
-                        PlayerLayoutStyle.FULL -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = false)
-                        PlayerLayoutStyle.NIGHT -> CoverLayoutPlayerView(vm, ui, story = story, isNight = false, isClassicMinimal = true)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Dynamic 3-orb ambient mesh gradient driven purely in draw-phase (0 recompositions/frame).
- * Gently breathes while playing and rests softly when paused or reduced-motion is active.
- */
-@Composable
-private fun PlayerMeshBackdrop(
-    primaryTint: Color,
-    secondaryTint: Color,
-    tertiaryTint: Color,
-    surfaceColor: Color,
-    animate: Boolean,
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(animate) {
-        if (!animate) {
-            phase.stop()
-            return@LaunchedEffect
-        }
-        val twoPi = (2.0 * PI).toFloat()
-        while (isActive) {
-            val current = phase.value % twoPi
-            phase.snapTo(current)
-            val remaining = ((twoPi - current) / twoPi).coerceIn(0.01f, 1f)
-            val durationMs = (18_000f * remaining).roundToInt().coerceAtLeast(32)
-            phase.animateTo(
-                targetValue = twoPi,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            phase.snapTo(0f)
-        }
-    }
-
-    val topAlpha = if (isDark) 0.34f else 0.26f
-    val midAlpha = if (isDark) 0.22f else 0.18f
-    val lowAlpha = if (isDark) 0.16f else 0.12f
-
-    Box(
-        modifier.drawWithCache {
-            val w = size.width
-            val h = size.height
-            val maxDim = maxOf(w, h).coerceAtLeast(1f)
-            val r1 = maxDim * 0.62f
-            val r2 = maxDim * 0.56f
-            val r3 = maxDim * 0.52f
-            val orb1Brush = Brush.radialGradient(
-                colors = listOf(primaryTint.copy(alpha = topAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r1,
-            )
-            val orb2Brush = Brush.radialGradient(
-                colors = listOf(secondaryTint.copy(alpha = midAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r2,
-            )
-            val orb3Brush = Brush.radialGradient(
-                colors = listOf(tertiaryTint.copy(alpha = lowAlpha), Color.Transparent),
-                center = Offset.Zero,
-                radius = r3,
-            )
-            val veilBrush = Brush.verticalGradient(
-                0.0f to Color.Transparent,
-                0.55f to surfaceColor.copy(alpha = 0.28f),
-                1.0f to surfaceColor.copy(alpha = 0.72f),
-            )
-            onDrawBehind {
-                if (w <= 0f || h <= 0f) return@onDrawBehind
-                val t = phase.value
-                translate(
-                    left = w * (0.22f + 0.12f * cos(t)),
-                    top = h * (0.16f + 0.06f * sin(t)),
-                ) {
-                    drawCircle(brush = orb1Brush, radius = r1, center = Offset.Zero)
-                }
-                translate(
-                    left = w * (0.78f + 0.10f * sin(t * 0.9f)),
-                    top = h * (0.34f + 0.08f * cos(t * 0.8f)),
-                ) {
-                    drawCircle(brush = orb2Brush, radius = r2, center = Offset.Zero)
-                }
-                translate(
-                    left = w * (0.50f + 0.14f * cos(t + 1.8f)),
-                    top = h * (0.72f + 0.07f * sin(t + 1.2f)),
-                ) {
-                    drawCircle(brush = orb3Brush, radius = r3, center = Offset.Zero)
-                }
-                drawRect(veilBrush)
-            }
-        },
-    )
-}
-
-@Composable
-private fun CoverLayoutPlayerView(
-    vm: PlayerViewModel,
-    ui: UiState,
-    story: Story,
-    isNight: Boolean,
-    isClassicMinimal: Boolean = false,
-) {
-    val st = story
-    val cs = MaterialTheme.colorScheme
-    val chapterName = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }
-    val supporting = if (st.author.isNotBlank()) st.author else st.title
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val isTightViewport = maxHeight < 580.dp
-        val scrollState = rememberScrollState()
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .pullDownPlayer(vm, ui.isPlayerOpen && ui.sheet == null)
+            .statusBarsPadding().displayCutoutPadding().navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val compactControls = maxHeight < 620.dp
         Column(
-            Modifier
-                .fillMaxSize()
-                .then(if (isTightViewport) Modifier.verticalScroll(scrollState) else Modifier)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp),
+            Modifier.widthIn(max = if (wide) 960.dp else 580.dp)
+                .fillMaxSize().padding(horizontal = if (wide) 16.dp else 24.dp),
         ) {
-        PlayerHeaderBar(
-            title = if (isNight) "Chế độ ban đêm" else "Đang phát",
-            subtitle = st.title,
-            onCollapse = vm::closePlayer,
-            trailingStatus = if (isClassicMinimal) null else formatProviderStatus(ui),
-            onOpenDetail = { vm.openStoryDetail(st) },
-        )
-
-        PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-
-        if (isTightViewport) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 120.dp)
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val artSize = minOf(this@BoxWithConstraints.maxWidth * 0.52f, 200.dp).coerceAtLeast(120.dp)
-                InteractiveArtworkStage(
-                    vm = vm,
-                    story = st,
-                    ui = ui,
-                    isNight = isNight,
-                    artSize = artSize,
-                )
-            }
-        } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 120.dp)
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val artSize = if (isClassicMinimal) {
-                    minOf(maxWidth * 0.84f, maxHeight * 0.90f, 320.dp)
-                } else {
-                    minOf(maxWidth * 0.88f, maxHeight * 0.94f, 340.dp)
-                }
-                InteractiveArtworkStage(
-                    vm = vm,
-                    story = st,
-                    ui = ui,
-                    isNight = isNight,
-                    artSize = artSize,
-                )
-            }
-        }
-
-        TitleAndQuickVoicesRow(
-            chapterName = chapterName,
-            supporting = supporting,
-            prefetchStatus = if (isClassicMinimal) "" else ui.prefetchStatus,
-            onOpenVoice = { vm.openSheet("voice") },
-            onOpenAudio = { vm.openSheet("audio") },
-        )
-
-        if (isNight && (ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF)) {
-            NightSleepActiveBanner(
-                ui = ui,
-                onClick = { vm.openSheet("sleep") },
-            )
-        }
-
-        PlayerProgressSection(
-            vm = vm,
-            seekStyle = ui.playerSeekStyle,
-            animateWave = ui.isPlaying,
-        )
-
-        PlayerTransportRow(
-            vm = vm,
-            ui = ui,
-            oversized = isNight,
-            modifier = Modifier.padding(top = if (isNight) 10.dp else 6.dp),
-        )
-
-        Spacer(Modifier.height(if (isNight) 16.dp else 14.dp))
-
-        if (isClassicMinimal) {
-            ThreePillBottomBar(vm = vm, ui = ui)
-        } else {
-            PlayerQuickPillsRow(vm = vm, ui = ui, oversized = isNight)
-        }
-        }
-    }
-}
-
-@Composable
-private fun KaraokeLayoutPlayerView(vm: PlayerViewModel, ui: UiState, story: Story) {
-    val st = story
-    val cs = MaterialTheme.colorScheme
-    val chapterName = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" }
-    val coverCorner = rememberCoverCornerDp().coerceAtMost(14.dp)
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 18.dp)
-            .padding(bottom = 16.dp),
-    ) {
-        // Compact header strip with mini cover & title + Voice / Audio quick buttons
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayerIconPillButton(
-                icon = Icons.Filled.KeyboardArrowDown,
-                contentDescription = "Đóng",
-                size = 42.dp,
-                shape = CircleShape,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                onClick = vm::closePlayer,
-            )
-            Spacer(Modifier.width(10.dp))
-
-            if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
-                MiniVinylArtwork(
-                    vm = vm,
-                    story = st,
-                    isPlaying = ui.isPlaying,
-                    size = 46.dp,
-                    modifier = Modifier.noGrayClick { vm.togglePlay() },
-                )
-            } else {
-                CoverArt(
-                    colorHex = st.color,
-                    imageUrl = st.coverUrl,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .noGrayClick { vm.togglePlay() },
-                    corner = coverCorner,
-                    sizeHintPx = 160,
-                    fallbackKey = st.id,
-                    shape = RoundedCornerShape(coverCorner),
-                )
-            }
-
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = chapterName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val metaLine = buildString {
-                    append(st.title)
-                    formatProviderStatus(ui)?.let { status ->
-                        append(" · ")
-                        append(status)
-                    }
-                }
-                Text(
-                    text = metaLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            PlayerIconPillButton(
-                icon = Icons.Outlined.Mic,
-                contentDescription = "Chọn giọng đọc",
-                size = 38.dp,
-                shape = nbControlShape(12.dp),
-                onClick = { vm.openSheet("voice") },
-            )
-            Spacer(Modifier.width(6.dp))
-            PlayerIconPillButton(
-                icon = Icons.Outlined.MoreVert,
-                contentDescription = "Thêm",
-                size = 38.dp,
-                shape = nbControlShape(12.dp),
-                onClick = { vm.openSheet("audio") },
-            )
-        }
-
-        PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
-
-        // Expanded interactive Karaoke lyric view taking primary vertical space automatically
-        KaraokeLyricsList(
-            vm = vm,
-            ui = ui,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(top = 24.dp, bottom = 36.dp),
-            onActiveLineClick = { vm.togglePlay() },
-        )
-
-        PlayerProgressSection(
-            vm = vm,
-            seekStyle = ui.playerSeekStyle,
-            animateWave = ui.isPlaying,
-        )
-
-        PlayerTransportRow(
-            vm = vm,
-            ui = ui,
-            oversized = false,
-            compact = true,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        PlayerQuickPillsRow(vm = vm, ui = ui, oversized = false)
-    }
-}
-
-@Composable
-private fun KaraokeView(
-    vm: PlayerViewModel,
-    ui: UiState,
-    story: Story,
-    isNight: Boolean,
-) {
-    val st = story
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-    var chromeVisible by remember { mutableStateOf(true) }
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (chromeVisible) 1f else 0f,
-        animationSpec = Motion.effectsFloat(styleConfig.smoothAnimations),
-        label = "karaokeChrome",
-    )
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 18.dp)
-            .padding(bottom = 16.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 4.dp)
-                .graphicsLayer { alpha = chromeAlpha },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayerIconPillButton(
-                icon = Icons.Filled.KeyboardArrowDown,
-                contentDescription = "Đóng lời truyện",
-                size = 44.dp,
-                shape = CircleShape,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                onClick = { if (chromeVisible) vm.toggleKaraoke() else chromeVisible = true },
-            )
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    st.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            PlayerIconPillButton(
-                icon = Icons.Outlined.Tune,
-                contentDescription = "Tuỳ chỉnh chữ & phát",
-                size = 40.dp,
-                shape = nbControlShape(13.dp),
-                onClick = { if (chromeVisible) vm.openSheet("audio") else chromeVisible = true },
-            )
-        }
-
-        KaraokeLyricsList(
-            vm = vm,
-            ui = ui,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(top = 120.dp, bottom = 168.dp),
-            onActiveLineClick = { chromeVisible = !chromeVisible },
-        )
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { alpha = chromeAlpha },
-            shape = nbControlShape(28.dp),
-            color = if (isNight) cs.surfaceContainer else cs.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
-                    MiniVinylArtwork(vm = vm, story = st, isPlaying = ui.isPlaying, size = 58.dp)
-                } else {
-                    Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-                        KaraokeProgressRing(vm, cs.surfaceVariant, cs.primary)
-                        CoverArt(
-                            st.color,
-                            st.coverUrl,
-                            Modifier.size(50.dp),
-                            Radii.xs,
-                            sizeHintPx = 160,
-                            fallbackKey = st.id,
-                            shape = CircleShape,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        st.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                PlayerIconPillButton(
-                    icon = Icons.Filled.FastRewind,
-                    contentDescription = "Chương trước",
-                    size = 42.dp,
-                    shape = CircleShape,
-                    containerColor = Color.Transparent,
-                    contentColor = cs.onSurface,
-                    enabled = ui.playback.hasPrevious,
-                    onClick = { if (chromeVisible) vm.prevChapter() else chromeVisible = true },
-                )
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(cs.primary)
-                        .noGrayClick { if (chromeVisible) vm.togglePlay() else chromeVisible = true },
-                    contentAlignment = Alignment.Center,
+            if (wide) {
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    if (ui.isBuffering) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = cs.onPrimary)
-                    } else {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        PlayerPlaybackStatus(ui)
                         AnimatedContent(
-                            targetState = ui.isPlaying,
-                            transitionSpec = { Motion.playPauseIconTransition(styleConfig.smoothAnimations) },
-                            label = "karaokePlayPause",
-                        ) { playing ->
-                            Icon(
-                                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (playing) "Tạm dừng" else "Phát",
-                                tint = cs.onPrimary,
-                                modifier = Modifier.size(28.dp),
-                            )
+                            targetState = lyrics,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            transitionSpec = {
+                                if (ui.smoothAnimations) fadeIn(tween(180)) togetherWith fadeOut(tween(130))
+                                else EnterTransition.None togetherWith ExitTransition.None
+                            },
+                            label = "landscapePlayerArtwork",
+                        ) { showLyrics ->
+                            if (showLyrics) {
+                                KaraokeLyricsList(
+                                    vm, ui, Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                                    onActiveLineClick = vm::togglePlay,
+                                )
+                            } else {
+                                PlayerModeContent(
+                                    vm, ui, story, false, Modifier.fillMaxSize(),
+                                    dockArtwork, dockLabels, dockPlatter, animateVinyl, showTitle = false,
+                                )
+                            }
+                        }
+                    }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                        val controlHeight = maxHeight
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(min = controlHeight)
+                                .padding(top = 8.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PlayerTitle(vm, ui, story, Modifier.weight(1f).then(dockLabels))
+                                    PlayerVoiceButton(vm)
+                                    PlayerLyricsToggle(vm, lyrics)
+                                }
+                                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
+                            }
+                            ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls, inLandscape = true)
                         }
                     }
                 }
-                Spacer(Modifier.width(4.dp))
-                PlayerIconPillButton(
-                    icon = Icons.Filled.FastForward,
-                    contentDescription = "Chương sau",
-                    size = 42.dp,
-                    shape = CircleShape,
-                    containerColor = Color.Transparent,
-                    contentColor = cs.onSurface,
-                    enabled = ui.playback.hasNext,
-                    onClick = { if (chromeVisible) vm.nextChapter() else chromeVisible = true },
+            } else {
+                PlayerPlaybackStatus(ui)
+                PlaybackStatusNotices(ui = ui, onRetry = vm::togglePlay)
+                PlayerModeTransition(
+                    vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
+                    dockArtwork, dockLabels, dockPlatter, animateVinyl,
+                )
+                ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPlaybackStatus(ui: UiState) {
+    val status = when {
+        ui.isBuffering -> "Đang tải"
+        ui.isPlaying -> "Đang phát"
+        else -> "Đang tạm dừng"
+    }
+    AnimatedContent(
+        targetState = status,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            if (ui.smoothAnimations) {
+                (scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(180)) +
+                    fadeIn(tween(180))) togetherWith
+                    (scaleOut(targetScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(140)) +
+                        fadeOut(tween(140)))
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
+            }
+        },
+        label = "playbackStatus",
+    ) { label ->
+        Text(
+            label,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            style = MiuixTheme.textStyles.title4,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modifier {
+    val reveal = LocalPlayerReveal.current
+    val threshold = with(LocalDensity.current) { 42.dp.toPx() }
+    val flickDistance = with(LocalDensity.current) { 12.dp.toPx() }
+    val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
+    var distance by remember { mutableFloatStateOf(0f) }
+
+    fun move(delta: Float): Float {
+        val previous = distance
+        distance = (previous + delta).coerceAtLeast(0f)
+        if (distance > 0f && reveal != null) {
+            reveal.fromDock = reveal.dockBounds != null
+            reveal.draggingClosed = true
+            reveal.dragDistance = distance
+            reveal.released = false
+            reveal.dragging = true
+        } else if (reveal?.draggingClosed == true && reveal.dragging) {
+            reveal.dragDistance = 0f
+        }
+        return distance - previous
+    }
+
+    fun finish(velocity: Float) {
+        if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) vm.closePlayer()
+        if (reveal?.draggingClosed == true && reveal.dragging) {
+            reveal.released = true
+            reveal.dragging = false
+        }
+        distance = 0f
+    }
+
+    val scrollConnection = remember(vm, reveal, enabled, threshold, flickDistance, flickSpeed) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (enabled && source == NestedScrollSource.UserInput && distance > 0f) {
+                    Offset(0f, move(available.y))
+                } else Offset.Zero
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (enabled && source == NestedScrollSource.UserInput && available.y > 0f) {
+                    Offset(0f, move(available.y))
+                } else Offset.Zero
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (reveal?.draggingClosed != true || !reveal.dragging) return Velocity.Zero
+                finish(available.y)
+                return Velocity(0f, available.y)
+            }
+        }
+    }
+
+    return nestedScroll(scrollConnection).draggable(
+        state = rememberDraggableState { move(it) },
+        orientation = Orientation.Vertical,
+        enabled = enabled,
+        onDragStopped = { finish(it) },
+    )
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun PlayerModeTransition(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    lyrics: Boolean,
+    modifier: Modifier,
+    dockArtwork: Modifier,
+    dockLabels: Modifier,
+    dockPlatter: Modifier,
+    animateVinyl: Boolean,
+) {
+    if (!ui.smoothAnimations) {
+        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl)
+        return
+    }
+
+    SharedTransitionLayout(modifier) {
+        val sharedScope = this
+        AnimatedContent(
+            targetState = lyrics,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(tween(230, delayMillis = 40)) togetherWith fadeOut(tween(150)) },
+            label = "playerCoverAndLyrics",
+        ) { showLyrics ->
+            val visibility = this
+            with(sharedScope) {
+                val artwork = Modifier.sharedBounds(
+                    rememberSharedContentState("player-cover-${story.id}"),
+                    animatedVisibilityScope = visibility,
+                    zIndexInOverlay = 1f,
+                )
+                val title = Modifier.sharedBounds(
+                    rememberSharedContentState("player-title-${story.id}"),
+                    animatedVisibilityScope = visibility,
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                )
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerModeContent(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    lyrics: Boolean,
+    modifier: Modifier,
+    sharedArtwork: Modifier,
+    sharedTitle: Modifier,
+    platterModifier: Modifier,
+    animateVinyl: Boolean,
+    showTitle: Boolean = true,
+) {
+    Column(modifier) {
+        if (lyrics) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CoverArt(
+                    story,
+                    modifier = Modifier.size(56.dp).then(sharedArtwork).clip(nbControlShape(12.dp))
+                        .clickable { vm.openStoryDetail(story) },
+                    corner = 12.dp,
+                    sizeHintPx = 640,
+                )
+                PlayerTitle(vm, ui, story, Modifier.weight(1f).then(sharedTitle))
+            }
+            KaraokeLyricsList(
+                vm = vm,
+                ui = ui,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                onActiveLineClick = vm::togglePlay,
+            )
+        } else {
+            val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val compact = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
+            BoxWithConstraints(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val artWidth = minOf(
+                    maxWidth * if (compact) 0.72f else 0.92f,
+                    maxHeight * if (vinyl) 1f else 0.74f,
+                    if (vinyl) 390.dp else 320.dp,
+                )
+                if (artWidth > 0.dp) {
+                    if (vinyl) {
+                        VinylDiscArtwork(
+                            story = story,
+                            isRotating = animateVinyl && ui.isPlaying && ui.smoothAnimations,
+                            sharedArtwork = sharedArtwork,
+                            platterModifier = platterModifier,
+                            modifier = Modifier.size(artWidth).clickable(onClick = vm::togglePlay),
+                        )
+                    } else {
+                        val shape = nbControlShape(24.dp)
+                        CoverArt(
+                            story,
+                            modifier = Modifier.size(artWidth, artWidth / 0.74f).then(sharedArtwork)
+                                .shadow(12.dp, shape).clip(shape).clickable(onClick = vm::togglePlay),
+                            corner = 24.dp,
+                            sizeHintPx = 640,
+                        )
+                    }
+                }
+            }
+            if (showTitle) {
+                PlayerTitle(
+                    vm, ui, story,
+                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).then(sharedTitle),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier) {
+    Column(
+        modifier.clickable { vm.openStoryDetail(story) },
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            story.title,
+            style = MiuixTheme.textStyles.title3,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ImmersivePlayerControls(
+    vm: PlayerViewModel,
+    ui: UiState,
+    lyrics: Boolean,
+    compact: Boolean,
+    inLandscape: Boolean = false,
+) {
+    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
+
+    if (!inLandscape) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerLyricsToggle(vm, lyrics)
+            PlayerVoiceButton(vm)
+        }
+    }
+
+    PlayerProgressSection(vm, ui)
+
+    PlayerTransportRow(
+        vm = vm,
+        ui = ui,
+        compact = compact,
+        inLandscape = inLandscape,
+        modifier = Modifier.padding(top = if (inLandscape) 0.dp else if (compact) 4.dp else 12.dp),
+    )
+
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (inLandscape) 0.dp else if (compact) 4.dp else 14.dp, bottom = 6.dp),
+        horizontalArrangement = if (inLandscape) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerLoopButton(ui.loop, vm::toggleLoop)
+        PlayerAction(ReaderIcons.SpeedConversion, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
+            vm.openSheet("speed")
+        }
+        PlayerAction(ReaderIcons.Sleep, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
+        PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
+        PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
+    }
+}
+
+@Composable
+private fun PlayerVoiceButton(vm: PlayerViewModel) {
+    MiuixIconButton(onClick = { vm.openSheet("voice") }) {
+        MiuixIcon(
+            ReaderIcons.Microphone,
+            "Chọn giọng đọc",
+            tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+        )
+    }
+}
+
+@Composable
+private fun PlayerLyricsToggle(vm: PlayerViewModel, lyrics: Boolean) {
+    val colors = MiuixTheme.colorScheme
+    MiuixIconButton(onClick = vm::toggleKaraoke) {
+        MiuixIcon(
+            if (lyrics) ReaderIcons.Book else ReaderIcons.Notes,
+            if (lyrics) "Hiện bìa truyện" else "Hiện lời truyện",
+            tint = if (lyrics) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+        )
+    }
+}
+
+@Composable
+private fun PlayerAction(
+    icon: ImageVector,
+    description: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    MiuixIconButton(onClick = onClick) {
+        MiuixIcon(
+            icon,
+            description,
+            tint = if (active) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+            modifier = Modifier.size(23.dp),
+        )
     }
 }
 
@@ -768,7 +594,7 @@ private fun KaraokeLyricsList(
     contentPadding: PaddingValues,
     onActiveLineClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
     val fontFamily = remember(ui.readerFontFamily) { ui.readerFontFamily.toComposeFontFamily() }
     val lines = ui.sentences.ifEmpty {
@@ -777,7 +603,11 @@ private fun KaraokeLyricsList(
             else -> listOf(ui.chapterLoadError ?: "Không có nội dung chương")
         }
     }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (ui.karaokeAutoScroll) {
+            (ui.activeSentenceIndex - 1).coerceIn(0, lines.lastIndex)
+        } else 0,
+    )
 
     LaunchedEffect(ui.activeSentenceIndex, ui.isPlaying, ui.karaokeAutoScroll) {
         if (!ui.karaokeAutoScroll || !ui.isPlaying) return@LaunchedEffect
@@ -785,7 +615,7 @@ private fun KaraokeLyricsList(
         if (target !in lines.indices) return@LaunchedEffect
         if (listState.isScrollInProgress) return@LaunchedEffect
         val viewport = listState.layoutInfo.viewportSize.height
-        val anchor = if (viewport > 0) -(viewport * 0.34f).toInt() else -180
+        val anchor = if (viewport > 0) -(viewport * 0.23f).toInt() else 0
         UiPerformancePolicy.karaokePreJumpIndex(
             target = target,
             firstVisible = listState.firstVisibleItemIndex,
@@ -803,117 +633,81 @@ private fun KaraokeLyricsList(
         state = listState,
         modifier = modifier,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, _ -> "archive_lyric" }) { i, line ->
             val distance = abs(i - ui.activeSentenceIndex)
             val active = distance == 0
             val smooth = styleConfig.smoothAnimations
-            // Depth-focus dimming (Apple Music / Mornye style): fades smoothly with distance.
             val targetAlpha = when (distance) {
                 0 -> 1f
-                1 -> 0.56f
-                2 -> 0.34f
-                else -> 0.20f
-            }
-            val targetScale = when (distance) {
-                0 -> 1.015f
-                1 -> 0.975f
-                else -> 0.955f
+                1 -> 0.75f
+                2 -> 0.64f
+                else -> 0.56f
             }
             val lineColor by animateColorAsState(
                 targetValue = cs.onSurface.copy(alpha = targetAlpha),
                 animationSpec = Motion.effectsColor(smooth),
                 label = "karaokeLineColor",
             )
-            val rowBg by animateColorAsState(
-                targetValue = if (active) cs.primaryContainer.copy(alpha = 0.26f) else cs.primaryContainer.copy(alpha = 0f),
-                animationSpec = Motion.effectsColor(smooth),
-                label = "karaokeRowBg",
-            )
-            val indicatorColor by animateColorAsState(
-                targetValue = if (active) cs.primary else cs.primary.copy(alpha = 0f),
-                animationSpec = Motion.effectsColor(smooth),
-                label = "karaokeIndicatorColor",
-            )
-            val lineScale = animateFloatAsState(
-                targetValue = targetScale,
-                animationSpec = if (smooth) Motion.SelectionSpring else snap(),
-                label = "karaokeLineScale",
-            )
 
             Box(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .renderScale(pivotFractionX = 0f) { lineScale.value }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(rowBg)
-                        .noGrayCombinedClick(
-                            onClick = {
-                                if (active) onActiveLineClick()
-                                else vm.seekToSentence(i)
-                            },
-                            onLongClick = {
-                                haptics.tick()
-                                menuSentenceIndex = i
-                            },
-                        )
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .width(4.dp)
-                            .height(32.dp)
-                            .clip(CircleShape)
-                            .background(indicatorColor),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = line,
-                        modifier = Modifier.weight(1f),
-                        fontFamily = fontFamily,
-                        fontSize = ui.karaokeFontSize.sp,
-                        lineHeight = (ui.karaokeFontSize * 1.38f).sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = lineColor,
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = menuSentenceIndex == i,
+                ReaderAnchoredPopup(
+                    show = menuSentenceIndex == i,
                     onDismissRequest = { menuSentenceIndex = null },
+                    maxHeight = 200.dp,
+                    anchor = {
+                        Text(
+                            text = line,
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(nbControlShape(16.dp))
+                                .background(if (active) cs.onSurface.copy(alpha = 0.055f) else Color.Transparent)
+                                .noGrayCombinedClick(
+                                    onClick = {
+                                        if (active) onActiveLineClick() else vm.seekToSentence(i)
+                                    },
+                                    onLongClick = {
+                                        haptics.tick()
+                                        menuSentenceIndex = i
+                                    },
+                                )
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            fontFamily = fontFamily,
+                            fontSize = ui.karaokeFontSize.sp,
+                            lineHeight = (ui.karaokeFontSize * 1.44f).sp,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                            color = lineColor,
+                        )
+                    },
                 ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) },
-                        text = { Text("Đọc từ câu này") },
+                    BasicComponent(
+                        title = "Đọc từ câu này",
                         onClick = {
                             menuSentenceIndex = null
                             vm.seekToSentence(i)
                         },
+                        startAction = { Icon(ReaderIcons.Play, null, Modifier.size(18.dp)) },
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) },
-                        text = { Text("Sao chép câu") },
+                    BasicComponent(
+                        title = "Sao chép câu",
                         onClick = {
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
                             Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
                         },
+                        startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Outlined.RecordVoiceOver, null, Modifier.size(18.dp)) },
-                        text = { Text("Sửa phát âm") },
+                    BasicComponent(
+                        title = "Sửa phát âm",
                         onClick = {
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
                             Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
-                            vm.closePlayer()
                             vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
                         },
+                        startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },
                     )
                 }
             }
@@ -947,349 +741,53 @@ private fun rememberVinylRotationAngle(
     return rotation.asState()
 }
 
-@Composable
-private fun InteractiveArtworkStage(
-    vm: PlayerViewModel,
-    story: Story,
-    ui: UiState,
-    isNight: Boolean,
-    artSize: Dp,
-) {
-    val haptics = rememberHaptics()
-    val styleConfig = LocalUiStyleConfig.current
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val swipeThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
-
-    val canPrev by rememberUpdatedState(ui.playback.hasPrevious)
-    val canNext by rememberUpdatedState(ui.playback.hasNext)
-    val dragX = remember { Animatable(0f) }
-
-    val playScale by animateFloatAsState(
-        targetValue = if (ui.isPlaying) 1f else 0.93f,
-        animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounce else snap(),
-        label = "coverPlayScale",
-    )
-    val coverShadowDp by animateDpAsState(
-        targetValue = if (ui.isPlaying) 18.dp else 4.dp,
-        animationSpec = Motion.spatialDp(styleConfig.smoothAnimations),
-        label = "coverPlayShadow",
-    )
-    val coverCornerForShadow = rememberCoverCornerDp()
-    val coverShadowShape = remember(ui.playerSeekStyle, coverCornerForShadow) {
-        if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) CircleShape
-        else RoundedCornerShape(coverCornerForShadow)
-    }
-
-    val artworkGestureModifier = Modifier
-        .size(artSize)
-        .pointerInput(Unit) {
-            var accumulatedDx = 0f
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    accumulatedDx = 0f
-                },
-                onDragCancel = {
-                    scope.launch { dragX.animateTo(0f, Motion.GestureSettle) }
-                },
-                onDragEnd = {
-                    when {
-                        accumulatedDx > swipeThresholdPx && canPrev -> {
-                            haptics.swipe()
-                            vm.prevChapter()
-                        }
-                        accumulatedDx < -swipeThresholdPx && canNext -> {
-                            haptics.swipe()
-                            vm.nextChapter()
-                        }
-                    }
-                    scope.launch { dragX.animateTo(0f, Motion.GestureSettle) }
-                },
-            ) { change, dragAmount ->
-                change.consume()
-                val resisted = when {
-                    accumulatedDx + dragAmount > 0f && !canPrev -> dragAmount * 0.2f
-                    accumulatedDx + dragAmount < 0f && !canNext -> dragAmount * 0.2f
-                    else -> dragAmount * 0.85f
-                }
-                accumulatedDx = (accumulatedDx + resisted).coerceIn(-swipeThresholdPx * 1.8f, swipeThresholdPx * 1.8f)
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { dragX.snapTo(accumulatedDx) }
-            }
-        }
-        .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = {
-                haptics.tap()
-                vm.togglePlay()
-            },
-        )
-        .graphicsLayer {
-            val dx = dragX.value
-            translationX = dx
-            // Subtle physical tilt while dragging horizontally to skip chapters.
-            rotationZ = ((dx / swipeThresholdPx.coerceAtLeast(1f)).coerceIn(-1.4f, 1.4f)) * 2.4f
-            scaleX = playScale
-            scaleY = playScale
-            shadowElevation = coverShadowDp.toPx()
-            shape = coverShadowShape
-            clip = false
-            alpha = if (isNight) 0.90f else 1f
-        }
-
-    if (ui.playerSeekStyle == PlayerSeekStyle.VINYL) {
-        VinylDiscArtwork(
-            vm = vm,
-            story = story,
-            isPlaying = ui.isPlaying && styleConfig.smoothAnimations,
-            modifier = artworkGestureModifier,
-        )
-    } else {
-        val coverCorner = rememberCoverCornerDp()
-        val coverShape = RoundedCornerShape(coverCorner)
-        CoverArt(
-            colorHex = story.color,
-            imageUrl = story.coverUrl,
-            modifier = artworkGestureModifier,
-            corner = coverCorner,
-            label = story.title,
-            sizeHintPx = 900,
-            fallbackKey = story.id,
-            shape = coverShape,
-        )
-    }
-}
-
 private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
 
 @Composable
-private fun VinylProgressRing(
-    vm: PlayerViewModel,
-    trackColor: Color,
-    progressColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val liveProgress by vm.progressUi.collectAsStateSafe()
-    val density = LocalDensity.current
-    val strokePx = remember(density) { with(density) { 4.dp.toPx() } }
-    val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
-
-    Canvas(modifier) {
-        val inset = strokePx / 2f
-        val arcSize = size.copy(width = size.width - strokePx, height = size.height - strokePx)
-        drawArc(
-            color = trackColor,
-            startAngle = -90f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = stroke,
-        )
-        val p = liveProgress.progress.coerceIn(0f, 1f)
-        if (p > 0f) {
-            drawArc(
-                color = progressColor,
-                startAngle = -90f,
-                sweepAngle = 360f * p,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = stroke,
-            )
+internal fun VinylPlatter(modifier: Modifier) {
+    val colors = MiuixTheme.colorScheme
+    Canvas(
+        modifier
+            .shadow(14.dp, CircleShape)
+            .background(Color(0xFF151519), CircleShape),
+    ) {
+        val radius = size.minDimension / 2f
+        val groove = Stroke(width = 1.dp.toPx())
+        VINYL_GROOVE_FACTORS.forEach { factor ->
+            drawCircle(Color.White.copy(alpha = 0.09f), radius = radius * factor, style = groove)
         }
+        drawCircle(colors.primary.copy(alpha = 0.24f), radius = radius * 0.69f, style = groove)
     }
 }
 
 @Composable
 private fun VinylDiscArtwork(
-    vm: PlayerViewModel,
     story: Story,
-    isPlaying: Boolean,
+    isRotating: Boolean,
+    sharedArtwork: Modifier,
+    platterModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val angleState = rememberVinylRotationAngle(isPlaying = isPlaying, cycleDurationMs = 12_000)
-    val density = LocalDensity.current
-    val grooveStroke = remember(density) { Stroke(width = with(density) { 1.2.dp.toPx() }) }
-    val accentGrooveStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
+    val angle = rememberVinylRotationAngle(isRotating)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        VinylPlatter(Modifier.fillMaxSize().then(platterModifier))
 
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        // Outer circular progress track around the vinyl disc
-        VinylProgressRing(
-            vm = vm,
-            trackColor = cs.surfaceVariant.copy(alpha = 0.65f),
-            progressColor = cs.primary,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        // Spinning dark vinyl platter + grooves + circular center cover art + spindle hole
-        Box(
-            modifier = Modifier
-                .fillMaxSize(0.92f)
-                .graphicsLayer { rotationZ = angleState.value }
-                .clip(CircleShape)
-                .background(Color(0xFF141418)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val radius = size.minDimension / 2f
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val grooveColor = Color.White.copy(alpha = 0.08f)
-                VINYL_GROOVE_FACTORS.forEach { factor ->
-                    drawCircle(
-                        color = grooveColor,
-                        radius = radius * factor,
-                        center = center,
-                        style = grooveStroke,
-                    )
-                }
-                drawCircle(
-                    color = cs.primary.copy(alpha = 0.28f),
-                    radius = radius * 0.69f,
-                    center = center,
-                    style = accentGrooveStroke,
-                )
-            }
-
-            CoverArt(
-                colorHex = story.color,
-                imageUrl = story.coverUrl,
-                modifier = Modifier.fillMaxSize(0.66f),
-                corner = 200.dp,
-                label = null,
-                sizeHintPx = 600,
-                fallbackKey = story.id,
-                shape = CircleShape,
-            )
-
-            // Vinyl center spindle ring & hole
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF1C1C22).copy(alpha = 0.92f))
-                    .border(2.dp, cs.surface.copy(alpha = 0.85f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(cs.surface),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniVinylArtwork(
-    vm: PlayerViewModel,
-    story: Story,
-    isPlaying: Boolean,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-    val angleState = rememberVinylRotationAngle(
-        isPlaying = isPlaying && styleConfig.smoothAnimations,
-        cycleDurationMs = 9_000,
-    )
-
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        KaraokeProgressRing(vm, cs.surfaceVariant, cs.primary)
-        Box(
-            modifier = Modifier
-                .size(size * 0.82f)
-                .graphicsLayer { rotationZ = angleState.value }
-                .clip(CircleShape)
-                .background(Color(0xFF151519)),
-            contentAlignment = Alignment.Center,
-        ) {
-            CoverArt(
-                colorHex = story.color,
-                imageUrl = story.coverUrl,
-                modifier = Modifier.size(size * 0.62f),
-                corner = size,
-                sizeHintPx = 140,
-                fallbackKey = story.id,
-                shape = CircleShape,
-            )
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(cs.surface),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlayerHeaderBar(
-    title: String,
-    subtitle: String,
-    onCollapse: () -> Unit,
-    trailingStatus: String?,
-    onOpenDetail: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerIconPillButton(
-            icon = Icons.Filled.KeyboardArrowDown,
-            contentDescription = "Đóng",
-            size = 44.dp,
+        CoverArt(
+            colorHex = story.color,
+            imageUrl = story.coverUrl,
+            modifier = Modifier.fillMaxSize(0.67f).then(sharedArtwork)
+                .graphicsLayer {
+                    rotationZ = angle.value
+                    shape = CircleShape
+                    clip = true
+                },
+            corner = 200.dp,
+            label = null,
+            sizeHintPx = 640,
+            fallbackKey = story.id,
             shape = CircleShape,
-            containerColor = cs.primaryContainer,
-            contentColor = cs.onPrimaryContainer,
-            onClick = onCollapse,
         )
-        Column(
-            Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .then(if (onOpenDetail != null) Modifier.noGrayClick(onClick = onOpenDetail) else Modifier)
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            if (trailingStatus != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = trailingStatus,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(44.dp))
+
     }
 }
 
@@ -1298,7 +796,7 @@ private fun PlaybackStatusNotices(
     ui: UiState,
     onRetry: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val cs = MiuixTheme.colorScheme
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     AnimatedVisibility(
         visible = ui.chapterLoadError != null || !ui.ttsFallbackReason.isNullOrBlank(),
@@ -1317,7 +815,7 @@ private fun PlaybackStatusNotices(
                     Text(
                         text = "$message · Chạm để thử lại",
                         color = cs.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MiuixTheme.textStyles.body2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1328,7 +826,7 @@ private fun PlaybackStatusNotices(
                 Text(
                     text = reason,
                     color = cs.error,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -1339,177 +837,139 @@ private fun PlaybackStatusNotices(
 }
 
 @Composable
-private fun TitleAndQuickVoicesRow(
-    chapterName: String,
-    supporting: String,
-    prefetchStatus: String?,
-    onOpenVoice: () -> Unit,
-    onOpenAudio: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                chapterName,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                supporting,
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!prefetchStatus.isNullOrBlank()) {
-                Text(
-                    text = prefetchStatus,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        PlayerIconPillButton(
-            icon = Icons.Outlined.Mic,
-            contentDescription = "Chọn giọng đọc",
-            size = 42.dp,
-            shape = nbControlShape(14.dp),
-            onClick = onOpenVoice,
-        )
-        Spacer(Modifier.width(6.dp))
-        PlayerIconPillButton(
-            icon = Icons.Outlined.MoreVert,
-            contentDescription = "Điều khiển phát",
-            size = 42.dp,
-            shape = nbControlShape(14.dp),
-            onClick = onOpenAudio,
-        )
-    }
-}
-
-@Composable
-private fun NightSleepActiveBanner(
-    ui: UiState,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val label = when {
-        ui.sleepTimer != null -> "Hẹn giờ ngủ · Còn ${ui.sleepTimer} phút"
-        ui.sleepMode == SleepMode.END_SENTENCE -> "Hẹn giờ ngủ · Dừng cuối câu"
-        ui.sleepMode == SleepMode.END_CHAPTER -> "Hẹn giờ ngủ · Dừng cuối chương"
-        else -> return
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp)
-            .nbPillButtonSurface(
-                containerColor = cs.primaryContainer,
-                borderColor = cs.primary.copy(alpha = 0.35f),
-                shape = nbControlShape(14.dp),
-            )
-            .clip(nbControlShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Filled.Bedtime, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
-        Spacer(Modifier.width(6.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = cs.onPrimaryContainer,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun PlayerProgressSection(
-    vm: PlayerViewModel,
-    seekStyle: PlayerSeekStyle,
-    animateWave: Boolean,
-) {
-    val cs = MaterialTheme.colorScheme
+private fun PlayerProgressSection(vm: PlayerViewModel, ui: UiState) {
     val liveProgress by vm.progressUi.collectAsStateSafe()
-    var dragValue by remember { mutableStateOf<Float?>(null) }
+    val duration = liveProgress.durationMs
+    var preview by remember(ui.activeStory?.id, ui.chapterNumber) { mutableStateOf<Float?>(null) }
+    val shownProgress = (preview ?: liveProgress.progress).coerceIn(0f, 1f)
+    val position = preview?.let { (it.toDouble() * duration).toLong() } ?: liveProgress.positionMs
+    val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.60f)
 
-    LaunchedEffect(dragValue) {
-        val v = dragValue ?: return@LaunchedEffect
-        delay(220)
-        vm.seekTo(v)
-        if (dragValue == v) dragValue = null
-    }
-
-    val currentProgress = (dragValue ?: liveProgress.progress).coerceIn(0f, 1f)
-    val durationMs = liveProgress.durationMs.coerceAtLeast(1L)
-    val shownPosMs = if (dragValue != null) (currentProgress * durationMs).roundToInt().toLong() else liveProgress.positionMs
-
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        when (seekStyle) {
-            PlayerSeekStyle.WAVE -> {
-                WaveSeekBar(
-                    value = currentProgress,
-                    onValueChange = { dragValue = it },
-                    activeColor = cs.primary,
-                    inactiveColor = cs.surfaceVariant,
-                    thumbColor = cs.primary,
-                    animate = animateWave,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            PlayerSeekStyle.LINEAR,
-            PlayerSeekStyle.VINYL -> {
-                M3ExpressiveSlider(
-                    value = currentProgress,
-                    onValueChange = { dragValue = it },
-                    valueRange = 0f..1f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        val speedState by vm.contentUi.collectAsStateSafe()
-        val voiceBadgeLabel = remember(speedState.speed, speedState.selectedVoice) {
-            val spd = String.format(Locale.US, "%.2gx", speedState.speed)
-            val engine = speedState.selectedVoice.substringBefore(":").ifBlank { "AI TTS" }.uppercase(Locale.US)
-            "$engine · $spd"
-        }
+    Box(Modifier.fillMaxWidth()) {
+        HyperProgressBar(
+            progress = shownProgress,
+            enabled = duration > 0L,
+            seeking = preview != null,
+            smoothAnimations = ui.smoothAnimations,
+            gestureKey = ui.activeStory?.id to ui.chapterNumber,
+            onPreview = { preview = it },
+            onSeek = vm::seekTo,
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(top = 23.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(fmtMs(shownPosMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(cs.onSurface.copy(alpha = 0.08f))
-                    .noGrayClick { vm.openSheet("voice") }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    text = voiceBadgeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Text(fmtMs(durationMs), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            val timeStyle = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
+            Text(fmtMs(position), style = timeStyle, color = tint)
+            Text(
+                if (duration > 0L) fmtMs(duration) else "–:–",
+                style = timeStyle,
+                color = tint,
+            )
         }
+    }
+}
+
+/** Thumb-free progress track inspired by the fullscreen player in Melox. */
+@Composable
+private fun HyperProgressBar(
+    progress: Float,
+    enabled: Boolean,
+    seeking: Boolean,
+    smoothAnimations: Boolean,
+    gestureKey: Any,
+    onPreview: (Float?) -> Unit,
+    onSeek: (Float) -> Unit,
+) {
+    val currentProgress by rememberUpdatedState(progress)
+    val preview by rememberUpdatedState(onPreview)
+    val seek by rememberUpdatedState(onSeek)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.60f)
+    val trackHeight by animateDpAsState(
+        targetValue = if (seeking) 12.dp else 6.dp,
+        animationSpec = if (smoothAnimations) spring(0.85f, 550f) else snap(),
+        label = "playerTrackHeight",
+    )
+
+    Canvas(
+        Modifier.fillMaxWidth().height(24.dp)
+            .semantics {
+                contentDescription = "Tiến trình phát"
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (enabled) {
+                    setProgress {
+                        seek(it.coerceIn(0f, 1f))
+                        true
+                    }
+                }
+            }
+            .pointerInput(enabled, rtl, gestureKey) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val width = size.width.coerceAtLeast(1).toFloat()
+                    val direction = if (rtl) -1f else 1f
+                    val start = currentProgress
+                    var dragging = false
+                    down.consume()
+                    preview(start)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                            val distance = change.position - down.position
+                            if (!dragging && abs(distance.y) > abs(distance.x) &&
+                                abs(distance.y) >= viewConfiguration.touchSlop
+                            ) break
+                            dragging = dragging || abs(distance.x) >= viewConfiguration.touchSlop
+                            val target = (start + direction * distance.x / width).coerceIn(0f, 1f)
+                            if (!change.pressed) {
+                                if (dragging) {
+                                    seek(target)
+                                } else if (change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                                    val fraction = (down.position.x / width).coerceIn(0f, 1f)
+                                    seek(if (rtl) 1f - fraction else fraction)
+                                }
+                                change.consume()
+                                break
+                            }
+                            if (dragging) {
+                                preview(target)
+                                change.consume()
+                            }
+                        }
+                    } finally {
+                        preview(null)
+                    }
+                }
+            },
+    ) {
+        val height = trackHeight.roundToPx().toFloat().coerceAtMost(size.width)
+        val top = ((size.height - height) / 2f).roundToInt().toFloat()
+        val corner = CornerRadius(height / 2f)
+        val fillWidth = height + (size.width - height) * progress
+        drawRoundRect(tint.copy(alpha = tint.alpha * 0.30f), Offset(0f, top), Size(size.width, height), corner)
+        drawRoundRect(
+            color = if (enabled) tint else tint.copy(alpha = tint.alpha * 0.6f),
+            topLeft = Offset(if (rtl) size.width - fillWidth else 0f, top),
+            size = Size(fillWidth, height),
+            cornerRadius = corner,
+        )
+    }
+}
+
+@Composable
+private fun PlayerLoopButton(loop: Boolean, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    MiuixIconButton(onClick = onClick) {
+        MiuixIcon(
+            painterResource(if (loop) R.drawable.melox_player_repeat_one else R.drawable.melox_player_repeat_all),
+            if (loop) "Tắt lặp chương" else "Lặp chương",
+            modifier = Modifier.size(23.dp),
+            tint = if (loop) colors.primary else colors.onSurface.copy(alpha = 0.72f),
+        )
     }
 }
 
@@ -1517,395 +977,37 @@ private fun PlayerProgressSection(
 private fun PlayerTransportRow(
     vm: PlayerViewModel,
     ui: UiState,
-    oversized: Boolean,
-    compact: Boolean = false,
+    compact: Boolean,
+    inLandscape: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
-    val sideSize = when {
-        oversized -> 54.dp
-        compact -> 44.dp
-        else -> 48.dp
-    }
-    val skipSize = when {
-        oversized -> 62.dp
-        compact -> 50.dp
-        else -> 56.dp
-    }
-    val playSize = when {
-        oversized -> 92.dp
-        compact -> 72.dp
-        else -> 84.dp
-    }
-
+    val skipSize = if (inLandscape) 46.dp else 54.dp
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerIconPillButton(
-            icon = Icons.Filled.Replay,
-            contentDescription = "Nghe lại",
-            size = sideSize,
-            shape = nbControlShape(16.dp),
-            onClick = vm::replay,
-        )
-        PlayerIconPillButton(
-            icon = Icons.Filled.FastRewind,
-            contentDescription = "Chương trước",
-            size = skipSize,
-            iconSize = if (oversized) 24.dp else 20.dp,
-            shape = nbControlShape(16.dp),
-            enabled = ui.playback.hasPrevious,
-            onClick = vm::prevChapter,
-        )
+        ChapterSkipButton(true, ui.playback.hasPrevious, ui.smoothAnimations, skipSize, vm::prevChapter)
 
-        val playInteraction = remember { MutableInteractionSource() }
-        val playCorner by animateDpAsState(
-            targetValue = if (ui.isPlaying) 22.dp else playSize / 2,
-            animationSpec = if (styleConfig.smoothAnimations) Motion.ExpressiveBounceDp else snap(),
-            label = "mainPlayCornerMorph",
-        )
-        val playShape = RoundedCornerShape(playCorner)
-        FloatingActionButton(
+        ReaderPlayPauseButton(
+            playing = ui.isPlaying,
+            buffering = ui.isBuffering,
+            smooth = ui.smoothAnimations,
+            size = if (inLandscape && compact) 54.dp else if (compact) 60.dp else 76.dp,
+            iconSize = if (compact) 32.dp else 40.dp,
+            tint = MiuixTheme.colorScheme.onSurface,
             onClick = vm::togglePlay,
-            interactionSource = playInteraction,
-            containerColor = cs.primary,
-            contentColor = cs.onPrimary,
-            shape = playShape,
-            elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-            modifier = Modifier
-                .size(playSize)
-                .pressScale(playInteraction, down = 0.92f)
-                .nbPillButtonSurface(containerColor = cs.primary, shape = playShape),
-        ) {
-            if (ui.isBuffering) {
-                CircularProgressIndicator(
-                    Modifier.size(if (oversized) 34.dp else 30.dp),
-                    color = cs.onPrimary,
-                    strokeWidth = 3.dp,
-                )
-            } else {
-                AnimatedContent(
-                    targetState = ui.isPlaying,
-                    transitionSpec = { Motion.playPauseIconTransition(styleConfig.smoothAnimations) },
-                    label = "mainPlayPause",
-                ) { playing ->
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = when {
-                            ui.chapterLoadError != null -> "Thử tải lại chương"
-                            playing -> "Tạm dừng"
-                            else -> "Phát"
-                        },
-                        modifier = Modifier.size(if (oversized) 38.dp else 34.dp),
-                    )
-                }
-            }
-        }
+        )
 
-        PlayerIconPillButton(
-            icon = Icons.Filled.FastForward,
-            contentDescription = "Chương sau",
-            size = skipSize,
-            iconSize = if (oversized) 24.dp else 20.dp,
-            shape = nbControlShape(16.dp),
-            enabled = ui.playback.hasNext,
-            onClick = vm::nextChapter,
-        )
-        PlayerIconPillButton(
-            icon = Icons.Filled.Repeat,
-            contentDescription = "Lặp",
-            size = sideSize,
-            shape = nbControlShape(16.dp),
-            containerColor = if (ui.loop) cs.primaryContainer else cs.secondaryContainer,
-            contentColor = if (ui.loop) cs.onPrimaryContainer else cs.onSecondaryContainer,
-            onClick = vm::toggleLoop,
-        )
+        ChapterSkipButton(false, ui.playback.hasNext, ui.smoothAnimations, skipSize, vm::nextChapter)
     }
 }
 
 @Composable
-private fun PlayerQuickPillsRow(
-    vm: PlayerViewModel,
-    ui: UiState,
-    oversized: Boolean,
-) {
-    val cs = MaterialTheme.colorScheme
-    val speedLabel = remember(ui.speed) { String.format(Locale.US, "%.1fx", ui.speed) }
-    val sleepActive = ui.sleepTimer != null || ui.sleepMode != SleepMode.OFF
-    val sleepLabel = when {
-        ui.sleepTimer != null -> "${ui.sleepTimer}p"
-        ui.sleepMode == SleepMode.END_SENTENCE -> "1 câu"
-        ui.sleepMode == SleepMode.END_CHAPTER -> "Hết ch."
-        else -> "Hẹn giờ"
+private fun ChapterSkipButton(previous: Boolean, enabled: Boolean, smooth: Boolean, size: Dp, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val tint = if (enabled) colors.onSurface else colors.disabledOnSurface
+    TransportButton(size, smooth, enabled, onClick) {
+        ReaderChapterSkipIcon(previous, 25.dp, tint, if (previous) "Chương trước" else "Chương sau")
     }
-    val pillHeight = if (oversized) 58.dp else 54.dp
-
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        QuickBottomPill(
-            icon = Icons.Outlined.Subject,
-            label = "Karaoke",
-            active = ui.isKaraoke,
-            height = pillHeight,
-            onClick = vm::toggleKaraoke,
-        )
-        QuickBottomPill(
-            icon = Icons.Outlined.Speed,
-            label = speedLabel,
-            active = abs(ui.speed - 1.0f) > 0.02f,
-            height = pillHeight,
-            onClick = { vm.openSheet("speed") },
-        )
-        QuickBottomPill(
-            icon = if (sleepActive) Icons.Filled.Bedtime else Icons.Outlined.Bedtime,
-            label = sleepLabel,
-            active = sleepActive,
-            height = pillHeight,
-            onClick = { vm.openSheet("sleep") },
-        )
-        QuickBottomPill(
-            icon = Icons.AutoMirrored.Filled.List,
-            label = "Chương",
-            active = false,
-            height = pillHeight,
-            onClick = { vm.openSheet("chapters") },
-        )
-        QuickBottomPill(
-            icon = Icons.Outlined.Tune,
-            label = "Thêm",
-            active = false,
-            height = pillHeight,
-            onClick = { vm.openSheet("audio") },
-        )
-    }
-}
-
-@Composable
-private fun ThreePillBottomBar(
-    vm: PlayerViewModel,
-    ui: UiState,
-) {
-    val cs = MaterialTheme.colorScheme
-    val shape = nbControlShape(18.dp)
-    val speedActive = abs(ui.speed - 1.0f) > 0.02f
-    val speedLabel = remember(ui.speed) {
-        if (abs(ui.speed - 1.0f) <= 0.02f) "1x"
-        else String.format(Locale.US, "%.1fx", ui.speed)
-    }
-
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 52.dp)
-                .nbPillButtonSurface(containerColor = cs.secondaryContainer, shape = shape)
-                .clip(shape)
-                .noGrayClick { vm.openSheet("chapters") }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.List,
-                contentDescription = null,
-                tint = cs.onSecondaryContainer,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Danh sách",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSecondaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .widthIn(min = 62.dp)
-                .heightIn(min = 52.dp)
-                .nbPillButtonSurface(
-                    containerColor = if (speedActive) cs.primaryContainer else cs.secondaryContainer,
-                    borderColor = if (speedActive) cs.primary.copy(alpha = 0.45f) else null,
-                    shape = shape,
-                )
-                .clip(shape)
-                .noGrayClick { vm.openSheet("speed") }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            val fg = if (speedActive) cs.onPrimaryContainer else cs.onSecondaryContainer
-            Icon(
-                Icons.Outlined.Speed,
-                contentDescription = "Tốc độ đọc",
-                tint = fg,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                speedLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 52.dp)
-                .nbPillButtonSurface(
-                    containerColor = if (ui.isKaraoke) cs.primaryContainer else cs.secondaryContainer,
-                    borderColor = if (ui.isKaraoke) cs.primary.copy(alpha = 0.45f) else null,
-                    shape = shape,
-                )
-                .clip(shape)
-                .noGrayClick(onClick = vm::toggleKaraoke)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val fg = if (ui.isKaraoke) cs.onPrimaryContainer else cs.onSecondaryContainer
-            Icon(
-                Icons.Outlined.Subject,
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Lời truyện",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RowScope.QuickBottomPill(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    height: Dp,
-    onClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val shape = nbControlShape(17.dp)
-    val bg by animateColorAsState(
-        targetValue = if (active) cs.primaryContainer else cs.secondaryContainer,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "quickPillBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (active) cs.onPrimaryContainer else cs.onSecondaryContainer,
-        animationSpec = Motion.effectsColor(smooth),
-        label = "quickPillFg",
-    )
-
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .heightIn(min = height)
-            .nbPillButtonSurface(
-                containerColor = bg,
-                borderColor = if (active) cs.primary.copy(alpha = 0.45f) else null,
-                shape = shape,
-            )
-            .clip(shape)
-            .noGrayClick(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(19.dp), tint = fg)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun PlayerIconPillButton(
-    icon: ImageVector,
-    contentDescription: String,
-    size: Dp,
-    shape: androidx.compose.ui.graphics.Shape,
-    iconSize: Dp = 21.dp,
-    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val alpha = if (enabled) 1f else 0.36f
-    val bg = if (containerColor == Color.Transparent) Color.Transparent else containerColor
-    Box(
-        modifier = Modifier
-            .size(size)
-            .graphicsLayer { this.alpha = alpha }
-            .then(
-                if (bg != Color.Transparent) {
-                    Modifier.nbPillButtonSurface(containerColor = bg, shape = shape)
-                } else {
-                    Modifier
-                },
-            )
-            .clip(shape)
-            .noGrayClick(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = contentColor, modifier = Modifier.size(iconSize))
-    }
-}
-
-@Composable
-private fun KaraokeProgressRing(
-    vm: PlayerViewModel,
-    trackColor: Color,
-    progressColor: Color,
-) {
-    val progress by vm.progressUi.collectAsStateSafe()
-    val density = LocalDensity.current
-    val strokePx = remember(density) { with(density) { 4.dp.toPx() } }
-    val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
-    Canvas(Modifier.fillMaxSize()) {
-        drawArc(trackColor, -90f, 360f, false, style = stroke)
-        val value = progress.progress.coerceIn(0f, 1f)
-        if (value > 0f) {
-            drawArc(progressColor, -90f, 360f * value, false, style = stroke)
-        }
-    }
-}
-
-private fun formatProviderStatus(ui: UiState): String? {
-    val provider = ui.ttsProvider.trim()
-    if (provider.isBlank()) return null
-    val latency = ui.ttsLatencyMs?.let { " · ${it}ms" }.orEmpty()
-    return "$provider$latency"
 }

@@ -26,6 +26,7 @@ import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.BrowserAccountSession
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
@@ -69,6 +70,11 @@ fun PlayerViewModel.setSmoothAnimations(enabled: Boolean) {
     persist()
 }
 
+fun PlayerViewModel.setBackPreviewStyle(style: BackPreviewStyle) {
+    updateUiState { it.copy(backPreviewStyle = style) }
+    persist()
+}
+
 fun PlayerViewModel.setKeepScreenAwake(enabled: Boolean) {
     updateUiState { it.copy(keepScreenAwake = enabled) }
     persist()
@@ -104,6 +110,9 @@ fun PlayerViewModel.setKaraokeAutoScroll(enabled: Boolean) {
 fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome): String? {
     return when (outcome) {
         is GoogleAccountPickOutcome.Picked -> {
+            if (!currentUi().googleProfile.email.equals(outcome.email, ignoreCase = true)) {
+                GoogleAuthCoordinator.clearSavedOAuthTokens(appCtx())
+            }
             updateUiState { st ->
                 st.copy(
                     googleProfile = GoogleProfile(
@@ -115,6 +124,7 @@ fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome)
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
                     backupStatus = "Đã chọn tài khoản Google: ${outcome.email}",
+                    lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
             persist()
@@ -158,6 +168,7 @@ fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): St
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
                     backupStatus = "Đã đăng nhập Google: ${outcome.email}",
+                    lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
             persist()
@@ -178,14 +189,16 @@ private const val AUTO_DRIVE_SYNC_MIN_INTERVAL_MS = 120_000L
 
 fun PlayerViewModel.syncDriveBackupWithToken(
     accessToken: String,
-    onFinished: (String) -> Unit = {},
+    accountEmail: String,
+    onFinished: (String, Boolean) -> Unit,
 ) {
     if (!driveSyncMutex.tryLock()) {
-        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
     updateUiState { it.copy(backupStatus = "Đang đồng bộ lên Google Drive…") }
     launchIo {
+        var authorizationFailed = false
         val msg = try {
             val payload = exportSelectiveBackupJson()
             val result = GoogleDriveAppDataClient.uploadOrUpdateBackup(
@@ -197,8 +210,10 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                     val now = System.currentTimeMillis()
                     lastAutoDriveSyncAt.set(now)
                     updateUiState { st ->
+                        if (!st.googleProfile.email.equals(accountEmail, ignoreCase = true)) return@updateUiState st
                         st.copy(
                             lastBackupAt = now,
+                            lastDriveSyncAt = now,
                             backupStatus = "Đã đồng bộ Google Drive (${result.fileName})",
                         )
                     }
@@ -207,9 +222,7 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                     "Đã đồng bộ dữ liệu lên Google Drive"
                 }
                 is DriveUploadResult.Error -> {
-                    if (result.isAuthError) {
-                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
-                    }
+                    authorizationFailed = result.isAuthError
                     updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
@@ -218,21 +231,22 @@ fun PlayerViewModel.syncDriveBackupWithToken(
             driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
-            onFinished(msg)
+            onFinished(msg, authorizationFailed)
         }
     }
 }
 
 fun PlayerViewModel.restoreDriveBackupWithToken(
     accessToken: String,
-    onFinished: (String) -> Unit = {},
+    onFinished: (String, Boolean) -> Unit,
 ) {
     if (!driveSyncMutex.tryLock()) {
-        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…")
+        onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
     updateUiState { it.copy(backupStatus = "Đang tải bản sao lưu từ Google Drive…") }
     launchIo {
+        var authorizationFailed = false
         val msg = try {
             val result = GoogleDriveAppDataClient.downloadLatestBackup(accessToken = accessToken)
             when (result) {
@@ -265,9 +279,7 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
                     m
                 }
                 is DriveDownloadResult.Error -> {
-                    if (result.isAuthError) {
-                        GoogleAuthCoordinator.clearCachedAccessToken(appCtx())
-                    }
+                    authorizationFailed = result.isAuthError
                     updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
@@ -276,7 +288,7 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
             driveSyncMutex.unlock()
         }
         withContext(Dispatchers.Main) {
-            onFinished(msg)
+            onFinished(msg, authorizationFailed)
         }
     }
 }
@@ -310,9 +322,12 @@ fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
             )
             when (result) {
                 is DriveUploadResult.Success -> {
+                    val syncedAt = System.currentTimeMillis()
                     updateUiState { cur ->
+                        if (!cur.googleProfile.email.equals(st.googleProfile.email, ignoreCase = true)) return@updateUiState cur
                         cur.copy(
-                            lastBackupAt = System.currentTimeMillis(),
+                            lastBackupAt = syncedAt,
+                            lastDriveSyncAt = syncedAt,
                             backupStatus = "Tự động đồng bộ Drive (${result.fileName})",
                         )
                     }
@@ -338,6 +353,7 @@ fun PlayerViewModel.signOutGoogle() {
     updateUiState {
         it.copy(
             googleProfile = GoogleProfile(),
+            lastDriveSyncAt = 0L,
             backupStatus = "Đã đăng xuất tài khoản Google",
         )
     }
@@ -418,6 +434,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("voice", st.selectedVoice)
                 .put("playerBlur", st.playerBlur)
                 .put("appBlur", st.appBlur)
+                .put("miuixAppearance", st.miuixAppearance.toJson())
                 .put("volume", st.playerVolume)
                 .put("pitch", st.pitch)
                 .put("speed", st.speed)
@@ -629,6 +646,8 @@ fun PlayerViewModel.refreshExtensionStatus() {
     launchIo {
         val ctx = appCtx()
         com.novel.book.app.engine.extensions.NovelBookExtensionStore.init(ctx)
+        com.novel.book.app.engine.speech.TtsManager.invalidateExtensionVoices()
+        refreshVoiceCatalog()
         val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
         val adblock = AdBlockExtensionInstaller.installedInfo(ctx)
         updateUiState {
@@ -736,15 +755,17 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
         it.copy(
             uiTheme = com.novel.book.app.model.UiTheme.SYSTEM,
             colorMode = com.novel.book.app.model.ColorMode.SYSTEM_WALLPAPER,
-            uiStyle = UiStyle.MD3,
-            taskbarStyle = TaskbarStyle.FLOATING_PILL,
+            uiStyle = UiStyle.MIUIX,
+            taskbarStyle = TaskbarStyle.FIXED,
             amoledDark = false,
             coverRadius = CoverRadiusStyle.SOFT,
             showCoverProgress = true,
             smoothAnimations = true,
+            backPreviewStyle = BackPreviewStyle.MIUIX,
+            miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
-            playerSeekStyle = PlayerSeekStyle.WAVE,
+            playerSeekStyle = PlayerSeekStyle.LINEAR,
             pitch = 1.0f,
             karaokeFontSize = 24,
             readerFontFamily = ReaderFontFamily.SYSTEM,

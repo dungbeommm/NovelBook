@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,7 +37,7 @@ class NovelBookExtensionConfigAndRoutingTest {
             name = "[APP] Truyện CV",
             author = "Tester",
             source = "https://truyencv.io",
-            regexp = "truyencv\\\\.io/truyen/[^/]+/?$",
+            regexp = "truyencv\\.io/truyen/[^/]+/?$",
             configScript = """
                 function execute() {
                     return Response.success([
@@ -85,14 +86,14 @@ class NovelBookExtensionConfigAndRoutingTest {
             name = "A - TruyenCV Web",
             author = "AuthorA",
             source = "https://truyencv.io",
-            regexp = "truyencv\\\\.io/truyen/[^/]+/?$",
+            regexp = "truyencv\\.io/truyen/[^/]+/?$",
             sourceZipUrl = "https://example.com/truyencv-web/plugin.zip",
         )
         val extB = installExtension(
             name = "[APP] Truyện CV",
             author = "AuthorB",
             source = "https://truyencv.io",
-            regexp = "truyencv\\\\.io/truyen/[^/]+/?$",
+            regexp = "truyencv\\.io/truyen/[^/]+/?$",
             sourceZipUrl = "https://example.com/truyencv-app/plugin.zip",
         )
 
@@ -175,7 +176,7 @@ class NovelBookExtensionConfigAndRoutingTest {
                         "author": "$author",
                         "version": 1,
                         "source": "$source",
-                        "regexp": "$regexp",
+                        "regexp": ${JsonPrimitive(regexp)},
                         "type": "novel"
                       },
                       "script": {

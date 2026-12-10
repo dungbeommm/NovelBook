@@ -5,11 +5,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -42,7 +44,13 @@ class ReaderActivity : ComponentActivity() {
     private var mediaNotifier: ReadingMediaNotifier? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Let the screen draw behind the system gesture handle without a contrast scrim.
+            window.isNavigationBarContrastEnforced = false
+        }
         super.onCreate(savedInstanceState)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -100,6 +108,7 @@ class ReaderActivity : ComponentActivity() {
                     coverRadius = ui.coverRadius,
                     smoothAnimations = ui.smoothAnimations,
                     appBlurDp = ui.appBlur,
+                    appearance = ui.miuixAppearance,
                 ) {
                     CompositionLocalProvider(
                         LocalHapticConfig provides HapticConfig(

@@ -4,9 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,8 +14,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,7 +31,13 @@ import coil.size.Precision
 import coil.size.Scale
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
+import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.hex
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object Radii {
     val xs = 8.dp; val sm = 12.dp; val md = 16.dp; val lg = 20.dp; val xl = 28.dp
@@ -71,16 +79,38 @@ fun CoverArt(
     // Optional shape override (e.g. a playful tucked-corner silhouette for hero art).
     shape: Shape = RoundedCornerShape(corner),
     progress: Float? = null,
+    refererUrl: String? = null,
 ) {
     val context = LocalContext.current
-    val fallback = CoverDefaults.forKey(fallbackKey.ifBlank { imageUrl ?: colorHex })
-    val fallbackPainter = painterResource(fallback)
+    val normalizedImageUrl = remember(imageUrl) {
+        val raw = imageUrl?.trim().orEmpty()
+        when {
+            raw.isEmpty() -> null
+            raw.startsWith("//") -> "https:$raw".replace(" ", "%20")
+            else -> raw.replace(" ", "%20")
+        }
+    }
+    val resolvedReferer = remember(refererUrl, normalizedImageUrl) {
+        val candidate = refererUrl?.trim()?.takeIf {
+            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+        } ?: normalizedImageUrl?.takeIf {
+            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+        }
+        candidate?.let { src ->
+            runCatching {
+                val uri = java.net.URI(src)
+                val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: "https"
+                val host = uri.host?.takeIf { it.isNotBlank() } ?: return@runCatching null
+                "$scheme://$host/"
+            }.getOrNull()
+        }
+    }
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
     // search row cannot display another story's cached artwork.
-    val coverCacheKey = remember(fallbackKey, imageUrl, sizeHintPx) {
-        imageUrl?.let { url ->
+    val coverCacheKey = remember(fallbackKey, normalizedImageUrl, sizeHintPx) {
+        normalizedImageUrl?.let { url ->
             val identity = "${fallbackKey.ifBlank { url }}|$url|$sizeHintPx"
             fastCoverCacheKey(identity)
         }
@@ -91,8 +121,8 @@ fun CoverArt(
             1f to Color(0x99000000),
         )
     }
-    val imageRequest = remember(context, imageUrl, sizeHintPx, coverCacheKey) {
-        imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+    val imageRequest = remember(context, normalizedImageUrl, resolvedReferer, sizeHintPx, coverCacheKey) {
+        normalizedImageUrl?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
                 .apply {
@@ -101,19 +131,14 @@ fun CoverArt(
                     ) {
                         addHeader(
                             "User-Agent",
-                            "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) " +
                                 "AppleWebKit/537.36 (KHTML, like Gecko) " +
-                                "Chrome/122.0.0.0 Mobile Safari/537.36"
+                                "Chrome/126.0.0.0 Mobile Safari/537.36"
                         )
-                        if (runCatching {
-                                java.net.URI(url).host.orEmpty()
-                                    .endsWith("truyennet.org", ignoreCase = true)
-                            }.getOrDefault(false)
-                        ) {
-                            addHeader("Referer", "https://truyennet.org/")
+                        addHeader("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                        if (!resolvedReferer.isNullOrBlank()) {
+                            addHeader("Referer", resolvedReferer)
                         }
-                        // Cookie is attached by NovelBookApplication's OkHttp interceptor on
-                        // an I/O thread, never while this list cell composes.
                     }
                 }
                 .apply {
@@ -144,20 +169,21 @@ fun CoverArt(
         contentAlignment = Alignment.BottomStart,
     ) {
         if (imageRequest == null) {
-            androidx.compose.foundation.Image(
-                fallbackPainter,
-                null,
-                Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop,
-            )
+            if (label == null) {
+                Icon(
+                    imageVector = ReaderIcons.Book,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(28.dp),
+                )
+            }
         } else {
             AsyncImage(
                 model = imageRequest,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
-                placeholder = fallbackPainter,
-                error = fallbackPainter,
-                fallback = fallbackPainter,
                 modifier = Modifier.matchParentSize(),
             )
         }
@@ -170,7 +196,7 @@ fun CoverArt(
             Text(
                 label,
                 color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.title3,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(
@@ -196,7 +222,7 @@ fun CoverArt(
                         .fillMaxHeight()
                         .fillMaxWidth(clampedProgress.coerceAtLeast(0.04f))
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(MiuixTheme.colorScheme.primary),
                 )
             }
         }
@@ -227,6 +253,7 @@ fun CoverArt(
         fallbackKey = story.id,
         shape = shape,
         progress = if (showProgressBar && story.progress > 0f) story.progress else null,
+        refererUrl = story.storyUrl?.takeIf { it.isNotBlank() } ?: story.chapterUrl,
     )
 }
 
@@ -237,11 +264,11 @@ fun SectionHeader(title: String, trailing: (@Composable () -> Unit)? = null) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        MiuixText(
             title,
             modifier = Modifier.weight(1f).padding(end = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.headline1,
+            color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -256,11 +283,34 @@ fun SectionLabel(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(
+        style = MiuixTheme.textStyles.subtitle.copy(
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
         ),
-        color = MaterialTheme.colorScheme.primary,
+        color = MiuixTheme.colorScheme.primary,
         modifier = modifier.padding(horizontal = 8.dp, vertical = 6.dp),
     )
+}
+
+@Composable
+internal fun ReaderSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    val haptics = rememberHaptics()
+    val switchHaptics = remember(haptics) {
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                haptics.tick()
+            }
+        }
+    }
+    CompositionLocalProvider(LocalHapticFeedback provides switchHaptics) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
 }
