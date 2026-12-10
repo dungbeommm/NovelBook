@@ -548,7 +548,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
         val translucent = useMiuixGlass() && appBlur > 0
         val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
-        val shell = Modifier.matchParentSize().layout { measurable, constraints ->
+        val shellLayout = Modifier.layout { measurable, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val size = dockMorphSize(width, height, circle.roundToPx(), morphFraction())
@@ -565,6 +565,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     alpha = FastOutSlowInEasing.transform((progress.value / fadeEnd).coerceIn(0f, 1f))
                 },
         ) {
+            val shell = Modifier.matchParentSize().then(shellLayout)
             if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 backdrop.SampleWindow(window, visible)
                 Box(
