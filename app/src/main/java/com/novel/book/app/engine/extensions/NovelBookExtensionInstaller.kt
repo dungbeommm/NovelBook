@@ -149,6 +149,30 @@ object NovelBookExtensionInstaller {
 
     /** Seeds the default registry if not previously seeded (no-op when repos or flag exist). */
 
+    /**
+     * Đồng bộ đủ 4 kho mặc định của NovelBook (`Truyện Chữ`, `Truyện Tranh`, `Giọng Đọc`, `Mở Rộng`)
+     * và tự động gỡ kho `ext.json` cũ nếu còn lưu từ phiên bản trước.
+     */
+    suspend fun syncBuiltInRepos(context: Context): List<InstallOutcome.RepoSynced> {
+        NovelBookExtensionStore.init(context)
+        return installMutex.withLock {
+            val synced = mutableListOf<InstallOutcome.RepoSynced>()
+            for (spec in NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS) {
+                val result = runCatching {
+                    val bytes = downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {}
+                    check(looksLikeRepoJson(bytes))
+                    syncRepoFromBytes(spec.url, bytes)
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                result.getOrNull()?.let(synced::add)
+            }
+            check(synced.isNotEmpty()) { "Không tải được danh sách kho tiện ích mặc định." }
+            if (synced.size == NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.size) {
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+            }
+            synced
+        }
+    }
+
     /** Refreshes an existing subscribed repository URL. */
     suspend fun refreshRepo(context: Context, repoUrl: String): InstallOutcome.RepoSynced {
         NovelBookExtensionStore.init(context)
@@ -160,15 +184,15 @@ object NovelBookExtensionInstaller {
         }
     }
 
-    /** Downloads and installs a specific text-novel extension from a repo catalog item. */
+    /** Downloads and installs a specific supported extension from a repo catalog item. */
     suspend fun installRepoItem(
         context: Context,
         item: NovelBookRepoItem,
         onProgress: (Int) -> Unit = {},
     ): NovelBookExtension {
         NovelBookExtensionStore.init(context)
-        check(NovelBookExtensionPolicy.isTextNovelType(item.type)) {
-            "Extension \"${item.name}\" (${item.type}) không phải truyện chữ."
+        check(NovelBookExtensionPolicy.isSupportedType(item.type)) {
+            "Extension \"${item.name}\" (${item.type}) chưa được NovelBook hỗ trợ."
         }
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(item.path, allowHttp = true)
         val isMahoa = item.mahoaMethod.equals("bytes", ignoreCase = true) ||
@@ -236,7 +260,7 @@ object NovelBookExtensionInstaller {
         for (idx in dataArr.indices) {
             val entry = dataArr[idx] as? JsonObject ?: continue
             val type = entry.optStr("type").trim()
-            if (!NovelBookExtensionPolicy.isTextNovelType(type)) {
+            if (!NovelBookExtensionPolicy.isSupportedType(type)) {
                 skipped++
                 continue
             }
@@ -297,18 +321,21 @@ object NovelBookExtensionInstaller {
             val manifestText = manifestFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")
             val manifestJson = jsonParser.parseToJsonElement(manifestText).jsonObject
             val manifestMeta = parseMetadata(manifestJson, repoItemFallback)
-            check(NovelBookExtensionPolicy.isTextNovelType(manifestMeta.type)) {
-                "Extension loại \"${manifestMeta.type}\" không phải truyện chữ (NovelBook chỉ hỗ trợ truyện chữ)."
+            check(NovelBookExtensionPolicy.isSupportedType(manifestMeta.type)) {
+                "Extension loại \"${manifestMeta.type}\" chưa được NovelBook hỗ trợ."
             }
             val meta = decryptScriptsIfNeeded(contentRoot, manifestMeta)
 
             val parsedScripts = parseScripts(manifestJson.optObj("script"))
-            val scripts = validateAndSanitizeScripts(contentRoot, parsedScripts)
+            val scripts = validateAndSanitizeScripts(contentRoot, meta, parsedScripts)
             val configFields = NovelBookConfigDiscovery.normalize(
                 manifestJson["config"]
                     ?: manifestJson["setting"]
                     ?: manifestJson["settings"],
             )
+            val ttsPolicy = if (NovelBookExtensionPolicy.isTtsType(meta.type)) {
+                parseTtsPolicy(manifestJson.optObj("config"))
+            } else NovelBookTtsPolicy()
 
             val extId = deriveExtensionId(meta, sourceZipUrl)
             val finalDir = File(installedRoot, extId)
@@ -336,6 +363,7 @@ object NovelBookExtensionInstaller {
                 metadata = meta,
                 scripts = scripts,
                 configFields = configFields,
+                ttsPolicy = ttsPolicy,
                 installDirPath = finalDir.absolutePath,
                 sourceZipUrl = sourceZipUrl.ifBlank { existing?.sourceZipUrl.orEmpty() },
                 iconUrl = iconUrl.ifBlank { repoItemFallback?.icon.orEmpty().ifBlank { existing?.iconUrl.orEmpty() } },
@@ -495,6 +523,8 @@ object NovelBookExtensionInstaller {
             config = opt("config") ?: opt("setting"),
             action = opt("action"),
             open = opt("open"),
+            voice = opt("voice") ?: opt("voices"),
+            tts = opt("tts") ?: opt("speak"),
         )
     }
 
@@ -518,11 +548,46 @@ object NovelBookExtensionInstaller {
                     description = desc,
                     options = parseConfigOptions(value["options"] ?: value["values"]),
                 )
-            } else if (value is JsonPrimitive && value !is JsonNull && key !in setOf("thread_num", "delay")) {
+            } else if (
+                value is JsonPrimitive &&
+                value !is JsonNull &&
+                key !in setOf(
+                    "thread_num", "delay", "request_delay_ms", "preload_size", "preload_parallel",
+                    "max_length", "sentences_per_request", "batch_sentences", "merge_sentences",
+                    "sentence_separator", "join_separator", "required_api_key", "support_url",
+                )
+            ) {
                 list += NovelBookConfigField(key = key, title = key, defaultValue = value.content)
             }
         }
         return list
+    }
+
+    internal fun parseTtsPolicy(configObj: JsonObject?): NovelBookTtsPolicy {
+        if (configObj == null) return NovelBookTtsPolicy()
+        val maxLen = configObj.optIntVal("max_length", 0).let { if (it > 0) it.coerceIn(60, 6000) else 0 }
+        val preloadSize = configObj.optIntVal("preload_size", 0).let { if (it > 0) it.coerceIn(1, 10) else 0 }
+        val preloadParallel = configObj.optBoolVal("preload_parallel", true)
+        val batchRaw = configObj.optIntVal("sentences_per_request", 0)
+            .takeIf { it > 0 }
+            ?: configObj.optIntVal("batch_sentences", 0).takeIf { it > 0 }
+            ?: configObj.optIntVal("merge_sentences", 1)
+        val sentencesPerRequest = batchRaw.coerceIn(1, 10)
+        val delayRaw = configObj.optIntVal("request_delay_ms", -1)
+            .takeIf { it >= 0 }
+            ?: configObj.optIntVal("delay", 0)
+        val requestDelayMs = delayRaw.toLong().coerceIn(0L, 15_000L)
+        val sep = configObj.optStr("sentence_separator")
+            .ifEmpty { configObj.optStr("join_separator") }
+            .ifEmpty { " " }
+        return NovelBookTtsPolicy(
+            maxLength = maxLen,
+            preloadSize = preloadSize,
+            preloadParallel = preloadParallel,
+            sentencesPerRequest = sentencesPerRequest,
+            requestDelayMs = requestDelayMs,
+            sentenceSeparator = sep,
+        )
     }
 
     internal fun parseConfigOptions(el: kotlinx.serialization.json.JsonElement?): List<NovelBookConfigOption> = when (el) {
@@ -546,7 +611,11 @@ object NovelBookExtensionInstaller {
         else -> emptyList()
     }
 
-    private fun validateAndSanitizeScripts(root: File, scripts: NovelBookScriptMap): NovelBookScriptMap {
+    private fun validateAndSanitizeScripts(
+        root: File,
+        meta: NovelBookManifestMetadata,
+        scripts: NovelBookScriptMap,
+    ): NovelBookScriptMap {
         fun cleanOrNull(name: String?): String? {
             val raw = name?.trim()?.removePrefix("./")?.removePrefix("/") ?: return null
             if (raw.isBlank()) return null
@@ -563,6 +632,32 @@ object NovelBookExtensionInstaller {
                 "Thiếu tệp script trong gói extension: $raw"
             }
             return raw
+        }
+
+        if (NovelBookExtensionPolicy.isTtsType(meta.type)) {
+            val voice = requireScript(
+                scripts.voice,
+                "Extension TTS thiếu script danh sách giọng (voice.js).",
+            )
+            val tts = requireScript(
+                scripts.tts,
+                "Extension TTS thiếu script đọc văn bản (tts.js).",
+            )
+            return scripts.copy(
+                home = cleanOrNull(scripts.home),
+                genre = cleanOrNull(scripts.genre),
+                detail = cleanOrNull(scripts.detail),
+                search = cleanOrNull(scripts.search),
+                page = cleanOrNull(scripts.page),
+                toc = cleanOrNull(scripts.toc),
+                chap = cleanOrNull(scripts.chap),
+                suggest = cleanOrNull(scripts.suggest),
+                config = cleanOrNull(scripts.config),
+                action = cleanOrNull(scripts.action),
+                open = cleanOrNull(scripts.open),
+                voice = voice,
+                tts = tts,
+            )
         }
 
         val chap = requireScript(
@@ -590,6 +685,8 @@ object NovelBookExtensionInstaller {
             config = cleanOrNull(scripts.config),
             action = cleanOrNull(scripts.action),
             open = cleanOrNull(scripts.open),
+            voice = cleanOrNull(scripts.voice),
+            tts = cleanOrNull(scripts.tts),
         )
     }
 
@@ -622,7 +719,8 @@ object NovelBookExtensionInstaller {
     }
 
     private fun deriveRepoName(repoUrl: String, author: String): String {
-        if (repoUrl.equals(NovelBookMahoaCodec.EXT_CATALOG_URL, ignoreCase = true) ||
+        NovelBookMahoaCodec.builtInCatalogForUrl(repoUrl)?.let { return it.label }
+        if (repoUrl.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) ||
             repoUrl.contains("uri410/", ignoreCase = true)
         ) {
             return "Kho NovelBook"
@@ -646,8 +744,13 @@ object NovelBookExtensionInstaller {
         val itemsArr = obj.optArr("items")
             ?: throw IllegalArgumentException("Thiếu mảng \"items\" trong ext.json")
         val allItems = mutableListOf<NovelBookRepoItem>()
+        val catalogMeta = NovelBookMahoaCodec.builtInCatalogForUrl(repoUrl)
+        val catalogCategory = obj.optStr("category").trim()
         for (idx in itemsArr.indices) {
             val entry = itemsArr[idx] as? JsonObject ?: continue
+            val rawType = entry.optStr("type").trim()
+            // engineTTS.json chứa cả model TTS nặng (tts-model, quản lý ở Trình quản lý giọng) và extension TTS (type = tts).
+            if (rawType.equals("tts-model", ignoreCase = true)) continue
             val downloadLink = entry.optStr("download_link").trim()
                 .ifBlank { entry.optStr("file").trim() }
             if (downloadLink.isBlank()) continue
@@ -661,9 +764,19 @@ object NovelBookExtensionInstaller {
             val padBits = entry.optIntVal("pad_bits", 0).coerceIn(0, 4)
             val sha256 = entry.optStr("sha256").trim()
             val originalFile = entry.optStr("original_file").trim()
-            val name = entry.optStr("name").trim().ifBlank {
-                originalFile.substringAfterLast('/').removeSuffix(".zip").ifBlank { "Extension" }
-            }
+            val name = entry.optStr("extension_name").trim()
+                .ifBlank { entry.optStr("name").trim() }
+                .ifBlank { originalFile.substringAfterLast('/').removeSuffix(".zip") }
+                .removeSuffix(".zip")
+                .ifBlank { "Extension" }
+            val resolvedType = rawType
+                .ifBlank { entry.optStr("category").trim() }
+                .ifBlank { catalogCategory }
+                .ifBlank { entry.optStr("tag").trim() }
+                .ifBlank { "novel" }
+            val desc = entry.optStr("description").trim()
+                .ifBlank { entry.optStr("website").trim() }
+                .ifBlank { entry.optStr("engine").trim() }
             allItems += NovelBookRepoItem(
                 name = name,
                 author = entry.optStr("author").trim(),
@@ -671,12 +784,9 @@ object NovelBookExtensionInstaller {
                 version = entry.optIntVal("version", 1).coerceAtLeast(1),
                 source = websiteUrl,
                 icon = "",
-                description = entry.optStr("website").trim(),
+                description = desc,
                 locale = entry.optStr("locale").trim().ifBlank { "vi_VN" },
-                type = entry.optStr("type").trim()
-                    .ifBlank { entry.optStr("category").trim() }
-                    .ifBlank { entry.optStr("tag").trim() }
-                    .ifBlank { "novel" },
+                type = resolvedType,
                 repoUrl = repoUrl,
                 mahoaMethod = method,
                 mahoaPadBits = padBits,
@@ -685,11 +795,11 @@ object NovelBookExtensionInstaller {
         }
         val repo = NovelBookRepo(
             url = repoUrl,
-            name = "Kho NovelBook",
+            name = catalogMeta?.label ?: deriveRepoName(repoUrl, "NovelBook"),
             author = "NovelBook",
-            description = "Kho tiện ích đọc truyện NovelBook",
+            description = catalogMeta?.description ?: "Kho tiện ích NovelBook",
             itemCount = allItems.size,
-            totalCatalogCount = itemsArr.size,
+            totalCatalogCount = allItems.size,
             lastSyncedAt = System.currentTimeMillis(),
         )
         return InstallOutcome.RepoSynced(repo = repo, items = allItems, skippedNonNovelCount = 0)

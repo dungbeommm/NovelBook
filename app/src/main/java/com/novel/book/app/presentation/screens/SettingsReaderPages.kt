@@ -84,6 +84,7 @@ private val AVAILABLE_TTS_SOURCES = listOf(
     ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", ReaderIcons.Mic),
     ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", ReaderIcons.Mic),
     ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", ReaderIcons.Mic),
+    ReaderSourceDescriptor("exttts", "Extension TTS", "online", "Extension", "Giọng đọc trực tuyến từ tiện ích mở rộng", ReaderIcons.HtmlViewer),
     ReaderSourceDescriptor("capcut", "CapCut", "online", "Online", "Giọng AI trực tuyến CapCut", ReaderIcons.HtmlViewer),
     ReaderSourceDescriptor("edge", "Edge TTS", "online", "Online", "Microsoft Edge Neural", ReaderIcons.HtmlViewer),
     ReaderSourceDescriptor("tiktok", "TikTok TTS", "online", "Online", "Giọng TikTok nam, nữ", ReaderIcons.HtmlViewer),

@@ -8,15 +8,33 @@ import java.net.URI
 /** Shared constants and immutable models for NovelBook-compatible text novel extensions. */
 object NovelBookExtensionPolicy {
     const val SEARCH_KEY_PREFIX = "ext:"
+    private val COMIC_TYPES = setOf(
+        "comic", "manga", "manhua", "manhwa", "webtoon", "truyen_tranh", "truyện tranh",
+    )
+    private val TTS_TYPES = setOf(
+        "tts", "voice", "speech", "audio_tts",
+    )
     private val ALLOWED_TYPES = setOf(
         "", "novel", "chinese_novel", "text",
         "addon", "add-on", "extra", "utility", "tool", "plugin",
+        "module", "moduleext", "extension",
         "bridge", "link-bridge", "translate", "bosung", "bo_sung", "bổ sung",
-    )
+    ) + COMIC_TYPES + TTS_TYPES
 
-    /** Returns true only for text-novel extension types compatible with NovelBook TTS reading. */
-    fun isTextNovelType(type: String?): Boolean =
+    /** Returns true for extension types supported by NovelBook (text novels, comics, TTS, and addons). */
+    fun isSupportedType(type: String?): Boolean =
         type.orEmpty().trim().lowercase() in ALLOWED_TYPES
+
+    fun isTextNovelType(type: String?): Boolean =
+        isSupportedType(type) && !isComicType(type) && !isTtsType(type)
+
+    /** Returns true when the extension type declares comic / manga image chapters. */
+    fun isComicType(type: String?): Boolean =
+        type.orEmpty().trim().lowercase() in COMIC_TYPES
+
+    /** Returns true when the extension type provides online TTS voices (`voice.js` / `tts.js`). */
+    fun isTtsType(type: String?): Boolean =
+        type.orEmpty().trim().lowercase() in TTS_TYPES
 
     /** Normalizes a source website URL or host into a comparable lowercase domain without `www.`. */
     fun normalizeHost(rawUrl: String): String {
@@ -123,6 +141,8 @@ data class NovelBookScriptMap(
     val config: String? = null,
     val action: String? = null,
     val open: String? = null,
+    val voice: String? = null,
+    val tts: String? = null,
 )
 
 @Immutable
@@ -146,11 +166,29 @@ data class NovelBookConfigField(
 
 @Immutable
 @Serializable
+data class NovelBookTtsPolicy(
+    /** Max characters per tts.js call (0 = app default). */
+    val maxLength: Int = 0,
+    /** Number of upcoming chunks to prefetch ahead (0 = app default). */
+    val preloadSize: Int = 0,
+    /** True to prefetch in parallel, false to run TTS requests sequentially. */
+    val preloadParallel: Boolean = true,
+    /** Number of sentences to merge into one TTS request (bounded by maxLength). */
+    val sentencesPerRequest: Int = 1,
+    /** Minimum delay (ms) between consecutive TTS requests for this extension. */
+    val requestDelayMs: Long = 0L,
+    /** Separator inserted when joining multiple sentences into one TTS request. */
+    val sentenceSeparator: String = " ",
+)
+
+@Immutable
+@Serializable
 data class NovelBookExtension(
     val id: String,
     val metadata: NovelBookManifestMetadata,
     val scripts: NovelBookScriptMap,
     val configFields: List<NovelBookConfigField> = emptyList(),
+    val ttsPolicy: NovelBookTtsPolicy = NovelBookTtsPolicy(),
     val installDirPath: String,
     val sourceZipUrl: String = "",
     val iconUrl: String = "",
@@ -330,6 +368,8 @@ data class NovelBookTocSnapshot(
 data class NovelBookChapterResult(
     val content: String,
     val title: String = "",
+    val images: List<String> = emptyList(),
+    val isComic: Boolean = false,
 )
 
 @Immutable

@@ -169,9 +169,12 @@ fun StoryDetailScreen(
         !story.chapterUrl.isNullOrBlank()
     val isActiveStory = ui.activeStory?.let { vm.isSameStory(it, story) } == true
     val activeChapterNum = if (isActiveStory) ui.chapterNumber else story.currentChapter
-    val playerHasChapter = ui.sentences.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
+    val playerHasChapter = ui.sentences.isNotEmpty() || ui.comicImages.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
     val playLabel = when {
+        story.isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
+        story.isComic && hasListeningProgress -> "Đọc tiếp"
+        story.isComic -> "Đọc từ đầu"
         isActiveStory && playerHasChapter -> "Mở trình phát"
         hasListeningProgress -> "Nghe tiếp"
         else -> "Nghe từ đầu"
@@ -195,6 +198,7 @@ fun StoryDetailScreen(
         else -> story.source.orEmpty()
     }
     val storyMetadata = listOfNotNull(
+        if (story.isComic) "Truyện tranh" else null,
         totalCount.takeIf { it > 0 }?.let { "$it chương" },
         statusText,
         sourceChipText.takeIf { it.isNotBlank() },

@@ -646,6 +646,10 @@ fun PlayerViewModel.refreshExtensionStatus() {
     launchIo {
         val ctx = appCtx()
         com.novel.book.app.engine.extensions.NovelBookExtensionStore.init(ctx)
+        launchIo {
+            com.novel.book.app.engine.speech.TtsManager.refreshExtensionVoices()
+            refreshVoiceCatalog()
+        }
         val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
         val adblock = AdBlockExtensionInstaller.installedInfo(ctx)
         updateUiState {

@@ -651,8 +651,10 @@ object NovelBookJsEngine {
             )
         }
         check(raw.success) { raw.errorMessage ?: "Không đọc được nội dung chương." }
+        val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
+        val extractedImages = if (isComicExt) extractComicImages(raw.dataJson, targetUrl) else emptyList()
         val content = when (val d = raw.dataJson) {
-            is JsonArray -> d.mapNotNull { el ->
+            is JsonArray -> if (extractedImages.isNotEmpty()) "" else d.mapNotNull { el ->
                 (el as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }
             }.joinToString("\n")
             is JsonObject -> d.optStr("content").ifBlank { d.optStr("text") }.ifBlank { d.optStr("html") }
@@ -661,7 +663,71 @@ object NovelBookJsEngine {
         val title = raw.data2Json.asTextOrEmpty().ifBlank {
             (raw.dataJson as? JsonObject)?.optStr("title").orEmpty()
         }
-        return NovelBookChapterResult(content = content, title = title)
+        val isComic = isComicExt || extractedImages.isNotEmpty()
+        return NovelBookChapterResult(
+            content = if (isComic && extractedImages.isNotEmpty()) "" else content,
+            title = title,
+            images = extractedImages,
+            isComic = isComic,
+        )
+    }
+
+    private fun extractComicImages(data: JsonElement?, baseUrl: String): List<String> {
+        fun normalizeImg(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return null
+            if (trimmed.startsWith("data:image/", ignoreCase = true)) return trimmed
+            if (trimmed.startsWith("//")) return "https:$trimmed"
+            if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                return trimmed
+            }
+            if (trimmed.startsWith("/") || trimmed.contains(".jpg", true) || trimmed.contains(".jpeg", true) ||
+                trimmed.contains(".png", true) || trimmed.contains(".webp", true) || trimmed.contains(".gif", true) ||
+                trimmed.contains(".avif", true)
+            ) {
+                return NovelBookUrlNormalizer.resolveExtensionUrl(trimmed, baseUrl).takeIf { it.isNotBlank() }
+            }
+            return null
+        }
+        fun looksLikeImageUrl(url: String): Boolean {
+            val lower = url.lowercase()
+            return lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:image/")
+        }
+        return when (data) {
+            is JsonArray -> {
+                val urls = data.mapNotNull { el ->
+                    when (el) {
+                        is JsonPrimitive -> el.takeUnless { it is JsonNull }?.content?.let(::normalizeImg)
+                        is JsonObject -> {
+                            val candidate = el.optStr("link")
+                                .ifBlank { el.optStr("url") }
+                                .ifBlank { el.optStr("src") }
+                                .ifBlank { el.optStr("image") }
+                                .ifBlank { el.optStr("data") }
+                            normalizeImg(candidate)
+                        }
+                        else -> null
+                    }
+                }.filter(::looksLikeImageUrl)
+                urls
+            }
+            is JsonObject -> {
+                val arr = (data["images"] as? JsonArray) ?: (data["data"] as? JsonArray)
+                if (arr != null) extractComicImages(arr, baseUrl) else emptyList()
+            }
+            else -> {
+                val html = data.asTextOrEmpty()
+                if (!html.contains("<img", ignoreCase = true)) return emptyList()
+                val doc = org.jsoup.Jsoup.parseBodyFragment(html, baseUrl)
+                doc.select("img").mapNotNull { img ->
+                    val rawSrc = img.attr("data-original")
+                        .ifBlank { img.attr("data-src") }
+                        .ifBlank { img.attr("data-lazy-src") }
+                        .ifBlank { img.attr("src") }
+                    normalizeImg(rawSrc)
+                }.filter(::looksLikeImageUrl)
+            }
+        }
     }
 
     /** Executes `search.js(query, page)`. */
@@ -1082,6 +1148,59 @@ object NovelBookJsEngine {
             for (el in value) add(anyToJsonElement(el))
         }
         else -> JsonPrimitive(value.toString())
+    }
+
+    data class NovelBookTtsVoice(
+        val id: String,
+        val name: String,
+        val language: String = "vi-VN",
+        val gender: String = "",
+    )
+
+    suspend fun ttsVoices(extension: NovelBookExtension): List<NovelBookTtsVoice> {
+        val script = extension.scripts.voice?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val out = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = emptyList(),
+            evalTimeoutMs = 15_000L,
+            totalTimeoutMs = 25_000L,
+        )
+        if (!out.success) {
+            throw IllegalStateException(out.errorMessage ?: "Không lấy được danh sách giọng từ ${extension.metadata.name}")
+        }
+        val arr = when (val data = out.dataJson) {
+            is JsonArray -> data
+            is JsonObject -> (data["voices"] as? JsonArray)
+                ?: (data["data"] as? JsonArray)
+                ?: (data["items"] as? JsonArray)
+            else -> null
+        } ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val id = obj.optStr("id").ifBlank { obj.optStr("voice_id") }.ifBlank { obj.optStr("code") }.trim()
+            if (id.isEmpty()) return@mapNotNull null
+            val name = obj.optStr("name").ifBlank { obj.optStr("title") }.ifBlank { id }.trim()
+            val lang = obj.optStr("language").ifBlank { obj.optStr("lang") }.ifBlank { "vi-VN" }.trim()
+            val gender = obj.optStr("gender").trim()
+            NovelBookTtsVoice(id = id, name = name, language = lang, gender = gender)
+        }
+    }
+
+    suspend fun ttsSpeak(extension: NovelBookExtension, text: String, voiceId: String): String {
+        val script = extension.scripts.tts?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Extension ${extension.metadata.name} thiếu script tts.js")
+        val out = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = listOf(text, voiceId),
+            evalTimeoutMs = 25_000L,
+            totalTimeoutMs = 40_000L,
+        )
+        if (!out.success) {
+            throw IllegalStateException(out.errorMessage ?: "Extension ${extension.metadata.name} báo lỗi tổng hợp giọng nói.")
+        }
+        return out.dataJson.asTextOrEmpty().trim()
     }
 
     private fun JsonElement?.asTextOrEmpty(): String = when {

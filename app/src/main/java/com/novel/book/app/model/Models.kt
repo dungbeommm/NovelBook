@@ -32,7 +32,44 @@ data class Story(
     val lastListenedAt: Long = 0L,
     val mirrorUrls: List<String> = emptyList(),
     val extensionId: String? = null,
+    val isComic: Boolean = false,
 )
+
+enum class ComicReadingMode(val id: String, val label: String) {
+    WEBTOON("webtoon", "Cuộn dọc"),
+    LTR("ltr", "Trái → Phải"),
+    RTL("rtl", "Phải → Trái");
+
+    companion object {
+        fun fromId(id: String?): ComicReadingMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) }
+                ?: WEBTOON
+    }
+}
+
+enum class ComicImageScaleMode(val id: String, val label: String) {
+    FIT_WIDTH("fit_width", "Vừa chiều rộng"),
+    FIT_SCREEN("fit_screen", "Vừa màn hình"),
+    ORIGINAL("original", "Kích thước gốc");
+
+    companion object {
+        fun fromId(id: String?): ComicImageScaleMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) }
+                ?: FIT_WIDTH
+    }
+}
+
+enum class ComicScreenOrientation(val id: String, val label: String) {
+    AUTO("auto", "Tự động"),
+    PORTRAIT("portrait", "Chiều dọc"),
+    LANDSCAPE("landscape", "Xoay ngang");
+
+    companion object {
+        fun fromId(id: String?): ComicScreenOrientation =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) }
+                ?: AUTO
+    }
+}
 
 @Immutable data class VoiceOption(
     val id: String,

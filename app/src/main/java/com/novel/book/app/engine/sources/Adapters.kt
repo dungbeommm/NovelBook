@@ -13,6 +13,8 @@ data class ChapterData(
     val nextUrl: String? = null,
     val prevUrl: String? = null,
     val storyTitle: String = "",
+    val images: List<String> = emptyList(),
+    val isComic: Boolean = false,
 )
 
 data class StoryMeta(

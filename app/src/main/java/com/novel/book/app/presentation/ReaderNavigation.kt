@@ -85,6 +85,7 @@ import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
+import com.novel.book.app.presentation.screens.ComicReaderScreen
 import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
@@ -592,10 +593,11 @@ private fun ReaderPlayerLayer(
                 val rect = interpolateBounds(source, destination ?: source, progress)
                 return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
             }
+            val isComicReader = story.isComic || ui.comicImages.isNotEmpty()
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
-            val hero = if (widePlayer && lyrics) null else morphBounds(reveal.dockCover, fullCover)
-            val labels = morphBounds(reveal.dockLabels, fullLabels)
-            val vinyl = !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val hero = if (isComicReader || (widePlayer && lyrics)) null else morphBounds(reveal.dockCover, fullCover)
+            val labels = if (isComicReader) null else morphBounds(reveal.dockLabels, fullLabels)
+            val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
             // The moving artwork and labels own their pixels until they reach the full layout.
             val fullCoverAlpha = if (hero != null) 0f else 1f
@@ -609,16 +611,20 @@ private fun ReaderPlayerLayer(
                     .background(rememberPlayerBackdrop(story)),
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
-                    PlayerScreen(
-                        vm,
-                        ui,
-                        Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
-                            .graphicsLayer { alpha = fullCoverAlpha },
-                        Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
-                            .graphicsLayer { alpha = fullLabelAlpha },
-                        Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                        animateVinyl = hero == null,
-                    )
+                    if (isComicReader) {
+                        ComicReaderScreen(vm, ui)
+                    } else {
+                        PlayerScreen(
+                            vm,
+                            ui,
+                            Modifier.onGloballyPositioned { fullCover = it.readerBounds() }
+                                .graphicsLayer { alpha = fullCoverAlpha },
+                            Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
+                                .graphicsLayer { alpha = fullLabelAlpha },
+                            Modifier.graphicsLayer { alpha = fullCoverAlpha },
+                            animateVinyl = hero == null,
+                        )
+                    }
                 }
                 if (hero != null) {
                     val vinylFraction = ((progress - 0.12f) / 0.78f).coerceIn(0f, 1f)

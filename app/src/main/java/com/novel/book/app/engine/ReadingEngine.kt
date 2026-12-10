@@ -792,9 +792,14 @@ object ReadingEngine {
         tocIndex: Int = 0,
         totalChapters: Int = 0,
     ): String {
+        val isComic = chapter.isComic || chapter.images.isNotEmpty()
         val content = chapter.content.lineSequence().filterNot { it.startsWith("[ảnh]", ignoreCase = true) }
             .joinToString("\n").trim()
-        if (content.none(Char::isLetterOrDigit)) throw ApiError(422, "Nguồn không trả nội dung chương")
+        if (isComic) {
+            if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
+        } else if (content.none(Char::isLetterOrDigit)) {
+            throw ApiError(422, "Nguồn không trả nội dung chương")
+        }
         val storyTitle = listOf(chapter.storyTitle, meta.title)
             .asSequence()
             .map { Cleaner.cleanStoryTitle(it, chapter.title) }
@@ -802,6 +807,10 @@ object ReadingEngine {
         return buildJsonObject {
             put("title", chapter.title)
             put("content", content)
+            put("is_comic", isComic)
+            if (chapter.images.isNotEmpty()) {
+                put("images", JsonArray(chapter.images.map(::JsonPrimitive)))
+            }
             put("story_title", storyTitle)
             put("author", meta.author)
             put("next_url", chapter.nextUrl.orEmpty())
@@ -1250,6 +1259,7 @@ object ReadingEngine {
         val st = TtsManager.statusMap()
         return buildJsonObject {
             put("android_available", true)
+            put("exttts_available", st["exttts_available"] as? Boolean ?: false)
             put("edge_available", true)
             put("gtts_available", true)
             put("capcut_available", true)
