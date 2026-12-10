@@ -215,7 +215,7 @@ object NovelBookExtensionInstaller {
     }
 
     internal fun syncRepoFromBytes(repoUrl: String, bytes: ByteArray): InstallOutcome.RepoSynced {
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("﻿").trim()
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trim()
         val parsed = parseRepoJson(repoUrl, text)
         NovelBookExtensionStore.upsertRepo(parsed.repo, parsed.items)
         return parsed
@@ -696,7 +696,7 @@ object NovelBookExtensionInstaller {
     }
 
     private fun looksLikeRepoJson(bytes: ByteArray): Boolean {
-        val text = runCatching { bytes.toString(Charsets.UTF_8).removePrefix("﻿").trimStart() }.getOrNull() ?: return false
+        val text = runCatching { bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart() }.getOrNull() ?: return false
         if (!text.startsWith("{")) return false
         return runCatching {
             val obj = jsonParser.parseToJsonElement(text).jsonObject

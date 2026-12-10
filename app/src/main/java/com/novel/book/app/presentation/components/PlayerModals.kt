@@ -90,7 +90,6 @@ import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -486,7 +485,7 @@ private fun VoiceAdjustment(
     val sliderHeight = 24.dp
     // SliderPreference adds this gap above its track even when the title is absent.
     val sliderTopGap = 8.dp
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }

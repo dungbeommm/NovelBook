@@ -345,7 +345,7 @@ object NovelBookExtensionStore {
         val manifestFile = File(root, "plugin.json")
         if (!manifestFile.isFile) return ext
         val manifest = runCatching {
-            json.parseToJsonElement(manifestFile.readText(Charsets.UTF_8).removePrefix("﻿")).jsonObject
+            json.parseToJsonElement(manifestFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")).jsonObject
         }.getOrNull() ?: return ext
         val scriptObj = manifest.optObj("script")
         fun validScript(raw: String?): String? {
