@@ -389,7 +389,7 @@ internal fun SettingsScreen(
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
-                containerColor = if (aboutListState != null) aboutPageTopColor() else cs.surface,
+                containerColor = cs.surface,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE ||

@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,7 +93,7 @@ import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.VinylPlatter
-import com.novel.book.app.presentation.screens.rememberPlayerBackdrop
+import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -598,6 +599,12 @@ private fun ReaderPlayerLayer(
             val hero = if (isComicReader || (widePlayer && lyrics)) null else morphBounds(reveal.dockCover, fullCover)
             val labels = if (isComicReader) null else morphBounds(reveal.dockLabels, fullLabels)
             val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val backdropColors = rememberPlayerBackdropColors(story)
+            val playerBackdrop = remember(backdropColors) { Brush.verticalGradient(backdropColors) }
+            val drawBackdropAtRoot = open && progress >= 1f && !isComicReader
+            if (drawBackdropAtRoot) {
+                Box(Modifier.matchParentSize().background(playerBackdrop))
+            }
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
             // The moving artwork and labels own their pixels until they reach the full layout.
             val fullCoverAlpha = if (hero != null) 0f else 1f
@@ -608,7 +615,7 @@ private fun ReaderPlayerLayer(
                     .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
                     .then(swipeBack)
                     .then(panelModifier)
-                    .background(rememberPlayerBackdrop(story)),
+                    .then(if (drawBackdropAtRoot) Modifier else Modifier.background(playerBackdrop)),
             ) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
                     if (isComicReader) {

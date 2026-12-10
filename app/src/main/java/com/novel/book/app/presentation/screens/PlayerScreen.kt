@@ -69,7 +69,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -151,17 +150,15 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
 }
 
 @Composable
-internal fun rememberPlayerBackdrop(story: Story): Brush {
+internal fun rememberPlayerBackdropColors(story: Story): List<Color> {
     val colors = MiuixTheme.colorScheme
     val dark = LocalUiStyleConfig.current.isDark
     val seed = rememberCoverSeedColor(story.coverUrl, colors.primary)
     return remember(colors.surface, colors.primaryContainer, seed, dark) {
-        Brush.verticalGradient(
-            listOf(
-                lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
-                lerp(colors.surface, colors.primaryContainer, if (dark) 0.20f else 0.16f),
-                colors.surface,
-            ),
+        listOf(
+            lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
+            lerp(colors.surface, colors.primaryContainer, if (dark) 0.20f else 0.16f),
+            colors.surface,
         )
     }
 }

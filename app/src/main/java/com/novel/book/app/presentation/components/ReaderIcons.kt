@@ -13,7 +13,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Audio
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.CallOutMenu
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -101,7 +100,6 @@ internal object ReaderIcons {
     val Backup by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val Audio by lazy { MiuixIcons.Symbol.Audio.toImageVector() }
     val TimeLapse by lazy { MiuixIcons.Symbol.TimeLapse.toImageVector() }
-    val CallOutMenu by lazy { MiuixIcons.Symbol.CallOutMenu.toImageVector() }
     val Book by lazy { MiuixIcons.Symbol.Book.toImageVector() }
     val ChevronBackward by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
     val ChevronForward by lazy { MiuixIcons.Symbol.ChevronForward.toImageVector() }

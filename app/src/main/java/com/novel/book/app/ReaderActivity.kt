@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -40,6 +42,7 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.ThemeRevealOverlay
 import com.novel.book.app.presentation.motion.rememberThemeRevealState
+import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.ReaderTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -111,8 +114,17 @@ class ReaderActivity : ComponentActivity() {
                 ) {
                     val readerColors = MiuixTheme.colorScheme
                     SideEffect { BrowserReaderPalette.colors = readerColors }
-                    LaunchedEffect(readerColors.surface) {
-                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(readerColors.surface.toArgb()))
+                    val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
+                        rememberPlayerBackdropColors(activeStory)
+                    } else null
+                    LaunchedEffect(readerColors.surface, playerBackdrop) {
+                        val backdrop = if (playerBackdrop != null) {
+                            GradientDrawable(
+                                GradientDrawable.Orientation.TOP_BOTTOM,
+                                playerBackdrop.map { it.toArgb() }.toIntArray(),
+                            )
+                        } else ColorDrawable(readerColors.surface.toArgb())
+                        window.setBackgroundDrawable(backdrop)
                     }
                     CompositionLocalProvider(
                         LocalHapticConfig provides HapticConfig(
@@ -157,7 +169,7 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        window.applyReaderEdgeToEdge()
+        window.decorView.post { if (!isDestroyed) window.applyReaderEdgeToEdge() }
     }
 
     /**
@@ -269,7 +281,10 @@ class ReaderActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Nhieu ROM tra cua so ve 60Hz sau khi bi che khuat (thong bao, da nhiem,
         // khoa man hinh) -> dat lai moi lan quay tro lai.
-        if (hasFocus) applyFrameRate(frameRateMode)
+        if (hasFocus) {
+            window.applyReaderEdgeToEdge()
+            applyFrameRate(frameRateMode)
+        }
     }
 
     private fun setKeepScreenOn(on: Boolean) = runOnUiThread {

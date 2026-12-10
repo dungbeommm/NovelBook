@@ -352,13 +352,14 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val source: @Composable (Modifier) -> Unit = { modifier ->
+        val source: @Composable (Modifier, Boolean) -> Unit = { modifier, alignCategory ->
             SearchSourcePreference(
                 sources = sources,
                 ui = ui,
                 onSelect = vm::selectWebSearchSource,
                 onOpenExtensions = vm::openExtensionsSettings,
                 modifier = modifier,
+                alignCategory = alignCategory,
             )
         }
         val category: @Composable (Modifier) -> Unit = { modifier ->
@@ -394,12 +395,12 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             BoxWithConstraints {
                 if (wide && showExplore && maxWidth >= 520.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        source(Modifier.weight(1f))
+                        source(Modifier.weight(1f), false)
                         category(Modifier.weight(1f))
                     }
                 } else {
                     Column {
-                        source(Modifier.fillMaxWidth())
+                        source(Modifier.fillMaxWidth(), showExplore)
                         if (showExplore) category(Modifier.fillMaxWidth())
                     }
                 }
@@ -425,6 +426,7 @@ private fun SearchSourcePreference(
     onSelect: (String) -> Unit,
     onOpenExtensions: () -> Unit,
     modifier: Modifier,
+    alignCategory: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     val options = remember(sources, ui.novelbook.installed) {
@@ -451,16 +453,25 @@ private fun SearchSourcePreference(
     }
     BasicComponent(
         title = "Nguồn truyện",
-        summary = selected?.label,
-        modifier = modifier,
+        modifier = modifier.padding(end = if (alignCategory) SearchActionSize + SearchActionEndInset else 0.dp),
         onClick = { open = true },
+        onClickLabel = "Chọn nguồn truyện",
         endActions = {
+            selected?.let { source ->
+                Text(
+                    source.label,
+                    modifier = Modifier.padding(end = 8.dp).align(Alignment.CenterVertically).weight(1f, fill = false),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             ReaderOverflowMenu(
                 description = "Chọn nguồn truyện",
                 show = open,
                 onShowChange = { open = it },
                 actions = groups,
-                triggerIcon = ReaderIcons.CallOutMenu,
                 inlineTrigger = true,
             )
         },

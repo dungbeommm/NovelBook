@@ -1,13 +1,13 @@
 package com.novel.book.app.presentation
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
@@ -29,12 +29,10 @@ internal fun ReaderOverflowMenu(
         return
     }
     Box {
-        IconButton(onClick = { onShowChange(!show) }) {
-            if (inlineTrigger) {
-                Icon(triggerIcon, description, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-            } else {
-                Icon(triggerIcon, description)
-            }
+        if (inlineTrigger) {
+            Row { DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
+        } else {
+            IconButton(onClick = { onShowChange(!show) }) { Icon(triggerIcon, description) }
         }
         WindowCascadingListPopup(
             show = show,

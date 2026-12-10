@@ -99,10 +99,8 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     }
     var resumeCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val visibleResume = remember(resumeStories, resumeCategory) {
-        if (resumeCategory == StoryCategory.ALL) recentActivity(resumeStories, limit = 6)
-        else resumeStories.filter(resumeCategory::includes).take(6)
+        recentActivity(resumeStories.filter(resumeCategory::includes), limit = 6)
     }
-    val recentStories = remember(history) { recentActivity(history, limit = 5) }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var clipboardLink by remember { mutableStateOf<String?>(null) }
@@ -198,7 +196,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                     item(key = "resume") {
                         HomeSection("Đọc và nghe tiếp") {
                             ReaderFilterTabs(
-                                tabs = StoryCategory.entries.map { it.label },
+                                tabs = StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label },
                                 selectedTabIndex = resumeCategory.ordinal,
                                 onTabSelected = { resumeCategory = StoryCategory.entries[it] },
                                 modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
@@ -222,21 +220,6 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                                     },
                                 )
                             }
-                        }
-                    }
-                }
-
-                if (recentStories.isNotEmpty()) {
-                    item(key = "history") {
-                        HomeSection("Hoạt động gần đây") {
-                            HomeActivityList(
-                                stories = recentStories,
-                                ui = ui,
-                                onOpen = { vm.openStoryDetail(it) },
-                                onPlay = { story ->
-                                    if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
-                                },
-                            )
                         }
                     }
                 }

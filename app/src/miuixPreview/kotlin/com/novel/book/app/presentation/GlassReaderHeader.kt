@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -38,9 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -177,7 +176,7 @@ internal fun GlassReaderOverflowMenu(
     val backdrop = if (rootMenus == null) LocalHeaderBackdrop.current else LocalOverlayBackdrop.current
     val icon: @Composable () -> Unit = {
         if (inlineTrigger) {
-            Icon(triggerIcon, description, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+            Row { DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
         } else {
             Icon(triggerIcon, description)
         }
@@ -191,7 +190,7 @@ internal fun GlassReaderOverflowMenu(
         Box(Modifier.glassPopupAnchorContent(anchor)) { icon() }
     }
     if (inlineTrigger) {
-        IconButton(onClick = { onShowChange(!show) }, modifier = buttonModifier, content = buttonIcon)
+        Box(modifier = buttonModifier) { buttonIcon() }
     } else {
         GlassIconButton(onClick = { onShowChange(!show) }, modifier = buttonModifier, content = buttonIcon)
     }

@@ -69,19 +69,16 @@ import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.novel.book.app.presentation.ReaderAnchoredPopup
+import kotlin.math.roundToInt
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
@@ -105,9 +102,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val reading = ui.libFilter == "reading"
     val stories = if (reading) inProgress.filter(selectedCategory::includes) else category
     val progressLabel = when (selectedCategory) {
-        StoryCategory.ALL -> "Đang đọc hoặc nghe"
-        StoryCategory.TEXT -> "Đang nghe"
-        StoryCategory.COMICS -> "Đang đọc"
+        StoryCategory.ALL -> "Đã đọc hoặc nghe"
+        StoryCategory.TEXT -> "Đã nghe"
+        StoryCategory.COMICS -> "Đã đọc"
     }
     val wide = useReaderWideLayout()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
@@ -124,16 +121,20 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Paste, "Dán liên kết")
                         }
+                        if (!showComics) {
+                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
+                                Icon(ReaderIcons.Import, "Nhập EPUB")
+                            }
+                        }
                         ReaderOverflowMenu(
-                            description = "Bộ lọc thư viện",
+                            description = "Lọc theo tiến độ",
                             triggerIcon = ReaderIcons.Tune,
                             show = filterOpen,
                             onShowChange = { filterOpen = it },
-                            actions = buildList {
-                                add(ReaderMenuAction("Mọi tiến độ", selected = !reading) { vm.setLibFilter("all") })
-                                add(ReaderMenuAction(progressLabel, selected = reading) { vm.setLibFilter("reading") })
-                                if (!showComics) add(ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, onClick = openEpubPicker))
-                            },
+                            actions = listOf(
+                                ReaderMenuAction("Tất cả truyện đã lưu", selected = !reading) { vm.setLibFilter("all") },
+                                ReaderMenuAction(progressLabel, selected = reading) { vm.setLibFilter("reading") },
+                            ),
                         )
                     },
                     bottomContent = {
@@ -186,7 +187,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             BookCard(
                                 story = story,
                                 extension = ext,
-                                showProgressBar = ui.showCoverProgress,
+                                showProgress = ui.showCoverProgress,
                                 wide = wide,
                                 onClick = { vm.openStoryDetail(story) },
                                 onPlay = { vm.openPlayer(story) },
@@ -319,7 +320,7 @@ private fun resolveStoryExtension(
 private fun BookCard(
     story: Story,
     extension: NovelBookExtension? = null,
-    showProgressBar: Boolean,
+    showProgress: Boolean,
     wide: Boolean,
     onClick: () -> Unit,
     onPlay: () -> Unit = onClick,
@@ -331,59 +332,22 @@ private fun BookCard(
     val coverCorner = rememberCoverCornerDp()
     var menuExpanded by remember(story.id) { mutableStateOf(false) }
 
+    val progress = if (showProgress) libraryProgressPercent(story) else null
     val menu: @Composable () -> Unit = {
-        ReaderAnchoredPopup(
+        ReaderOverflowMenu(
+            description = "Tuỳ chọn truyện",
             show = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            maxHeight = 220.dp,
-            minWidth = 216.dp,
-            sampleBackdrop = false,
-            anchor = {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    minWidth = 32.dp,
-                    minHeight = 32.dp,
-                    cornerRadius = 16.dp,
-                    backgroundColor = if (wide) cs.surfaceContainerHigh else Color.Black.copy(alpha = 0.42f),
-                ) {
-                    Icon(
-                        ReaderIcons.More,
-                        contentDescription = "Tuỳ chọn truyện",
-                        tint = if (wide) cs.onSurface else Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            },
-        ) {
-            BasicComponent(
-                title = "Thông tin truyện",
-                onClick = {
-                    haptics.tap()
-                    menuExpanded = false
-                    onClick()
-                },
-                startAction = { Icon(ReaderIcons.Read, null) },
-            )
-            BasicComponent(
-                title = if (story.isComic) "Đọc tiếp" else "Nghe tiếp",
-                onClick = {
-                    haptics.tap()
-                    menuExpanded = false
-                    onPlay()
-                },
-                startAction = { Icon(if (story.isComic) ReaderIcons.Book else ReaderIcons.Play, null) },
-            )
-            BasicComponent(
-                title = "Xoá khỏi tủ",
-                onClick = {
-                    haptics.tick()
-                    menuExpanded = false
-                    onDelete()
-                },
-                titleColor = BasicComponentDefaults.titleColor(cs.error),
-                startAction = { Icon(ReaderIcons.Delete, null, tint = cs.error) },
-            )
-        }
+            onShowChange = { menuExpanded = it },
+            actions = listOf(
+                ReaderMenuAction("Thông tin truyện", ReaderIcons.Read, onClick = onClick),
+                ReaderMenuAction(
+                    if (story.isComic) "Đọc tiếp" else "Nghe tiếp",
+                    if (story.isComic) ReaderIcons.Book else ReaderIcons.Play,
+                    onClick = onPlay,
+                ),
+                ReaderMenuAction("Xoá khỏi thư viện", ReaderIcons.Delete, onClick = onDelete),
+            ),
+        )
     }
     val onLongPress = {
         haptics.tick()
@@ -406,7 +370,6 @@ private fun BookCard(
                     story = story,
                     corner = 8.dp,
                     modifier = Modifier.size(width = 46.dp, height = 64.dp),
-                    showProgressBar = showProgressBar,
                     sizeHintPx = 160,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -418,18 +381,21 @@ private fun BookCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitle = listOfNotNull(
-                        story.author.takeIf { it.isNotBlank() },
-                        story.totalChapters.takeIf { it > 0 }?.let { "$it chương" },
-                    ).joinToString(" · ")
-                    if (subtitle.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
-                            subtitle,
+                            if (story.totalChapters > 0) "${story.totalChapters} chương" else story.author,
+                            modifier = Modifier.weight(1f),
                             style = MiuixTheme.textStyles.footnote2,
                             color = cs.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (progress != null) {
+                            Text("$progress%", style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
+                        }
                     }
                 }
                 menu()
@@ -450,7 +416,6 @@ private fun BookCard(
                 story = story,
                 corner = 0.dp,
                 modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
-                showProgressBar = showProgressBar,
                 sizeHintPx = 420,
             )
             val extLogoModel: Any? = remember(extension) {
@@ -479,44 +444,22 @@ private fun BookCard(
                 }
             } else if (extLogoModel != null) {
                 val context = LocalContext.current
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(extLogoModel)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = extension?.metadata?.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(6.dp)),
-                    )
-                }
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(extLogoModel)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = extension?.metadata?.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .size(32.dp).clip(RoundedCornerShape(8.dp)),
+                )
             }
             if (story.totalChapters > 0) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
-                    contentColor = Color.White,
-                ) {
-                    Text(
-                        text = "C${story.totalChapters}",
-                        style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
+                LibraryCoverLabel("C${story.totalChapters}", Modifier.align(Alignment.BottomStart).padding(8.dp))
+            }
+            if (progress != null) {
+                LibraryCoverLabel("$progress%", Modifier.align(Alignment.BottomEnd).padding(8.dp))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { menu() }
         }
@@ -529,6 +472,35 @@ private fun BookCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
+}
+
+private fun libraryProgressPercent(story: Story): Int? {
+    val chapterProgress = story.progress.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
+    val hasProgress = chapterProgress > 0f || story.lastListenedAt > 0L ||
+        story.sentenceCount > 0 || story.currentChapter > 1
+    if (!hasProgress) return null
+    val totalProgress = if (story.totalChapters > 0) {
+        (story.currentChapter.coerceAtLeast(1) - 1 + chapterProgress) / story.totalChapters
+    } else chapterProgress
+    return (totalProgress.coerceIn(0f, 1f) * 100f).roundToInt()
+}
+
+@Composable
+private fun LibraryCoverLabel(label: String, modifier: Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.62f),
+        contentColor = Color.White,
+    ) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.footnote2,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
