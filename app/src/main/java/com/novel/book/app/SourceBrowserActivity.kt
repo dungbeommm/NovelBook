@@ -298,42 +298,17 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             )
                         }
                     }
-                    AnimatedVisibility(
+                    BrowserDock(
                         visible = (!controlsHidden || addressFocused || menuOpen) &&
                             (!keyboardVisible || addressFocused),
+                        keyboardVisible = keyboardVisible,
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it },
-                    ) {
-                        Column(
-                            Modifier.widthIn(max = 440.dp).fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            FloatingToolbar(
-                                color = cs.surfaceContainer,
-                                cornerRadius = 28.dp,
-                                outSidePadding = PaddingValues(0.dp),
-                            ) {
-                                BrowserAddressField(
-                                    modifier = Modifier.fillMaxWidth().padding(4.dp),
-                                    onFocusChanged = { focused ->
-                                        addressFocused = focused
-                                        if (focused) controlsHidden = false
-                                    },
-                                )
-                            }
-                            if (!keyboardVisible) {
-                                FloatingToolbar(
-                                    color = cs.surfaceContainer,
-                                    cornerRadius = 28.dp,
-                                    outSidePadding = PaddingValues(0.dp),
-                                ) {
-                                    BrowserToolbar(onMenu = { menuOpen = true })
-                                }
-                            }
-                        }
-                    }
+                        onFocusChanged = { focused ->
+                            addressFocused = focused
+                            if (focused) controlsHidden = false
+                        },
+                        onMenu = { menuOpen = true },
+                    )
                 }
                 DisposableEffect(Unit) {
                     onDispose {
@@ -397,6 +372,49 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     findOnPage("")
                 },
             )
+        }
+    }
+
+    @Composable
+    private fun BrowserDock(
+        visible: Boolean,
+        keyboardVisible: Boolean,
+        modifier: Modifier,
+        onFocusChanged: (Boolean) -> Unit,
+        onMenu: () -> Unit,
+    ) {
+        val cs = MiuixTheme.colorScheme
+        AnimatedVisibility(
+            visible = visible,
+            modifier = modifier,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            Column(
+                Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FloatingToolbar(
+                    color = cs.surfaceContainer,
+                    cornerRadius = 28.dp,
+                    outSidePadding = PaddingValues(0.dp),
+                ) {
+                    BrowserAddressField(
+                        modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        onFocusChanged = onFocusChanged,
+                    )
+                }
+                if (!keyboardVisible) {
+                    FloatingToolbar(
+                        color = cs.surfaceContainer,
+                        cornerRadius = 28.dp,
+                        outSidePadding = PaddingValues(0.dp),
+                    ) {
+                        BrowserToolbar(onMenu = onMenu)
+                    }
+                }
+            }
         }
     }
 
