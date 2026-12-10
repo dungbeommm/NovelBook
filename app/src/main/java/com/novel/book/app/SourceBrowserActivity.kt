@@ -19,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -135,6 +136,8 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
+import top.yukonga.miuix.kmp.material.GlassColorLayer
 import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
@@ -233,16 +236,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 UiTheme.LIGHT -> false
                 UiTheme.SYSTEM -> systemDark
             }
-            LaunchedEffect(isDarkTheme, amoledDark) {
+            LaunchedEffect(isDarkTheme) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDarkTheme
                 controller.isAppearanceLightNavigationBars = !isDarkTheme
-                val bgColor = when {
-                    isDarkTheme && amoledDark -> android.graphics.Color.BLACK
-                    isDarkTheme -> android.graphics.Color.parseColor("#121216")
-                    else -> android.graphics.Color.parseColor("#FAF9FF")
-                }
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
+
             }
             ReaderTheme(
                 uiTheme = uiTheme,
@@ -256,6 +254,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 appearance = appearance,
                 appBlurDp = appBlur,
             ) {
+                val surface = MiuixTheme.colorScheme.surface
+                LaunchedEffect(surface) {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
+                }
                 // WebView must render directly to the window, outside Compose backdrop recording.
                 ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
             }
@@ -282,6 +284,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 mapOf(
                     "--bg" to cs.surface.toCss(),
                     "--surface-lowest" to cs.surfaceContainer.toCss(),
+                    "--surface-low" to cs.surfaceContainerHigh.toCss(),
                     "--surface-high" to cs.surfaceContainerHigh.toCss(),
                     "--primary" to cs.primary.toCss(),
                     "--primary-container" to cs.primaryContainer.toCss(),
@@ -294,6 +297,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     "--top-inset" to "${statusInset}px",
                 ),
                 dark = dark,
+                backgroundColor = cs.surface.toArgb(),
             )
         }
         val haptics = rememberHaptics()
@@ -376,16 +380,18 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                         clippingEnabled = false,
                                     ),
                                 ) {
-                                    BrowserDock(
-                                        visible = dockVisible,
-                                        keyboardVisible = false,
-                                        modifier = Modifier,
-                                        captureBackdrop = true,
-                                        onMenu = { menuOpen = true },
-                                        address = { addressModifier ->
-                                            BrowserAddressPreview(addressModifier) { editPopupAddress = true }
-                                        },
-                                    )
+                                    MiuixTheme(colors = cs) {
+                                        BrowserDock(
+                                            visible = dockVisible,
+                                            keyboardVisible = false,
+                                            modifier = Modifier,
+                                            captureBackdrop = true,
+                                            onMenu = { menuOpen = true },
+                                            address = { addressModifier ->
+                                                BrowserAddressPreview(addressModifier) { editPopupAddress = true }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -514,7 +520,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             visible = visible,
             modifier = modifier,
             enter = if (smoothAnimations) slideInVertically(tween(220, easing = FastOutSlowInEasing)) else EnterTransition.None,
-            exit = if (smoothAnimations) slideOutVertically(tween(220, easing = FastOutSlowInEasing)) else ExitTransition.None,
+            exit = if (smoothAnimations) {
+                slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { height -> height / 3 } +
+                    fadeOut(tween(130, delayMillis = 140, easing = FastOutSlowInEasing))
+            } else ExitTransition.None,
         ) {
             val corner = 28.dp
             val shape = RoundedCornerShape(corner)
@@ -525,7 +534,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 Modifier.browserBackdropBounds(backdrop).glassPanel(
                     backdrop = backdrop,
                     shape = GlassShape(corner),
-                    material = GlassNavigationBarDefaults.material(),
+                    material = GlassNavigationBarDefaults.material().copy(
+                        third = GlassColorLayer(cs.surface.copy(alpha = 0.72f), GlassColorBlendMode.SrcOver),
+                    ),
                     stroke = GlassNavigationBarDefaults.stroke(),
                     shadow = GlassShadows.Float,
                     shading = false,

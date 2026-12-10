@@ -79,6 +79,7 @@ object BrowserSession {
     private var navigationUrl: String? = null
     private var loadingMainFrame = false
     private var homePaletteScript: String? = null
+    private var pageBackgroundColor: Int? = null
 
     class ChapterSnapshot internal constructor(
         val url: String,
@@ -96,6 +97,7 @@ object BrowserSession {
         val wrapper = MutableContextWrapper(app)
         contextWrapper = wrapper
         return WebView(wrapper).also { web ->
+            pageBackgroundColor?.let(web::setBackgroundColor)
             with(web.settings) {
                 javaScriptEnabled = allowJs
                 domStorageEnabled = true
@@ -145,6 +147,10 @@ object BrowserSession {
                         url?.let { observer.get()?.onUrlChanged(it) }
                         notifyNavigation(web)
                     }
+                }
+
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    if (url == HOME_URL) homePaletteScript?.let(::runHomeScript)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -295,7 +301,9 @@ object BrowserSession {
         runHomeScript("window.filterBrowserSources?.(${JsonPrimitive(query)}, ${JsonPrimitive(category ?: "all")})")
     }
 
-    fun applyHomePalette(colors: Map<String, String>, dark: Boolean) {
+    fun applyHomePalette(colors: Map<String, String>, dark: Boolean, backgroundColor: Int) {
+        pageBackgroundColor = backgroundColor
+        webView?.setBackgroundColor(backgroundColor)
         val palette = JsonObject(colors.mapValues { JsonPrimitive(it.value) })
         val script = "window.applyBrowserHomePalette?.($palette, $dark)"
         homePaletteScript = script
