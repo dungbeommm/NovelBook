@@ -12,6 +12,8 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -69,6 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -88,6 +91,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -264,11 +268,22 @@ private fun PlayerPlaybackStatus(ui: UiState) {
         targetState = status,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
-        transitionSpec = { Motion.playPauseIconTransition(ui.smoothAnimations) },
+        transitionSpec = {
+            if (ui.smoothAnimations) {
+                (scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(180)) +
+                    fadeIn(tween(180))) togetherWith
+                    (scaleOut(targetScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(140)) +
+                        fadeOut(tween(140)))
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
+            }
+        },
         label = "playbackStatus",
     ) { label ->
         Text(
             label,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
             style = MiuixTheme.textStyles.title4,
             color = MiuixTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,

@@ -31,6 +31,13 @@ android {
         releaseKeyPassword,
     ].every { it != null && !it.isBlank() }
 
+    def googleOAuthClientId = providers.gradleProperty("googleOAuthClientId")
+        .orElse(providers.environmentVariable("GOOGLE_OAUTH_CLIENT_ID"))
+        .getOrElse("")
+    def googleOAuthRedirectScheme = googleOAuthClientId.endsWith(".apps.googleusercontent.com")
+        ? ("com.googleusercontent.apps." + googleOAuthClientId.replace(".apps.googleusercontent.com", ""))
+        : null
+
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
         applicationId = "com.novel.book.app"
@@ -46,15 +53,9 @@ android {
             providers.gradleProperty("googleWebClientId")
                 .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
                 .getOrElse("")
-        def googleOAuthClientId = providers.gradleProperty("googleOAuthClientId")
-            .orElse(providers.environmentVariable("GOOGLE_OAUTH_CLIENT_ID"))
-            .getOrElse("")
-        def googleOAuthRedirectScheme = googleOAuthClientId.endsWith(".apps.googleusercontent.com")
-            ? ("com.googleusercontent.apps." + googleOAuthClientId.replace(".apps.googleusercontent.com", ""))
-            : "com.novel.book.app"
         resValue "string", "google_oauth_client_id", googleOAuthClientId
-        resValue "string", "google_oauth_redirect_scheme", googleOAuthRedirectScheme
-        manifestPlaceholders = [googleOAuthRedirectScheme: googleOAuthRedirectScheme]
+        resValue "string", "google_oauth_redirect_scheme", googleOAuthRedirectScheme ?: applicationId
+        manifestPlaceholders = [googleOAuthRedirectScheme: googleOAuthRedirectScheme ?: applicationId]
         vectorDrawables { useSupportLibrary = true }
         // Chi giu tieng Viet + Anh: bot vai tram file resource -> tra cuu
         // resource nhanh hon va APK nhe hon.
@@ -86,6 +87,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            if (googleOAuthRedirectScheme == null) {
+                def debugScheme = defaultConfig.applicationId + applicationIdSuffix
+                resValue "string", "google_oauth_redirect_scheme", debugScheme
+                manifestPlaceholders = [googleOAuthRedirectScheme: debugScheme]
+            }
+        }
         release {
             debuggable = false
             minifyEnabled = optimizeRelease
