@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +59,14 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
+import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -70,7 +74,6 @@ import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -290,35 +293,50 @@ private fun HomeRecommendations(
         val shelf = recommendations.shelf
         if (shelf != null && hasSource) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val gutter = TopAppBarDefaults.TitlePadding
-                val width = ((maxWidth - gutter * 2 - 22.dp) / 2.65f).coerceIn(1.dp, 164.dp)
+                val spacing = 12.dp
+                val width = ((maxWidth - ReaderPageGutter * 2 - spacing) / 2).coerceIn(1.dp, 190.dp)
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = gutter),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = ReaderPageGutter),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     items(shelf.books, key = { it.link }) { book ->
+                        val coverColor = CoverDefaults.colorForKey(book.link)
+                        val seed = rememberCoverSeedColor(book.cover, MiuixTheme.colorScheme.surfaceContainerHigh)
                         Card(
                             modifier = Modifier.width(width),
-                            cornerRadius = 16.dp,
+                            cornerRadius = 18.dp,
                             insideMargin = PaddingValues(0.dp),
+                            colors = CardDefaults.defaultColors(color = lerp(seed, Color.Black, 0.58f), contentColor = Color.White),
                             onClick = { onOpen(book, shelf.source) },
                         ) {
                             CoverArt(
-                                colorHex = CoverDefaults.colorForKey(book.link),
+                                colorHex = coverColor,
                                 imageUrl = book.cover,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                                 corner = 0.dp,
                                 fallbackKey = book.link,
                                 sizeHintPx = 360,
                             )
-                            Text(
-                                book.name,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                style = MiuixTheme.textStyles.body2,
-                                minLines = 2,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    book.name,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    shelf.source.metadata.name,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = Color.White.copy(alpha = 0.76f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -344,8 +362,19 @@ private fun HomeRecommendations(
 
 @Composable
 private fun HomeSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SmallTitle(title, insideMargin = PaddingValues(horizontal = TopAppBarDefaults.TitlePadding, vertical = 4.dp))
+    Column {
+        Text(
+            title,
+            modifier = Modifier.fillMaxWidth().padding(
+                start = TopAppBarDefaults.TitlePadding,
+                end = ReaderPageGutter,
+                top = 2.dp,
+                bottom = 10.dp,
+            ),
+            style = MiuixTheme.textStyles.title4,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
         content()
     }
 }

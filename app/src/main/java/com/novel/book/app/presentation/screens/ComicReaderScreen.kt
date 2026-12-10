@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -20,6 +21,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +77,7 @@ import com.novel.book.app.model.ComicScreenOrientation
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -137,6 +143,7 @@ fun ComicReaderScreen(
     val cs = MiuixTheme.colorScheme
     val isDark = cs.surface.luminance() < 0.45f
     val scope = rememberCoroutineScope()
+    ComicNavigationBar(activity)
 
     val images = ui.comicImages
     val totalPages = images.size
@@ -606,7 +613,7 @@ private fun WebtoonViewport(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(ui.comicImageSpacingDp.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
         ) {
             itemsIndexed(
                 items = images,
@@ -971,6 +978,33 @@ private fun ComicTopHudBar(
     )
 }
 
+@Suppress("DEPRECATION")
+@Composable
+private fun ComicNavigationBar(activity: Activity?) {
+    DisposableEffect(activity) {
+        val window = activity?.window ?: return@DisposableEffect onDispose {}
+        val previousColor = window.navigationBarColor
+        val previousDivider = if (Build.VERSION.SDK_INT >= 28) window.navigationBarDividerColor else null
+        val previousContrast = if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced else null
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        onDispose {
+            window.navigationBarColor = previousColor
+            if (Build.VERSION.SDK_INT >= 28 && previousDivider != null) {
+                window.navigationBarDividerColor = previousDivider
+            }
+            if (Build.VERSION.SDK_INT >= 29 && previousContrast != null) {
+                window.isNavigationBarContrastEnforced = previousContrast
+            }
+        }
+    }
+}
+
 @Composable
 private fun ComicBottomHudDock(
     ui: UiState,
@@ -985,38 +1019,29 @@ private fun ComicBottomHudDock(
     onOpenSettings: () -> Unit,
 ) {
     val backdrop = LocalHeaderBackdrop.current
-    val modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-        .widthIn(max = 440.dp).fillMaxWidth()
+    val modifier = Modifier.navigationBarsPadding().padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+        .widthIn(max = 420.dp).fillMaxWidth()
     val noPadding = PaddingValues(0.dp)
     val controls: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             ComicPageScrubber(currentPage, totalPages, onSeekPage)
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(onClick = onPrevChapter, minWidth = 44.dp, minHeight = 44.dp) {
-                    Icon(ReaderIcons.ChevronBackward, "Chương trước")
-                }
-                IconButton(onClick = onOpenChapters, minWidth = 44.dp, minHeight = 44.dp) {
-                    Icon(ReaderIcons.ListView, "Mục lục")
-                }
+                ComicDockButton(ReaderIcons.ChevronBackward, "Chương trước", onPrevChapter, Modifier.weight(1f))
+                ComicDockButton(ReaderIcons.ListView, "Mục lục", onOpenChapters, Modifier.weight(1f))
                 if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
-                    IconButton(onClick = onToggleAutoScroll, minWidth = 44.dp, minHeight = 44.dp) {
-                        Icon(
-                            if (autoScrollActive) ReaderIcons.Pause else ReaderIcons.Play,
-                            if (autoScrollActive) "Dừng cuộn tự động" else "Cuộn tự động",
-                            tint = if (autoScrollActive) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
+                    ComicDockButton(
+                        icon = if (autoScrollActive) ReaderIcons.Pause else ReaderIcons.Play,
+                        label = if (autoScrollActive) "Dừng cuộn tự động" else "Cuộn tự động",
+                        onClick = onToggleAutoScroll,
+                        modifier = Modifier.weight(1f),
+                        active = autoScrollActive,
+                    )
                 }
-                IconButton(onClick = onOpenSettings, minWidth = 44.dp, minHeight = 44.dp) {
-                    Icon(ReaderIcons.Tune, "Cài đặt đọc")
-                }
-                IconButton(onClick = onNextChapter, minWidth = 44.dp, minHeight = 44.dp) {
-                    Icon(ReaderIcons.ChevronForward, "Chương sau")
-                }
+                ComicDockButton(ReaderIcons.Tune, "Cài đặt đọc", onOpenSettings, Modifier.weight(1f))
+                ComicDockButton(ReaderIcons.ChevronForward, "Chương sau", onNextChapter, Modifier.weight(1f))
             }
         }
     }
@@ -1034,6 +1059,27 @@ private fun ComicBottomHudDock(
 }
 
 @Composable
+private fun ComicDockButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    active: Boolean = false,
+) {
+    val colors = MiuixTheme.colorScheme
+    Box(modifier, contentAlignment = Alignment.Center) {
+        IconButton(onClick = onClick, minWidth = 44.dp, minHeight = 44.dp) {
+            Icon(
+                icon,
+                contentDescription = label,
+                modifier = Modifier.size(22.dp),
+                tint = if (active) colors.primary else colors.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ComicPageScrubber(
     currentPage: Int,
     totalPages: Int,
@@ -1043,11 +1089,16 @@ private fun ComicPageScrubber(
     var pendingFraction by remember(totalPages) { mutableStateOf<Float?>(null) }
     val fraction = pendingFraction ?: if (lastPage > 0) currentPage.toFloat() / lastPage else 0f
     val page = (fraction * lastPage).roundToInt().coerceIn(0, lastPage)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
+        Text(
+            text = if (totalPages > 0) "Trang ${page + 1} / $totalPages" else "Chưa có trang",
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
         Slider(
             value = fraction,
             onValueChange = { pendingFraction = it },
@@ -1056,12 +1107,8 @@ private fun ComicPageScrubber(
                 pendingFraction = null
             },
             enabled = lastPage > 0,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = if (totalPages > 0) "${page + 1} / $totalPages" else "—",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            height = 22.dp,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

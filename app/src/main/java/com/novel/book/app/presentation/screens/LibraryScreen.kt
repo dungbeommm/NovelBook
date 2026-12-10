@@ -51,6 +51,7 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -58,6 +59,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.motion.Motion
@@ -76,11 +78,21 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderAnchoredPopup
+
+private enum class LibraryCategory(val label: String) {
+    ALL("Tất cả"),
+    TEXT("Truyện chữ"),
+    COMICS("Truyện tranh");
+
+    fun includes(story: Story): Boolean = when (this) {
+        ALL -> true
+        TEXT -> !story.isComic
+        COMICS -> story.isComic
+    }
+}
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
@@ -90,7 +102,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val openEpubPicker = {
         epubPicker.launch(arrayOf("application/epub+zip", "application/zip"))
     }
-    var showComics by rememberSaveable { mutableStateOf(false) }
+    var selectedCategory by rememberSaveable { mutableStateOf(LibraryCategory.ALL) }
+    var filterOpen by remember { mutableStateOf(false) }
+    val showComics = selectedCategory == LibraryCategory.COMICS
     val tabState = rememberSaveableStateHolder()
     val allStories = remember(ui.libraryItems, ui.activeStory) {
         vm.libraryStories("all").filterNot { it.id == placeholderStory.id }
@@ -98,11 +112,14 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     val inProgress = remember(ui.libraryItems, ui.activeStory) {
         vm.libraryStories("reading").filterNot { it.id == placeholderStory.id }
     }
-    val category = remember(allStories, showComics) { allStories.filter { it.isComic == showComics } }
-    val categoryInProgress = remember(inProgress, showComics) { inProgress.filter { it.isComic == showComics } }
+    val category = remember(allStories, selectedCategory) { allStories.filter(selectedCategory::includes) }
     val reading = ui.libFilter == "reading"
-    val stories = if (reading) categoryInProgress else category
-    val comicCount = allStories.count { it.isComic }
+    val stories = if (reading) inProgress.filter(selectedCategory::includes) else category
+    val progressLabel = when (selectedCategory) {
+        LibraryCategory.ALL -> "Đang đọc hoặc nghe"
+        LibraryCategory.TEXT -> "Đang nghe"
+        LibraryCategory.COMICS -> "Đang đọc"
+    }
     val wide = useReaderWideLayout()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val scrollBehavior = MiuixScrollBehavior()
@@ -115,31 +132,38 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                     title = "Thư viện",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        if (!showComics) {
-                            ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                                Icon(ReaderIcons.Import, "Nhập EPUB")
-                            }
-                        }
                         ReaderGlassHeaderButton(onClick = vm::openPaste) {
                             Icon(ReaderIcons.Paste, "Dán liên kết")
                         }
+                        ReaderOverflowMenu(
+                            description = "Bộ lọc thư viện",
+                            triggerIcon = ReaderIcons.Tune,
+                            show = filterOpen,
+                            onShowChange = { filterOpen = it },
+                            actions = buildList {
+                                add(ReaderMenuAction("Mọi tiến độ", selected = !reading) { vm.setLibFilter("all") })
+                                add(ReaderMenuAction(progressLabel, selected = reading) { vm.setLibFilter("reading") })
+                                if (!showComics) add(ReaderMenuAction("Nhập EPUB", ReaderIcons.Import, onClick = openEpubPicker))
+                            },
+                        )
                     },
                     bottomContent = {
-                        TabRow(
-                            tabs = listOf("Truyện audio (${allStories.size - comicCount})", "Truyện tranh ($comicCount)"),
-                            selectedTabIndex = if (showComics) 1 else 0,
-                            onTabSelected = { showComics = it == 1 },
-                            modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 6.dp)
+                        ReaderFilterTabs(
+                            tabs = LibraryCategory.entries.map { it.label },
+                            selectedTabIndex = selectedCategory.ordinal,
+                            onTabSelected = { selectedCategory = LibraryCategory.entries[it] },
+                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
                                 .widthIn(max = 380.dp).fillMaxWidth(),
+                            glass = true,
                         )
                     },
                 )
             },
         ) { insets ->
-            tabState.SaveableStateProvider(showComics) {
+            tabState.SaveableStateProvider(selectedCategory.name) {
                 if (category.isEmpty()) {
                     EmptyLibrary(
-                        comics = showComics,
+                        category = selectedCategory,
                         modifier = Modifier.fillMaxSize().then(backdropModifier)
                             .padding(top = insets.calculateTopPadding()),
                         onPaste = vm::openPaste,
@@ -159,18 +183,10 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             bottom = 24.dp + LocalBottomBarInset.current,
                         ),
                     ) {
-                        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-                            ReaderFilterTabs(
-                                tabs = listOf("Tất cả", if (showComics) "Đang đọc" else "Đang nghe"),
-                                selectedTabIndex = if (reading) 1 else 0,
-                                onTabSelected = { vm.setLibFilter(if (it == 1) "reading" else "all") },
-                                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
-                            )
-                        }
                         if (stories.isEmpty()) {
                             item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
                                 Card(Modifier.fillMaxWidth()) {
-                                    Text(if (showComics) "Chưa có truyện đang đọc" else "Chưa có truyện đang nghe")
+                                    Text("Chưa có truyện • $progressLabel")
                                 }
                             }
                         }
@@ -202,12 +218,13 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun EmptyLibrary(
-    comics: Boolean,
+    category: LibraryCategory,
     modifier: Modifier = Modifier,
     onPaste: () -> Unit,
     onEpub: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
+    val comics = category == LibraryCategory.COMICS
     Box(
         modifier
             .fillMaxWidth()
@@ -241,7 +258,11 @@ private fun EmptyLibrary(
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    if (comics) "Chưa có truyện tranh" else "Chưa có truyện audio",
+                    when (category) {
+                        LibraryCategory.ALL -> "Thư viện chưa có truyện"
+                        LibraryCategory.TEXT -> "Chưa có truyện chữ"
+                        LibraryCategory.COMICS -> "Chưa có truyện tranh"
+                    },
                     style = MiuixTheme.textStyles.title2,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
