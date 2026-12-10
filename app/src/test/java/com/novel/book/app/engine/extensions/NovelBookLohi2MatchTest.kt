@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,7 +47,7 @@ class NovelBookLohi2MatchTest {
             name = "lohi2",
             author = "B",
             source = "https://truyen.lohi2.com",
-            regexp = "truyen\\\\.lohi2\\\\.com/truyen/[^/?#]+/?$",
+            regexp = "truyen\\.lohi2\\.com/truyen/[^/?#]+/?$",
         )
         assertTrue(ext.matchesUrl("https://lohi2.com/truyen/thap-nhat-chung-yen"))
         assertNotNull(NovelBookExtensionStore.findForUrl("https://lohi2.com/truyen/thap-nhat-chung-yen"))
@@ -59,7 +60,7 @@ class NovelBookLohi2MatchTest {
             name = "lohi2",
             author = "Alex",
             source = "https://lohi2.com",
-            regexp = "https?://(?:www\\\\.)?lohi2\\\\.com/truyen/",
+            regexp = "https?://(?:www\\.)?lohi2\\.com/truyen/",
         )
         assertTrue(ext.matchesUrl("https://lohi2.com/truyen/thap-nhat-chung-yen"))
         assertNotNull(NovelBookExtensionStore.findForUrl("https://lohi2.com/truyen/thap-nhat-chung-yen"))
@@ -110,7 +111,7 @@ class NovelBookLohi2MatchTest {
                         "author": "$author",
                         "version": 2,
                         "source": "$source",
-                        "regexp": "$regexp",
+                        "regexp": ${JsonPrimitive(regexp)},
                         "type": "novel"
                       },
                       "script": {
@@ -129,7 +130,7 @@ class NovelBookLohi2MatchTest {
         }
         return NovelBookExtensionInstaller.installZipBytesInternal(
             bytes = zip,
-            sourceZipUrl = "https://example.com/lohi2/plugin.zip",
+            sourceZipUrl = "https://example.com/$author/plugin.zip",
         )
     }
 }

@@ -709,12 +709,18 @@ class NovelBookJsEngineTest {
         val extUnconfigured = installSampleExtension(
             name = "A_LohiWeb",
             sourceUrl = "https://lohi2.com",
-            files = mapOf("src/chap.js" to "function execute(u){return Response.success('<p>w</p>');}"),
+            files = mapOf(
+                "src/detail.js" to "function execute(u){return Response.success({name:'Web'});}",
+                "src/chap.js" to "function execute(u){return Response.success('<p>w</p>');}",
+            ),
         )
         val extConfigured = installSampleExtension(
             name = "Z_LohiApi",
             sourceUrl = "https://lohi2.com",
-            files = mapOf("src/chap.js" to "function execute(u){return Response.success('<p>a</p>');}"),
+            files = mapOf(
+                "src/detail.js" to "function execute(u){return Response.success({name:'API'});}",
+                "src/chap.js" to "function execute(u){return Response.success('<p>a</p>');}",
+            ),
         )
         NovelBookExtensionStore.setConfigValues(extConfigured.id, mapOf("access_token" to "tok-1"))
         val picked = NovelBookExtensionStore.findForUrl("https://lohi2.com/truyen/test")
@@ -760,6 +766,6 @@ class NovelBookJsEngineTest {
                 zos.closeEntry()
             }
         }
-        return NovelBookExtensionInstaller.installZipBytesInternal(baos.toByteArray(), "$sourceUrl/plugin.zip")
+        return NovelBookExtensionInstaller.installZipBytesInternal(baos.toByteArray(), "$sourceUrl/$name/plugin.zip")
     }
 }

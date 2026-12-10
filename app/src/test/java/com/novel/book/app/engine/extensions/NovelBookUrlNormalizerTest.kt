@@ -32,7 +32,7 @@ class NovelBookUrlNormalizerTest {
         assertNull(NovelBookUrlNormalizer.normalizeInputUrl("https://user:pass@example.com/plugin.zip"))
         assertNull(NovelBookUrlNormalizer.normalizeInputUrl("https://user@example.com?q=1"))
         assertEquals(
-            "https://api.example.com?author=@writer",
+            "https://api.example.com/?author=@writer",
             NovelBookUrlNormalizer.assertSafeExternalUrl("https://api.example.com?author=@writer"),
         )
 

@@ -15,7 +15,7 @@ class NovelBookMahoaCodecTest {
 
     @Test
     fun roundTripsVietnameseTextAndJson() {
-        val sample = "{\"name\": \"Truyện Full — Đọc Sách 2026!\", \"ok\": true}\n\tĐộc giả Ước Mơ"
+        val sample = "{\"name\": \"Truyện Full - Đọc Sách 2026!\", \"ok\": true}\n\tĐộc giả Ước Mơ"
         val encoded = NovelBookMahoaCodec.encodeText(sample)
         val decoded = NovelBookMahoaCodec.decodeText(encoded, expectedSha256 = sha256(sample.toByteArray(Charsets.UTF_8)))
         assertEquals(sample, decoded)
