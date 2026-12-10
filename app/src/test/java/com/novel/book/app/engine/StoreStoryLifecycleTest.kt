@@ -34,6 +34,24 @@ class StoreStoryLifecycleTest {
         assertEquals(2, Store.getChapterHistory("s").size)
         assertFalse(Store.getChapterHistory("s").any { it["chapterUrl"]?.jsonPrimitive?.content?.contains("/old/") == true })
     }
+    @Test fun comicProgressUsesReadingTimestampAndKeepsSavedPage() {
+        val comic = JsonObject(book("comic") + ("isComic" to JsonPrimitive(true)))
+        Store.upsertLibrary(comic)
+        val saved = Store.updateLibraryProgress(comic, buildJsonObject {
+            put("sentenceIndex", 4)
+            put("sentenceCount", 12)
+        }).single()
+        assertEquals(4, saved["sentenceIndex"]?.jsonPrimitive?.int)
+        assertEquals(12, saved["sentenceCount"]?.jsonPrimitive?.int)
+        assertEquals(0L, saved["lastListenedAt"]?.jsonPrimitive?.long)
+
+        val record = JsonObject(chapter("https://a.com/old/chapter-1") + ("isComic" to JsonPrimitive(true)))
+        Store.upsertChapterHistory("comic", record)
+        Store.upsertChapterHistory("audio", chapter("https://b.com/audio/chapter-1"))
+        assertNotNull(Store.getChapterHistory("comic").single()["lastReadAt"])
+        assertNull(Store.getChapterHistory("comic").single()["lastListenedAt"])
+        assertNotNull(Store.getChapterHistory("audio").single()["lastListenedAt"])
+    }
     @Test fun deletionScrubsAliasesProgressChaptersAndRecoveryFilesButKeepsOtherStory() {
         val old = book("old"); val new = book("new", path = "new")
         Store.upsertLibrary(old); Store.upsertHistory(old)

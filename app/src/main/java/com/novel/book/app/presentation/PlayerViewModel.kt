@@ -570,11 +570,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val type=runCatching{StorySourceType.valueOf(str("sourceType").ifBlank{if(local!=null||chapter?.startsWith("epub://")==true)"EPUB" else "ONLINE"})}.getOrDefault(StorySourceType.ONLINE)
         val title=str("title","story_title").ifBlank{"Truyện"};val source=str("source").ifBlank{if(type==StorySourceType.EPUB)"EPUB ngoại tuyến" else StoryIds.sourceLabel(storyUrl?:chapter)}
         val id=if(type==StorySourceType.EPUB)(str("id").ifBlank{local?:"epub"})else StoryIds.storyId(str("id").ifBlank{null},storyUrl,chapter,str("folder").ifBlank{null},title,source)
+        val isComic = o.optBoolean("isComic", o.optBoolean("is_comic", false))
         val tags=o.optJSONArray("tags")?.let{a->(0 until a.length()).map{a.optString(it)}}?:emptyList()
-        return Story(id,title,str("author").ifBlank{source},str("coverUrl","cover_url"),o.optInt("totalChapters",o.optInt("chapters",0)),tags,str("color").ifBlank{DEFAULT_ACCENT},o.optInt("currentChapter",o.optInt("chapterIndex",1)).coerceAtLeast(1),source,type,local,str("localFileName","fileName").ifBlank{null},o.optLong("fileSizeBytes",0),if(type==StorySourceType.EPUB)storyUrl else storyUrl?:StoryIds.guessStoryUrlFromChapter(chapter?:"").ifBlank{null},chapter,str("nextUrl","next_url").ifBlank{null},str("prevUrl","prev_url").ifBlank{null},str("chapterTitle","chapter_title"),o.optInt("sentenceIndex",0),o.optInt("sentenceCount",0),o.optDouble("progress",0.0).toFloat(),o.optLong("positionMs",0),o.optLong("updatedAt",0),o.optLong("lastListenedAt",o.optLong("updatedAt",0))).copy(
+        return Story(id,title,str("author").ifBlank{source},str("coverUrl","cover_url"),o.optInt("totalChapters",o.optInt("chapters",0)),tags,str("color").ifBlank{DEFAULT_ACCENT},o.optInt("currentChapter",o.optInt("chapterIndex",1)).coerceAtLeast(1),source,type,local,str("localFileName","fileName").ifBlank{null},o.optLong("fileSizeBytes",0),if(type==StorySourceType.EPUB)storyUrl else storyUrl?:StoryIds.guessStoryUrlFromChapter(chapter?:"").ifBlank{null},chapter,str("nextUrl","next_url").ifBlank{null},str("prevUrl","prev_url").ifBlank{null},str("chapterTitle","chapter_title"),o.optInt("sentenceIndex",0),o.optInt("sentenceCount",0),o.optDouble("progress",0.0).toFloat(),o.optLong("positionMs",0),o.optLong("updatedAt",0)).copy(
             mirrorUrls=(o.optJSONArray("mirrorUrls")?:org.json.JSONArray()).let{a->(0 until a.length()).map{a.optString(it)}.filter(String::isNotBlank)},
             extensionId=str("extensionId","extension_id").ifBlank{null},
-            isComic=o.optBoolean("isComic",o.optBoolean("is_comic",false))
+            isComic = isComic,
+            lastListenedAt = if (isComic) 0L else o.optLong("lastListenedAt", o.optLong("updatedAt", 0))
         )
     }
     private fun storyToJson(st:Story):String=JSONObject().apply{
@@ -614,7 +616,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun libraryStories(): List<Story> {
         val active=s.activeStory;val base=s.libraryItems.map{if(active!=null&&it.id==active.id)active else it}
         return when (s.libFilter) {
-            "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.chapterTitle.isNotBlank() }
+            "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.sentenceCount>0||it.chapterTitle.isNotBlank() }
             "completed" -> base.filter { it.totalChapters in 1..it.currentChapter && it.progress >= 0.95f }
             else -> base.distinctBy { it.id }
         }
@@ -1275,7 +1277,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 status = statusOf(field(history, "status"), ChapterListenStatus.IN_PROGRESS),
                 progress = field(history, "progress").toFloatOrNull() ?: s.progress,
                 isCurrent = true,
-                lastListenedAt = System.currentTimeMillis(),
+                lastListenedAt = story.lastListenedAt,
             )
 
             val items = merged.values.sortedWith(
@@ -2514,7 +2516,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // Khi pause, ha tan suat danh thuc 5 lan de tiet kiem CPU/pin va
                 // tranh tranh lich voi RenderThread tren Android 16.
                 delay(if (s.isPlaying) 120 else 800)
-                val storyId = s.activeStory?.id
+                val storyId = s.activeStory?.takeUnless { it.isComic }?.id
                 val renderFrame = if (s.isPlaying && pcmActive) pcmEngine.renderedFramePosition() else null
                 if (storyId != null && renderFrame != null) {
                     listeningTime.sample(storyId, playToken, renderFrame)
@@ -3376,6 +3378,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         val prog = if (completed) 1f else maxOf(sentenceProgress, timedProgress)
         val status = if (completed || prog >= 0.95f) ChapterListenStatus.COMPLETED else ChapterListenStatus.IN_PROGRESS
+        val now = System.currentTimeMillis()
         val enriched = story.copy(
             // Fix G: coerceAtLeast(story.currentChapter) khien so chuong chi tang,
             // khong bao gio giam - lui chuong xong van luu so cua chuong cao nhat.
@@ -3385,8 +3388,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             sentenceCount = sentenceCount,
             progress = prog,
             positionMs = s.positionMs,
-            updatedAt = System.currentTimeMillis(),
-            lastListenedAt = System.currentTimeMillis(),
+            updatedAt = now,
+            lastListenedAt = if (story.isComic) 0L else now,
             totalChapters = story.totalChapters.coerceAtLeast(s.tocUrls.size),
         )
         _ui.update { current ->
@@ -3432,6 +3435,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     put("sentenceCount", JsonPrimitive(sentenceCount))
                     put("progress", JsonPrimitive(prog.toDouble()))
                     put("status", JsonPrimitive(status.name))
+                    if (enriched.isComic) put("isComic", JsonPrimitive(true))
                 })
                 // Always keep the story in the library so it appears under "Thư viện".
                 ReadingEngine.libraryUpsert(storyToJson(enriched))
@@ -4465,7 +4469,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             progress = progress,
             positionMs = s.positionMs,
             updatedAt = now,
-            lastListenedAt = now,
+            lastListenedAt = if (story.isComic) 0L else now,
         )
         val chapterId = StoryIds.chapterId(url, s.chapterNumber)
         Store.withWriteGeneration(generation) {

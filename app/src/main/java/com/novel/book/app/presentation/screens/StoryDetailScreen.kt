@@ -165,6 +165,7 @@ fun StoryDetailScreen(
     val hasListeningProgress = story.lastListenedAt > 0L ||
         story.progress > 0f ||
         story.sentenceIndex > 0 ||
+        (story.isComic && story.sentenceCount > 0) ||
         story.currentChapter > 1 ||
         !story.chapterUrl.isNullOrBlank()
     val isActiveStory = ui.activeStory?.let { vm.isSameStory(it, story) } == true

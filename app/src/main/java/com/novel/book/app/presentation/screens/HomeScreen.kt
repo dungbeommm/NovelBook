@@ -72,7 +72,7 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
     }
     val history = remember(ui.historyItems) { vm.historyStories().distinctBy { it.id } }
     val resumeStories = remember(ui.activeStory, history, library) {
-        val savedProgress = library.filter { it.lastListenedAt > 0L || it.progress > 0f }
+        val savedProgress = library.filter { it.lastListenedAt > 0L || it.progress > 0f || (it.isComic && it.sentenceCount > 0) }
         (listOfNotNull(ui.activeStory) + history + savedProgress)
             .filterNot { it.id == placeholderStory.id }
             .distinctBy { it.id }

@@ -601,7 +601,8 @@ private fun PlayerViewModel.parseTocChaptersFromJson(
         }.getOrDefault(ChapterListenStatus.UNPLAYED)
         val isCurrent = (curKey.isNotBlank() && chKey == curKey) ||
             (curNorm.isNotBlank() && chNorm == curNorm) ||
-            (curUrl.isNullOrBlank() && idx == story.currentChapter && story.lastListenedAt > 0L)
+            (curUrl.isNullOrBlank() && idx == story.currentChapter &&
+                (story.lastListenedAt > 0L || (story.isComic && story.sentenceCount > 0)))
         out += ChapterUiModel(
             index = idx,
             title = ch.optString("title").ifBlank { "Chương $idx" },

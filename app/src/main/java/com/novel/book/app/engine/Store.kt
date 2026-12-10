@@ -149,8 +149,10 @@ object Store {
             patch.forEach { (key, value) -> put(key, value) }
             put("aliases", JsonArray((identities(old) + identities(identity))
                 .filterNot { it.startsWith("title:") }.map(::JsonPrimitive)))
-            put("updatedAt", JsonPrimitive(System.currentTimeMillis()))
-            put("lastListenedAt", JsonPrimitive(System.currentTimeMillis()))
+            val now = System.currentTimeMillis()
+            val isComic = (get("isComic") ?: get("is_comic")) as? JsonPrimitive
+            put("updatedAt", JsonPrimitive(now))
+            put("lastListenedAt", JsonPrimitive(if (isComic?.booleanOrNull == true) 0L else now))
         }))
         rows.removeAt(index); rows.add(0, merged); save("library.json", rows); rows
     }
@@ -200,7 +202,12 @@ object Store {
         val chapterId = str(chapter, "chapterId").ifBlank { str(chapter, "chapterUrl") }
         val chapterIndex = (chapter["chapterIndex"] as? JsonPrimitive)?.intOrNull
         val next = listOf(JsonObject(chapter.toMutableMap().apply {
-            put("lastListenedAt", JsonPrimitive(System.currentTimeMillis()))
+            val timeKey = if ((chapter["isComic"] as? JsonPrimitive)?.booleanOrNull == true) {
+                "lastReadAt"
+            } else {
+                "lastListenedAt"
+            }
+            put(timeKey, JsonPrimitive(System.currentTimeMillis()))
         })) + old.filterNot { previous ->
             val previousIndex = (previous["chapterIndex"] as? JsonPrimitive)?.intOrNull
             if (chapterIndex != null && previousIndex != null) previousIndex == chapterIndex

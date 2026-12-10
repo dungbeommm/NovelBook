@@ -101,7 +101,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
             .asSequence()
             .filter { it.id != placeholderStory.id }
             .map { if (active != null && it.id == active.id) active else it }
-            .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.chapterTitle.isNotBlank() }
+            .count { it.lastListenedAt > 0L || it.progress > 0f || it.sentenceIndex > 0 || it.sentenceCount > 0 || it.chapterTitle.isNotBlank() }
     }
 
     val wide = useReaderWideLayout()
