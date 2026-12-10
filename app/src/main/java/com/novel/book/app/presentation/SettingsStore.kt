@@ -9,14 +9,14 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
 import java.io.File
 import com.novel.book.app.model.DEFAULT_ACCENT
-import com.novel.book.app.model.DEFAULT_SEED
 import com.novel.book.app.model.FrameRateMode
-import com.novel.book.app.model.MONET
+import com.novel.book.app.model.miuixMonetSeed
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -24,6 +24,7 @@ import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import kotlinx.coroutines.flow.first
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "nr_md3_v1")
 
@@ -45,15 +46,17 @@ data class PersistedSettings(
     val contentLanguage: String,
     val contentExtractionMode: String,
     val disabledTtsSources: Set<String> = emptySet(),
-    val uiStyle: UiStyle = UiStyle.MD3,
-    val taskbarStyle: TaskbarStyle = TaskbarStyle.FLOATING_PILL,
+    val uiStyle: UiStyle = UiStyle.MIUIX,
+    val taskbarStyle: TaskbarStyle = TaskbarStyle.FIXED,
     val amoledDark: Boolean = false,
     val coverRadius: CoverRadiusStyle = CoverRadiusStyle.SOFT,
     val showCoverProgress: Boolean = true,
     val smoothAnimations: Boolean = true,
+    val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
+    val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
-    val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.WAVE,
+    val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
     val readerFontFamily: ReaderFontFamily = ReaderFontFamily.SYSTEM,
@@ -65,6 +68,7 @@ data class PersistedSettings(
     val driveBackupsJson: String = "[]",
     val backupRetentionCount: Int = 5,
     val lastBackupAt: Long = 0L,
+    val lastDriveSyncAt: Long = 0L,
     val browserSearchEngine: String = "google",
     val browserTextZoom: Int = 100,
     val browserRestoreTabs: Boolean = true,
@@ -77,6 +81,7 @@ data class PersistedSettings(
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
+    ColorMode.MIUIX_DEFAULT.name -> ColorMode.MIUIX_DEFAULT
     ColorMode.CUSTOM_SEED.name -> ColorMode.CUSTOM_SEED
     ColorMode.COVER_ART.name -> ColorMode.COVER_ART
     ColorMode.SYSTEM_WALLPAPER.name -> ColorMode.SYSTEM_WALLPAPER
@@ -110,6 +115,8 @@ class SettingsStore(private val context: Context) {
         val coverRadius = stringPreferencesKey("coverRadius")
         val showCoverProgress = booleanPreferencesKey("showCoverProgress")
         val smoothAnimations = booleanPreferencesKey("smoothAnimations")
+        val backPreviewStyle = stringPreferencesKey("backPreviewStyle")
+        val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
@@ -124,6 +131,7 @@ class SettingsStore(private val context: Context) {
         val driveBackupsJson = stringPreferencesKey("driveBackupsJson")
         val backupRetentionCount = intPreferencesKey("backupRetentionCount")
         val lastBackupAt = longPreferencesKey("lastBackupAt")
+        val lastDriveSyncAt = longPreferencesKey("lastDriveSyncAt")
         val browserSearchEngine = stringPreferencesKey("browserSearchEngine")
         val browserTextZoom = intPreferencesKey("browserTextZoom")
         val browserRestoreTabs = booleanPreferencesKey("browserRestoreTabs")
@@ -146,7 +154,7 @@ class SettingsStore(private val context: Context) {
         return PersistedSettings(
             uiTheme = runCatching { UiTheme.valueOf(p[Keys.theme] ?: "SYSTEM") }.getOrDefault(UiTheme.SYSTEM),
             colorMode = colorMode,
-            monetSeed = (p[Keys.seed] ?: DEFAULT_SEED).takeIf { it in MONET } ?: DEFAULT_SEED,
+            monetSeed = miuixMonetSeed(p[Keys.seed]),
             accentColor = p[Keys.accent] ?: DEFAULT_ACCENT,
             selectedVoice = com.novel.book.app.engine.speech.TtsVoicePolicy.migrate(p[Keys.voice]),
             autoNextChapter = p[Keys.autoNext] ?: true,
@@ -170,6 +178,10 @@ class SettingsStore(private val context: Context) {
             coverRadius = CoverRadiusStyle.fromId(p[Keys.coverRadius]),
             showCoverProgress = p[Keys.showCoverProgress] ?: true,
             smoothAnimations = p[Keys.smoothAnimations] ?: true,
+            backPreviewStyle = BackPreviewStyle.fromId(p[Keys.backPreviewStyle]),
+            miuixAppearance = p[Keys.miuixAppearance]?.let { encoded ->
+                runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
+            } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
@@ -184,6 +196,7 @@ class SettingsStore(private val context: Context) {
             driveBackupsJson = p[Keys.driveBackupsJson] ?: "[]",
             backupRetentionCount = (p[Keys.backupRetentionCount] ?: 5).coerceIn(1, 20),
             lastBackupAt = p[Keys.lastBackupAt] ?: 0L,
+            lastDriveSyncAt = p[Keys.lastDriveSyncAt] ?: 0L,
             browserSearchEngine = p[Keys.browserSearchEngine] ?: "google",
             browserTextZoom = (p[Keys.browserTextZoom] ?: 100).coerceIn(70, 150),
             browserRestoreTabs = p[Keys.browserRestoreTabs] ?: true,
@@ -201,7 +214,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.theme] = s.uiTheme.name
             e[Keys.colorMode] = s.colorMode.name
             e[Keys.monet] = true // legacy key; mọi mode hiện tại đều dùng màu động
-            e[Keys.seed] = s.monetSeed.takeIf { it in MONET } ?: DEFAULT_SEED
+            e[Keys.seed] = miuixMonetSeed(s.monetSeed)
             e[Keys.accent] = s.accentColor
             e[Keys.voice] = s.selectedVoice
             e[Keys.autoNext] = s.autoNextChapter
@@ -222,6 +235,8 @@ class SettingsStore(private val context: Context) {
             e[Keys.coverRadius] = s.coverRadius.id
             e[Keys.showCoverProgress] = s.showCoverProgress
             e[Keys.smoothAnimations] = s.smoothAnimations
+            e[Keys.backPreviewStyle] = s.backPreviewStyle.name
+            e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
@@ -242,6 +257,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.driveBackupsJson] = encodeDriveBackups(metadataOnlyBackups)
             e[Keys.backupRetentionCount] = s.backupRetentionCount.coerceIn(1, 20)
             e[Keys.lastBackupAt] = s.lastBackupAt
+            e[Keys.lastDriveSyncAt] = s.lastDriveSyncAt
             e[Keys.browserSearchEngine] = s.browserSearchEngine
             e[Keys.browserTextZoom] = s.browserTextZoom.coerceIn(70, 150)
             e[Keys.browserRestoreTabs] = s.browserRestoreTabs

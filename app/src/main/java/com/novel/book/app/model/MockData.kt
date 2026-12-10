@@ -43,7 +43,17 @@ val PASTE_STEPS = listOf(
     "Đang chuẩn bị giọng đọc AI…",
 )
 
-val MONET: Map<String, String> = linkedMapOf(
+val MIUIX_MONET: Map<String, String> = linkedMapOf(
+    "blue" to "#3482FF",
+    "green" to "#36D167",
+    "purple" to "#7C4DFF",
+    "yellow" to "#FFB21D",
+    "orange" to "#FF5722",
+    "pink" to "#E91E63",
+    "teal" to "#00BCD4",
+)
+
+private val LEGACY_MONET: Map<String, String> = linkedMapOf(
     "salmon" to "#e79596", "rose" to "#e2758f", "pink" to "#e6a7cf", "mauve" to "#b07d84",
     "coral" to "#e39d84", "peach" to "#e6a58c", "apricot" to "#e8b57f", "tan" to "#d99f6f",
     "sand" to "#d9a86f", "clay" to "#c98f5f", "amber" to "#e8c27f", "gold" to "#e6cf6f",
@@ -56,5 +66,17 @@ val MONET: Map<String, String> = linkedMapOf(
     "fuchsia" to "#e68fd9", "cerise" to "#e68fc2", "blush" to "#e6a8c2",
 )
 
-const val DEFAULT_SEED = "wisteria"
+fun miuixMonetSeed(seed: String?): String {
+    if (seed != null && seed in MIUIX_MONET) return seed
+    val previous = seed?.let { LEGACY_MONET[it] }?.removePrefix("#")?.toIntOrNull(16) ?: return DEFAULT_SEED
+    return MIUIX_MONET.minBy { (_, color) ->
+        val current = color.removePrefix("#").toInt(16)
+        listOf(0, 8, 16).sumOf { shift ->
+            val delta = ((current shr shift) and 255) - ((previous shr shift) and 255)
+            delta * delta
+        }
+    }.key
+}
+
+const val DEFAULT_SEED = "purple"
 const val DEFAULT_ACCENT = "#9575cd"

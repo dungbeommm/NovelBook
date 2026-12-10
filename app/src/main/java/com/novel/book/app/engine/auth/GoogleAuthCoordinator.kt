@@ -17,6 +17,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import com.novel.book.app.R
 import androidx.credentials.ClearCredentialStateRequest
@@ -27,6 +28,10 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.AccountPicker
 import com.google.android.gms.common.ConnectionResult
@@ -93,6 +98,8 @@ sealed class DriveAuthOutcome {
 
     data class Failed(
         val message: String,
+        val allowBrowserFallback: Boolean = false,
+        val retryPlayServices: Boolean = false,
     ) : DriveAuthOutcome()
 }
 
@@ -159,13 +166,13 @@ object GoogleAuthCoordinator {
     private const val KEY_REFRESH_TOKEN = "refresh_token"
     private const val KEY_ACCESS_TOKEN_ENC = "access_token_v2"
     private const val KEY_REFRESH_TOKEN_ENC = "refresh_token_v2"
+    private const val KEY_TOKEN_EMAIL = "token_email"
     private const val KEY_EXPIRES_AT = "expires_at"
     private const val KEYSTORE_ALIAS = "novelbook_google_oauth_key"
     private val tokenRefreshMutex = Mutex()
 
     const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
-    const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
-    const val OAUTH_SCOPES = "openid email profile $DRIVE_APPDATA_SCOPE $DRIVE_FILE_SCOPE"
+    const val OAUTH_SCOPES = "openid email profile $DRIVE_APPDATA_SCOPE"
 
     private const val OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     private const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -242,9 +249,9 @@ object GoogleAuthCoordinator {
 
     /**
      * Đăng nhập Google OAuth 2.0 + PKCE qua Chrome Custom Tabs (hiển thị trang accounts.google.com
-     * chọn quyền Drive `drive.appdata` + `drive.file` và trả về access_token + refresh_token).
+     * chọn quyền Drive `drive.appdata` và trả về access_token + refresh_token).
      */
-    suspend fun signInWithCustomTabOAuth(context: Context): GoogleSignInOutcome {
+    suspend fun signInWithCustomTabOAuth(context: Context, expectedEmail: String = ""): GoogleSignInOutcome {
         val clientId = getOAuthClientId(context)
         if (clientId.isBlank()) {
             return GoogleSignInOutcome.Unavailable(
@@ -268,6 +275,7 @@ object GoogleAuthCoordinator {
             .appendQueryParameter("prompt", "consent")
             .appendQueryParameter("include_granted_scopes", "true")
             .appendQueryParameter("state", state)
+            .apply { if (expectedEmail.isNotBlank()) appendQueryParameter("login_hint", expectedEmail) }
             .build()
 
         pendingOAuthDeferred?.cancel()
@@ -326,6 +334,7 @@ object GoogleAuthCoordinator {
             redirectUri = redirectUri,
             code = code,
             codeVerifier = verifier,
+            expectedEmail = expectedEmail,
         )
     }
 
@@ -335,6 +344,7 @@ object GoogleAuthCoordinator {
         redirectUri: String,
         code: String,
         codeVerifier: String,
+        expectedEmail: String,
     ): GoogleSignInOutcome = withContext(Dispatchers.IO) {
         val tokenJson = runCatching {
             val form = FormBody.Builder()
@@ -391,8 +401,16 @@ object GoogleAuthCoordinator {
         if (email.isBlank()) {
             return@withContext GoogleSignInOutcome.Unavailable("Không lấy được email từ tài khoản Google.")
         }
+        if (expectedEmail.isNotBlank() && !email.equals(expectedEmail, ignoreCase = true)) {
+            return@withContext GoogleSignInOutcome.Unavailable("Hãy cấp quyền cho đúng tài khoản Google đang chọn.")
+        }
+        val scopes = tokenJson.optString("scope")
+        if (scopes.isNotBlank() && DRIVE_APPDATA_SCOPE !in scopes.split(' ')) {
+            return@withContext GoogleSignInOutcome.Unavailable("Chưa cấp quyền lưu dữ liệu ứng dụng trên Google Drive.")
+        }
         saveOAuthTokens(
             context = context,
+            accountEmail = email,
             accessToken = accessToken,
             refreshToken = refreshToken,
             expiresAtMs = System.currentTimeMillis() + expiresInSec * 1000L,
@@ -471,6 +489,7 @@ object GoogleAuthCoordinator {
 
     private fun saveOAuthTokens(
         context: Context,
+        accountEmail: String,
         accessToken: String,
         refreshToken: String,
         expiresAtMs: Long,
@@ -483,6 +502,11 @@ object GoogleAuthCoordinator {
             null
         }
         prefs.edit().apply {
+            if (!prefs.getString(KEY_TOKEN_EMAIL, "").orEmpty().equals(accountEmail, ignoreCase = true)) {
+                remove(KEY_REFRESH_TOKEN)
+                remove(KEY_REFRESH_TOKEN_ENC)
+            }
+            putString(KEY_TOKEN_EMAIL, accountEmail)
             if (encryptedAccess != null) {
                 putString(KEY_ACCESS_TOKEN_ENC, encryptedAccess)
                 remove(KEY_ACCESS_TOKEN)
@@ -529,8 +553,7 @@ object GoogleAuthCoordinator {
      *   (chỉ trả về khi người dùng đã cấp quyền trước đó; trả null nếu cần UI consent).
      */
     suspend fun getSilentDriveAccessToken(context: Context, accountEmail: String = ""): String? {
-        getValidSavedDriveAccessToken(context)?.takeIf { it.isNotBlank() }?.let { return it }
-        if (!isPlayServicesAvailable(context)) return null
+        if (!GoogleAccountHelpers.isValidEmailAddress(accountEmail.trim())) return null
         return when (val auth = authorizeGoogleDrive(context, accountEmail = accountEmail)) {
             is DriveAuthOutcome.Authorized -> auth.accessToken.takeIf { it.isNotBlank() }
             else -> null
@@ -540,14 +563,18 @@ object GoogleAuthCoordinator {
     /**
      * Lấy access_token hợp lệ từ phiên OAuth Custom Tabs đã lưu (tự refresh ngầm nếu hết hạn).
      */
-    suspend fun getValidSavedDriveAccessToken(context: Context): String? = withContext(Dispatchers.IO) {
+    private suspend fun getValidSavedDriveAccessToken(context: Context, accountEmail: String): String? = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(OAUTH_PREFS, Context.MODE_PRIVATE)
+        if (accountEmail.isBlank() || !accountEmail.equals(prefs.getString(KEY_TOKEN_EMAIL, ""), ignoreCase = true)) {
+            return@withContext null
+        }
         val cached = readProtectedToken(prefs, KEY_ACCESS_TOKEN_ENC, KEY_ACCESS_TOKEN)
         val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
         if (cached.isNotBlank() && expiresAt > System.currentTimeMillis() + 60_000L) {
             return@withContext cached
         }
         tokenRefreshMutex.withLock {
+            if (!accountEmail.equals(prefs.getString(KEY_TOKEN_EMAIL, ""), ignoreCase = true)) return@withLock null
             val rechecked = readProtectedToken(prefs, KEY_ACCESS_TOKEN_ENC, KEY_ACCESS_TOKEN)
             val recheckedExpiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
             if (rechecked.isNotBlank() && recheckedExpiresAt > System.currentTimeMillis() + 60_000L) {
@@ -584,8 +611,10 @@ object GoogleAuthCoordinator {
             if (newAccess.isBlank()) return@withLock null
             val nextRefresh = refreshed.optString("refresh_token").trim().ifBlank { refreshToken }
             val expiresIn = refreshed.optLong("expires_in", 3600L)
+            if (!accountEmail.equals(prefs.getString(KEY_TOKEN_EMAIL, ""), ignoreCase = true)) return@withLock null
             saveOAuthTokens(
                 context = context,
+                accountEmail = accountEmail,
                 accessToken = newAccess,
                 refreshToken = nextRefresh,
                 expiresAtMs = System.currentTimeMillis() + expiresIn * 1000L,
@@ -705,11 +734,15 @@ object GoogleAuthCoordinator {
     }
 
     /**
-     * Xin quyền truy cập Google Drive `drive.appdata` + `drive.file` qua Play Services AuthorizationClient.
+     * Xin quyền truy cập thư mục dữ liệu ứng dụng qua Play Services AuthorizationClient.
      * Nếu người dùng đã từng cấp quyền, hàm trả về `Authorized(accessToken)` âm thầm không hiện UI.
      */
-    suspend fun authorizeGoogleDrive(context: Context, accountEmail: String = ""): DriveAuthOutcome {
-        val saved = getValidSavedDriveAccessToken(context)
+    suspend fun authorizeGoogleDrive(
+        context: Context,
+        accountEmail: String = "",
+        useSavedToken: Boolean = true,
+    ): DriveAuthOutcome {
+        val saved = if (useSavedToken) getValidSavedDriveAccessToken(context, accountEmail.trim()) else null
         if (!saved.isNullOrBlank()) {
             return DriveAuthOutcome.Authorized(saved)
         }
@@ -717,12 +750,7 @@ object GoogleAuthCoordinator {
             return DriveAuthOutcome.Failed("Thiết bị chưa có Google Play Services.")
         }
         val authRequestBuilder = AuthorizationRequest.builder()
-            .setRequestedScopes(
-                listOf(
-                    Scope(DRIVE_APPDATA_SCOPE),
-                    Scope(DRIVE_FILE_SCOPE),
-                ),
-            )
+            .setRequestedScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
         val cleanEmail = accountEmail.trim()
         if (GoogleAccountHelpers.isValidEmailAddress(cleanEmail)) {
             authRequestBuilder.setAccount(Account(cleanEmail, GOOGLE_ACCOUNT_TYPE))
@@ -730,7 +758,7 @@ object GoogleAuthCoordinator {
         val authRequest = authRequestBuilder.build()
 
         return suspendCancellableCoroutine { cont ->
-            Identity.getAuthorizationClient(context)
+            Identity.getAuthorizationClient(context.findActivity() ?: context)
                 .authorize(authRequest)
                 .addOnSuccessListener { result ->
                     if (!cont.isActive) return@addOnSuccessListener
@@ -739,7 +767,9 @@ object GoogleAuthCoordinator {
                         cont.resume(DriveAuthOutcome.NeedsConsent(pending))
                     } else {
                         val token = result.accessToken?.trim().orEmpty()
-                        if (token.isNotBlank()) {
+                        if (DRIVE_APPDATA_SCOPE !in result.grantedScopes.orEmpty()) {
+                            cont.resume(DriveAuthOutcome.Failed("Chưa cấp quyền lưu dữ liệu ứng dụng trên Google Drive."))
+                        } else if (token.isNotBlank()) {
                             cont.resume(DriveAuthOutcome.Authorized(token))
                         } else {
                             cont.resume(DriveAuthOutcome.Failed("Không nhận được access token Google Drive."))
@@ -748,13 +778,26 @@ object GoogleAuthCoordinator {
                 }
                 .addOnFailureListener { err ->
                     if (!cont.isActive) return@addOnFailureListener
-                    cont.resume(
-                        DriveAuthOutcome.Failed(
-                            "Không thể xác thực Google Drive: ${err.message ?: "lỗi OAuth"}",
-                        ),
-                    )
+                    if (err is ResolvableApiException) {
+                        cont.resume(DriveAuthOutcome.NeedsConsent(err.resolution))
+                    } else if (err is ApiException) {
+                        cont.resume(driveAuthorizationFailure(err))
+                    } else {
+                        cont.resume(DriveAuthOutcome.Failed(
+                            "Không thể cấp quyền Google Drive: ${err.message ?: "lỗi OAuth"}. Kiểm tra cấu hình Google của bản cài.",
+                        ))
+                    }
                 }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    suspend fun invalidateDriveAccessToken(context: Context, token: String) = withContext(Dispatchers.IO) {
+        clearCachedAccessToken(context)
+        if (isPlayServicesAvailable(context)) {
+            runCatching { GoogleAuthUtil.clearToken(context, token) }
+        }
+        Unit
     }
 
     fun parseDriveAuthorizationResult(
@@ -762,21 +805,60 @@ object GoogleAuthCoordinator {
         resultCode: Int,
         data: Intent?,
     ): DriveAuthOutcome {
-        if (resultCode == Activity.RESULT_CANCELED) {
-            return DriveAuthOutcome.Failed("Bạn đã huỷ cấp quyền Google Drive.")
+        if (data?.hasExtra(ActivityResultContracts.StartIntentSenderForResult.EXTRA_SEND_INTENT_EXCEPTION) == true) {
+            return DriveAuthOutcome.Failed(
+                "Android không mở được màn hình cấp quyền Google Drive.",
+                allowBrowserFallback = true,
+            )
+        }
+        if (data == null) {
+            return DriveAuthOutcome.Failed("Google đóng yêu cầu cấp quyền Drive mà không trả kết quả.")
         }
         return try {
-            val result = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data)
+            val result = Identity.getAuthorizationClient(context.findActivity() ?: context)
+                .getAuthorizationResultFromIntent(data)
             val token = result.accessToken?.trim().orEmpty()
-            if (token.isNotBlank()) {
+            if (resultCode != Activity.RESULT_OK) {
+                DriveAuthOutcome.Failed("Google kết thúc yêu cầu cấp quyền Drive mà chưa cấp quyền.")
+            } else if (DRIVE_APPDATA_SCOPE !in result.grantedScopes.orEmpty()) {
+                DriveAuthOutcome.Failed("Chưa cấp quyền lưu dữ liệu ứng dụng trên Google Drive.")
+            } else if (token.isNotBlank()) {
                 DriveAuthOutcome.Authorized(token)
             } else {
                 DriveAuthOutcome.Failed("Không lấy được token Google Drive sau khi cấp quyền.")
             }
-        } catch (t: Throwable) {
-            DriveAuthOutcome.Failed("Lỗi xác thực Google Drive: ${t.message ?: "không xác định"}")
+        } catch (error: ApiException) {
+            driveAuthorizationFailure(error)
+        } catch (_: Exception) {
+            DriveAuthOutcome.Failed("Không đọc được kết quả cấp quyền Google Drive.", allowBrowserFallback = true)
         }
     }
+
+    private fun driveAuthorizationFailure(error: ApiException): DriveAuthOutcome.Failed =
+        when (error.statusCode) {
+            CommonStatusCodes.CANCELED ->
+                DriveAuthOutcome.Failed("Google đóng yêu cầu Drive trước khi cấp quyền.")
+            CommonStatusCodes.INTERNAL_ERROR -> DriveAuthOutcome.Failed(
+                "Google Play Services gặp lỗi nội bộ khi cấp quyền Drive (mã 8).",
+                allowBrowserFallback = true,
+                retryPlayServices = true,
+            )
+            CommonStatusCodes.DEVELOPER_ERROR -> DriveAuthOutcome.Failed(
+                "Google từ chối cấu hình OAuth của bản cài (mã 10). Kiểm tra package và SHA-1.",
+                allowBrowserFallback = true,
+            )
+            else -> DriveAuthOutcome.Failed(
+                "Google Drive không cấp quyền (mã ${error.statusCode}).",
+                allowBrowserFallback = true,
+            )
+        }
+
+    fun visibleGoogleAccounts(context: Context): List<String> = runCatching {
+        AccountManager.get(context).getAccountsByType(GOOGLE_ACCOUNT_TYPE)
+            .map { it.name }
+            .filter(GoogleAccountHelpers::isValidEmailAddress)
+            .distinctBy { it.lowercase() }
+    }.getOrDefault(emptyList())
 
     @Suppress("DEPRECATION")
     fun buildGoogleAccountPickerIntent(

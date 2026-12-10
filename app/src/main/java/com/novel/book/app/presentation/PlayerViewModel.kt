@@ -103,6 +103,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
     private val store = SettingsStore(app)
+    internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
     private val epubImporter = EpubImportUseCase(app)
     private var stopAfterSentence = false
@@ -305,6 +306,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 coverRadius = p.coverRadius,
                 showCoverProgress = p.showCoverProgress,
                 smoothAnimations = p.smoothAnimations,
+                backPreviewStyle = p.backPreviewStyle,
+                miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
@@ -317,6 +320,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 driveBackups = decodeDriveBackups(p.driveBackupsJson),
                 backupRetentionCount = p.backupRetentionCount,
                 lastBackupAt = p.lastBackupAt,
+                lastDriveSyncAt = p.lastDriveSyncAt,
                 browserSearchEngine = p.browserSearchEngine,
                 browserTextZoom = p.browserTextZoom,
                 browserRestoreTabs = p.browserRestoreTabs,
@@ -573,11 +577,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- derived ----------
     fun currentSeedColor(): Color = when (s.colorMode) {
+        ColorMode.MIUIX_DEFAULT,
         ColorMode.CUSTOM_SEED,
-        ColorMode.SYSTEM_WALLPAPER -> hex(MONET[s.monetSeed] ?: DEFAULT_ACCENT)
+        ColorMode.SYSTEM_WALLPAPER -> hex(MIUIX_MONET[s.monetSeed] ?: DEFAULT_ACCENT)
         ColorMode.COVER_ART -> hex(
             s.activeStory?.color?.takeIf { it.isNotBlank() }
-                ?: (MONET[s.monetSeed] ?: DEFAULT_ACCENT)
+                ?: (MIUIX_MONET[s.monetSeed] ?: DEFAULT_ACCENT)
         )
     }
 
@@ -645,13 +650,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- navigation ----------
     fun setTab(tab: Tab) = _ui.update {
-        it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))
+        when {
+            tab == it.currentTab && tab == Tab.SETTINGS -> it.copy(pendingSettingsRoute = SETTINGS_HOME_ROUTE)
+            tab == it.currentTab -> it
+            else -> it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))
+        }
     }
 
     fun setLibFilter(f: String) = _ui.update { it.copy(libFilter = f) }
     fun setChapterFilter(f: ChapterFilter) = _ui.update { it.copy(chapterFilter = f) }
 
     fun goBack() {
+        if (s.standaloneSettingsRoute != null) {
+            when {
+                s.sheet != null -> closeSheet()
+                s.pasteOpen -> closePaste()
+                s.novelbook.exploreExt != null -> closeNovelBookExplore()
+                else -> dismissStandaloneSettings()
+            }
+            return
+        }
         if (s.sheet != null) { closeSheet(); return }
         if (s.isPlayerOpen) { closePlayer(); return }
         if (s.pasteOpen) { closePaste(); return }
@@ -1769,6 +1787,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pause() {
         if (pcmActive) pcmEngine.pause()
+        listeningTime.pause()
         _ui.update { it.copy(isPlaying = false) }
         publishPlayback()
         persistProgress()
@@ -1788,6 +1807,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun releasePlayer() {
+        listeningTime.pause()
         feedJob?.cancel()
         feedJob = null
         if (pcmActive) pcmEngine.reset()
@@ -2438,6 +2458,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // Khi pause, ha tan suat danh thuc 5 lan de tiet kiem CPU/pin va
                 // tranh tranh lich voi RenderThread tren Android 16.
                 delay(if (s.isPlaying) 120 else 800)
+                val storyId = s.activeStory?.id
+                val renderFrame = if (s.isPlaying && pcmActive) pcmEngine.renderedFramePosition() else null
+                if (storyId != null && renderFrame != null) {
+                    listeningTime.sample(storyId, playToken, renderFrame)
+                } else {
+                    listeningTime.pause()
+                }
                 if (!s.isPlaying) continue
                 try {
                     if (!pcmActive || !pcmEngine.isRendering()) continue
@@ -2929,11 +2956,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(playerBlur = v) }
         persist()
     }
-    fun setAppBlurLive(value: Int) {
-        val v = value.coerceIn(0, 32)
-        if (s.appBlur == v) return
-        _ui.update { it.copy(appBlur = v) }
-    }
     fun setAppBlur(value: Int) {
         val v = value.coerceIn(0, 32)
         _ui.update { it.copy(appBlur = v) }
@@ -3077,6 +3099,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("voice", s.selectedVoice)
                 .put("playerBlur", s.playerBlur)
                 .put("appBlur", s.appBlur)
+                .put("miuixAppearance", s.miuixAppearance.toJson())
                 .put("volume", s.playerVolume)
                 .put("pitch", s.pitch)
                 .put("speed", s.speed)
@@ -3103,6 +3126,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     selectedVoice = safeVoice,
                     playerBlur = (set?.optInt("playerBlur", cur.playerBlur) ?: cur.playerBlur).coerceIn(0, 60),
                     appBlur = (set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur).coerceIn(0, 32),
+                    miuixAppearance = set?.optJSONObject("miuixAppearance")
+                        ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),
@@ -4029,7 +4054,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      *
      * Neu nguon chinh loi, tu dong thu cac nguon du phong (mirrors) cua cung bo truyen.
      */
-    fun playFirstChapter(hit: WebSearchHit) {
+    fun playFirstChapter(hit: WebSearchHit, fromDetailStoryId: String? = null) {
         openFirstChapterJob?.cancel()
         _ui.update { it.copy(webOpeningUrl = hit.url, webError = null) }
         openFirstChapterJob = viewModelScope.launch {
@@ -4070,6 +4095,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
                     )
+                    if (fromDetailStoryId != null) {
+                        if (!s.storyDetail.isOpen || s.storyDetail.story?.id != fromDetailStoryId) {
+                            _ui.update { it.copy(webOpeningUrl = null) }
+                            return@launch
+                        }
+                        closeStoryDetail()
+                    }
                     persistProgress()
                     _ui.update {
                         it.copy(
@@ -4095,11 +4127,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             val failMsg = lastError ?: "Không mở được chương 1 của truyện này."
             _ui.update { cur ->
+                if (fromDetailStoryId != null && (!cur.storyDetail.isOpen || cur.storyDetail.story?.id != fromDetailStoryId)) {
+                    return@update cur.copy(webOpeningUrl = null)
+                }
                 cur.copy(
                     webOpeningUrl = null,
                     webError = failMsg,
                     errorMessage = failMsg,
-                    storyDetail = if (cur.storyDetail.isOpen) {
+                    storyDetail = if (fromDetailStoryId != null && cur.storyDetail.isOpen) {
                         cur.storyDetail.copy(errorMessage = failMsg)
                     } else cur.storyDetail,
                 )

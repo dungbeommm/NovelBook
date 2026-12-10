@@ -1,0 +1,222 @@
+package com.novel.book.app.presentation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.components.readerSheetBackground
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.ListPopupDefaults
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.utils.getRoundedCorner
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
+
+private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
+
+@Composable
+internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+    if (useMiuixGlass()) {
+        GlassReaderOverlayHost(blurEnabled, content)
+        return
+    }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun ReaderDropdownPreference(
+    title: String,
+    items: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    showValue: Boolean = true,
+    summary: String? = null,
+    insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderDropdownPreference(
+            title,
+            items,
+            selectedIndex,
+            onSelectedIndexChange,
+            modifier,
+            enabled,
+            showValue,
+            summary,
+            insideMargin,
+        )
+        return
+    }
+    if (LocalInsideReaderWindow.current) {
+        // Dialogs and sheets are separate windows above the screen's overlay host.
+        WindowDropdownPreference(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            modifier = modifier,
+            enabled = enabled,
+            showValue = showValue,
+            summary = summary,
+            insideMargin = insideMargin,
+            maxHeight = 432.dp,
+        )
+    } else {
+        OverlayDropdownPreference(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            modifier = modifier,
+            enabled = enabled,
+            showValue = showValue,
+            summary = summary,
+            insideMargin = insideMargin,
+            maxHeight = 432.dp,
+        )
+    }
+}
+
+@Composable
+internal fun ReaderDialog(
+    show: Boolean,
+    title: String,
+    onDismissRequest: () -> Unit,
+    summary: String? = null,
+    content: @Composable () -> Unit,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderDialog(show, title, onDismissRequest, summary, content)
+        return
+    }
+    val window = LocalWindowInfo.current.containerSize
+    val largeScreen = with(LocalDensity.current) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
+    val corner = if (largeScreen) DialogDefaults.CornerRadius
+        else (getRoundedCorner() - DialogDefaults.outsideMargin.width).coerceIn(32.dp, 48.dp)
+    WindowDialog(
+        show = show,
+        modifier = Modifier.standardWindowShadow(corner),
+        title = title,
+        summary = summary,
+        onDismissRequest = onDismissRequest,
+        largeScreen = largeScreen,
+        cornerRadius = corner,
+    ) {
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+    }
+}
+
+@Composable
+internal fun ReaderBottomSheet(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    title: String? = null,
+    startAction: @Composable (() -> Unit)? = null,
+    insideMargin: DpSize = BottomSheetDefaults.insideMargin,
+    defaultWindowInsetsPadding: Boolean = true,
+    sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
+    content: @Composable () -> Unit,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderBottomSheet(
+            show,
+            onDismissRequest,
+            title,
+            startAction,
+            insideMargin,
+            defaultWindowInsetsPadding,
+            sheetMaxWidth,
+            content,
+        )
+        return
+    }
+    WindowBottomSheet(
+        show = show,
+        modifier = Modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
+        title = title,
+        startAction = startAction,
+        onDismissRequest = onDismissRequest,
+        backgroundColor = readerSheetBackground(),
+        insideMargin = insideMargin,
+        defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+        sheetMaxWidth = sheetMaxWidth,
+    ) {
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+    }
+}
+
+@Composable
+internal fun ReaderAnchoredPopup(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    maxHeight: Dp,
+    minWidth: Dp = ListPopupDefaults.MinWidth,
+    sampleBackdrop: Boolean = true,
+    dimBehind: Boolean = false,
+    anchor: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderAnchoredPopup(show, onDismissRequest, maxHeight, minWidth, sampleBackdrop, anchor, content)
+        return
+    }
+    Box {
+        anchor()
+        WindowListPopup(
+            show = show,
+            onDismissRequest = onDismissRequest,
+            alignment = PopupPositionProvider.Align.End,
+            enableWindowDim = dimBehind,
+            maxHeight = maxHeight,
+            minWidth = minWidth,
+        ) {
+            Column(
+                Modifier.widthIn(min = minWidth, max = maxOf(minWidth, 288.dp))
+                    .width(IntrinsicSize.Max)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+private fun Modifier.standardWindowShadow(corner: Dp): Modifier = dropShadow(
+    shape = RoundedCornerShape(corner),
+    // Match the solid window menu shadow from Miuix CascadingMorphContent.
+    shadow = Shadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.18f), offset = DpOffset(0.dp, 6.dp)),
+)

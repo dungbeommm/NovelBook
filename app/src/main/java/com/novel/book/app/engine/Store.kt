@@ -162,6 +162,12 @@ object Store {
     fun getProgress(sid:String):JsonObject?=synchronized(lock){loadMap("progress.json")[sid]};fun getAllProgress():Map<String,JsonObject> = synchronized(lock){loadMap("progress.json")}
     fun upsertProgress(sid:String,p:JsonObject):JsonObject=synchronized(lock){val m=loadMap("progress.json");val v=JsonObject(p.toMutableMap().apply{put("storyId",JsonPrimitive(sid));put("updatedAt",JsonPrimitive(System.currentTimeMillis()))});m[sid]=v;saveMap("progress.json",m);v}
     fun getChapterHistory(sid:String):List<JsonObject> = synchronized(lock){val a=loadMap("chapter_history.json")[sid]?.get("items")as?JsonArray?:return@synchronized emptyList();a.mapNotNull{it as?JsonObject}}
+    fun getAllChapterHistory(): Map<String, List<JsonObject>> = synchronized(lock) {
+        loadMap("chapter_history.json").mapValues { (_, story) ->
+            (story["items"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        }
+    }
+
     fun exportBackup():String = synchronized(lock){buildJsonObject{
         put("format",3);put("createdAt",System.currentTimeMillis())
         put("history",JsonArray(load("history.json")));put("library",JsonArray(load("library.json")))

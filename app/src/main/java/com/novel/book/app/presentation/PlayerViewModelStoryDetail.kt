@@ -212,7 +212,9 @@ fun PlayerViewModel.playFromStoryDetail() {
     val detail = cur.storyDetail
     val story = detail.story ?: return
     val active = cur.activeStory
-    if (active != null && isSameStory(active, story) && cur.sentences.isNotEmpty()) {
+    val playerHasChapter = cur.sentences.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
+    if (active != null && isSameStory(active, story) && playerHasChapter) {
+        closeStoryDetail()
         openPlayer(active)
         return
     }
@@ -256,6 +258,7 @@ fun PlayerViewModel.playFromStoryDetail() {
                 mirrors = story.mirrorUrls,
                 extensionId = story.extensionId,
             ),
+            fromDetailStoryId = story.id,
         )
     }
 }
@@ -300,6 +303,8 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
         val isCur = (activeKey.isNotBlank() && StoryIds.chapterKey(ch.url) == activeKey) || ch.index == chapterIndex
         if (ch.isCurrent == isCur) ch else ch.copy(isCurrent = isCur)
     }
+    storyDetailJob?.cancel()
+    storyDetailJob = null
     updateUiState { st ->
         st.copy(
             activeStory = story,
@@ -310,11 +315,7 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
             activeSentenceIndex = resumeSentence,
             chapterNumber = chapterIndex,
             chapterTitle = story.chapterTitle,
-            storyDetail = st.storyDetail.copy(
-                story = story,
-                readingChapterUrl = chapterUrl,
-                chapters = updatedItems,
-            ),
+            storyDetail = StoryDetailUiState(),
         )
     }
     loadChapterFromExternal(

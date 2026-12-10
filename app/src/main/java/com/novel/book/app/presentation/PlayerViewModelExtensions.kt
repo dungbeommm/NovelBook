@@ -29,13 +29,15 @@ fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
 fun PlayerViewModel.openSettingsRoute(route: String) {
     updateUiState {
         it.copy(
-            currentTab = com.novel.book.app.model.Tab.SETTINGS,
-            isPlayerOpen = false,
             sheet = null,
             pasteOpen = false,
-            pendingSettingsRoute = route,
+            standaloneSettingsRoute = route,
         )
     }
+}
+
+internal fun PlayerViewModel.dismissStandaloneSettings() {
+    updateUiState { it.copy(standaloneSettingsRoute = null) }
 }
 
 fun PlayerViewModel.openExtensionsSettings() {

@@ -79,7 +79,7 @@ class PlayerMorphState internal constructor(
     internal var smoothAnimations: Boolean = true
 
     /** Phong cách giao diện đang hoạt động để chọn lò xo tương ứng. */
-    internal var uiStyle: UiStyle = UiStyle.MD3
+    internal var uiStyle: UiStyle = UiStyle.MIUIX
 
     /** Gọi đúng một lần khi tấm vừa khớp trọn vào full màn hình (để rung nhẹ). */
     internal var onSnapFull: (() -> Unit)? = null

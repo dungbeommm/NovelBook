@@ -1,0 +1,88 @@
+package com.novel.book.app.presentation.motion
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.model.BackPreviewStyle
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
+
+// Melox's cross-activity drag curve, minimum scale, and screen-edge margin.
+private val aospTravel = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+private const val aospMinScale = 0.9f
+
+internal fun GraphicsLayerScope.applyReaderBackPose(
+    style: BackPreviewStyle,
+    progress: Float,
+    rtl: Boolean,
+    fromRight: Boolean,
+    touchDeltaY: Float,
+    covered: Boolean = false,
+    settled: Float = 0f,
+    cornerClip: Boolean = true,
+) {
+    val travel = progress.coerceIn(0f, 1f)
+    val direction = if (rtl) -1f else 1f
+    translationX = 0f
+    translationY = 0f
+    scaleX = 1f
+    scaleY = 1f
+    alpha = 1f
+    shape = RectangleShape
+    clip = false
+
+    when (style) {
+        BackPreviewStyle.MIUIX -> {
+            translationX = (direction * size.width * if (covered) -(1f - travel) * 0.25f else travel)
+                .roundToInt().toFloat()
+            if (covered) alpha = 0.9f + 0.1f * travel
+        }
+        BackPreviewStyle.AOSP -> {
+            if (size.width <= 0f || size.height <= 0f) return
+            val curved = aospTravel.transform(travel)
+            val scale = 1f - (1f - aospMinScale) * curved * (1f - settled)
+            scaleX = (scale * size.width).roundToInt() / size.width
+            scaleY = scaleX
+            val margin = 8.dp.toPx()
+            val hugMax = (size.width * (1f - aospMinScale) / 2f - margin).coerceAtLeast(0f)
+            val drift = 96.dp.toPx()
+            val shiftX = if (covered) {
+                -(1f - settled) * drift
+            } else {
+                (if (fromRight) 0f else curved * hugMax) + settled * drift
+            }
+            val horizontalInset = size.width * (1f - scaleX) / 2f
+            translationX = (shiftX + horizontalInset).roundToInt() - horizontalInset
+            val ratio = (abs(touchDeltaY) / (size.height / 2f)).coerceAtMost(1f)
+            val damped = 1f - (1f - ratio) * (1f - ratio)
+            val maxShift = (size.height * (1f - scaleY) / 2f - margin).coerceAtLeast(0f)
+            translationY = maxShift * damped * touchDeltaY.sign
+            if (!covered) {
+                if (cornerClip) {
+                    shape = RoundedCornerShape(32.dp * curved * (1f - settled))
+                    clip = true
+                }
+                alpha = (1f - settled * 4f).coerceAtLeast(0f)
+            }
+        }
+        BackPreviewStyle.OFF -> Unit
+    }
+}
+
+internal fun readerPageOffsetFraction(
+    style: BackPreviewStyle,
+    relativeDepth: Float,
+    rtl: Boolean,
+): Float {
+    val direction = if (rtl) -1f else 1f
+    val fraction = when {
+        style == BackPreviewStyle.OFF -> 0f
+        relativeDepth <= 0f -> (-relativeDepth).coerceAtMost(1f)
+        style == BackPreviewStyle.AOSP -> -0.30f * relativeDepth.coerceAtMost(1f)
+        else -> -0.25f * relativeDepth.coerceAtMost(1f)
+    }
+    return direction * fraction
+}

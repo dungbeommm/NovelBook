@@ -1,0 +1,206 @@
+package com.novel.book.app.presentation
+
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.motion.LocalHapticConfig
+
+internal val LocalPageMenus =
+    staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
+
+internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+    val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
+    val surface = MiuixTheme.colorScheme.surface
+    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+        rememberLayerBackdrop(backgroundColor = surface)
+    } else {
+        null
+    }
+    val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
+    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalPageMenus provides menus) {
+        val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
+        Box(Modifier.fillMaxSize()) {
+            content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
+            menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
+        }
+    }
+}
+
+@Composable
+@RequiresApi(33)
+internal fun readerTopNavigationHeightWithGlass(): Dp {
+    if (LocalReaderNavigationRail.current?.expanded != false) return 0.dp
+    val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+    return with(LocalDensity.current) {
+        insets.getTop(this).toDp()
+    } + GlassNavigationRailDefaults.CollapsedTop * 2 + GlassNavigationRailDefaults.CollapsedHeight
+}
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderTopAppBar(
+    title: String,
+    expandable: Boolean = true,
+    color: Color = MiuixTheme.colorScheme.surface,
+    scrollBehavior: ScrollBehavior? = null,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    hideTitleWithTopNavigation: Boolean = false,
+    bottomContent: @Composable () -> Unit = {},
+) {
+    val spacedActions: @Composable RowScope.() -> Unit = {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = actions,
+        )
+    }
+    val wide = useReaderWideLayout()
+    val rail = LocalReaderNavigationRail.current
+    val sharesNavigationRow = rail != null &&
+        (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
+    val headerTitle = if (sharesNavigationRow && rail?.expanded == false) "" else title
+    val navigationClearance = if (rail != null && !sharesNavigationRow) {
+        (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight) * (1f - rail.progress)
+    } else 0.dp
+    val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars
+    val statusInsets = topInsets.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    val backdrop = LocalHeaderBackdrop.current
+    if (backdrop != null) {
+        GlassTopAppBar(
+            modifier = Modifier.padding(top = navigationClearance),
+            contentModifier = Modifier.windowInsetsPadding(statusInsets),
+            title = headerTitle,
+            expandable = expandable && !wide,
+            progressiveBlur = true,
+            backdrop = backdrop,
+            bandBrush = GlassTopAppBarDefaults.bandBrush(color),
+            bandOverhang = if (wide) 4.dp else GlassTopAppBarDefaults.BandOverhang,
+            backgroundAlpha = { if (wide) 0.74f else 1f },
+            scrollBehavior = scrollBehavior,
+            defaultWindowInsetsPadding = false,
+            navigationIcon = navigationIcon,
+            actions = spacedActions,
+            bottomContent = bottomContent,
+        )
+    } else {
+        TopAppBar(
+            modifier = Modifier.padding(top = navigationClearance).background(color).windowInsetsPadding(statusInsets),
+            title = headerTitle,
+            color = color,
+            expandable = expandable && !wide,
+            defaultWindowInsetsPadding = false,
+            scrollBehavior = scrollBehavior,
+            navigationIcon = navigationIcon,
+            actions = spacedActions,
+            bottomContent = bottomContent,
+        )
+    }
+}
+
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderOverflowMenu(
+    description: String,
+    show: Boolean,
+    onShowChange: (Boolean) -> Unit,
+    actions: List<ReaderMenuAction>,
+    triggerIcon: ImageVector = ReaderIcons.More,
+) {
+    val anchor = rememberGlassPopupAnchor()
+    val rootMenus = LocalRootPageMenus.current
+    val menus = rootMenus ?: LocalPageMenus.current
+    val backdrop = if (rootMenus == null) LocalHeaderBackdrop.current else LocalOverlayBackdrop.current
+    val icon: @Composable () -> Unit = { Icon(triggerIcon, description) }
+    GlassIconButton(
+        onClick = { onShowChange(!show) },
+        modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
+    ) {
+        Box(Modifier.glassPopupAnchorContent(anchor)) { icon() }
+    }
+    val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = { onShowChange(false) },
+            anchor = anchor,
+            anchorContent = icon,
+            backdrop = backdrop,
+            sizing = GlassPopupSizing(maxHeight = 240.dp),
+        ) {
+            actions.forEach { action ->
+                GlassPopupItem(
+                    text = action.title,
+                    icon = action.icon,
+                    selected = action.selected,
+                    onClick = {
+                        onShowChange(false)
+                        action.onClick()
+                    },
+                )
+            }
+        }
+    }
+    DisposableEffect(menus, anchor) {
+        menus[anchor] = { popup() }
+        onDispose { menus.remove(anchor) }
+    }
+}

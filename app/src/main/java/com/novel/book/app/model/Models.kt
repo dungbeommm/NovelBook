@@ -47,7 +47,7 @@ data class Story(
 
 enum class Tab { HOME, LIBRARY, SEARCH, SETTINGS }
 enum class UiTheme { DARK, LIGHT, SYSTEM }
-enum class ColorMode { SYSTEM_WALLPAPER, CUSTOM_SEED, COVER_ART }
+enum class ColorMode { SYSTEM_WALLPAPER, CUSTOM_SEED, COVER_ART, MIUIX_DEFAULT }
 enum class FrameRateMode { AUTO, FPS_60, FPS_90, FPS_120 }
 enum class SleepMode { OFF, MINUTES, END_SENTENCE, END_CHAPTER }
 @Immutable data class PronunciationRule(val id: String, val from: String, val to: String, val storyId: String? = null)

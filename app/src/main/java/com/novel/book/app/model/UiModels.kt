@@ -8,10 +8,10 @@ enum class UiStyle(
     val subtitle: String,
     val badge: String,
 ) {
-    MD3(
+    MIUIX(
         id = "md3",
-        title = "Material 3 Expressive",
-        subtitle = "Màu động Monet thuần bậc sáng, hàng nối liền, kéo tiêu đề nảy và chuyển cảnh Fade-Through",
+        title = "Miuix",
+        subtitle = "Thẻ bo góc, tiêu đề lớn và điều khiển theo kiểu Miuix",
         badge = "Mặc định",
     ),
     MINIMALIST(
@@ -24,7 +24,7 @@ enum class UiStyle(
 
     companion object {
         fun fromId(raw: String?): UiStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: MD3
+            entries.firstOrNull { it.id == raw || it.name == raw || (it == MIUIX && raw == "MD3") } ?: MIUIX
     }
 }
 
@@ -33,21 +33,26 @@ enum class TaskbarStyle(
     val title: String,
     val subtitle: String,
 ) {
+    FIXED(
+        id = "fixed",
+        title = "Cố định (Mặc định)",
+        subtitle = "Mini Player nằm ngay phía trên thanh điều hướng",
+    ),
     FLOATING_PILL(
         id = "floating_pill",
-        title = "Viên thuốc nổi (Mặc định)",
-        subtitle = "Thanh 3 tab nối liền cùng thẻ Mini-Player giọt nước",
+        title = "Nổi đầy đủ",
+        subtitle = "Kéo thanh điều khiển có bìa, tên truyện và danh sách chương",
     ),
     PILL_CD(
         id = "pill_cd",
-        title = "Thanh 3 nút + Đĩa xoay",
-        subtitle = "Thanh điều hướng 3 mục trái + nút bìa xoay vòng tiến độ",
+        title = "Nổi thu gọn",
+        subtitle = "Kéo thanh gọn với nút phát, chương trước và chương sau",
     ),
     ;
 
     companion object {
         fun fromId(raw: String?): TaskbarStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: FLOATING_PILL
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: FIXED
     }
 }
 
@@ -74,7 +79,7 @@ enum class PlayerLayoutStyle(
 ) {
     FULL("full", "Bìa lớn", "Ảnh bìa trung tâm lớn & các nút điều khiển nổi bật"),
     KARAOKE("karaoke", "Karaoke", "Thu gọn bìa, mở rộng danh sách câu lời đọc trực tiếp"),
-    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm cân đối, cụm 5 nút phát và 3 nút chức năng gọn gàng"),
+    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm gọn hơn, giữ đầy đủ các nút điều khiển"),
     ;
 
     companion object {
@@ -88,14 +93,13 @@ enum class PlayerSeekStyle(
     val label: String,
     val description: String,
 ) {
-    WAVE("wave", "Sóng âm", "Đường sóng uốn lượn sinh động"),
-    LINEAR("linear", "Thanh trượt", "Thanh Expressive gọn rõ ràng"),
+    LINEAR("linear", "Bìa truyện", "Hiển thị ảnh bìa truyện"),
     VINYL("vinyl", "Đĩa xoay", "Bìa đĩa xoay cổ điển"),
     ;
 
     companion object {
         fun fromId(raw: String?): PlayerSeekStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: WAVE
+            entries.firstOrNull { it.id == raw || it.name == raw } ?: LINEAR
     }
 }
 
@@ -182,3 +186,14 @@ data class ExtensionStatusSummary(
     val novelbookEnabledCount: Int = 0,
     val novelbookRepoCount: Int = 0,
 )
+
+
+enum class BackPreviewStyle(val label: String) {
+    MIUIX("Miuix"),
+    AOSP("AOSP"),
+    OFF("Tắt");
+
+    companion object {
+        fun fromId(value: String?): BackPreviewStyle = entries.firstOrNull { it.name == value } ?: MIUIX
+    }
+}

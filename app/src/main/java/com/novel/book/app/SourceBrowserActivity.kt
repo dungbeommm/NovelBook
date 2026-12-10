@@ -13,11 +13,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,55 +27,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.core.view.WindowCompat
-import com.novel.book.app.model.UiStyle
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.FindInPage
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,41 +44,61 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.compose.material3.CircularProgressIndicator
+import com.novel.book.app.engine.ReadingEngine
+import com.novel.book.app.engine.sources.BrowserHistoryManager
+import com.novel.book.app.engine.sources.BrowserSession
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.DEFAULT_SEED
-import com.novel.book.app.model.MONET
+import com.novel.book.app.model.MIUIX_MONET
+import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.components.noGrayClick
+import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
-import com.novel.book.app.engine.sources.BrowserSession
-import com.novel.book.app.engine.sources.BrowserHistoryManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.novel.book.app.engine.ReadingEngine
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 /** Browser MD3/Monet, bố cục gọn theo mẫu Via và dùng chung WebView tải truyện ngầm. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
@@ -130,9 +113,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
-    private var seedColor by mutableStateOf(hex(MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
-    private var uiStyle by mutableStateOf(UiStyle.MD3)
+    private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
+    private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)
+    private var appearance by mutableStateOf(MiuixAppearance())
+    private var appBlur by mutableStateOf(16)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -145,9 +130,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             loadedSettings?.let { settings ->
                 uiTheme = settings.uiTheme
                 colorMode = settings.colorMode
-                seedColor = hex(MONET[settings.monetSeed] ?: settings.accentColor)
+                seedColor = hex(MIUIX_MONET[settings.monetSeed] ?: settings.accentColor)
                 uiStyle = settings.uiStyle
                 amoledDark = settings.amoledDark
+                appearance = settings.miuixAppearance
+                appBlur = settings.appBlur
                 BrowserSession.applyBrowserPreferences(
                     allowJs = settings.browserAllowJs,
                     allowCookies = settings.browserAllowCookies,
@@ -211,8 +198,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 seedColor = seedColor,
                 uiStyle = uiStyle,
                 amoledDark = amoledDark,
+                appearance = appearance,
+                appBlurDp = appBlur,
             ) {
-                BrowserScreen()
+                ReaderOverlayHost(blurEnabled = appBlur > 0) { BrowserScreen() }
             }
         }
     }
@@ -227,10 +216,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         super.onStop()
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun BrowserScreen() {
-        val cs = MaterialTheme.colorScheme
+        val cs = MiuixTheme.colorScheme
         val haptics = rememberHaptics()
         val history by BrowserHistoryManager.items.collectAsState()
         var addressDraft by remember { mutableStateOf(currentUrl) }
@@ -240,7 +228,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         var findOpen by remember { mutableStateOf(false) }
         var findQuery by remember { mutableStateOf("") }
         var desktopMode by remember { mutableStateOf(isDesktopPage()) }
-        val focusManager = LocalFocusManager.current
 
         LaunchedEffect(currentUrl, addressFocused) {
             if (!addressFocused && currentUrl.isNotBlank() && currentUrl != "about:blank") {
@@ -248,124 +235,81 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             }
         }
 
-        Surface(Modifier.fillMaxSize(), color = cs.background) {
+        Surface(
+            Modifier.fillMaxSize(),
+            color = cs.background,
+        ) {
             Column(Modifier.fillMaxSize()) {
                 Surface(
                     color = cs.surface,
-                    tonalElevation = 2.dp,
                     shadowElevation = 0.dp,
                 ) {
                     Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
                         Row(
                             Modifier.fillMaxWidth()
-                                .height(64.dp)
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            BrowserIconButton(
-                                icon = Icons.Rounded.Home,
-                                description = "Trang chủ",
-                                enabled = true,
-                                size = 48,
-                                iconSize = 26,
-                            ) { openBrowserHome() }
-
-                            Surface(
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                color = cs.surfaceContainerHigh,
-                            ) {
-                                Row(
-                                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BrowserIcon(
-                                        icon = Icons.Rounded.Tune,
-                                        description = "Điều khiển trang",
-                                        tint = cs.onSurface,
-                                        size = 24,
-                                    )
-                                    Spacer(Modifier.size(10.dp))
-                                    BasicTextField(
-                                        value = addressDraft,
-                                        onValueChange = { addressDraft = it },
-                                        modifier = Modifier.weight(1f).onFocusChanged {
-                                            addressFocused = it.isFocused
-                                        },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                            color = cs.onSurface,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        cursorBrush = SolidColor(cs.primary),
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Uri,
-                                            imeAction = ImeAction.Go,
-                                        ),
-                                        keyboardActions = KeyboardActions(onGo = {
-                                            openUrl(addressDraft.trim())
-                                            focusManager.clearFocus()
-                                            addressFocused = false
-                                        }),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (addressDraft.isBlank()) {
-                                                    Text(
-                                                        "Tìm kiếm hoặc nhập địa chỉ",
-                                                        color = cs.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                    )
-                                                }
-                                                inner()
-                                            }
-                                        },
-                                    )
-                                }
+                            ReaderGlassHeaderButton(onClick = {
+                                haptics.tap()
+                                openBrowserHome()
+                            }) {
+                                Icon(ReaderIcons.HomeScreen, "Trang chủ", Modifier.size(22.dp))
                             }
 
-                            Box {
-                                BrowserIconButton(
-                                    icon = Icons.Rounded.MoreVert,
-                                    description = "Menu trình duyệt",
-                                    enabled = true,
-                                    size = 48,
-                                    iconSize = 26,
-                                ) { menuOpen = true }
-                                BrowserMenu(
-                                    expanded = menuOpen,
-                                    onDismiss = { menuOpen = false },
-                                    canGoBack = canGoBackState,
-                                    canGoForward = canGoForwardState,
-                                    desktopMode = desktopMode,
-                                    onHistory = {
-                                        menuOpen = false
-                                        historyOpen = true
-                                    },
-                                    onFindInPage = {
-                                        menuOpen = false
-                                        findOpen = true
-                                    },
-                                    onDesktopMode = { enabled ->
-                                        menuOpen = false
-                                        desktopMode = enabled
-                                        setDesktopPage(enabled)
-                                    },
-                                    onCloseBrowser = {
-                                        menuOpen = false
-                                        finish()
-                                    },
-                                )
-                            }
+                            ReaderSearchField(
+                                query = addressDraft,
+                                onQueryChange = { addressDraft = it },
+                                label = "Tìm kiếm hoặc nhập địa chỉ",
+                                modifier = Modifier.weight(1f),
+                                inputModifier = Modifier.onFocusChanged { addressFocused = it.isFocused },
+                                clearOnCancel = false,
+                                onSearch = { openUrl(it.trim()) },
+                            )
+
+                            BrowserMenu(
+                                expanded = menuOpen,
+                                onDismiss = { menuOpen = false },
+                                canGoBack = canGoBackState,
+                                canGoForward = canGoForwardState,
+                                desktopMode = desktopMode,
+                                onHistory = {
+                                    menuOpen = false
+                                    historyOpen = true
+                                },
+                                onFindInPage = {
+                                    menuOpen = false
+                                    findOpen = true
+                                },
+                                onDesktopMode = { enabled ->
+                                    menuOpen = false
+                                    desktopMode = enabled
+                                    setDesktopPage(enabled)
+                                },
+                                onCloseBrowser = {
+                                    menuOpen = false
+                                    finish()
+                                },
+                                anchor = {
+                                    ReaderGlassHeaderButton(onClick = {
+                                        haptics.tap()
+                                        menuOpen = true
+                                    }) {
+                                        Icon(ReaderIcons.More, "Menu trình duyệt", Modifier.size(22.dp))
+                                    }
+                                },
+                            )
                         }
                         if (loadProgress in 0..99) {
-                            androidx.compose.material3.LinearProgressIndicator(
+                            LinearProgressIndicator(
                                 progress = { loadProgress / 100f },
                                 modifier = Modifier.fillMaxWidth().height(2.dp),
-                                color = cs.primary,
-                                trackColor = Color.Transparent,
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                    foregroundColor = cs.primary,
+                                    backgroundColor = Color.Transparent,
+                                ),
                             )
                         } else {
                             Spacer(Modifier.height(2.dp))
@@ -403,16 +347,20 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             .size(48.dp),
                         shape = CircleShape,
                         containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
                     ) {
+                        CompositionLocalProvider(LocalContentColor provides cs.onPrimaryContainer) {
                         if (preparingChapter) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
                         } else BrowserIcon(
-                            Icons.Rounded.GraphicEq,
+                            ReaderIcons.SoundWave,
                             "Nghe chương này",
                             cs.onPrimaryContainer,
                             22,
                         )
+                    }
                     }
                 }
 
@@ -467,84 +415,80 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
         onCloseBrowser: () -> Unit,
+        anchor: @Composable () -> Unit,
     ) {
-        val cs = MaterialTheme.colorScheme
-        DropdownMenu(
-            expanded = expanded,
+        val cs = MiuixTheme.colorScheme
+        ReaderAnchoredPopup(
+            show = expanded,
             onDismissRequest = onDismiss,
-            modifier = Modifier.widthIn(min = 290.dp),
+            minWidth = 288.dp,
+            maxHeight = 432.dp,
+            dimBehind = true,
+            anchor = anchor,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrowserIconButton(Icons.Rounded.ArrowBack, "Quay lại", canGoBack) {
+                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
                     onDismiss()
                     goBackPage()
                 }
-                BrowserIconButton(Icons.Rounded.ArrowForward, "Tiến tới", canGoForward) {
+                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
                     onDismiss()
                     goForwardPage()
                 }
-                BrowserIconButton(Icons.Rounded.Refresh, "Tải lại", true) {
+                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
                     onDismiss()
                     reloadPage()
                 }
-                BrowserIconButton(Icons.Rounded.Home, "Trang chủ", true) {
+                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
                     onDismiss()
                     openBrowserHome()
                 }
             }
-            HorizontalDivider()
-            BrowserMenuItem(Icons.Rounded.GraphicEq, "Nghe chương này") {
+            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
                 onDismiss()
                 listenCurrentChapter()
             }
-            BrowserMenuItem(Icons.Rounded.FindInPage, "Tìm trong trang", onFindInPage)
-            BrowserMenuItem(Icons.Rounded.History, "Lịch sử", onHistory)
-            BrowserMenuItem(Icons.Rounded.ContentCopy, "Sao chép liên kết") {
+            BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
+            BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
+            BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
                 onDismiss()
                 copyUrl()
             }
-            BrowserMenuItem(Icons.Rounded.Share, "Chia sẻ") {
+            BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
                 onDismiss()
                 shareUrl()
             }
-            DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Rounded.DesktopWindows, null) },
-                text = { Text("Trang web cho máy tính") },
-                trailingIcon = {
-                    Switch(
-                        checked = desktopMode,
-                        onCheckedChange = onDesktopMode,
-                    )
-                },
-                onClick = { onDesktopMode(!desktopMode) },
+            SwitchPreference(
+                title = "Trang web cho máy tính",
+                checked = desktopMode,
+                onCheckedChange = onDesktopMode,
+                startAction = { Icon(ReaderIcons.Computer, null) },
             )
-            BrowserMenuItem(Icons.Rounded.OpenInBrowser, "Mở bằng trình duyệt khác") {
+            BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
                 onDismiss()
                 openExternal()
             }
-            HorizontalDivider()
-            DropdownMenuItem(
-                leadingIcon = {
-                    Icon(Icons.Rounded.Close, null, tint = cs.error)
-                },
-                text = {
-                    Text("Đóng trình duyệt", color = cs.error)
-                },
+            BasicComponent(
+                title = "Đóng trình duyệt",
                 onClick = onCloseBrowser,
+                titleColor = BasicComponentDefaults.titleColor(cs.error),
+                startAction = {
+                    Icon(ReaderIcons.Close1, null, tint = cs.error)
+                },
             )
         }
     }
 
     @Composable
     private fun BrowserMenuItem(icon: ImageVector, label: String, action: () -> Unit) {
-        DropdownMenuItem(
-            leadingIcon = { Icon(icon, null) },
-            text = { Text(label) },
+        BasicComponent(
+            title = label,
             onClick = action,
+            startAction = { Icon(icon, null) },
         )
     }
 
@@ -556,43 +500,52 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onNext: () -> Unit,
         onDismiss: () -> Unit,
     ) {
-        AlertDialog(
+        ReaderDialog(
+            show = true,
+            title = "Tìm trong trang",
             onDismissRequest = onDismiss,
-            title = { Text("Tìm trong trang") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Nhập từ cần tìm") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            findOnPage(query)
-                            findNextOnPage(true)
-                        }),
+        ) {
+            Column {
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    label = "Nhập từ cần tìm",
+                    modifier = Modifier.fillMaxWidth(),
+                    onSearch = {
+                        findOnPage(it)
+                        findNextOnPage(true)
+                    },
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        text = "Trước",
+                        onClick = onPrevious,
+                        enabled = query.isNotBlank(),
                     )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = onPrevious, enabled = query.isNotBlank()) {
-                            Text("Trước")
-                        }
-                        TextButton(onClick = onNext, enabled = query.isNotBlank()) {
-                            Text("Sau")
-                        }
-                    }
+                    TextButton(
+                        text = "Sau",
+                        onClick = onNext,
+                        enabled = query.isNotBlank(),
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) { Text("Xong") }
-            },
-        )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(
+                        text = "Xong",
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+            }
+        }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun HistorySheet(
         historyEntries: List<BrowserHistoryManager.Entry>,
@@ -601,10 +554,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         onRemove: (BrowserHistoryManager.Entry) -> Unit,
         onClear: () -> Unit,
     ) {
-        val cs = MaterialTheme.colorScheme
-        ModalBottomSheet(
+        val cs = MiuixTheme.colorScheme
+        ReaderBottomSheet(
+            show = true,
+            insideMargin = DpSize.Zero,
             onDismissRequest = onDismiss,
-            containerColor = cs.surface,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
@@ -613,20 +567,22 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Lịch sử duyệt web",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         "${historyEntries.size} trang gần đây",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
                 if (historyEntries.isNotEmpty()) {
-                    TextButton(onClick = onClear) { Text("Xóa tất cả") }
+                    TextButton(
+                        text = "Xóa tất cả",
+                        onClick = onClear,
+                    )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant)
             if (historyEntries.isEmpty()) {
                 Box(
                     Modifier.fillMaxWidth().height(180.dp).padding(24.dp),
@@ -634,17 +590,17 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            Icons.Rounded.History,
+                            ReaderIcons.Recent,
                             null,
                             Modifier.size(36.dp),
-                            tint = cs.onSurfaceVariant,
+                            tint = cs.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("Chưa có lịch sử", style = MaterialTheme.typography.titleMedium)
+                        Text("Chưa có lịch sử", style = MiuixTheme.textStyles.title3)
                         Text(
                             "Các trang bạn mở trong browser sẽ xuất hiện tại đây",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
                         )
                     }
                 }
@@ -657,19 +613,35 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         items = historyEntries,
                         key = { index, it -> "$index:${it.visitedAt}:${it.url}" },
                     ) { _, entry ->
-                        ListItem(
-                            modifier = Modifier.fillMaxWidth().noGrayClick {
-                                onOpen(entry)
+                        BasicComponent(
+                            modifier = Modifier.fillMaxWidth(),
+                            startAction = {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = cs.secondaryContainer,
+                                ) {
+                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            ReaderIcons.Recent,
+                                            null,
+                                            tint = cs.onSecondaryContainer,
+                                        )
+                                    }
+                                }
                             },
-                            headlineContent = {
-                                Text(
+                            endActions = {
+                                IconButton(onClick = { onRemove(entry) }) {
+                                    Icon(ReaderIcons.Delete, "Xóa mục này")
+                                }
+                            },
+                            onClick = { onOpen(entry) },
+                        ) {
+                            Text(
                                     entry.title,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            },
-                            supportingContent = {
-                                Column {
+                            Column {
                                     Text(
                                         entry.url,
                                         maxLines = 1,
@@ -677,38 +649,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                     )
                                     Text(
                                         formatHistoryTime(entry.visitedAt),
-                                        color = cs.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariantSummary,
+                                        style = MiuixTheme.textStyles.footnote2,
                                     )
                                 }
-                            },
-                            leadingContent = {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = cs.secondaryContainer,
-                                ) {
-                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Rounded.History,
-                                            null,
-                                            tint = cs.onSecondaryContainer,
-                                        )
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { onRemove(entry) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Xóa mục này")
-                                }
-                            },
-                            colors = androidx.compose.material3.ListItemDefaults.colors(
-                                containerColor = Color.Transparent,
-                            ),
-                        )
-                        HorizontalDivider(
-                            Modifier.padding(start = 76.dp),
-                            color = cs.outlineVariant.copy(alpha = .65f),
-                        )
+                        }
                     }
                 }
             }
@@ -727,16 +672,17 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         iconSize: Int = 23,
         action: () -> Unit,
     ) {
-        val cs = MaterialTheme.colorScheme
+        val cs = MiuixTheme.colorScheme
         val haptics = rememberHaptics()
-        Box(
-            modifier = Modifier.size(size.dp)
-                .clip(CircleShape)
-                .noGrayClick(enabled = enabled) {
-                    haptics.tap()
-                    action()
-                },
-            contentAlignment = Alignment.Center,
+        IconButton(
+            onClick = {
+                haptics.tap()
+                action()
+            },
+            enabled = enabled,
+            minWidth = size.dp,
+            minHeight = size.dp,
+            cornerRadius = size.dp / 2,
         ) {
             BrowserIcon(
                 icon,

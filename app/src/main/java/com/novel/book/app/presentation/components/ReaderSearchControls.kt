@@ -1,0 +1,294 @@
+package com.novel.book.app.presentation.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.readerGlassPanel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.basic.SearchBar
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
+
+@Composable
+internal fun Modifier.collapseHeaderOnScroll(
+    scrollBehavior: ScrollBehavior,
+    controlExpanded: Boolean,
+    smooth: Boolean,
+    onCollapse: () -> Unit,
+    onExpand: () -> Unit,
+): Modifier {
+    val collapse = rememberUpdatedState(onCollapse)
+    val expand = rememberUpdatedState(onExpand)
+    val expanded = rememberUpdatedState(controlExpanded)
+    val animateOpening = rememberUpdatedState(smooth)
+    val scope = rememberCoroutineScope()
+    val connection = remember(scrollBehavior, scope) {
+        val appBar = scrollBehavior.nestedScrollConnection
+        object : NestedScrollConnection {
+            private var opening: Job? = null
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y < -maxOf(0.5f, abs(available.x))) {
+                    opening?.cancel()
+                    collapse.value()
+                }
+                if (opening?.isActive == true) return Offset.Zero
+                return appBar.onPreScroll(available, source)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (opening?.isActive == true) return Offset(0f, available.y.coerceAtLeast(0f))
+                if (!expanded.value && source == NestedScrollSource.UserInput &&
+                    available.y > maxOf(0.5f, abs(available.x))
+                ) {
+                    expand.value()
+                    if (animateOpening.value) {
+                        appBar.onPostScroll(consumed, Offset.Zero, source)
+                        // Hold the app bar still while the control morphs out of its action slot.
+                        opening = scope.launch {
+                            withFrameNanos { }
+                            delay(ReaderHeaderMorphMillis.toLong())
+                            val state = scrollBehavior.state
+                            if (state.heightOffset < 0f) {
+                                animate(
+                                    initialValue = state.heightOffset,
+                                    targetValue = 0f,
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                ) { height, _ -> state.heightOffset = height }
+                            }
+                        }
+                        return Offset(0f, available.y)
+                    }
+                }
+                return appBar.onPostScroll(consumed, available, source)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                if (opening?.isActive == true) Velocity.Zero else appBar.onPreFling(available)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                if (opening?.isActive == true) Velocity.Zero else appBar.onPostFling(consumed, available)
+        }
+    }
+    return nestedScroll(connection)
+}
+
+internal const val ReaderHeaderMorphMillis = 260
+
+@Composable
+internal fun ReaderHeaderMorphSlot(
+    visible: Boolean,
+    expandedSlot: Boolean,
+    smooth: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (!expandedSlot) {
+        // Keep the action width in the app bar so the compact title keeps its horizontal anchor.
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            if (smooth) {
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f),
+                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.8f),
+                ) { content() }
+            } else if (visible) {
+                content()
+            }
+        }
+        return
+    }
+    if (!smooth) {
+        if (visible) content()
+        return
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(160)) + expandVertically(
+            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
+            expandFrom = Alignment.Top,
+        ),
+        exit = fadeOut(tween(140)) + shrinkVertically(
+            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
+            shrinkTowards = Alignment.Top,
+        ),
+    ) { content() }
+}
+
+@Composable
+internal fun ReaderSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    onSearch: (String) -> Unit = {},
+    inputModifier: Modifier = Modifier,
+    clearOnCancel: Boolean = true,
+    glass: Boolean = false,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    LaunchedEffect(query) {
+        // Results only need the string, while the editor owns the selection and IME composition.
+        if (query != input.text) input = TextFieldValue(query, TextRange(query.length))
+    }
+    fun updateInput(value: TextFieldValue) {
+        val textChanged = input.text != value.text
+        input = value
+        if (textChanged) onQueryChange(value.text)
+    }
+    val colors = MiuixTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val collapse = {
+        expanded = false
+        focusManager.clearFocus(force = true)
+    }
+    SearchBar(
+        modifier = modifier,
+        insideMargin = DpSize.Zero,
+        expanded = expanded,
+        onExpandedChange = { if (it) expanded = true else collapse() },
+        inputField = {
+            TextField(
+                value = input,
+                onValueChange = ::updateInput,
+                modifier = Modifier.fillMaxWidth()
+                    .then(inputModifier)
+                    .onFocusChanged { expanded = it.isFocused }
+                    .then(if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier),
+                singleLine = true,
+                cornerRadius = 24.dp,
+                insideMargin = DpSize(12.dp, 10.dp),
+                label = label,
+                useLabelAsPlaceholder = true,
+                colors = TextFieldDefaults.textFieldColors(
+                    backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
+                    labelColor = colors.onSurfaceContainerHigh,
+                ),
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier.height(44.dp).padding(start = 12.dp, end = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ReaderIcons.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+                    }
+                },
+                trailingIcon = if (input.text.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { updateInput(TextFieldValue()) },
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+                        }
+                    }
+                } else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    val value = input.text
+                    collapse()
+                    onSearch(value)
+                }),
+            )
+        },
+        outsideEndAction = {
+            Text(
+                text = "Huỷ",
+                modifier = Modifier.clickable {
+                    collapse()
+                    if (clearOnCancel) updateInput(TextFieldValue())
+                }.padding(start = 12.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
+                color = colors.primary,
+            )
+        },
+    ) {}
+}
+
+@Composable
+internal fun ReaderFilterTabs(
+    tabs: List<String>,
+    selectedTabIndex: Int,
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    glass: Boolean = false,
+) {
+    val colors = MiuixTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+    val dynamic = MiuixTheme.isDynamicColor
+    val indicatorTint = when {
+        dynamic -> colors.primary
+        dark -> Color.White
+        else -> Color.Black
+    }
+    val trackColor = when {
+        dark -> (if (dynamic) colors.onSurface else Color.White).copy(alpha = 0.133f)
+            .compositeOver(colors.surface)
+        dynamic -> colors.surfaceContainer
+        else -> Color.White
+    }
+
+    TabRowWithContour(
+        tabs = tabs,
+        selectedTabIndex = selectedTabIndex,
+        onTabSelected = onTabSelected,
+        modifier = if (glass) modifier.readerGlassPanel(20.dp, fill = trackColor) else modifier,
+        height = 40.dp,
+        cornerRadius = 15.dp,
+        colors = TabRowDefaults.tabRowColors(
+            backgroundColor = if (glass) Color.Transparent else trackColor,
+            contentColor = colors.onSurface,
+            selectedBackgroundColor = indicatorTint.copy(alpha = if (dark) 0.133f else 0.06f),
+            selectedContentColor = colors.onSurface,
+        ),
+    )
+}
