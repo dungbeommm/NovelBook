@@ -287,6 +287,15 @@ object BrowserSession {
     }
 
     fun home() = navigate(HOME_URL)
+
+    fun filterHomeSources(query: String) {
+        val web = webView ?: return
+        if (web.url != HOME_URL) return
+        web.evaluateJavascript(
+            "if (location.href === ${JsonPrimitive(HOME_URL)}) window.filterBrowserSources?.(${JsonPrimitive(query)});",
+            null,
+        )
+    }
     fun reload() = main.post { webView?.reload() }
 
     suspend fun clearStoryData(urls: Set<String>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
