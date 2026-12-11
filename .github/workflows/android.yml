@@ -241,7 +241,7 @@ jobs:
           chmod +x gradlew
           tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
           mkdir -p ota-github
-          for version in 1 2; do
+          for version in 3 4; do
             ./gradlew :app:assembleRelease -PotaGithubVersionCode="$version" --stacktrace
             apk="ota-github/NovelBook-v0.0-ota-github-$version.apk"
             cp app/build/outputs/apk/release/app-release.apk "$apk"
@@ -250,25 +250,26 @@ jobs:
             "$tools/zipalign" -c -P 16 -v 4 "$apk"
             "$tools/apksigner" verify --print-certs "$apk" > "ota-github/signer-$version.txt"
           done
-          cmp ota-github/signer-1.txt ota-github/signer-2.txt
-          python3 scripts/write-update-metadata.py ota-github/NovelBook-v0.0-ota-github-2.apk 2
+          cmp ota-github/signer-3.txt ota-github/signer-4.txt
+          python3 scripts/write-update-metadata.py ota-github/NovelBook-v0.0-ota-github-4.apk 4
 
       - name: Publish GitHub OTA prerelease
         if: ${{ github.ref == 'refs/heads/release/ota-github-preview' }}
         uses: softprops/action-gh-release@v2
         with:
           name: NovelBook · Thử cập nhật qua GitHub
-          tag_name: v0.0-ota-github-2
+          tag_name: v0.0-ota-github-4
           target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: false
           body: |
             ## Thử cập nhật trực tiếp từ GitHub
-            Cài APK số 1 từ artifact GitHub Actions, rồi dùng mục Cài đặt → Cập nhật ứng dụng để tải bản số 2.
+            Bốn thao tác phụ trong hộp thoại cập nhật được gom thành một hàng biểu tượng.
+            Cài APK số 3 từ artifact GitHub Actions để thử cập nhật lên số 4.
             Bản thử dùng package riêng để cài song song với NovelBook ổn định.
           fail_on_unmatched_files: true
           files: |
-            ota-github/NovelBook-v0.0-ota-github-2.apk
+            ota-github/NovelBook-v0.0-ota-github-4.apk
             ota-github/update.json
 
       - name: Upload signed starter APK
@@ -276,5 +277,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NovelBook-GitHub-OTA-Starter
-          path: ota-github/NovelBook-v0.0-ota-github-1.apk
+          path: ota-github/NovelBook-v0.0-ota-github-3.apk
           if-no-files-found: error

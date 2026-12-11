@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.update.AppUpdate
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -37,6 +42,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -172,16 +178,46 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
                 UpdateNotes(update)
             }
             UpdateDownloadButton(state, update)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton("Sao chép link", { state.copyApkLink(update) })
-                update.releaseUrl?.let { url ->
-                    TextButton("Bản phát hành", { state.openGitHub(url) })
+            Row(Modifier.fillMaxWidth()) {
+                UpdateNoticeAction("Link", "Sao chép link APK", ReaderIcons.Link, Modifier.weight(1f)) {
+                    state.copyApkLink(update)
                 }
+                update.releaseUrl?.let { url ->
+                    UpdateNoticeAction("Phát hành", "Mở bản phát hành", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
+                        state.openGitHub(url)
+                    }
+                }
+                UpdateNoticeAction("Bỏ qua", "Bỏ qua bản này", ReaderIcons.Hide, Modifier.weight(1f)) {
+                    state.skip(update)
+                }
+                UpdateNoticeAction("Để sau", "Để sau", ReaderIcons.Close1, Modifier.weight(1f), state::dismissNotice)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton("Bỏ qua bản này", { state.skip(update) })
-                TextButton("Để sau", state::dismissNotice)
-            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateNoticeAction(
+    label: String,
+    description: String,
+    icon: ImageVector,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.semantics { contentDescription = description },
+        cornerRadius = 14.dp,
+        minHeight = 52.dp,
+        minWidth = 48.dp,
+    ) {
+        Column(
+            modifier = Modifier.clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, null, Modifier.size(22.dp))
+            Text(label, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
         }
     }
 }

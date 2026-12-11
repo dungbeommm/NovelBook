@@ -41,8 +41,8 @@ android {
     def otaTestVersionCode = providers.gradleProperty("otaTestVersionCode").map { it.toInteger() }.orNull
 
     def otaGithubVersionCode = providers.gradleProperty("otaGithubVersionCode").map { it.toInteger() }.orNull
-    if (otaGithubVersionCode != null && !(otaGithubVersionCode in [1, 2])) {
-        throw new GradleException("otaGithubVersionCode must be 1 or 2")
+    if (otaGithubVersionCode != null && otaGithubVersionCode <= 0) {
+        throw new GradleException("otaGithubVersionCode must be positive")
     }
 
     defaultConfig {

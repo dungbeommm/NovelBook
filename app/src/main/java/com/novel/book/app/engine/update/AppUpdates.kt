@@ -45,7 +45,7 @@ internal sealed interface UpdateCheck {
 
 private const val REPOSITORY = "tuankietcom3130-lgtm/NovelBook"
 private const val REPOSITORY_URL = "https://github.com/$REPOSITORY"
-private const val GITHUB_PREVIEW_TAG = "v0.0-ota-github-2"
+private const val GITHUB_PREVIEW_TAG = "v0.0-ota-github-4"
 private const val GITHUB_PREVIEW_PACKAGE = "com.novel.book.app.otapreview"
 private const val TEST_ORIGIN = "http://127.0.0.1:8765"
 private const val APK_MIME = "application/vnd.android.package-archive"
