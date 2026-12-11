@@ -69,6 +69,7 @@ import com.novel.book.app.model.ChapterFilter
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.PASTE_STEPS
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
@@ -88,6 +89,7 @@ import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
+import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.nbControlShape
@@ -723,6 +725,13 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
                 items = styles.map { it.label },
                 selectedIndex = ui.playerSeekStyle.ordinal,
                 onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
+            )
+            val backgrounds = PlayerBackdropStyle.entries
+            ReaderDropdownPreference(
+                title = "Nền trình phát",
+                items = backgrounds.map { it.label },
+                selectedIndex = ui.playerBackdropStyle.ordinal,
+                onSelectedIndexChange = { vm.setPlayerBackdropStyle(backgrounds[it]) },
             )
         }
     }

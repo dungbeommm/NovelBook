@@ -76,12 +76,14 @@ internal fun PlayerBackdrop(
         Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
     }
     val dynamicFlow = style == PlayerBackdropStyle.DYNAMIC_FLOW
-    val phase = if (dynamicFlow && artwork != null) rememberDynamicFlowPhase(animate && flowPlaying) else null
+    val phase = if (dynamicFlow) {
+        rememberDynamicFlowPhase(animate && flowPlaying && artwork != null)
+    } else null
     val scrim = remember(surface, dynamicFlow) {
         Brush.verticalGradient(
-            0f to surface.copy(alpha = if (dynamicFlow) 0.48f else 0.72f),
-            0.52f to surface.copy(alpha = if (dynamicFlow) 0.62f else 0.78f),
-            1f to surface.copy(alpha = if (dynamicFlow) 0.9f else 0.94f),
+            0f to surface.copy(alpha = if (dynamicFlow) 0.32f else 0.72f),
+            0.52f to surface.copy(alpha = if (dynamicFlow) 0.43f else 0.78f),
+            1f to surface.copy(alpha = if (dynamicFlow) 0.78f else 0.94f),
         )
     }
     Box(modifier.background(fallback)) {

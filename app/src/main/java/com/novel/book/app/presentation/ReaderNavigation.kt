@@ -639,7 +639,7 @@ private fun ReaderPlayerLayer(
                         story = story,
                         style = ui.playerBackdropStyle,
                         animate = ui.smoothAnimations,
-                        flowPlaying = open && progress >= 1f && ui.isPlaying,
+                        flowPlaying = open && ui.isPlaying,
                         modifier = Modifier.matchParentSize(),
                     )
                 }
