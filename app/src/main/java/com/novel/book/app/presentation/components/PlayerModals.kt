@@ -177,6 +177,32 @@ private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+private val chapterLanguagePattern = Regex("""^(?:\[([A-Z]{2,3}(?:-[A-Z]{2})?)\])| · ([A-Z]{2,3}(?:-[A-Z]{2})?)$""")
+
+internal fun comicChapterLanguage(title: String): String? =
+    chapterLanguagePattern.find(title)?.groupValues?.drop(1)?.firstOrNull(String::isNotBlank)
+
+@Composable
+internal fun ComicChapterLanguagePicker(languages: List<String>, activeLanguage: String?, onSelect: (String?) -> Unit) {
+    if (languages.isEmpty()) return
+    val options = languages.map { code ->
+        when (code) {
+            "VI", "VN" -> "Tiếng Việt ($code)"
+            "EN" -> "Tiếng Anh"
+            "JP", "JA" -> "Tiếng Nhật ($code)"
+            "KO", "KR" -> "Tiếng Hàn ($code)"
+            "ZH", "CN" -> "Tiếng Trung ($code)"
+            else -> code
+        }
+    }
+    ReaderDropdownPreference(
+        title = "Ngôn ngữ chương",
+        items = listOf("Tất cả") + options,
+        selectedIndex = activeLanguage?.let(languages::indexOf)?.plus(1) ?: 0,
+        onSelectedIndexChange = { onSelect(languages.getOrNull(it - 1)) },
+    )
+}
+
 @Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
@@ -210,10 +236,9 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
-    val languagePattern = remember { Regex("""^(?:\[([A-Z]{2,3}(?:-[A-Z]{2})?)\])| · ([A-Z]{2,3}(?:-[A-Z]{2})?)$""") }
     val chapterLanguages = remember(allItems, isComic) {
         if (isComic) allItems.mapNotNull { item ->
-            languagePattern.find(item.title)?.groupValues?.drop(1)?.firstOrNull(String::isNotBlank)?.let { item.index to it }
+            comicChapterLanguage(item.title)?.let { item.index to it }
         }.toMap() else emptyMap()
     }
     val languages = remember(chapterLanguages) { chapterLanguages.values.distinct().sorted() }
@@ -245,24 +270,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             label = "Tên hoặc số chương",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        if (languages.isNotEmpty()) {
-            val options = languages.map { code ->
-                when (code) {
-                    "VI", "VN" -> "Tiếng Việt ($code)"
-                    "EN" -> "Tiếng Anh"
-                    "JP", "JA" -> "Tiếng Nhật ($code)"
-                    "KO", "KR" -> "Tiếng Hàn ($code)"
-                    "ZH", "CN" -> "Tiếng Trung ($code)"
-                    else -> code
-                }
-            }
-            ReaderDropdownPreference(
-                title = "Ngôn ngữ chương",
-                items = listOf("Tất cả") + options,
-                selectedIndex = activeLanguage?.let(languages::indexOf)?.plus(1) ?: 0,
-                onSelectedIndexChange = { selectedLanguage = languages.getOrNull(it - 1) },
-            )
-        }
+        ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
         val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
         if (sidePane) {

@@ -68,6 +68,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ComicChapterLanguagePicker
+import com.novel.book.app.presentation.components.comicChapterLanguage
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -134,18 +136,24 @@ fun StoryDetailScreen(
         }
     }
 
+    var selectedLanguage by rememberSaveable(story.id) { mutableStateOf<String?>(null) }
+    val languages = remember(detail.chapters, story.isComic) {
+        if (story.isComic) detail.chapters.mapNotNull { comicChapterLanguage(it.title) }.distinct().sorted()
+        else emptyList()
+    }
+    val chapterLanguage = selectedLanguage?.takeIf { it in languages }
     val displayedChapters = remember(
         detail.chapters,
+        chapterLanguage,
         detail.reverseChapters,
         detail.chapterSearchQuery,
     ) {
         val base = if (detail.reverseChapters) detail.chapters.asReversed() else detail.chapters
         val q = detail.chapterSearchQuery.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter { ch ->
-            ch.title.lowercase().contains(q) ||
-                "chương ${ch.index}".contains(q) ||
-                ch.index.toString().contains(q)
+        base.filter { ch ->
+            (chapterLanguage == null || comicChapterLanguage(ch.title) == chapterLanguage) &&
+                (q.isEmpty() || ch.title.lowercase().contains(q) ||
+                    "chương ${ch.index}".contains(q) || ch.index.toString().contains(q))
         }
     }
 
@@ -537,7 +545,7 @@ fun StoryDetailScreen(
                                         Text(
                                             text = when {
                                                 detail.loadingChapters && detail.chapters.isEmpty() -> "Đang lấy danh sách chương…"
-                                                detail.chapterSearchQuery.isNotBlank() -> "${displayedChapters.size} / ${detail.chapters.size} chương"
+                                                detail.chapterSearchQuery.isNotBlank() || chapterLanguage != null -> "${displayedChapters.size} / ${detail.chapters.size} chương"
                                                 else -> "${detail.chapters.size} chương"
                                             },
                                             style = MiuixTheme.textStyles.body2,
@@ -553,6 +561,7 @@ fun StoryDetailScreen(
                                             },
                                         )
                                     }
+                                    ComicChapterLanguagePicker(languages, chapterLanguage) { selectedLanguage = it }
                                     if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
                                         Spacer(Modifier.height(8.dp))
                                         ReaderSearchField(
