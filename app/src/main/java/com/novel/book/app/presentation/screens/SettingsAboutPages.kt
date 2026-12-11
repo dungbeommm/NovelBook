@@ -111,7 +111,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
             }
         }
         item("about_source") {
-            AboutCard {
+            InformationCard {
                 ArrowPreference(
                     title = "Mã nguồn NovelBook",
                     summary = "tuankietcom3130-lgtm/NovelBook",
@@ -122,7 +122,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
         item("about_credits") {
             Column {
                 SettingsSubHeader("Ghi công")
-                AboutCard {
+                InformationCard {
                     ArrowPreference(
                         title = "NovelBook gốc",
                         summary = "dungbeommm",
@@ -154,7 +154,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
 }
 
 @Composable
-private fun AboutCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun InformationCard(content: @Composable ColumnScope.() -> Unit) {
     if (useMiuixGlass()) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),

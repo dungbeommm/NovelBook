@@ -8,6 +8,7 @@ import java.util.Locale;
 /** Divides original prose into complete sentences, with word boundaries for oversized requests. */
 final class SentenceSegments {
     private static final String ENDS = ".!?…。！？";
+    private static final String CLAUSE_ENDS = ",;:，、；：";
     private static final String CLOSERS = "\"'”’»)]}」』】";
     private static final String SENTENCE_TAIL = ENDS + CLOSERS;
     private static final List<String> ABBREVIATIONS = Arrays.asList(
@@ -16,6 +17,14 @@ final class SentenceSegments {
     private SentenceSegments() {}
 
     static List<String> split(String text, int limit, boolean firstOnly) {
+        return split(text, limit, firstOnly, false);
+    }
+
+    static List<String> splitAtPauses(String text) {
+        return split(text, Integer.MAX_VALUE, false, true);
+    }
+
+    private static List<String> split(String text, int limit, boolean firstOnly, boolean clauses) {
         List<String> result = new ArrayList<>();
         int start = 0;
         for (int index = 0; index < text.length(); index++) {
@@ -23,11 +32,11 @@ final class SentenceSegments {
             if (current == '\n' || current == '\r') {
                 add(result, text, start, index, limit, firstOnly);
                 start = index + 1;
-            } else if (ENDS.indexOf(current) >= 0) {
+            } else if (ENDS.indexOf(current) >= 0 || clauses && CLAUSE_ENDS.indexOf(current) >= 0) {
                 int end = index + 1;
                 while (end < text.length() && SENTENCE_TAIL.indexOf(text.charAt(end)) >= 0) end++;
                 boolean followedBySpace = end == text.length() || space(text.charAt(end));
-                boolean wideEnd = "。！？".indexOf(current) >= 0;
+                boolean wideEnd = "。！？".indexOf(current) >= 0 || clauses && "，、；：".indexOf(current) >= 0;
                 if ((followedBySpace || wideEnd) && !abbreviation(text, start, index, end)) {
                     add(result, text, start, end, limit, firstOnly);
                     start = end;

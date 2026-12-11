@@ -170,6 +170,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val bytes: ByteArray?,
         val decoded: DecodedPcm?,
         val responseJson: String,
+        val naturalPause: Boolean,
     )
     private data class WarmedAudio(val bytes: ByteArray, val decoded: DecodedPcm?)
     /**
@@ -1037,7 +1038,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     warmedChapters.remove(url)
                     val warmBytes = warm?.bytes
                     if (browserChapter == null && warm != null && warmBytes != null &&
-                        warm.voice == effectiveVoice && startIdx == 0 &&
+                        warm.voice == effectiveVoice && warm.naturalPause == s.naturalSentencePause && startIdx == 0 &&
                         chunks.isNotEmpty() && chunks[0] == warm.firstChunkText) {
                         val key = synthKeyFor(chapterUrl, 0, effectiveVoice, chunks[0])
                         audioCache.put(key, warmBytes)
@@ -1971,8 +1972,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // Tốc độ được AudioTrack áp dụng trực tiếp, không phải thuộc tính của MP3/PCM.
     // Bỏ speed khỏi key để kéo slider không làm mất toàn bộ cache audio.
-    private fun synthKeyFor(chapter: String, index: Int, voice: String, text: String) =
-        "$voice|$chapter|$index|$text"
+    private fun synthKeyFor(
+        chapter: String, index: Int, voice: String, text: String, naturalPause: Boolean = s.naturalSentencePause,
+    ) = "$voice|$chapter|$index|$naturalPause|$text"
+
+    private suspend fun synthesizeSpeech(text: String, voice: String, naturalPause: Boolean): ByteArray {
+        val pitch = s.pitch.toDouble()
+        return synthesizeWithNaturalPauses(text, naturalPause) { part ->
+            val body = JSONObject()
+                .put("text", part)
+                .put("voice_id", voice)
+                .put("speed", 1.0)
+                .put("pitch", pitch)
+                .put("normalize", false)
+            ReadingEngine.synthesize(body.toString())
+        }
+    }
 
     private fun synthKey(index: Int) =
         synthKeyFor(chapterSig, index, s.selectedVoice, s.sentences.getOrNull(index).orEmpty())
@@ -1992,7 +2007,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val rawText = s.sentences.getOrNull(index) ?: return null
         val text = smartStore.applyPronunciation(rawText, s.activeStory?.id)
         if (text.isBlank()) return null
-        val key = synthKeyFor(chapter, index, voice, rawText)
+        val naturalPause = s.naturalSentencePause
+        val key = synthKeyFor(chapter, index, voice, rawText, naturalPause)
         val provider = voice.substringBefore(':').replaceFirstChar { it.uppercase() }
         val token = playToken
         fun reportFailure(error: Exception, started: Long) {
@@ -2057,13 +2073,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         try {
-            val body = JSONObject()
-                .put("text", text)
-                .put("voice_id", voice)
-                .put("speed", 1.0)
-                .put("pitch", s.pitch.toDouble())
-                .put("normalize", false)
-            val bytes = ReadingEngine.synthesize(body.toString())
+            val bytes = synthesizeSpeech(text, voice, naturalPause)
             synchronized(warmEpoch) {
                 if (epoch != warmEpoch.get()) throw CancellationException("Cache đã bị xoá")
                 audioCache.put(key, bytes)
@@ -2400,6 +2410,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(prefetchStatus = "Đang tải trước chương kế tiếp") }
         val epoch = warmEpoch.get()
         val voice = s.selectedVoice
+        val naturalPause = s.naturalSentencePause
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val epubRef = parseEpubRef(url)
@@ -2416,13 +2427,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // Providers with limited concurrency reserve their requests for the current chapter.
                 val bytes = if (spokenFirstText != null && !PlaybackPrefetchPolicy.defersNeighborAudio(voice)) {
                     try {
-                        val body = JSONObject()
-                            .put("text", spokenFirstText)
-                            .put("voice_id", voice)
-                            .put("speed", 1.0)
-                            .put("pitch", s.pitch.toDouble())
-                            .put("normalize", false)
-                        ReadingEngine.synthesize(body.toString())
+                        synthesizeSpeech(spokenFirstText, voice, naturalPause)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) { null }
@@ -2430,7 +2435,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val decoded = bytes?.let {
                     PcmDecoder.decode(
                         it,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(firstText.orEmpty(), s.naturalSentencePause),
+                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(firstText.orEmpty(), naturalPause),
                     )
                 }
                 val warmed = WarmedChapter(
@@ -2440,6 +2445,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     bytes = bytes,
                     decoded = decoded,
                     responseJson = responseJson,
+                    naturalPause = naturalPause,
                 )
                 // Luu theo ca URL yeu cau lan URL da giai quyet - hai cai co the khac
                 // nhau (redirect / chuan hoa), loadChapter tra cuu duoc bang ca hai.
@@ -2470,12 +2476,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (token != playToken) return false
         val url = rawUrl?.takeIf { it.isNotBlank() } ?: return false
         val voice = s.selectedVoice
+        val naturalPause = s.naturalSentencePause
         if (!PlaybackPrefetchPolicy.defersNeighborAudio(voice)) return false
         val warm = warmedChapters[url] ?: run {
             warmChapter(url)
             return false
         }
-        if (warm.voice != voice || warm.firstChunkText.isBlank()) return false
+        if (warm.voice != voice || warm.naturalPause != naturalPause || warm.firstChunkText.isBlank()) return false
         if (warm.bytes != null) return true
 
         val requestKey = warmAudioKey(url, voice)
@@ -2490,16 +2497,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val task = viewModelScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 try {
                     val spoken = smartStore.applyPronunciation(warm.firstChunkText, storyId)
-                    val body = JSONObject()
-                        .put("text", spoken)
-                        .put("voice_id", voice)
-                        .put("speed", 1.0)
-                        .put("pitch", s.pitch.toDouble())
-                        .put("normalize", false)
-                    val bytes = ReadingEngine.synthesize(body.toString())
+                    val bytes = synthesizeSpeech(spoken, voice, naturalPause)
                     val decoded = PcmDecoder.decode(
                         bytes,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(warm.firstChunkText, s.naturalSentencePause),
+                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(warm.firstChunkText, naturalPause),
                     )
                     val result = WarmedAudio(bytes, decoded)
                     val updated = warm.copy(voice = voice, bytes = bytes, decoded = decoded)
@@ -2709,6 +2710,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (s.naturalSentencePause == enabled) return
         _ui.update { it.copy(naturalSentencePause = enabled) }
         invalidatePausePcm()
+        if (s.sentences.isNotEmpty()) seekToSentence(s.activeSentenceIndex)
         persist()
     }
 

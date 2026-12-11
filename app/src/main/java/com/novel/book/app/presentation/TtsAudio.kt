@@ -86,8 +86,8 @@ internal object SpeechAudioPolicy {
             else -> when (core.lastOrNull()) {
                 '!', '?', '！', '？' -> 420
                 '.', '。' -> 360
-                ';', ':' -> 220
-                ',', '、' -> 160
+                ';', ':', '；', '：' -> 220
+                ',', '、', '，' -> 160
                 else -> 180
             }
         }

@@ -34,6 +34,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -56,105 +57,109 @@ internal fun SettingsUpdatePage() {
     LaunchedEffect(state) {
         if (state.update == null) state.check()
     }
-    LazyColumn(
+    BgEffectBackground(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            end = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 8.dp,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        dynamicBackground = true,
+        isFullSize = true,
     ) {
-        item(key = "update_settings") {
-            Column {
-                SettingsSubHeader("Cập nhật")
-                SettingsPreferenceGroup {
-                    val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
-                    BasicComponent(
-                        title = "Phiên bản hiện tại",
-                        summary = listOfNotNull(
-                            "${state.versionName} (${state.versionCode})",
-                            state.channelName,
-                            build,
-                        ).joinToString(" · "),
-                    )
-                    UpdatePreference(
-                        title = "Kiểm tra cập nhật",
-                        summary = if (state.checking) {
-                            "Đang kiểm tra…"
-                        } else {
-                            state.resultSummary.takeUnless { update != null && it == "Có phiên bản ${update.tag}" }
-                        },
-                        icon = ReaderIcons.Refresh,
-                        enabled = !state.busy,
-                        onClick = { state.check() },
-                    )
-                    if (update == null) state.releasePage?.let { url ->
-                        UpdatePreference(
-                            title = "Mở trang phát hành",
-                            icon = ReaderIcons.OpenWithOtherApp,
-                            onClick = { state.openGitHub(url) },
-                        )
-                    }
-                    ReaderDropdownPreference(
-                        title = "Kiểm tra tự động",
-                        summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
-                        items = UpdateFrequency.entries.map { it.label },
-                        selectedIndex = state.frequency.ordinal,
-                        onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
-                    )
-                }
-            }
-        }
-        if (update != null) {
-            item(key = "available_version") {
-                var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
-                val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = SettingsOuterPadding,
+                end = SettingsOuterPadding,
+                top = LocalSettingsHeaderInset.current + 8.dp,
+                bottom = 28.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "update_settings") {
                 Column {
-                    SettingsSubHeader("Phiên bản mới")
-                    SettingsPreferenceGroup {
-                        Column(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(update.tag, style = MiuixTheme.textStyles.headline1)
-                            UpdateReleaseDetails(update)
-                            UpdateNotes(update, lineLimit = if (fullNotes) Int.MAX_VALUE else PAGE_NOTES_LIMIT)
-                            UpdateDownloadButton(state, update)
-                        }
-                        if (noteLines > PAGE_NOTES_LIMIT) {
+                    SettingsSubHeader("Cập nhật")
+                    InformationCard {
+                        val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
+                        BasicComponent(
+                            title = "Phiên bản hiện tại",
+                            summary = listOfNotNull(
+                                "${state.versionName} (${state.versionCode})",
+                                state.channelName,
+                                build,
+                            ).joinToString(" · "),
+                        )
+                        UpdatePreference(
+                            title = "Kiểm tra cập nhật",
+                            summary = if (state.checking) {
+                                "Đang kiểm tra…"
+                            } else {
+                                state.resultSummary.takeUnless { update != null && it == "Có phiên bản ${update.tag}" }
+                            },
+                            icon = ReaderIcons.Refresh,
+                            enabled = !state.busy,
+                            onClick = { state.check() },
+                        )
+                        if (update == null) state.releasePage?.let { url ->
                             UpdatePreference(
-                                title = if (fullNotes) "Thu gọn ghi chú" else "Xem thêm ghi chú",
-                                icon = if (fullNotes) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
-                                onClick = { fullNotes = !fullNotes },
-                            )
-                        }
-                        update.releaseUrl?.let { url ->
-                            UpdatePreference(
-                                title = "Xem bản phát hành",
+                                title = "Mở trang phát hành",
                                 icon = ReaderIcons.OpenWithOtherApp,
                                 onClick = { state.openGitHub(url) },
                             )
                         }
+                        ReaderDropdownPreference(
+                            title = "Kiểm tra tự động",
+                            summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
+                            items = UpdateFrequency.entries.map { it.label },
+                            selectedIndex = state.frequency.ordinal,
+                            onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
+                        )
                     }
                 }
             }
-        }
-        if (state.storedBytes > 0 || state.storageStatus.isNotBlank()) {
+            if (update != null) {
+                item(key = "available_version") {
+                    var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
+                    val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
+                    Column {
+                        SettingsSubHeader("Phiên bản mới")
+                        InformationCard {
+                            Column(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(update.tag, style = MiuixTheme.textStyles.headline1)
+                                UpdateReleaseDetails(update)
+                                UpdateNotes(update, lineLimit = if (fullNotes) Int.MAX_VALUE else PAGE_NOTES_LIMIT)
+                                UpdateDownloadButton(state, update)
+                            }
+                            if (noteLines > PAGE_NOTES_LIMIT) {
+                                UpdatePreference(
+                                    title = if (fullNotes) "Thu gọn ghi chú" else "Xem thêm ghi chú",
+                                    icon = if (fullNotes) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
+                                    onClick = { fullNotes = !fullNotes },
+                                )
+                            }
+                            update.releaseUrl?.let { url ->
+                                UpdatePreference(
+                                    title = "Xem bản phát hành",
+                                    icon = ReaderIcons.OpenWithOtherApp,
+                                    onClick = { state.openGitHub(url) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "update_storage") {
                 Column {
                     SettingsSubHeader("Bộ nhớ")
-                    SettingsPreferenceGroup {
-                        if (state.storedBytes > 0) {
-                            UpdatePreference(
-                                title = "Xóa gói cập nhật đã tải",
-                                summary = Formatter.formatFileSize(context, state.storedBytes),
-                                icon = ReaderIcons.Delete,
-                                enabled = !state.busy,
-                                onClick = state::clearStorage,
-                            )
-                        }
+                    InformationCard {
+                        val hasApk = state.storedBytes > 0
+                        UpdatePreference(
+                            title = "Xóa gói cập nhật đã tải",
+                            summary = if (hasApk) Formatter.formatFileSize(context, state.storedBytes)
+                                else "Chưa có gói cập nhật đã tải",
+                            icon = ReaderIcons.Delete,
+                            enabled = hasApk && !state.busy,
+                            onClick = state::clearStorage,
+                        )
                         if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
                     }
                 }

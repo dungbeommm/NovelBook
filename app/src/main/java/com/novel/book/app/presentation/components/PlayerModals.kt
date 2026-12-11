@@ -486,12 +486,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     PlayerSheetColumn {
         SettingsPreferenceGroup {
-            SwitchPreference(
-                title = "Ngắt nghỉ tự nhiên",
-                summary = "Nghỉ nhịp theo dấu câu giống người đọc",
-                checked = ui.naturalSentencePause,
-                onCheckedChange = vm::setNaturalSentencePause,
-            )
+            NaturalPausePreference(vm, ui)
         }
         SettingsPreferenceGroup {
             SliderPreference(
@@ -783,10 +778,21 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
+private fun NaturalPausePreference(vm: PlayerViewModel, ui: UiState) {
+    SwitchPreference(
+        title = "Ngắt nghỉ tự nhiên",
+        summary = "Nghỉ nhịp theo dấu câu giống người đọc",
+        checked = ui.naturalSentencePause,
+        onCheckedChange = vm::setNaturalSentencePause,
+    )
+}
+
+@Composable
 private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Phát truyện")
         SettingsPreferenceGroup {
+            NaturalPausePreference(vm, ui)
             SwitchPreference(
                 title = "Tự động chuyển chương",
                 summary = "Phát chương tiếp theo khi hết chương hiện tại",
