@@ -84,6 +84,7 @@ import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
+import com.novel.book.app.presentation.components.PlayerBackdrop
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
@@ -618,12 +619,6 @@ private fun ReaderPlayerLayer(
             val hero = if (isComicReader || (widePlayer && lyrics)) null else morphBounds(reveal.dockCover, fullCover)
             val labels = if (isComicReader) null else morphBounds(reveal.dockLabels, fullLabels)
             val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val backdropColors = rememberPlayerBackdropColors(story)
-            val playerBackdrop = remember(backdropColors) { Brush.verticalGradient(backdropColors) }
-            val drawBackdropAtRoot = open && progress >= 1f && !isComicReader
-            if (drawBackdropAtRoot) {
-                Box(Modifier.matchParentSize().background(playerBackdrop))
-            }
             val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
             // The moving artwork and labels own their pixels until they reach the full layout.
             val fullCoverAlpha = if (hero != null) 0f else 1f
@@ -633,9 +628,15 @@ private fun ReaderPlayerLayer(
                 Modifier.fillMaxSize()
                     .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
                     .then(swipeBack)
-                    .then(panelModifier)
-                    .then(if (drawBackdropAtRoot) Modifier else Modifier.background(playerBackdrop)),
+                    .then(panelModifier),
             ) {
+                if (isComicReader) {
+                    val colors = rememberPlayerBackdropColors(story)
+                    val backdrop = remember(colors) { Brush.verticalGradient(colors) }
+                    Box(Modifier.matchParentSize().background(backdrop))
+                } else {
+                    PlayerBackdrop(story, ui.smoothAnimations, Modifier.matchParentSize())
+                }
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
                     if (isComicReader) {
                         ComicReaderScreen(vm, ui)

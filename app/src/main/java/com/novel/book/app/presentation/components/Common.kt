@@ -56,6 +56,20 @@ internal fun fastCoverCacheKey(identity: String): String {
     return "cover:${hash.toULong().toString(16)}"
 }
 
+internal fun ImageRequest.Builder.coverHeaders(url: String, referer: String?) = apply {
+    if (url.startsWith("http://", ignoreCase = true) ||
+        url.startsWith("https://", ignoreCase = true)
+    ) {
+        addHeader(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/122.0.0.0 Mobile Safari/537.36",
+        )
+        referer?.let { addHeader("Referer", it) }
+    }
+}
+
 fun coverBrush(colorHex: String): Brush {
     val base = hex(colorHex, Color(0xFF9575CD))
     val top = lerp(base, Color.White, 0.14f)
@@ -105,21 +119,7 @@ fun CoverArt(
         imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
-                .apply {
-                    if (url.startsWith("http://", ignoreCase = true) ||
-                        url.startsWith("https://", ignoreCase = true)
-                    ) {
-                        addHeader(
-                            "User-Agent",
-                            "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
-                                "AppleWebKit/537.36 (KHTML, like Gecko) " +
-                                "Chrome/122.0.0.0 Mobile Safari/537.36"
-                        )
-                        coverReferer?.let { addHeader("Referer", it) }
-                        // Cookie is attached by NovelBookApplication's OkHttp interceptor on
-                        // an I/O thread, never while this list cell composes.
-                    }
-                }
+                .coverHeaders(url, coverReferer)
                 .apply {
                     coverCacheKey?.let { key ->
                         memoryCacheKey(key)

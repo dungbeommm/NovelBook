@@ -1,0 +1,148 @@
+package com.novel.book.app.presentation.components
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Size
+import coil.transform.Transformation
+import com.novel.book.app.engine.Covers
+import com.novel.book.app.model.Story
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private const val BACKDROP_SIZE = 96
+private const val BLUR_RADIUS = 8
+
+@Composable
+internal fun PlayerBackdrop(story: Story, animate: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val coverUrl = story.coverUrl
+    val bookUrl = story.storyUrl ?: story.chapterUrl
+    val referer = remember(coverUrl, bookUrl) {
+        coverUrl?.let { Covers.coverReferer(it, bookUrl) }
+    }
+    val request = remember(context, story.id, coverUrl, referer) {
+        coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            val key = fastCoverCacheKey("${story.id}|$url|${referer.orEmpty()}|player-backdrop")
+            ImageRequest.Builder(context)
+                .data(url)
+                .coverHeaders(url, referer)
+                .diskCacheKey(key)
+                .memoryCacheKey(key)
+                .size(BACKDROP_SIZE, BACKDROP_SIZE)
+                .allowHardware(false)
+                .transformations(ArtworkBlur)
+                .build()
+        }
+    }
+    // Keep the current artwork on screen while Coil fetches and blurs its replacement.
+    val artwork by produceState<ImageBitmap?>(null, request) {
+        val result = request?.let { context.imageLoader.execute(it) }
+        value = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+    }
+
+    val colors = MiuixTheme.colorScheme
+    val surface = colors.surface
+    val fallback = remember(surface, colors.primaryContainer) {
+        Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
+    }
+    val scrim = remember(surface) {
+        Brush.verticalGradient(
+            0f to surface.copy(alpha = 0.72f),
+            0.52f to surface.copy(alpha = 0.78f),
+            1f to surface.copy(alpha = 0.94f),
+        )
+    }
+    Box(modifier.background(fallback)) {
+        Crossfade(
+            targetState = artwork,
+            modifier = Modifier.matchParentSize(),
+            animationSpec = if (animate) tween(300) else snap(),
+            label = "playerBackdrop",
+        ) { image ->
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Box(Modifier.matchParentSize().background(scrim))
+    }
+}
+
+private object ArtworkBlur : Transformation {
+    override val cacheKey = "novelbook.playerBackdrop.blur.v1"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val output = Bitmap.createBitmap(BACKDROP_SIZE, BACKDROP_SIZE, Bitmap.Config.ARGB_8888)
+        val side = minOf(input.width, input.height)
+        val left = (input.width - side) / 2
+        val top = (input.height - side) / 2
+        Canvas(output).drawBitmap(
+            input,
+            Rect(left, top, left + side, top + side),
+            RectF(0f, 0f, BACKDROP_SIZE.toFloat(), BACKDROP_SIZE.toFloat()),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+
+        val pixels = IntArray(BACKDROP_SIZE * BACKDROP_SIZE)
+        val scratch = IntArray(pixels.size)
+        output.getPixels(pixels, 0, BACKDROP_SIZE, 0, 0, BACKDROP_SIZE, BACKDROP_SIZE)
+        repeat(2) {
+            blurPass(pixels, scratch, stride = 1)
+            blurPass(scratch, pixels, stride = BACKDROP_SIZE)
+        }
+        output.setPixels(pixels, 0, BACKDROP_SIZE, 0, 0, BACKDROP_SIZE, BACKDROP_SIZE)
+        return output
+    }
+
+    private fun blurPass(source: IntArray, target: IntArray, stride: Int) {
+        val diameter = BLUR_RADIUS * 2 + 1
+        for (line in 0 until BACKDROP_SIZE) {
+            val start = if (stride == 1) line * BACKDROP_SIZE else line
+            for (position in 0 until BACKDROP_SIZE) {
+                var alpha = 0
+                var red = 0
+                var green = 0
+                var blue = 0
+                for (offset in -BLUR_RADIUS..BLUR_RADIUS) {
+                    val sample = (position + offset).coerceIn(0, BACKDROP_SIZE - 1)
+                    val pixel = source[start + sample * stride]
+                    alpha += pixel ushr 24
+                    red += (pixel ushr 16) and 0xff
+                    green += (pixel ushr 8) and 0xff
+                    blue += pixel and 0xff
+                }
+                target[start + position * stride] =
+                    (alpha / diameter shl 24) or (red / diameter shl 16) or
+                        (green / diameter shl 8) or (blue / diameter)
+            }
+        }
+    }
+}
