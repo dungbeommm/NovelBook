@@ -14,11 +14,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -31,28 +32,23 @@ import coil.transform.Transformation
 import com.novel.book.app.engine.Covers
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.Story
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val BACKDROP_SIZE = 96
 private const val BLUR_RADIUS = 8
 
 @Composable
-internal fun PlayerBackdrop(
-    story: Story,
-    style: PlayerBackdropStyle,
-    animate: Boolean,
-    flowPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): Bitmap? {
     val context = LocalContext.current
-    val coverUrl = story.coverUrl
-    val bookUrl = story.storyUrl ?: story.chapterUrl
+    val coverUrl = story?.coverUrl
+    val bookUrl = story?.storyUrl ?: story?.chapterUrl
     val referer = remember(coverUrl, bookUrl) {
         coverUrl?.let { Covers.coverReferer(it, bookUrl) }
     }
-    val request = remember(context, story.id, coverUrl, referer) {
+    val request = remember(context, story?.id, coverUrl, referer) {
         coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            val key = fastCoverCacheKey("${story.id}|$url|${referer.orEmpty()}|player-backdrop")
+            val key = fastCoverCacheKey("${story?.id}|$url|${referer.orEmpty()}|player-backdrop")
             ImageRequest.Builder(context)
                 .data(url)
                 .coverHeaders(url, referer)
@@ -65,11 +61,47 @@ internal fun PlayerBackdrop(
         }
     }
     // Keep the current artwork on screen while Coil fetches and blurs its replacement.
-    val artwork by produceState<Bitmap?>(null, request) {
+    return produceState<Bitmap?>(null, playerOpen, request) {
+        if (!playerOpen) return@produceState
         val result = request?.let { context.imageLoader.execute(it) }
         value = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
-    }
+    }.value
+}
 
+internal fun Bitmap.isDarkFlowArtwork(): Boolean? {
+    val step = minOf(width, height).coerceAtLeast(12) / 12
+    var light = 0
+    var total = 0
+    var edgeLight = 0
+    var edgeTotal = 0
+    for (y in step / 2 until height step step) {
+        for (x in step / 2 until width step step) {
+            val color = Color(getPixel(x, y))
+            if (color.alpha < 0.5f) continue
+            val isLight = color.convert(ColorSpaces.Oklab).red >= 0.65f
+            total++
+            if (isLight) light++
+            if (x < step || y < step || x >= width - step || y >= height - step) {
+                edgeTotal++
+                if (isLight) edgeLight++
+            }
+        }
+    }
+    if (total == 0) return null
+    val coverage = light.toFloat() / total
+    val weighted = if (edgeTotal == 0) coverage else coverage * 0.6f + edgeLight.toFloat() / edgeTotal * 0.4f
+    return weighted < 0.5f
+}
+
+@Composable
+internal fun PlayerBackdrop(
+    artwork: Bitmap?,
+    style: PlayerBackdropStyle,
+    animate: Boolean,
+    flowPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val dark = LocalUiStyleConfig.current.isDark
     val colors = MiuixTheme.colorScheme
     val surface = colors.surface
     val fallback = remember(surface, colors.primaryContainer) {
@@ -94,7 +126,7 @@ internal fun PlayerBackdrop(
             label = "playerBackdrop",
         ) { image ->
             if (image != null && phase != null) {
-                DynamicFlowArtwork(image, phase, Modifier.fillMaxSize())
+                DynamicFlowArtwork(image, phase, dark, Modifier.fillMaxSize())
             } else if (image != null) {
                 val bitmap = remember(image) { image.asImageBitmap() }
                 Image(

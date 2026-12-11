@@ -117,6 +117,24 @@ enum class PlayerBackdropStyle(
     }
 }
 
+enum class DynamicFlowColorMode(val id: String, val label: String) {
+    SYSTEM("system", "Theo hệ thống"),
+    LIGHT("light", "Sáng"),
+    DARK("dark", "Tối"),
+    ADAPTIVE("adaptive", "Thích ứng theo ảnh bìa");
+
+    fun isDark(systemDark: Boolean, appDark: Boolean, artworkDark: Boolean?): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+        ADAPTIVE -> artworkDark ?: appDark
+    }
+
+    companion object {
+        fun fromId(raw: String?): DynamicFlowColorMode = entries.firstOrNull { it.id == raw } ?: DARK
+    }
+}
+
 enum class ReaderFontFamily(
     val id: String,
     val label: String,

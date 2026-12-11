@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -74,6 +75,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.BackPreviewStyle
+import com.novel.book.app.model.DynamicFlowColorMode
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.Tab
@@ -85,6 +88,8 @@ import com.novel.book.app.presentation.components.DeleteDialogModal
 import com.novel.book.app.presentation.components.EpubImportModal
 import com.novel.book.app.presentation.components.PasteLinkDialog
 import com.novel.book.app.presentation.components.PlayerBackdrop
+import com.novel.book.app.presentation.components.isDarkFlowArtwork
+import com.novel.book.app.presentation.components.rememberPlayerBackdropArtwork
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
@@ -100,6 +105,9 @@ import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.VinylPlatter
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import com.novel.book.app.presentation.theme.PlayerFlowTheme
+import com.novel.book.app.presentation.theme.rememberSystemNightMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -150,7 +158,7 @@ internal class PlayerRevealState {
 }
 
 @Composable
-fun ReaderNavigation(vm: PlayerViewModel) {
+fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> Unit) {
     val ui by vm.contentUi.collectAsStateSafe()
     val settingsRoute = rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -162,7 +170,7 @@ fun ReaderNavigation(vm: PlayerViewModel) {
     }
     ReaderOverlayHost(blurEnabled = ui.appBlur > 0) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            ReaderNavigationContent(vm, ui, settingsRoute)
+            ReaderNavigationContent(vm, ui, settingsRoute, onSystemBarsDarkChange)
             if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                 ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
             ) {
@@ -173,7 +181,28 @@ fun ReaderNavigation(vm: PlayerViewModel) {
 }
 
 @Composable
-private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRoute: MutableState<String?>) {
+private fun ReaderNavigationContent(
+    vm: PlayerViewModel,
+    ui: UiState,
+    settingsRoute: MutableState<String?>,
+    onSystemBarsDarkChange: (Boolean) -> Unit,
+) {
+    val audioStory = ui.activeStory?.takeIf { !it.isComic && ui.comicImages.isEmpty() }
+    val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
+    val appDark = LocalUiStyleConfig.current.isDark
+    val flowDark = if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+        val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
+            remember(artwork) { artwork?.isDarkFlowArtwork() }
+        } else null
+        val systemDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.SYSTEM) {
+            rememberSystemNightMode()
+        } else appDark
+        ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
+    } else null
+    val barsDark = if (ui.isPlayerOpen && ui.standaloneSettingsRoute == null) flowDark ?: appDark else appDark
+    LaunchedEffect(barsDark) {
+        onSystemBarsDarkChange(barsDark)
+    }
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
     val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage
@@ -359,13 +388,16 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
             }
         }
 
-        ReaderPlayerLayer(
-            vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
-            backProgress = {
-                if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
-                else null
-            },
-        )
+        PlayerFlowTheme(ui.colorMode, flowDark) {
+            ReaderPlayerLayer(
+                vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
+                artwork = artwork,
+                backProgress = {
+                    if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
+                    else null
+                },
+            )
+        }
 
         AnimatedVisibility(
             visible = ui.standaloneSettingsRoute != null,
@@ -394,7 +426,11 @@ private fun ReaderNavigationContent(vm: PlayerViewModel, ui: UiState, settingsRo
 
     when {
         ui.sheet == RECENT_LISTENING_SHEET -> RecentListeningSheet(vm, ui)
-        ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> PlayerSheetModal(vm, ui)
+        ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> {
+            PlayerFlowTheme(ui.colorMode, flowDark.takeIf { ui.isPlayerOpen }) {
+                PlayerSheetModal(vm, ui)
+            }
+        }
     }
     PasteLinkDialog(vm, ui)
     if (ui.novelbook.exploreExt != null &&
@@ -542,6 +578,7 @@ private fun ReaderPlayerLayer(
     ui: UiState,
     reveal: PlayerRevealState,
     swipeBack: Modifier,
+    artwork: Bitmap?,
     backProgress: () -> Float?,
 ) {
     val story = ui.activeStory
@@ -636,7 +673,7 @@ private fun ReaderPlayerLayer(
                     Box(Modifier.matchParentSize().background(backdrop))
                 } else {
                     PlayerBackdrop(
-                        story = story,
+                        artwork = artwork,
                         style = ui.playerBackdropStyle,
                         animate = ui.smoothAnimations,
                         flowPlaying = open && ui.isPlaying,

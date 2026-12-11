@@ -2,7 +2,6 @@ package com.novel.book.app
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 
 import android.content.Intent
@@ -81,17 +80,6 @@ class ReaderActivity : ComponentActivity() {
             // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
             // seed Monet lấy từ cài đặt (currentSeedColor), KHÔNG bị story.color ghi đè.
             val ui by vm.contentUi.collectAsStateSafe()
-            val systemDark = isSystemInDarkTheme()
-            val isDarkTheme = when (ui.uiTheme) {
-                com.novel.book.app.model.UiTheme.DARK -> true
-                com.novel.book.app.model.UiTheme.LIGHT -> false
-                com.novel.book.app.model.UiTheme.SYSTEM -> systemDark
-            }
-            LaunchedEffect(isDarkTheme, ui.amoledDark) {
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !isDarkTheme
-                controller.isAppearanceLightNavigationBars = !isDarkTheme
-            }
             val activeStory = ui.activeStory?.takeIf { story ->
                 story.id != com.novel.book.app.model.placeholderStory.id
             }
@@ -133,7 +121,11 @@ class ReaderActivity : ComponentActivity() {
                         ),
                     ) {
                         Box(Modifier.fillMaxSize().background(readerColors.surface)) {
-                            ReaderNavigation(vm)
+                            ReaderNavigation(vm) { dark ->
+                                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                                controller.isAppearanceLightStatusBars = !dark
+                                controller.isAppearanceLightNavigationBars = !dark
+                            }
                             ThemeRevealOverlay(themeReveal)
                         }
                     }

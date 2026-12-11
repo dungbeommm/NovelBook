@@ -58,9 +58,20 @@ internal fun rememberDynamicFlowPhase(playing: Boolean): FloatState {
 }
 
 @Composable
-internal fun DynamicFlowArtwork(artwork: Bitmap, phase: FloatState, modifier: Modifier) {
+internal fun DynamicFlowArtwork(artwork: Bitmap, phase: FloatState, dark: Boolean, modifier: Modifier) {
     Spacer(modifier.graphicsLayer { clip = true }.drawWithCache {
-        val palette = ColorMatrix().apply { setSaturation(1.5f) }
+        val gain = if (dark) 0.57f else 0.64f
+        val lift = if (dark) 0f else 92f
+        val tone = ColorMatrix(floatArrayOf(
+            gain, 0f, 0f, 0f, lift,
+            0f, gain, 0f, 0f, lift,
+            0f, 0f, gain, 0f, lift,
+            0f, 0f, 0f, 1f, 0f,
+        ))
+        val palette = ColorMatrix().apply {
+            setSaturation(1.5f)
+            postConcat(tone)
+        }
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(palette)
         }

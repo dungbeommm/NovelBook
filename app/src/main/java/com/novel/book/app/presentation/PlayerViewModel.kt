@@ -319,6 +319,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
+                dynamicFlowColorMode = p.dynamicFlowColorMode,
                 readerFontFamily = p.readerFontFamily,
                 karaokeAutoScroll = p.karaokeAutoScroll,
                 googleProfile = decodeGoogleProfile(p.googleProfileJson),
@@ -3301,6 +3302,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("playerLayoutStyle", s.playerLayoutStyle.id)
                 .put("playerSeekStyle", s.playerSeekStyle.id)
                 .put("playerBackdropStyle", s.playerBackdropStyle.id)
+                .put("dynamicFlowColorMode", s.dynamicFlowColorMode.id)
                 .put("voiceProfile", s.voiceProfileEnabled)
                 .put("contentLanguage", s.contentLanguage)
                 .put("contentExtractionMode", s.contentExtractionMode),
@@ -3331,6 +3333,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     playerSeekStyle = if (set != null && set.has("playerSeekStyle")) PlayerSeekStyle.fromId(set.optString("playerSeekStyle")) else cur.playerSeekStyle,
                     playerBackdropStyle = set?.optString("playerBackdropStyle", cur.playerBackdropStyle.id)
                         ?.let { PlayerBackdropStyle.fromId(it) } ?: cur.playerBackdropStyle,
+                    dynamicFlowColorMode = set?.optString("dynamicFlowColorMode", cur.dynamicFlowColorMode.id)
+                        ?.let { DynamicFlowColorMode.fromId(it) } ?: cur.dynamicFlowColorMode,
                     voiceProfileEnabled = set?.optBoolean("voiceProfile", cur.voiceProfileEnabled) ?: cur.voiceProfileEnabled,
                     contentLanguage = set?.optString("contentLanguage", cur.contentLanguage) ?: cur.contentLanguage,
                     contentExtractionMode = set?.optString("contentExtractionMode", cur.contentExtractionMode) ?: cur.contentExtractionMode,

@@ -1,11 +1,23 @@
 package com.novel.book.app.presentation.theme
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 import com.novel.book.app.model.ColorMode
@@ -15,6 +27,7 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
@@ -88,17 +101,70 @@ fun ReaderTheme(
     ) {
         MiuixTheme(controller = controller) {
             val colors = MiuixTheme.colorScheme
-            val surfaceColors = if (useAmoled) {
-                colors.copy(
-                    background = AmoledSurfacePalette.Background,
-                    surface = AmoledSurfacePalette.Surface,
-                    surfaceVariant = AmoledSurfacePalette.SurfaceContainerLow,
-                    surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
-                    surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
-                    surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
-                )
-            } else colors
+            val surfaceColors = if (useAmoled) colors.withAmoledSurfaces() else colors
             MiuixTheme(colors = surfaceColors, content = content)
         }
     }
 }
+
+/** Apply the flow tone only to the player and its sheets. */
+@Composable
+internal fun PlayerFlowTheme(colorMode: ColorMode, flowDark: Boolean?, content: @Composable () -> Unit) {
+    val appStyle = LocalUiStyleConfig.current
+    val appColors = MiuixTheme.colorScheme
+    val dark = flowDark ?: appStyle.isDark
+    val colors = if (dark == appStyle.isDark) appColors else {
+        val appearance = LocalMiuixAppearance.current
+        val monet = colorMode != ColorMode.MIUIX_DEFAULT
+        val mode = when {
+            monet && dark -> ColorSchemeMode.MonetDark
+            monet -> ColorSchemeMode.MonetLight
+            dark -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.Light
+        }
+        val seed = appColors.primary.takeIf { colorMode == ColorMode.CUSTOM_SEED || colorMode == ColorMode.COVER_ART }
+        val controller = remember(mode, seed, appearance.colorSpec, appearance.paletteStyle) {
+            ThemeController(mode, keyColor = seed, colorSpec = appearance.colorSpec, paletteStyle = appearance.paletteStyle)
+        }
+        val flowColors = controller.currentColors()
+        if (dark && appStyle.amoledDark) flowColors.withAmoledSurfaces() else flowColors
+    }
+    val playerStyle = remember(appStyle, dark) { appStyle.copy(isDark = dark) }
+    CompositionLocalProvider(LocalUiStyleConfig provides playerStyle) {
+        MiuixTheme(colors = colors, content = content)
+    }
+}
+
+private fun Colors.withAmoledSurfaces() = copy(
+    background = AmoledSurfacePalette.Background,
+    surface = AmoledSurfacePalette.Surface,
+    surfaceVariant = AmoledSurfacePalette.SurfaceContainerLow,
+    surfaceContainer = AmoledSurfacePalette.SurfaceContainer,
+    surfaceContainerHigh = AmoledSurfacePalette.SurfaceContainerHigh,
+    surfaceContainerHighest = AmoledSurfacePalette.SurfaceContainerHighest,
+)
+
+/** System resources bypass the per-app night mode configured on Android 12 and later. */
+@Composable
+internal fun rememberSystemNightMode(): Boolean {
+    val context = LocalContext.current
+    var dark by remember { mutableStateOf(systemNightMode()) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                dark = systemNightMode()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        dark = systemNightMode()
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return dark
+}
+
+private fun systemNightMode(): Boolean =
+    (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
