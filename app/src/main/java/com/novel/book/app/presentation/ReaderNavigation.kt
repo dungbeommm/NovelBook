@@ -168,9 +168,29 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         updates.check(automatic = true)
         onPauseOrDispose {}
     }
-    ReaderOverlayHost(blurEnabled = ui.appBlur > 0) {
+    val audioStory = ui.activeStory?.takeIf { !it.isComic && ui.comicImages.isEmpty() }
+    val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
+    val appDark = LocalUiStyleConfig.current.isDark
+    val flowDark = if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+        val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
+            remember(artwork) { artwork?.isDarkFlowArtwork() }
+        } else null
+        val systemDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.SYSTEM) {
+            rememberSystemNightMode()
+        } else appDark
+        ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
+    } else null
+    val overlayFlowDark = flowDark.takeIf { ui.isPlayerOpen && ui.standaloneSettingsRoute == null }
+    val barsDark = overlayFlowDark ?: appDark
+    LaunchedEffect(barsDark) {
+        onSystemBarsDarkChange(barsDark)
+    }
+    ReaderOverlayHost(
+        blurEnabled = ui.appBlur > 0,
+        overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, overlayFlowDark, content) },
+    ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            ReaderNavigationContent(vm, ui, settingsRoute, onSystemBarsDarkChange)
+            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark)
             if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                 ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
             ) {
@@ -185,24 +205,9 @@ private fun ReaderNavigationContent(
     vm: PlayerViewModel,
     ui: UiState,
     settingsRoute: MutableState<String?>,
-    onSystemBarsDarkChange: (Boolean) -> Unit,
+    artwork: Bitmap?,
+    flowDark: Boolean?,
 ) {
-    val audioStory = ui.activeStory?.takeIf { !it.isComic && ui.comicImages.isEmpty() }
-    val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
-    val appDark = LocalUiStyleConfig.current.isDark
-    val flowDark = if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
-            remember(artwork) { artwork?.isDarkFlowArtwork() }
-        } else null
-        val systemDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.SYSTEM) {
-            rememberSystemNightMode()
-        } else appDark
-        ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
-    } else null
-    val barsDark = if (ui.isPlayerOpen && ui.standaloneSettingsRoute == null) flowDark ?: appDark else appDark
-    LaunchedEffect(barsDark) {
-        onSystemBarsDarkChange(barsDark)
-    }
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
     val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage

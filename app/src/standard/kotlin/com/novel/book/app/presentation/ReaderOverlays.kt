@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.getRoundedCorner
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -49,14 +50,19 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
 
 @Composable
-internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+internal fun ReaderOverlayHost(
+    blurEnabled: Boolean = true,
+    overlayTheme: @Composable (@Composable () -> Unit) -> Unit = { content -> content() },
+    content: @Composable () -> Unit,
+) {
     if (useMiuixGlass()) {
-        GlassReaderOverlayHost(blurEnabled, content)
+        GlassReaderOverlayHost(blurEnabled, overlayTheme, content)
         return
     }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        popupHost = { overlayTheme { MiuixPopupHost() } },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         content()

@@ -482,6 +482,7 @@ private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier
         Text(
             story.title,
             style = MiuixTheme.textStyles.title3,
+            color = MiuixTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

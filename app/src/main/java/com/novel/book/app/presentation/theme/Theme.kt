@@ -28,6 +28,7 @@ import com.novel.book.app.presentation.MiuixAppearance
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
@@ -130,7 +131,10 @@ internal fun PlayerFlowTheme(colorMode: ColorMode, flowDark: Boolean?, content: 
         if (dark && appStyle.amoledDark) flowColors.withAmoledSurfaces() else flowColors
     }
     val playerStyle = remember(appStyle, dark) { appStyle.copy(isDark = dark) }
-    CompositionLocalProvider(LocalUiStyleConfig provides playerStyle) {
+    CompositionLocalProvider(
+        LocalUiStyleConfig provides playerStyle,
+        LocalContentColor provides if (flowDark == null) LocalContentColor.current else colors.onBackground,
+    ) {
         MiuixTheme(colors = colors, content = content)
     }
 }
