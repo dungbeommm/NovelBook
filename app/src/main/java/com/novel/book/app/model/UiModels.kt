@@ -103,6 +103,20 @@ enum class PlayerSeekStyle(
     }
 }
 
+enum class PlayerBackdropStyle(
+    val id: String,
+    val label: String,
+    val description: String,
+) {
+    BLURRED("blurred", "Nền mờ", "Ảnh bìa được làm mờ"),
+    DYNAMIC_FLOW("dynamic_flow", "Nền động (Dynamic Flow)", "Màu ảnh bìa chuyển động khi đang phát");
+
+    companion object {
+        fun fromId(raw: String?): PlayerBackdropStyle =
+            entries.firstOrNull { it.id == raw } ?: BLURRED
+    }
+}
+
 enum class ReaderFontFamily(
     val id: String,
     val label: String,

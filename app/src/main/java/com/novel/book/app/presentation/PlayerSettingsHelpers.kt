@@ -32,6 +32,7 @@ import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
 import com.novel.book.app.model.ExtensionStatusSummary
 import com.novel.book.app.model.GoogleProfile
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -82,6 +83,11 @@ fun PlayerViewModel.setKeepScreenAwake(enabled: Boolean) {
 
 fun PlayerViewModel.setPlayerLayoutStyle(style: PlayerLayoutStyle) {
     updateUiState { it.copy(playerLayoutStyle = style) }
+    persist()
+}
+
+fun PlayerViewModel.setPlayerBackdropStyle(style: PlayerBackdropStyle) {
+    updateUiState { it.copy(playerBackdropStyle = style) }
     persist()
 }
 
@@ -443,6 +449,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("amoledDark", st.amoledDark)
                 .put("playerLayoutStyle", st.playerLayoutStyle.id)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
+                .put("playerBackdropStyle", st.playerBackdropStyle.id)
                 .put("voiceProfile", st.voiceProfileEnabled)
                 .put("contentLanguage", st.contentLanguage)
                 .put("contentExtractionMode", st.contentExtractionMode),
@@ -768,6 +775,7 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
+            playerBackdropStyle = PlayerBackdropStyle.BLURRED,
             pitch = 1.0f,
             karaokeFontSize = 24,
             readerFontFamily = ReaderFontFamily.SYSTEM,

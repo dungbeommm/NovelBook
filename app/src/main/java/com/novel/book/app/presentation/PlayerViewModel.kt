@@ -318,6 +318,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 keepScreenAwake = p.keepScreenAwake,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
+                playerBackdropStyle = p.playerBackdropStyle,
                 readerFontFamily = p.readerFontFamily,
                 karaokeAutoScroll = p.karaokeAutoScroll,
                 googleProfile = decodeGoogleProfile(p.googleProfileJson),
@@ -3299,6 +3300,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("amoledDark", s.amoledDark)
                 .put("playerLayoutStyle", s.playerLayoutStyle.id)
                 .put("playerSeekStyle", s.playerSeekStyle.id)
+                .put("playerBackdropStyle", s.playerBackdropStyle.id)
                 .put("voiceProfile", s.voiceProfileEnabled)
                 .put("contentLanguage", s.contentLanguage)
                 .put("contentExtractionMode", s.contentExtractionMode),
@@ -3327,6 +3329,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     amoledDark = set?.optBoolean("amoledDark", cur.amoledDark) ?: cur.amoledDark,
                     playerLayoutStyle = if (set != null && set.has("playerLayoutStyle")) PlayerLayoutStyle.fromId(set.optString("playerLayoutStyle")) else cur.playerLayoutStyle,
                     playerSeekStyle = if (set != null && set.has("playerSeekStyle")) PlayerSeekStyle.fromId(set.optString("playerSeekStyle")) else cur.playerSeekStyle,
+                    playerBackdropStyle = set?.optString("playerBackdropStyle", cur.playerBackdropStyle.id)
+                        ?.let { PlayerBackdropStyle.fromId(it) } ?: cur.playerBackdropStyle,
                     voiceProfileEnabled = set?.optBoolean("voiceProfile", cur.voiceProfileEnabled) ?: cur.voiceProfileEnabled,
                     contentLanguage = set?.optString("contentLanguage", cur.contentLanguage) ?: cur.contentLanguage,
                     contentExtractionMode = set?.optString("contentExtractionMode", cur.contentExtractionMode) ?: cur.contentExtractionMode,

@@ -17,6 +17,7 @@ import java.io.File
 import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.miuixMonetSeed
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -58,6 +59,7 @@ data class PersistedSettings(
     val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: PlayerLayoutStyle = PlayerLayoutStyle.FULL,
+    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
@@ -138,6 +140,7 @@ class SettingsStore(private val context: Context) {
         val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
+        val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
         val pitch = floatPreferencesKey("pitch")
         val speed = floatPreferencesKey("speed")
@@ -224,6 +227,7 @@ class SettingsStore(private val context: Context) {
             } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
+            playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
             pitch = (p[Keys.pitch] ?: 1.0f).coerceIn(0.5f, 2.0f),
             speed = (p[Keys.speed] ?: 1.0f).coerceIn(0.5f, 3.0f),
@@ -289,6 +293,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
+            e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
             e[Keys.pitch] = s.pitch.coerceIn(0.5f, 2.0f)
             e[Keys.speed] = s.speed.coerceIn(0.5f, 3.0f)

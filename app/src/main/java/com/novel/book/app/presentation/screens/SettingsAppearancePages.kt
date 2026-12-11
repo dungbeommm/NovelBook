@@ -47,6 +47,7 @@ import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.MIUIX_MONET
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
@@ -67,6 +68,7 @@ import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setAmoledDark
 import com.novel.book.app.presentation.setKeepScreenAwake
+import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerLayoutStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setShowCoverProgress
@@ -613,6 +615,23 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
                             shape = RectangleShape,
                             leadingContent = { PlayerLayoutSchematic(style) },
                             onClick = { vm.setPlayerLayoutStyle(style) },
+                        )
+                    }
+                }
+            }
+        }
+
+        item("player_backdrop_section") {
+            Column(Modifier.fillMaxWidth()) {
+                SettingsSubHeader("Nền trình phát")
+                SettingsPreferenceGroup {
+                    PlayerBackdropStyle.entries.forEach { style ->
+                        SettingsRadioTile(
+                            title = style.label,
+                            subtitle = style.description,
+                            selected = ui.playerBackdropStyle == style,
+                            shape = RectangleShape,
+                            onClick = { vm.setPlayerBackdropStyle(style) },
                         )
                     }
                 }

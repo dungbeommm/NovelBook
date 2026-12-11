@@ -19,7 +19,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -30,6 +29,7 @@ import coil.request.SuccessResult
 import coil.size.Size
 import coil.transform.Transformation
 import com.novel.book.app.engine.Covers
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.Story
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -37,7 +37,13 @@ private const val BACKDROP_SIZE = 96
 private const val BLUR_RADIUS = 8
 
 @Composable
-internal fun PlayerBackdrop(story: Story, animate: Boolean, modifier: Modifier = Modifier) {
+internal fun PlayerBackdrop(
+    story: Story,
+    style: PlayerBackdropStyle,
+    animate: Boolean,
+    flowPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val coverUrl = story.coverUrl
     val bookUrl = story.storyUrl ?: story.chapterUrl
@@ -59,9 +65,9 @@ internal fun PlayerBackdrop(story: Story, animate: Boolean, modifier: Modifier =
         }
     }
     // Keep the current artwork on screen while Coil fetches and blurs its replacement.
-    val artwork by produceState<ImageBitmap?>(null, request) {
+    val artwork by produceState<Bitmap?>(null, request) {
         val result = request?.let { context.imageLoader.execute(it) }
-        value = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+        value = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
     }
 
     val colors = MiuixTheme.colorScheme
@@ -69,11 +75,13 @@ internal fun PlayerBackdrop(story: Story, animate: Boolean, modifier: Modifier =
     val fallback = remember(surface, colors.primaryContainer) {
         Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
     }
-    val scrim = remember(surface) {
+    val dynamicFlow = style == PlayerBackdropStyle.DYNAMIC_FLOW
+    val phase = if (dynamicFlow && artwork != null) rememberDynamicFlowPhase(animate && flowPlaying) else null
+    val scrim = remember(surface, dynamicFlow) {
         Brush.verticalGradient(
-            0f to surface.copy(alpha = 0.72f),
-            0.52f to surface.copy(alpha = 0.78f),
-            1f to surface.copy(alpha = 0.94f),
+            0f to surface.copy(alpha = if (dynamicFlow) 0.48f else 0.72f),
+            0.52f to surface.copy(alpha = if (dynamicFlow) 0.62f else 0.78f),
+            1f to surface.copy(alpha = if (dynamicFlow) 0.9f else 0.94f),
         )
     }
     Box(modifier.background(fallback)) {
@@ -83,9 +91,12 @@ internal fun PlayerBackdrop(story: Story, animate: Boolean, modifier: Modifier =
             animationSpec = if (animate) tween(300) else snap(),
             label = "playerBackdrop",
         ) { image ->
-            if (image != null) {
+            if (image != null && phase != null) {
+                DynamicFlowArtwork(image, phase, Modifier.fillMaxSize())
+            } else if (image != null) {
+                val bitmap = remember(image) { image.asImageBitmap() }
                 Image(
-                    bitmap = image,
+                    bitmap = bitmap,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,

@@ -635,7 +635,13 @@ private fun ReaderPlayerLayer(
                     val backdrop = remember(colors) { Brush.verticalGradient(colors) }
                     Box(Modifier.matchParentSize().background(backdrop))
                 } else {
-                    PlayerBackdrop(story, ui.smoothAnimations, Modifier.matchParentSize())
+                    PlayerBackdrop(
+                        story = story,
+                        style = ui.playerBackdropStyle,
+                        animate = ui.smoothAnimations,
+                        flowPlaying = open && progress >= 1f && ui.isPlaying,
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
                     if (isComicReader) {
