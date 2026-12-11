@@ -56,6 +56,9 @@ object NovelBookExtensionStore {
 
     fun enabledExtensions(): List<NovelBookExtension> = _state.value.installed.filter { it.enabled }
 
+    fun ttsExtensions(): List<NovelBookExtension> =
+        enabledExtensions().filter { NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+
     fun searchableExtensions(): List<NovelBookExtension> =
         enabledExtensions().filter { !it.scripts.search.isNullOrBlank() }
 
@@ -99,7 +102,7 @@ object NovelBookExtensionStore {
      */
     fun findCandidatesForUrl(url: String, preferredExtensionId: String? = null): List<NovelBookExtension> {
         val snap = _state.value
-        val enabled = snap.installed.filter { it.enabled }
+        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
         val clean = url.trim()
         val ordered = LinkedHashMap<String, NovelBookExtension>()
         val preferred = preferredExtensionId?.trim()?.takeIf { it.isNotBlank() }
@@ -313,7 +316,7 @@ object NovelBookExtensionStore {
             parse = { text -> json.decodeFromString<List<NovelBookExtension>>(text) },
         ).filter { ext ->
             File(ext.installDirPath).isDirectory &&
-                NovelBookExtensionPolicy.isTextNovelType(ext.metadata.type) &&
+                NovelBookExtensionPolicy.isSupportedType(ext.metadata.type) &&
                 !ext.metadata.encrypt
         }.map { ext -> hydrateConfigMetadataFromManifest(ext) }
         val repos = SafeJsonFiles.readOrRecover(

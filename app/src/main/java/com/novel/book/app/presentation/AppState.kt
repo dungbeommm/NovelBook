@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.model.ComicPageImage
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
@@ -233,7 +235,24 @@ data class UiState(
     val storyDetail: StoryDetailUiState = StoryDetailUiState(),
     val pendingSettingsRoute: String? = null,
     val standaloneSettingsRoute: String? = null,
+    val comicImages: List<ComicPageImage> = emptyList(),
+    val comicPageIndex: Int = 0,
+    val comicReadingMode: com.novel.book.app.model.ComicReadingMode = com.novel.book.app.model.ComicReadingMode.WEBTOON,
+    val comicScaleMode: com.novel.book.app.model.ComicImageScaleMode = com.novel.book.app.model.ComicImageScaleMode.FIT_WIDTH,
+    val comicDimNightImages: Boolean = true,
+    val comicKeepScreenOn: Boolean = true,
+    val comicShowProgress: Boolean = true,
+    val comicDoubleTapZoom: Boolean = true,
+    val comicAutoScrollSpeed: Float = 1.0f,
+    val comicBrightness: Float = -1f,
+    val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
+    val comicImageSpacingDp: Int = 0,
 )
+
+internal val UiState.comicChapterLabel: String
+    get() = (if (isBuffering) "" else tocTitles.getOrNull(chapterNumber - 1).orEmpty()).trim()
+        .ifBlank { chapterTitle.trim() }
+        .ifBlank { "Chương $chapterNumber" }
 
 @Composable
 fun <T> StateFlow<T>.collectAsStateSafe(): State<T> = collectAsStateWithLifecycle()

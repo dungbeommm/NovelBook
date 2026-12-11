@@ -4,12 +4,46 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Cover/color helpers. Remote Unsplash fallbacks removed — empty coverUrl means
  * the Compose UI shows a local gradient + monogram (instant, offline).
  */
 object Covers {
+
+    /** Preserve the extension's image policy across search, library storage and reloads. */
+    fun resolveExtensionCover(rawUrl: String, baseUrl: String, policy: String): String {
+        val raw = rawUrl.trim()
+        if (raw.startsWith("data:image/", ignoreCase = true)) return raw
+        if (raw.isBlank()) return ""
+        val resolved = baseUrl.toHttpUrlOrNull()?.resolve(raw) ?: raw.toHttpUrlOrNull() ?: return ""
+        if (resolved.username.isNotEmpty() || resolved.password.isNotEmpty()) return ""
+        val explicitPolicy = policy.trim().lowercase()
+        if (explicitPolicy != "origin" && explicitPolicy != "no-referrer") return resolved.toString()
+        val retained = resolved.fragment.orEmpty().split('&')
+            .filter { it.isNotBlank() && !it.startsWith("referrerpolicy=") }
+        return resolved.newBuilder()
+            .fragment((retained + "referrerpolicy=$explicitPolicy").joinToString("&"))
+            .build().toString()
+    }
+
+    fun coverReferer(imageUrl: String, bookUrl: String?): String? {
+        val image = imageUrl.toHttpUrlOrNull() ?: return null
+        val policy = image.fragment.orEmpty().split('&')
+            .firstOrNull { it.startsWith("referrerpolicy=") }
+            ?.substringAfter('=')
+        if (policy == "no-referrer") return null
+        val book = bookUrl?.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
+        if (policy == "origin" && book != null) {
+            return book.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()
+        }
+        if (book != null) return book.newBuilder().fragment(null).build().toString()
+        if (image.host == "truyennet.org" || image.host.endsWith(".truyennet.org")) {
+            return "https://truyennet.org/"
+        }
+        return null
+    }
 
     val FALLBACK_COLORS = listOf(
         "#8b5cf6", "#14b8a6", "#f43f5e", "#eab308",

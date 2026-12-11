@@ -38,12 +38,14 @@ import org.jsoup.select.Elements
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HtmlCharsetDecoder
 import com.novel.book.app.engine.HttpClient
-import com.novel.book.app.engine.ReadingPreferences
 import com.novel.book.app.engine.network.ProxyManager
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
 import java.io.InputStream
 import java.net.Proxy
 import java.net.ProxySelector
@@ -397,7 +399,6 @@ internal class NovelBookHostBridge(
             val reqBuilder = Request.Builder().url(finalHttpUrl)
             val sentHeaders = LinkedHashMap<String, String>()
             var hasUa = false
-            var hasLang = false
             var hasAccept = false
             var hasExplicitCookie = false
             var hasExplicitAuth = false
@@ -409,7 +410,6 @@ internal class NovelBookHostBridge(
                 reqBuilder.header(k, v)
                 sentHeaders[k] = v
                 if (k.equals("user-agent", ignoreCase = true)) hasUa = true
-                if (k.equals("accept-language", ignoreCase = true)) hasLang = true
                 if (k.equals("accept", ignoreCase = true)) hasAccept = true
                 if (k.equals("cookie", ignoreCase = true)) hasExplicitCookie = true
                 if (k.equals("authorization", ignoreCase = true)) hasExplicitAuth = true
@@ -418,11 +418,6 @@ internal class NovelBookHostBridge(
                 val sysUa = resolveSystemUserAgent()
                 reqBuilder.header("User-Agent", sysUa)
                 sentHeaders["User-Agent"] = sysUa
-            }
-            if (!hasLang) {
-                val lang = ReadingPreferences.acceptLanguageHeader()
-                reqBuilder.header("Accept-Language", lang)
-                sentHeaders["Accept-Language"] = lang
             }
             if (!hasAccept) {
                 reqBuilder.header("Accept", "*/*")
@@ -694,6 +689,11 @@ internal class NovelBookHostBridge(
         var readLinesCache: List<String>? = null,
         var lineIndex: Int = 0,
     )
+
+    var lastHttpFailureStatus: Int? = null
+        private set
+    var lastTransportFailure: String? = null
+        private set
 
     private var nextHandleId = 1
     private val domElements = HashMap<Int, Element>()
@@ -1037,8 +1037,19 @@ internal class NovelBookHostBridge(
         }
         val rawCtEl = args["contentType"]
         val contentType = (rawCtEl as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
+        val rawUrl = args.optStr("url").trim()
+        val parsedUrl = rawUrl.toHttpUrlOrNull()
+        val comicOrigin = extension.gocComicOrigin(configOverrides)?.toHttpUrlOrNull()
+        val requestUrl = if (parsedUrl != null && comicOrigin != null &&
+            parsedUrl.host.removePrefix("www.") in setOf("goctruyentranhvui6.com", "goctruyentranhvui17.com")
+        ) {
+            parsedUrl.newBuilder().scheme(comicOrigin.scheme).host(comicOrigin.host).port(comicOrigin.port).build().toString()
+        } else if (rawUrl.startsWith('/') && !rawUrl.startsWith("//")) {
+            (comicOrigin ?: extension.effectiveSourceUrl(configOverrides).toHttpUrlOrNull())
+                ?.resolve(rawUrl)?.toString() ?: rawUrl
+        } else rawUrl
         val spec = NovelBookHttpSpec(
-            url = args.optStr("url"),
+            url = requestUrl,
             method = args.optStr("method").ifBlank { "GET" }.uppercase(),
             headers = jsonObjectToMap(args.optObj("headers")),
             queries = jsonObjectToMap(args.optObj("queries")),
@@ -1048,17 +1059,24 @@ internal class NovelBookHostBridge(
             contentType = contentType,
             timeoutMs = args.optLongVal("timeout", 0L),
         )
+        lastTransportFailure = null
         val result = try {
             httpExecutor(spec)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (sec: SecurityException) {
             throw sec
-        } catch (err: Throwable) {
-            // NovelBook's Http_fetch catches transport/DNS/timeout errors and returns a non-throwing
-            // 504 Gateway Timeout response (ok=false, text="") so multi-host fallbacks keep running.
-            runCatching { Log.w(TAG, "fetch(${spec.url}) failed: ${err.message}") }
+        } catch (err: Exception) {
+            val cause = when (err) {
+                is UnknownHostException -> "Không phân giải được tên miền (DNS)"
+                is SocketTimeoutException -> "Quá thời gian kết nối tới nguồn"
+                else -> "Kết nối tới nguồn thất bại"
+            }
+            val endpoint = spec.url.toHttpUrlOrNull()?.host
+            lastTransportFailure = if (endpoint == null) "$cause." else "$cause ($endpoint)."
             NovelBookHttpResult(
                 status = 504,
-                statusText = err.message ?: "Gateway Timeout",
+                statusText = cause,
                 ok = false,
                 url = spec.url,
                 headers = emptyMap(),
@@ -1067,6 +1085,7 @@ internal class NovelBookHostBridge(
                 requestHeaders = spec.headers,
             )
         }
+        lastHttpFailureStatus = result.status.takeIf { !result.ok && it in 400..599 }
         val id = nextHandleId++
         httpBuffers[id] = ResponseBuffer(result)
         return buildJsonObject {

@@ -24,6 +24,8 @@ import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "nr_md3_v1")
@@ -78,6 +80,16 @@ data class PersistedSettings(
     val browserAllowJs: Boolean = true,
     val browserAllowCookies: Boolean = true,
     val browserAllowPopups: Boolean = false,
+    val comicReadingMode: com.novel.book.app.model.ComicReadingMode = com.novel.book.app.model.ComicReadingMode.WEBTOON,
+    val comicScaleMode: com.novel.book.app.model.ComicImageScaleMode = com.novel.book.app.model.ComicImageScaleMode.FIT_WIDTH,
+    val comicDimNightImages: Boolean = true,
+    val comicKeepScreenOn: Boolean = true,
+    val comicShowProgress: Boolean = true,
+    val comicDoubleTapZoom: Boolean = true,
+    val comicAutoScrollSpeed: Float = 1.0f,
+    val comicBrightness: Float = -1f,
+    val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
+    val comicImageSpacingDp: Int = 0,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -89,8 +101,15 @@ internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorM
     else -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.SYSTEM_WALLPAPER
 }
 
+internal data class HomeRecommendationSources(
+    val audioId: String? = null,
+    val comicId: String? = null,
+)
+
 class SettingsStore(private val context: Context) {
     private object Keys {
+        val homeAudioSource = stringPreferencesKey("homeAudioRecommendationSource")
+        val homeComicSource = stringPreferencesKey("homeComicRecommendationSource")
         val theme = stringPreferencesKey("uiTheme")
         val monet = booleanPreferencesKey("monetTheme") // legacy
         val colorMode = stringPreferencesKey("colorMode")
@@ -141,6 +160,27 @@ class SettingsStore(private val context: Context) {
         val browserAllowJs = booleanPreferencesKey("browserAllowJs")
         val browserAllowCookies = booleanPreferencesKey("browserAllowCookies")
         val browserAllowPopups = booleanPreferencesKey("browserAllowPopups")
+        val comicReadingMode = stringPreferencesKey("comicReadingMode")
+        val comicScaleMode = stringPreferencesKey("comicScaleMode")
+        val comicDimNightImages = booleanPreferencesKey("comicDimNightImages")
+        val comicKeepScreenOn = booleanPreferencesKey("comicKeepScreenOn")
+        val comicShowProgress = booleanPreferencesKey("comicShowProgress")
+        val comicDoubleTapZoom = booleanPreferencesKey("comicDoubleTapZoom")
+        val comicAutoScrollSpeed = floatPreferencesKey("comicAutoScrollSpeed")
+        val comicBrightness = floatPreferencesKey("comicBrightness")
+        val comicOrientation = stringPreferencesKey("comicOrientation")
+        val comicImageSpacingDp = intPreferencesKey("comicImageSpacingDp")
+    }
+
+    internal val homeRecommendationSources get() = context.dataStore.data.map {
+        HomeRecommendationSources(it[Keys.homeAudioSource], it[Keys.homeComicSource])
+    }.distinctUntilChanged()
+
+    internal suspend fun saveHomeRecommendationSource(comic: Boolean, sourceId: String?) {
+        val key = if (comic) Keys.homeComicSource else Keys.homeAudioSource
+        context.dataStore.edit { preferences ->
+            if (sourceId == null) preferences.remove(key) else preferences[key] = sourceId
+        }
     }
 
     suspend fun load(): PersistedSettings {
@@ -206,6 +246,16 @@ class SettingsStore(private val context: Context) {
             browserAllowJs = p[Keys.browserAllowJs] ?: true,
             browserAllowCookies = p[Keys.browserAllowCookies] ?: true,
             browserAllowPopups = p[Keys.browserAllowPopups] ?: false,
+            comicReadingMode = com.novel.book.app.model.ComicReadingMode.fromId(p[Keys.comicReadingMode]),
+            comicScaleMode = com.novel.book.app.model.ComicImageScaleMode.fromId(p[Keys.comicScaleMode]),
+            comicDimNightImages = p[Keys.comicDimNightImages] ?: true,
+            comicKeepScreenOn = p[Keys.comicKeepScreenOn] ?: true,
+            comicShowProgress = p[Keys.comicShowProgress] ?: true,
+            comicDoubleTapZoom = p[Keys.comicDoubleTapZoom] ?: true,
+            comicAutoScrollSpeed = (p[Keys.comicAutoScrollSpeed] ?: 1.0f).coerceIn(0.4f, 3.0f),
+            comicBrightness = p[Keys.comicBrightness] ?: -1f,
+            comicOrientation = com.novel.book.app.model.ComicScreenOrientation.fromId(p[Keys.comicOrientation]),
+            comicImageSpacingDp = (p[Keys.comicImageSpacingDp] ?: 0).coerceIn(0, 24),
         )
     }
 
@@ -267,6 +317,16 @@ class SettingsStore(private val context: Context) {
             e[Keys.browserAllowJs] = s.browserAllowJs
             e[Keys.browserAllowCookies] = s.browserAllowCookies
             e[Keys.browserAllowPopups] = s.browserAllowPopups
+            e[Keys.comicReadingMode] = s.comicReadingMode.id
+            e[Keys.comicScaleMode] = s.comicScaleMode.id
+            e[Keys.comicDimNightImages] = s.comicDimNightImages
+            e[Keys.comicKeepScreenOn] = s.comicKeepScreenOn
+            e[Keys.comicShowProgress] = s.comicShowProgress
+            e[Keys.comicDoubleTapZoom] = s.comicDoubleTapZoom
+            e[Keys.comicAutoScrollSpeed] = s.comicAutoScrollSpeed.coerceIn(0.4f, 3.0f)
+            e[Keys.comicBrightness] = s.comicBrightness
+            e[Keys.comicOrientation] = s.comicOrientation.id
+            e[Keys.comicImageSpacingDp] = s.comicImageSpacingDp.coerceIn(0, 24)
         }
     }
 

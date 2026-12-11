@@ -7,14 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -87,15 +80,10 @@ internal fun ReaderScaffold(
                 )
             }
         }
-        Box(
-            Modifier.weight(1f).then(
-                if (wide) Modifier.windowInsetsPadding(
-                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.End),
-                ) else Modifier,
-            ),
-        ) {
+        Box(Modifier.weight(1f)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
+                containerColor = MiuixTheme.colorScheme.surface,
                 bottomBar = {
                     if (wide) {
                         NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, maxWidth = 720.dp)

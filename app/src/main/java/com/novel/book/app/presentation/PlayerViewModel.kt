@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookTab
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -143,8 +145,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         override fun play() = togglePlayIfPaused()
         override fun pause() = pauseFromMedia()
         override fun stop() = stopFromMedia()
-        override fun next() = nextChapter()
-        override fun prev() = prevChapter()
+        override fun next() {
+            if (s.activeStory?.isComic != true) nextChapter()
+        }
+
+        override fun prev() {
+            if (s.activeStory?.isComic != true) prevChapter()
+        }
         override fun seekTo(positionMs: Long) = seekToMediaPosition(positionMs)
     }
     private val pcmEngine: GaplessAudioEngine by lazy {
@@ -330,6 +337,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 browserAllowJs = p.browserAllowJs,
                 browserAllowCookies = p.browserAllowCookies,
                 browserAllowPopups = p.browserAllowPopups,
+                comicReadingMode = p.comicReadingMode,
+                comicScaleMode = p.comicScaleMode,
+                comicDimNightImages = p.comicDimNightImages,
+                comicKeepScreenOn = p.comicKeepScreenOn,
+                comicShowProgress = p.comicShowProgress,
+                comicDoubleTapZoom = p.comicDoubleTapZoom,
+                comicAutoScrollSpeed = p.comicAutoScrollSpeed,
+                comicBrightness = p.comicBrightness,
+                comicOrientation = p.comicOrientation,
+                comicImageSpacingDp = p.comicImageSpacingDp,
             )
         }
         ReadingPreferences.update(p.contentLanguage, p.contentExtractionMode)
@@ -555,14 +572,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val type=runCatching{StorySourceType.valueOf(str("sourceType").ifBlank{if(local!=null||chapter?.startsWith("epub://")==true)"EPUB" else "ONLINE"})}.getOrDefault(StorySourceType.ONLINE)
         val title=str("title","story_title").ifBlank{"Truyện"};val source=str("source").ifBlank{if(type==StorySourceType.EPUB)"EPUB ngoại tuyến" else StoryIds.sourceLabel(storyUrl?:chapter)}
         val id=if(type==StorySourceType.EPUB)(str("id").ifBlank{local?:"epub"})else StoryIds.storyId(str("id").ifBlank{null},storyUrl,chapter,str("folder").ifBlank{null},title,source)
+        val isComic = o.optBoolean("isComic", o.optBoolean("is_comic", false))
         val tags=o.optJSONArray("tags")?.let{a->(0 until a.length()).map{a.optString(it)}}?:emptyList()
-        return Story(id,title,str("author").ifBlank{source},str("coverUrl","cover_url"),o.optInt("totalChapters",o.optInt("chapters",0)),tags,str("color").ifBlank{DEFAULT_ACCENT},o.optInt("currentChapter",o.optInt("chapterIndex",1)).coerceAtLeast(1),source,type,local,str("localFileName","fileName").ifBlank{null},o.optLong("fileSizeBytes",0),if(type==StorySourceType.EPUB)storyUrl else storyUrl?:StoryIds.guessStoryUrlFromChapter(chapter?:"").ifBlank{null},chapter,str("nextUrl","next_url").ifBlank{null},str("prevUrl","prev_url").ifBlank{null},str("chapterTitle","chapter_title"),o.optInt("sentenceIndex",0),o.optInt("sentenceCount",0),o.optDouble("progress",0.0).toFloat(),o.optLong("positionMs",0),o.optLong("updatedAt",0),o.optLong("lastListenedAt",o.optLong("updatedAt",0))).copy(
+        return Story(id,title,str("author").ifBlank{source},str("coverUrl","cover_url"),o.optInt("totalChapters",o.optInt("chapters",0)),tags,str("color").ifBlank{DEFAULT_ACCENT},o.optInt("currentChapter",o.optInt("chapterIndex",1)).coerceAtLeast(1),source,type,local,str("localFileName","fileName").ifBlank{null},o.optLong("fileSizeBytes",0),if(type==StorySourceType.EPUB)storyUrl else storyUrl?:StoryIds.guessStoryUrlFromChapter(chapter?:"").ifBlank{null},chapter,str("nextUrl","next_url").ifBlank{null},str("prevUrl","prev_url").ifBlank{null},str("chapterTitle","chapter_title"),o.optInt("sentenceIndex",0),o.optInt("sentenceCount",0),o.optDouble("progress",0.0).toFloat(),o.optLong("positionMs",0),o.optLong("updatedAt",0)).copy(
             mirrorUrls=(o.optJSONArray("mirrorUrls")?:org.json.JSONArray()).let{a->(0 until a.length()).map{a.optString(it)}.filter(String::isNotBlank)},
-            extensionId=str("extensionId","extension_id").ifBlank{null}
+            extensionId=str("extensionId","extension_id").ifBlank{null},
+            isComic = isComic,
+            lastListenedAt = if (isComic) 0L else o.optLong("lastListenedAt", o.optLong("updatedAt", 0))
         )
     }
     private fun storyToJson(st:Story):String=JSONObject().apply{
-        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)}
+        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)};if(st.isComic)put("isComic",true)
     }.toString()
     private fun storyIdentity(st:Story)=buildJsonObject{put("id",JsonPrimitive(st.id));st.storyUrl?.let{put("storyUrl",JsonPrimitive(it))};st.chapterUrl?.let{put("chapterUrl",JsonPrimitive(it))};st.localBookId?.let{put("localBookId",JsonPrimitive(it))};put("title",JsonPrimitive(st.title));put("source",JsonPrimitive(st.source.orEmpty()));put("aliases",JsonArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source).map{JsonPrimitive(it)}))}
     private fun sameStory(first: Story, second: Story): Boolean {
@@ -595,10 +615,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun findStory(id: String): Story? = allStories().firstOrNull { it.id == id }
 
-    fun libraryStories(): List<Story> {
+    fun libraryStories(filter: String = s.libFilter): List<Story> {
         val active=s.activeStory;val base=s.libraryItems.map{if(active!=null&&it.id==active.id)active else it}
-        return when (s.libFilter) {
-            "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.chapterTitle.isNotBlank() }
+        return when (filter) {
+            "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.sentenceCount>0||it.chapterTitle.isNotBlank() }
             "completed" -> base.filter { it.totalChapters in 1..it.currentChapter && it.progress >= 0.95f }
             else -> base.distinctBy { it.id }
         }
@@ -687,7 +707,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // vuot len mo player...) -> chi mo giao dien, KHONG nap lai chuong va
         // KHONG dung tieng. Am thanh chay lien mach tuyet doi.
         val cur = s.activeStory
-        val hasOpenChapter = s.sentences.isNotEmpty() || s.isBuffering || s.chapterLoadError != null
+        val hasOpenChapter = s.sentences.isNotEmpty() || s.comicImages.isNotEmpty() || s.isBuffering || s.chapterLoadError != null
         if (cur?.id == story.id && hasOpenChapter) {
             _ui.update { it.copy(isPlayerOpen = true, hiddenMiniPlayerStoryId = null, sheet = null) }
             return
@@ -697,6 +717,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 activeStory = story,
+                comicImages = emptyList(),
+                comicPageIndex = 0,
                 isPlayerOpen = true,
                 hiddenMiniPlayerStoryId = null,
                 sheet = null,
@@ -707,7 +729,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         // Chon truyen KHAC -> doc luon truyen vua chon.
-        loadChapter(url, autoPlay = true, baseStory = story, resumeSentence = resumeIdx)
+        loadChapter(url, autoPlay = !story.isComic, baseStory = story, resumeSentence = resumeIdx)
     }
 
     fun browserUrl(): String = com.novel.book.app.engine.BrowserOpenPolicy.resolve(
@@ -757,11 +779,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             prevUrl = chapter.chapterLink("prev_url"),
             chapterTitle = chapter.optString("title"),
             extensionId = extId,
+            isComic = chapter.optBoolean("is_comic", false),
         )
         persistProgress()
         _ui.update {
             it.copy(
                 activeStory = story,
+                comicImages = emptyList(),
+                comicPageIndex = 0,
                 isPlayerOpen = true,
                 hiddenMiniPlayerStoryId = null,
                 sheet = null,
@@ -849,6 +874,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Truoc day releasePlayer() chi chay SAU khi tai xong noi dung, nen
         // AudioTrack van con buffer + toi pcmQueueDepth doan da submit: nguoi nghe
         // tiep tuc nghe chuong cu vai giay trong khi giao dien da sang chuong moi.
+        if (previous.comicImages.isNotEmpty()) persistProgress()
         playToken++
         val loadToken = playToken
         restartOnResume = false
@@ -867,6 +893,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 chapterNumber = requestedNumber,
                 chapterTitle = knownTitle,
                 sentences = emptyList(),
+                comicImages = emptyList(),
+                comicPageIndex = 0,
                 activeSentenceIndex = 0,
                 progress = 0f,
                 positionMs = 0L,
@@ -907,12 +935,28 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val chapterUrl = res.optString("chapter_url", url).ifBlank { url }
                 val coverUrl = res.optString("cover_url", "")
                 val author = res.optString("author", "")
-                val chunks = splitIntoChunks(content)
-                if (chunks.isEmpty()) throw ApiError(422, "Chương không có nội dung để đọc")
+                val comicImages = res.optJSONArray("comic_pages")?.let { pages ->
+                    runCatching { Json.decodeFromString<List<ComicPageImage>>(pages.toString()) }.getOrNull()
+                } ?: res.optJSONArray("images")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { ComicPageImage(it) }
+                    }
+                }.orEmpty()
+                val isComicChapter = res.optBoolean("is_comic", false) || comicImages.isNotEmpty() ||
+                    requestedStory?.isComic == true
+                if (isComicChapter && comicImages.isEmpty()) {
+                    throw ApiError(422, "Chương truyện tranh không có hình ảnh để hiển thị")
+                }
 
                 val base=requestedStory;val isEpub=epubRef!=null||base?.sourceType==StorySourceType.EPUB
                 val stableStoryUrl=if(isEpub)null else base?.storyUrl?:res.optString("story_url").takeIf{it.isNotBlank()}?:ReadingEngine.resolveStoryUrl(chapterUrl).ifBlank{null}
                 val sid=if(isEpub)(base?.id?:epubRef?.first?:"epub")else StoryIds.storyId(base?.id,stableStoryUrl,chapterUrl,title=storyTitle.ifBlank{base?.title},source=base?.source)
+                val preProfile = if (s.voiceProfileEnabled) smartStore.profile(sid) else null
+                val preEffectiveVoice = preProfile?.first?.let { availableSavedVoice(it) } ?: s.selectedVoice
+                val chunks = if (isComicChapter) emptyList() else splitIntoChunks(content, voiceId = preEffectiveVoice)
+                if (!isComicChapter && chunks.isEmpty()) {
+                    throw ApiError(422, "Chương không có nội dung để đọc")
+                }
                 val chapterId = StoryIds.chapterId(chapterUrl)
                 val engineTocIdx = if (!isEpub) res.optInt("toc_index", 0) else 0
                 val resolvedChapterNo = when {
@@ -930,9 +974,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 val lastCount = base?.sentenceCount ?: 0
-                val startIdx = if (resumeSentence > 0 && lastCount > 0 && lastCount != chunks.size) {
-                    ((resumeSentence.toLong() * chunks.size) / lastCount).toInt().coerceIn(0, chunks.lastIndex)
-                } else resumeSentence.coerceIn(0, chunks.lastIndex)
+                val totalUnits = if (isComicChapter) comicImages.size else chunks.size
+                val startIdx = if (totalUnits <= 0) 0 else if (!isComicChapter && resumeSentence > 0 && lastCount > 0 && lastCount != totalUnits) {
+                    ((resumeSentence.toLong() * totalUnits) / lastCount).toInt().coerceIn(0, totalUnits - 1)
+                } else resumeSentence.coerceIn(0, totalUnits - 1)
                 val story = (base ?: Story(
                     id = sid, title = storyTitle.ifBlank { "Truyện" }, author = author,
                     coverUrl = coverUrl, totalChapters = 0, tags = emptyList(), color = DEFAULT_ACCENT
@@ -947,7 +992,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     prevUrl = prevUrl,
                     chapterTitle = chTitle,
                     sentenceIndex = startIdx,
-                    sentenceCount = chunks.size,
+                    sentenceCount = totalUnits,
+                    isComic = isComicChapter,
                 )
 
                 val profile = if (s.voiceProfileEnabled) smartStore.profile(story.id) else null
@@ -988,39 +1034,52 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
+                val initialProgress = when {
+                    isComicChapter -> if (comicImages.size <= 1) 1f else startIdx.toFloat() / (comicImages.size - 1).coerceAtLeast(1)
+                    chunks.isEmpty() -> 0f
+                    else -> startIdx.toFloat() / chunks.size
+                }
                 _ui.update {
                     it.copy(
-                        activeStory = story,
+                        activeStory = story.copy(progress = initialProgress),
                         chapterNumber = resolvedChapterNo,
                         chapterTitle = chTitle,
                         sentences = chunks,
                         activeSentenceIndex = startIdx,
-                        progress = if (chunks.isEmpty()) 0f else startIdx.toFloat() / chunks.size,
+                        comicImages = if (isComicChapter) comicImages else emptyList(),
+                        comicPageIndex = if (isComicChapter) startIdx else 0,
+                        progress = initialProgress,
                         positionMs = 0L,
-                        durationMs = estTotal,
+                        durationMs = if (isComicChapter) 0L else estTotal,
                         isBuffering = false,
                         isPlaying = false,
                         selectedVoice = effectiveVoice,
                         speed = effectiveSpeed,
                     )
                 }
-                // Fix B: dung dung loadToken.
-                // Truoc day truyen playToken roi speakFrom() lai ++playToken mot lan
-                // nua ngay sau do, nen ca 4 job prefetch nay chet o dong
-                // `if (token != playToken) return@launch` truoc khi kip chay - dung
-                // tren nhanh autoPlay, tuc dung luc chuyen chuong.
-                // CapCut giờ prefetch song song (provider có 3 lane + throttle toàn cục);
-                // stagger ngắn để câu đầu chương giành lane trước, hết delay hàng đợi.
-                prefetchWindow(
-                    startIdx, loadToken,
-                    count = PlaybackPrefetchPolicy.parallelPrefetchCount(effectiveVoice),
-                    staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS,
-                )
-                publishPlayback()
-                saveProgressAndHistory(story, chapterId, chTitle, startIdx, chunks.size, completed = false)
-                loadToc(story)
-                warmNeighborChapters()
-                if (autoPlay && chunks.isNotEmpty()) speakFrom(startIdx, loadToken)
+                if (isComicChapter) {
+                    publishPlayback()
+                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = false)
+                    loadToc(story)
+                } else {
+                    // Fix B: dung dung loadToken.
+                    // Truoc day truyen playToken roi speakFrom() lai ++playToken mot lan
+                    // nua ngay sau do, nen ca 4 job prefetch nay chet o dong
+                    // `if (token != playToken) return@launch` truoc khi kip chay - dung
+                    // tren nhanh autoPlay, tuc dung luc chuyen chuong.
+                    // CapCut giờ prefetch song song (provider có 3 lane + throttle toàn cục);
+                    // stagger ngắn để câu đầu chương giành lane trước, hết delay hàng đợi.
+                    prefetchWindow(
+                        startIdx, loadToken,
+                        count = PlaybackPrefetchPolicy.parallelPrefetchCount(effectiveVoice),
+                        staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS,
+                    )
+                    publishPlayback()
+                    saveProgressAndHistory(story, chapterId, chTitle, startIdx, chunks.size, completed = false)
+                    loadToc(story)
+                    warmNeighborChapters()
+                    if (autoPlay && chunks.isNotEmpty()) speakFrom(startIdx, loadToken)
+                }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1225,7 +1284,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 status = statusOf(field(history, "status"), ChapterListenStatus.IN_PROGRESS),
                 progress = field(history, "progress").toFloatOrNull() ?: s.progress,
                 isCurrent = true,
-                lastListenedAt = System.currentTimeMillis(),
+                lastListenedAt = story.lastListenedAt,
             )
 
             val items = merged.values.sortedWith(
@@ -1335,7 +1394,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { currentState: UiState ->
                     val activeStory = currentState.activeStory
                     if (activeStory == null || activeStory.id != story.id ||
-                        activeStory.chapterUrl != story.chapterUrl || currentState.sentences.isEmpty()
+                        activeStory.chapterUrl != story.chapterUrl || (currentState.sentences.isEmpty() && currentState.comicImages.isEmpty())
                     ) return@update currentState
                     val chapterNumber = if (currentIndex >= 0) {
                         currentIndex + 1
@@ -1360,7 +1419,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { currentState ->
                     val activeStory = currentState.activeStory
                     if (activeStory?.id == story.id && activeStory.chapterUrl == story.chapterUrl &&
-                        currentState.sentences.isNotEmpty()
+                        (currentState.sentences.isNotEmpty() || currentState.comicImages.isNotEmpty())
                     ) currentState.copy(errorMessage = error.message ?: "Không tải được danh sách chương")
                     else currentState
                 }
@@ -1707,6 +1766,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- playback ----------
     fun togglePlay() {
+        if (s.activeStory?.isComic == true) return
         if (s.sentences.isEmpty()) {
             if (s.chapterLoadError != null) retryChapterLoad?.invoke()
             return
@@ -1726,10 +1786,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         stopPlayback()
         runCatching { ReadingPlaybackService.stop(getApplication()) }
     }
-
-    /** Collector ReaderActivity hoi: con giu foreground media session khong. */
-    fun wantsMediaSession(): Boolean =
-        !mediaSessionDismissed && s.activeStory != null
 
     private fun requestAudioFocus(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -2006,13 +2062,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetchWindow(
         startIndex: Int,
         token: Int,
-        count: Int = 3,
+        count: Int = TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadSize?.takeIf { it > 0 } ?: 3,
         staggerMs: Long = 0L,
     ) {
         if (count <= 0) return
         val start = startIndex.coerceAtLeast(0)
         if (start >= s.sentences.size) return
         val end = minOf(s.sentences.lastIndex, start + count - 1)
+        if (TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadParallel == false) {
+            viewModelScope.launch(Dispatchers.IO) {
+                for (i in start..end) {
+                    if (token != playToken) return@launch
+                    synth(i)
+                }
+            }
+            return
+        }
         for (i in start..end) prefetch(i, token, staggerMs * (i - start + 1))
     }
 
@@ -2304,7 +2369,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val res = JSONObject(responseJson)
                 val content = res.optString("content", "")
                 val chapterUrl = res.optString("chapter_url", url)
-                val firstText = splitIntoChunks(content, firstOnly = true).firstOrNull()
+                val firstText = splitIntoChunks(content, firstOnly = true, voiceId = voice).firstOrNull()
                 val spokenFirstText = firstText?.let { smartStore.applyPronunciation(it, s.activeStory?.id) }
                 // Không warm audio CapCut ở nền: task chương bên cạnh từng chen
                 // trước task đang phát và làm hàng đợi hiện tại bị đói dữ liệu.
@@ -2458,7 +2523,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // Khi pause, ha tan suat danh thuc 5 lan de tiet kiem CPU/pin va
                 // tranh tranh lich voi RenderThread tren Android 16.
                 delay(if (s.isPlaying) 120 else 800)
-                val storyId = s.activeStory?.id
+                val storyId = s.activeStory?.takeUnless { it.isComic }?.id
                 val renderFrame = if (s.isPlaying && pcmActive) pcmEngine.renderedFramePosition() else null
                 if (storyId != null && renderFrame != null) {
                     listeningTime.sample(storyId, playToken, renderFrame)
@@ -2843,6 +2908,94 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSheet(name: String?) = _ui.update { it.copy(sheet = if (it.sheet == name) null else name) }
+    fun setComicPageIndex(index: Int) {
+        val images = s.comicImages
+        if (images.isEmpty()) return
+        val clamped = index.coerceIn(0, images.lastIndex)
+        val prog = if (images.size <= 1) 1f else clamped.toFloat() / images.lastIndex.toFloat()
+        val updatedStory = s.activeStory?.copy(
+            sentenceIndex = clamped,
+            sentenceCount = images.size,
+            progress = prog,
+        )
+        _ui.update {
+            it.copy(
+                comicPageIndex = clamped,
+                activeSentenceIndex = clamped,
+                progress = prog,
+                activeStory = updatedStory ?: it.activeStory,
+            )
+        }
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch {
+            delay(800L)
+            persistProgress()
+        }
+    }
+
+    fun reloadCurrentComicChapter() {
+        val story = s.activeStory ?: return
+        val url = story.chapterUrl?.takeIf { it.isNotBlank() } ?: return
+        loadChapter(
+            url = url,
+            autoPlay = false,
+            baseStory = story,
+            resumeSentence = s.comicPageIndex,
+            chapterNumberHint = s.chapterNumber,
+        )
+    }
+
+    fun setComicReadingMode(mode: com.novel.book.app.model.ComicReadingMode) {
+        _ui.update { it.copy(comicReadingMode = mode) }
+        persist()
+    }
+
+    fun setComicScaleMode(mode: com.novel.book.app.model.ComicImageScaleMode) {
+        _ui.update { it.copy(comicScaleMode = mode) }
+        persist()
+    }
+
+    fun setComicDimNightImages(enabled: Boolean) {
+        _ui.update { it.copy(comicDimNightImages = enabled) }
+        persist()
+    }
+
+    fun setComicKeepScreenOn(enabled: Boolean) {
+        _ui.update { it.copy(comicKeepScreenOn = enabled) }
+        persist()
+    }
+
+    fun setComicShowProgress(enabled: Boolean) {
+        _ui.update { it.copy(comicShowProgress = enabled) }
+        persist()
+    }
+
+    fun setComicDoubleTapZoom(enabled: Boolean) {
+        _ui.update { it.copy(comicDoubleTapZoom = enabled) }
+        persist()
+    }
+
+    fun setComicAutoScrollSpeed(speed: Float) {
+        _ui.update { it.copy(comicAutoScrollSpeed = speed.coerceIn(0.4f, 3.0f)) }
+        persist()
+    }
+
+    fun setComicBrightness(brightness: Float) {
+        val normalized = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
+        _ui.update { it.copy(comicBrightness = normalized) }
+        persist()
+    }
+
+    fun setComicOrientation(orientation: com.novel.book.app.model.ComicScreenOrientation) {
+        _ui.update { it.copy(comicOrientation = orientation) }
+        persist()
+    }
+
+    fun setComicImageSpacingDp(dp: Int) {
+        _ui.update { it.copy(comicImageSpacingDp = dp.coerceIn(0, 24)) }
+        persist()
+    }
+
     fun closeSheet() = _ui.update { it.copy(sheet = null) }
     fun clearError() = _ui.update { it.copy(errorMessage = null) }
 
@@ -2976,6 +3129,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             "vieneu_nano" to "VieNeu Nano",
             "supertonic" to "Supertonic",
             "korva" to "Korva",
+            "exttts" to "Extension TTS",
             "edge" to "Edge TTS",
             "capcut" to "CapCut TTS (vi-VN)",
             "gtts" to "Google Translate TTS",
@@ -3231,6 +3385,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         val prog = if (completed) 1f else maxOf(sentenceProgress, timedProgress)
         val status = if (completed || prog >= 0.95f) ChapterListenStatus.COMPLETED else ChapterListenStatus.IN_PROGRESS
+        val now = System.currentTimeMillis()
         val enriched = story.copy(
             // Fix G: coerceAtLeast(story.currentChapter) khien so chuong chi tang,
             // khong bao gio giam - lui chuong xong van luu so cua chuong cao nhat.
@@ -3240,8 +3395,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             sentenceCount = sentenceCount,
             progress = prog,
             positionMs = s.positionMs,
-            updatedAt = System.currentTimeMillis(),
-            lastListenedAt = System.currentTimeMillis(),
+            updatedAt = now,
+            lastListenedAt = if (story.isComic) 0L else now,
             totalChapters = story.totalChapters.coerceAtLeast(s.tocUrls.size),
         )
         _ui.update { current ->
@@ -3287,6 +3442,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     put("sentenceCount", JsonPrimitive(sentenceCount))
                     put("progress", JsonPrimitive(prog.toDouble()))
                     put("status", JsonPrimitive(status.name))
+                    if (enriched.isComic) put("isComic", JsonPrimitive(true))
                 })
                 // Always keep the story in the library so it appears under "Thư viện".
                 ReadingEngine.libraryUpsert(storyToJson(enriched))
@@ -3325,13 +3481,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         triggerAutoDriveSyncIfEligible()
         val st = s.activeStory ?: return
         val url = st.chapterUrl ?: return
-        if (s.sentences.isEmpty()) return
+        val units = if (st.isComic) s.comicImages.size else s.sentences.size
+        if (units == 0) return
         saveProgressAndHistory(
             story = st,
             chapterId = StoryIds.chapterId(url, s.chapterNumber),
             chapterTitle = s.chapterTitle,
-            sentenceIndex = s.activeSentenceIndex,
-            sentenceCount = s.sentences.size,
+            sentenceIndex = if (st.isComic) s.comicPageIndex else s.activeSentenceIndex,
+            sentenceCount = units,
             completed = false,
         )
     }
@@ -4069,10 +4226,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val chapterUrl = res.optString("first_chapter_url")
                     if (chapterUrl.isBlank()) { lastError = "Khong tim thay chuong dau."; continue }
-                    val source = pinnedExtId
-                        ?.let { com.novel.book.app.engine.extensions.NovelBookExtensionStore.findById(it)?.metadata?.name }
-                        ?.takeIf { it.isNotBlank() }
-                        ?: StoryIds.sourceLabel(storyUrl)
+                    val metadata = pinnedExtId?.let { NovelBookExtensionStore.findById(it)?.metadata }
+                        ?: NovelBookExtensionStore.findForUrl(storyUrl)?.metadata
+                    val source = metadata?.name?.takeIf { it.isNotBlank() } ?: StoryIds.sourceLabel(storyUrl)
                     val story = Story(
                         id = StoryIds.storyId(storyUrl = storyUrl, chapterUrl = chapterUrl,
                             title = res.optString("story_title").ifBlank { hit.title }, source = source),
@@ -4094,6 +4250,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         nextUrl = res.chapterLink("next_chapter_url"),
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
+                        isComic = NovelBookExtensionPolicy.isComicType(metadata?.type),
                     )
                     if (fromDetailStoryId != null) {
                         if (!s.storyDetail.isOpen || s.storyDetail.story?.id != fromDetailStoryId) {
@@ -4107,6 +4264,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         it.copy(
                             webOpeningUrl = null,
                             activeStory = story,
+                            comicImages = emptyList(),
+                            comicPageIndex = 0,
                             isPlayerOpen = true,
                             hiddenMiniPlayerStoryId = null,
                             sheet = null,
@@ -4116,7 +4275,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             chapterTitle = story.chapterTitle,
                         )
                     }
-                    // autoPlay = true -> tai xong chuong 1 la doc luon.
                     playChapterUrl(chapterUrl, story)
                     return@launch
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -4144,7 +4302,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mo 1 URL chuong va phat ngay (dung cho luong "bam ket qua la nghe"). */
     private fun playChapterUrl(chapterUrl: String, baseStory: Story) =
-        loadChapter(chapterUrl, autoPlay = true, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
+        loadChapter(chapterUrl, autoPlay = !baseStory.isComic, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
 
     // ---------- sleep ----------
     private fun startSleepTimer() = viewModelScope.launch {
@@ -4210,6 +4368,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     storyUrl = storyUrl, chapterUrl = chapterUrl, nextUrl = nextUrl, prevUrl = prevUrl,
                     chapterTitle = chTitle,
                     extensionId = extId,
+                    isComic = res.optBoolean("is_comic", false),
                 )
                 delay(120)
                 _ui.update { it.copy(paste = it.paste.copy(analyzing = false, step = 3, result = PasteResult(story, source))) }
@@ -4255,6 +4414,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- media metadata ----------
     private fun publishPlayback() {
         val st = s.activeStory
+        if (st?.isComic == true) {
+            val meta = PlaybackMetadata()
+            _ui.update { it.copy(playback = meta) }
+            syncPlaybackService(meta)
+            return
+        }
         val meta = PlaybackMetadata(
             storyId = st?.id ?: "",
             storyTitle = st?.title ?: "NovelBook",
@@ -4280,7 +4445,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncPlaybackService(meta: PlaybackMetadata) {
-        if (mediaSessionDismissed || s.activeStory == null) {
+        val story = s.activeStory
+        if (mediaSessionDismissed || story == null || story.isComic) {
             runCatching { ReadingPlaybackService.stop(getApplication()) }
         } else {
             runCatching { ReadingPlaybackService.update(getApplication(), meta) }
@@ -4294,13 +4460,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Final small atomic snapshot; does not depend on viewModelScope staying alive. */
     private fun persistProgressNow() {
-        if (s.sentences.isEmpty()) return
         val generation = Store.writeGeneration()
         val story = s.activeStory ?: return
         val url = story.chapterUrl ?: return
-        val sentenceCount = s.sentences.size
-        val sentenceIndex = s.activeSentenceIndex.coerceAtLeast(0)
-        val progress = if (sentenceCount > 0) {
+        val sentenceCount = if (story.isComic) s.comicImages.size else s.sentences.size
+        if (sentenceCount == 0) return
+        val sentenceIndex = if (story.isComic) s.comicPageIndex else s.activeSentenceIndex.coerceAtLeast(0)
+        val progress = if (story.isComic) s.progress else if (sentenceCount > 0) {
             (sentenceIndex.toFloat() / sentenceCount).coerceIn(0f, 1f)
         } else s.progress.coerceIn(0f, 1f)
         val now = System.currentTimeMillis()
@@ -4312,7 +4478,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             progress = progress,
             positionMs = s.positionMs,
             updatedAt = now,
-            lastListenedAt = now,
+            lastListenedAt = if (story.isComic) 0L else now,
         )
         val chapterId = StoryIds.chapterId(url, s.chapterNumber)
         Store.withWriteGeneration(generation) {

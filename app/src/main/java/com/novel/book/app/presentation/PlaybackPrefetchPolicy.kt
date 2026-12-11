@@ -24,7 +24,10 @@ internal object PlaybackPrefetchPolicy {
      * của provider (3); các provider khác giữ nguyên hành vi cũ (4).
      */
     fun parallelPrefetchCount(voiceId: String): Int =
-        if (isSerializedProvider(voiceId)) 3 else 4
+        if (isSerializedProvider(voiceId)) 3 else {
+            com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
+                ?.preloadSize?.takeIf { it > 0 } ?: 4
+        }
 
     /** Warm câu đầu chương kế vẫn chỉ áp dụng cho CapCut (provider cloud chậm nhất). */
     fun shouldWarmSerializedNext(

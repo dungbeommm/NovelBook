@@ -44,6 +44,7 @@ fun PlayerViewModel.openStoryDetail(story: Story) {
             matchedExisting.source ?: story.source
         }
         matchedExisting.copy(
+            coverUrl = matchedExisting.coverUrl.ifBlank { story.coverUrl },
             extensionId = preferredExtId,
             source = preferredSource,
             storyUrl = matchedExisting.storyUrl?.takeIf { it.isNotBlank() } ?: story.storyUrl,
@@ -96,9 +97,10 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
             ?: cur.historyItems.firstOrNull { it.id == sid || StoryIds.normalizeUrl(it.storyUrl) == StoryIds.normalizeUrl(cleanUrl) }
     }
     val resolvedExtId = hit.extensionId?.takeIf { it.isNotBlank() } ?: existing?.extensionId
-    val resolvedSource = resolvedExtId?.let { NovelBookExtensionStore.findById(it)?.metadata?.name }
-        ?.takeIf { it.isNotBlank() }
-        ?: source
+    val resolvedExt = resolvedExtId?.let { NovelBookExtensionStore.findById(it) }
+    val resolvedSource = resolvedExt?.metadata?.name?.takeIf { it.isNotBlank() } ?: source
+    val inferredComic = existing?.isComic == true ||
+        com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(resolvedExt?.metadata?.type)
     val story = existing?.copy(
         title = existing.title.ifBlank { hit.title },
         author = existing.author.ifBlank { hit.author },
@@ -107,6 +109,7 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
         source = resolvedSource.ifBlank { existing.source.orEmpty() },
         mirrorUrls = (existing.mirrorUrls + hit.mirrors).filter { it.isNotBlank() && it != cleanUrl }.distinct(),
         extensionId = resolvedExtId,
+        isComic = inferredComic,
     ) ?: Story(
         id = sid,
         title = hit.title.ifBlank { "Truyện" },
@@ -120,6 +123,7 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
         storyUrl = cleanUrl,
         mirrorUrls = hit.mirrors,
         extensionId = resolvedExtId,
+        isComic = inferredComic,
     )
     openStoryDetail(story)
 }
@@ -134,12 +138,15 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
             ?: cur.historyItems.firstOrNull { it.id == sid || StoryIds.normalizeUrl(it.storyUrl) == StoryIds.normalizeUrl(cleanUrl) }
     }
     val pinnedExtId = ext?.id?.takeIf { it.isNotBlank() } ?: existing?.extensionId
+    val inferredComic = existing?.isComic == true ||
+        com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext?.metadata?.type)
     val story = existing?.copy(
         title = existing.title.ifBlank { item.name },
         coverUrl = item.cover.ifBlank { existing.coverUrl },
         storyUrl = existing.storyUrl ?: cleanUrl,
         source = ext?.metadata?.name?.takeIf { it.isNotBlank() } ?: existing.source ?: source,
         extensionId = pinnedExtId,
+        isComic = inferredComic,
     ) ?: Story(
         id = sid,
         title = item.name.ifBlank { "Truyện" },
@@ -152,6 +159,7 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
         source = source,
         storyUrl = cleanUrl,
         extensionId = pinnedExtId,
+        isComic = inferredComic,
     )
     openStoryDetail(story)
 }
@@ -212,7 +220,7 @@ fun PlayerViewModel.playFromStoryDetail() {
     val detail = cur.storyDetail
     val story = detail.story ?: return
     val active = cur.activeStory
-    val playerHasChapter = cur.sentences.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
+    val playerHasChapter = cur.sentences.isNotEmpty() || cur.comicImages.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
     if (active != null && isSameStory(active, story) && playerHasChapter) {
         closeStoryDetail()
         openPlayer(active)
@@ -305,9 +313,12 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     storyDetailJob?.cancel()
     storyDetailJob = null
+    if (cur.comicImages.isNotEmpty()) forceSaveProgress()
     updateUiState { st ->
         st.copy(
             activeStory = story,
+            comicImages = emptyList(),
+            comicPageIndex = 0,
             isPlayerOpen = true,
             hiddenMiniPlayerStoryId = null,
             sheet = null,
@@ -320,7 +331,7 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     loadChapterFromExternal(
         url = chapterUrl,
-        autoPlay = true,
+        autoPlay = !story.isComic,
         baseStory = story,
         resumeSentence = resumeSentence,
         chapterNumberHint = chapterIndex,
@@ -495,7 +506,29 @@ private fun PlayerViewModel.loadStoryDetailData(
                     totalChapters = maxOf(prevStory.totalChapters, mergedChapters.size),
                     tags = if (prevStory.tags.isNotEmpty()) prevStory.tags else meta?.genres?.map { it.title }?.take(5).orEmpty(),
                 )
+                val syncedActive = cur.activeStory?.let { act ->
+                    if (isSameStory(act, updatedStory) && act.coverUrl.isBlank() && updatedStory.coverUrl.isNotBlank()) {
+                        act.copy(coverUrl = updatedStory.coverUrl)
+                    } else act
+                }
+                val syncedLibrary = if (updatedStory.coverUrl.isNotBlank()) {
+                    cur.libraryItems.map { item ->
+                        if (isSameStory(item, updatedStory) && item.coverUrl.isBlank()) {
+                            item.copy(coverUrl = updatedStory.coverUrl)
+                        } else item
+                    }
+                } else cur.libraryItems
+                val syncedHistory = if (updatedStory.coverUrl.isNotBlank()) {
+                    cur.historyItems.map { item ->
+                        if (isSameStory(item, updatedStory) && item.coverUrl.isBlank()) {
+                            item.copy(coverUrl = updatedStory.coverUrl)
+                        } else item
+                    }
+                } else cur.historyItems
                 cur.copy(
+                    activeStory = syncedActive,
+                    libraryItems = syncedLibrary,
+                    historyItems = syncedHistory,
                     storyDetail = sd.copy(
                         story = updatedStory,
                         description = meta?.description?.ifBlank { sd.description } ?: sd.description,
@@ -568,7 +601,8 @@ private fun PlayerViewModel.parseTocChaptersFromJson(
         }.getOrDefault(ChapterListenStatus.UNPLAYED)
         val isCurrent = (curKey.isNotBlank() && chKey == curKey) ||
             (curNorm.isNotBlank() && chNorm == curNorm) ||
-            (curUrl.isNullOrBlank() && idx == story.currentChapter && story.lastListenedAt > 0L)
+            (curUrl.isNullOrBlank() && idx == story.currentChapter &&
+                (story.lastListenedAt > 0L || (story.isComic && story.sentenceCount > 0)))
         out += ChapterUiModel(
             index = idx,
             title = ch.optString("title").ifBlank { "Chương $idx" },

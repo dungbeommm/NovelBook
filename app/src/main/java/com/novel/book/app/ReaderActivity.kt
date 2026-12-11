@@ -3,13 +3,18 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,7 +24,10 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.ViewCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -34,6 +42,7 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.ThemeRevealOverlay
 import com.novel.book.app.presentation.motion.rememberThemeRevealState
+import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.ReaderTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,11 +58,8 @@ class ReaderActivity : ComponentActivity() {
         enableEdgeToEdge(
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Let the screen draw behind the system gesture handle without a contrast scrim.
-            window.isNavigationBarContrastEnforced = false
-        }
         super.onCreate(savedInstanceState)
+        window.applyReaderEdgeToEdge()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -85,12 +91,6 @@ class ReaderActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDarkTheme
                 controller.isAppearanceLightNavigationBars = !isDarkTheme
-                val bgColor = when {
-                    isDarkTheme && ui.amoledDark -> android.graphics.Color.BLACK
-                    isDarkTheme -> android.graphics.Color.parseColor("#121216")
-                    else -> android.graphics.Color.parseColor("#FAF9FF")
-                }
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
             }
             val activeStory = ui.activeStory?.takeIf { story ->
                 story.id != com.novel.book.app.model.placeholderStory.id
@@ -114,13 +114,25 @@ class ReaderActivity : ComponentActivity() {
                 ) {
                     val readerColors = MiuixTheme.colorScheme
                     SideEffect { BrowserReaderPalette.colors = readerColors }
+                    val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
+                        rememberPlayerBackdropColors(activeStory)
+                    } else null
+                    LaunchedEffect(readerColors.surface, playerBackdrop) {
+                        val backdrop = if (playerBackdrop != null) {
+                            GradientDrawable(
+                                GradientDrawable.Orientation.TOP_BOTTOM,
+                                playerBackdrop.map { it.toArgb() }.toIntArray(),
+                            )
+                        } else ColorDrawable(readerColors.surface.toArgb())
+                        window.setBackgroundDrawable(backdrop)
+                    }
                     CompositionLocalProvider(
                         LocalHapticConfig provides HapticConfig(
                             enabled = ui.hapticEnabled,
                             intensity = ui.hapticIntensity,
                         ),
                     ) {
-                        Box(Modifier) {
+                        Box(Modifier.fillMaxSize().background(readerColors.surface)) {
                             ReaderNavigation(vm)
                             ThemeRevealOverlay(themeReveal)
                         }
@@ -154,6 +166,11 @@ class ReaderActivity : ComponentActivity() {
 
     /** Che do khung hinh dang ap dung -- dat lai moi lan cua so lay lai focus. */
     private var frameRateMode: FrameRateMode = FrameRateMode.AUTO
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window.decorView.post { if (!isDestroyed) window.applyReaderEdgeToEdge() }
+    }
 
     /**
      * Ep man hinh chay o TAN SO QUET CAO NHAT ma phan cung ho tro.
@@ -264,7 +281,10 @@ class ReaderActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Nhieu ROM tra cua so ve 60Hz sau khi bi che khuat (thong bao, da nhiem,
         // khoa man hinh) -> dat lai moi lan quay tro lai.
-        if (hasFocus) applyFrameRate(frameRateMode)
+        if (hasFocus) {
+            window.applyReaderEdgeToEdge()
+            applyFrameRate(frameRateMode)
+        }
     }
 
     private fun setKeepScreenOn(on: Boolean) = runOnUiThread {
@@ -335,4 +355,25 @@ class ReaderActivity : ComponentActivity() {
         const val ACTION_LISTEN_BROWSER_CHAPTER =
             "com.novel.book.app.action.LISTEN_BROWSER_CHAPTER"
     }
+}
+
+@Suppress("DEPRECATION")
+internal fun Window.applyReaderEdgeToEdge() {
+    WindowCompat.setDecorFitsSystemWindows(this, false)
+    clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+    addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+    navigationBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= 28) {
+        navigationBarDividerColor = Color.TRANSPARENT
+        val cutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (attributes.layoutInDisplayCutoutMode != cutoutMode) {
+            attributes = attributes.apply { layoutInDisplayCutoutMode = cutoutMode }
+        }
+    }
+    if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+    ViewCompat.requestApplyInsets(decorView)
 }

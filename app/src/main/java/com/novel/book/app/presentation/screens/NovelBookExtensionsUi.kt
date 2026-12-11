@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -84,6 +86,7 @@ import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.removeNovelBookExtension
 import com.novel.book.app.presentation.removeNovelBookRepo
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
+import com.novel.book.app.presentation.syncBuiltInNovelBookRepos
 import com.novel.book.app.presentation.selectNovelBookExploreTab
 import com.novel.book.app.presentation.setNovelBookCatalogFilter
 import com.novel.book.app.presentation.theme.nbCardShape
@@ -98,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -361,12 +365,15 @@ private fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
 }
 
 private fun isBuiltInNovelBookRepo(repo: NovelBookRepo): Boolean =
-    repo.url.equals(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL, ignoreCase = true) ||
+    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.isBuiltInCatalogUrl(repo.url) ||
         repo.url.contains("uri410/", ignoreCase = true)
 
 private fun displayRepoName(repo: NovelBookRepo): String {
+    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(repo.url)?.let {
+        return it.label
+    }
     if (isBuiltInNovelBookRepo(repo) || repo.name.contains("uri410/", ignoreCase = true)) {
-        return "Kho NovelBook"
+        return repo.name.takeIf { it.isNotBlank() && !it.contains("uri410/", ignoreCase = true) } ?: "Kho NovelBook"
     }
     return repo.name.substringBefore(" (http").trim().ifBlank { "Kho tiện ích" }
 }
@@ -383,15 +390,33 @@ internal fun NovelBookCatalogDownloadSheet(
     val novelbook = ui.novelbook
     var selectedTab by remember { mutableStateOf(CatalogFilterTab.ALL) }
 
-    // Tự động đồng bộ kho tiện ích mặc định nếu người dùng chưa có kho nào.
-    LaunchedEffect(novelbook.repos.isEmpty()) {
-        if (novelbook.repos.isEmpty() && novelbook.installingUrl == null) {
-            vm.addOrDownloadNovelBookUrl(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL)
+    // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
+    // nếu chưa có hoặc còn dùng kho ext.json cũ.
+    val needsBuiltInSync = remember(novelbook.repos) {
+        val urls = novelbook.repos.map { it.url.lowercase() }.toSet()
+        val hasLegacy = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL.lowercase() in urls
+        val missingAny = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.any {
+            it.url.lowercase() !in urls
+        }
+        hasLegacy || missingAny
+    }
+    LaunchedEffect(needsBuiltInSync) {
+        if (needsBuiltInSync && novelbook.installingUrl == null) {
+            vm.syncBuiltInNovelBookRepos()
         }
     }
 
-    val activeRepo = novelbook.repos.firstOrNull { it.url == novelbook.catalogRepoUrl }
-        ?: novelbook.repos.firstOrNull()
+    val orderedRepos = remember(novelbook.repos) {
+        val builtInOrder = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS
+            .mapIndexed { index, spec -> spec.url.lowercase() to index }
+            .toMap()
+        novelbook.repos.sortedWith(
+            compareBy<NovelBookRepo> { builtInOrder[it.url.lowercase()] ?: Int.MAX_VALUE }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+    val activeRepo = orderedRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
+        ?: orderedRepos.firstOrNull()
     val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
     val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
@@ -521,11 +546,7 @@ internal fun NovelBookCatalogDownloadSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Button(
-                                onClick = {
-                                    vm.addOrDownloadNovelBookUrl(
-                                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.EXT_CATALOG_URL,
-                                    )
-                                },
+                                onClick = { vm.syncBuiltInNovelBookRepos() },
                                 modifier = Modifier.fillMaxWidth(),
                                 minHeight = 48.dp,
                                 colors = ButtonDefaults.buttonColorsPrimary(),
@@ -559,36 +580,17 @@ internal fun NovelBookCatalogDownloadSheet(
                     )
                 }
 
-                // Thanh chọn kho khi có từ 2 kho trở lên (không hiện link kho mặc định)
-                if (novelbook.repos.size > 1) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items(novelbook.repos, key = { "tab_${it.url}" }, contentType = { "repo_tab" }) { repo ->
-                            val selected = repo.url == activeRepo?.url
-                            Button(
-                                onClick = { vm.selectNovelBookCatalogRepo(repo.url) },
-                                colors = if (selected) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minHeight = 36.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                if (selected) {
-                                    Icon(ReaderIcons.Ok, null, Modifier.size(15.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                        displayRepoName(repo),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                            }
-                        }
-                    }
+                // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
+                if (orderedRepos.size > 1) {
+                    val minTabWidth = with(LocalDensity.current) { 92.sp.toDp() }
+                    TabRowWithContour(
+                        tabs = orderedRepos.map(::displayRepoName),
+                        selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
+                        onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
+                        minWidth = minTabWidth,
+                        maxWidth = maxOf(160.dp, minTabWidth),
+                        height = 42.dp,
+                    )
                 }
 
                 // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
@@ -631,10 +633,12 @@ internal fun NovelBookCatalogDownloadSheet(
                 }
 
                 if (rawItems.isNotEmpty()) {
+                    val isBuiltInCategory = activeRepo != null &&
+                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
                     val filters = buildList {
                         add(CatalogFilterTab.ALL to "Tất cả")
-                        if (addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
-                        if (addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
+                        if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
+                        if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
                         if (updatableCount > 0) add(CatalogFilterTab.UPDATABLE to "Cập nhật ($updatableCount)")
                     }
                     if (filters.size > 1) {
@@ -1166,7 +1170,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
             ) {
                 Text(
                     text = when {
-                        rawItems.isEmpty() -> "Kho chưa có nguồn truyện nào."
+                        rawItems.isEmpty() -> "Chưa có tiện ích nào trong mục này."
                         filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp \"$filterQuery\"."
                         selectedTab == CatalogFilterTab.ADDON -> "Chưa có tiện ích bổ sung nào trong kho."
                         selectedTab == CatalogFilterTab.WEB_NOVEL -> "Chưa có nguồn web truyện nào trong kho."

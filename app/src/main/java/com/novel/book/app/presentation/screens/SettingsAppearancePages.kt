@@ -473,8 +473,8 @@ internal fun SettingsAppearanceLayoutPage(
                 SettingsSubHeader("Ảnh bìa & danh sách")
                 SettingsPreferenceGroup {
                     SettingsToggleTile(
-                        title = "Hiển thị tiến độ trên bìa truyện",
-                        subtitle = "Hiện thanh phần trăm chương đã nghe ngay trên ảnh bìa",
+                        title = "Hiển thị phần trăm tiến độ",
+                        subtitle = "Hiện phần trăm đã đọc hoặc nghe trên thẻ truyện trong Thư viện",
                         checked = ui.showCoverProgress,
                         onCheckedChange = { vm.setShowCoverProgress(it) },
                         shape = RectangleShape,
