@@ -34,6 +34,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     private val prefs = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
     val versionName = updater.versionName
     val versionCode = updater.versionCode
+    private val lastCheckKey = if (updater.githubPreview) "last_check_$versionCode" else "last_check"
     val revision = updater.revision
     val sourceName = if (updater.testBuild) "Máy chủ thử nghiệm trên thiết bị" else "GitHub Releases"
     val channelName = when {
@@ -87,7 +88,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         if (busy) return
         if (automatic) {
             val interval = frequency.intervalMs ?: return
-            val elapsed = System.currentTimeMillis() - prefs.getLong("last_check", 0)
+            val elapsed = System.currentTimeMillis() - prefs.getLong(lastCheckKey, 0)
             if (elapsed in 0 until interval) return
         }
 
@@ -96,7 +97,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         scope.launch {
             try {
                 val result = updater.check()
-                prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
+                prefs.edit().putLong(lastCheckKey, System.currentTimeMillis()).apply()
                 update = (result as? UpdateCheck.Available)?.update
                 ready = update?.let(updater::cachedApk) != null
                 resultSummary = when (result) {
