@@ -200,7 +200,7 @@ object NovelBookJsEngine {
                 val fnNameLiteral = JsonPrimitive(entryFunction).toString()
                 val fnHintLiteral = JsonPrimitive(entryFunctionHint.orEmpty()).toString()
                 val invokeCode = """
-                    (function () {
+                    await (async function () {
                         const __fnName = $fnNameLiteral;
                         const __fnHint = $fnHintLiteral;
                         const __rawArgs = $argsLiteral;
@@ -214,11 +214,9 @@ object NovelBookJsEngine {
                             throw new Error('Script $scriptName thiếu hàm ' + (__fnHint || __fnName) + '(...)');
                         }
                         const __callArgs = __useHint ? __rawArgs.slice(1) : __rawArgs;
-                        const __res = __targetFn.apply(globalThis, __callArgs);
+                        const __res = await __targetFn.apply(globalThis, __callArgs);
                         if (__res == null) return null;
-                        const __serialize = (value) => value == null ? null
-                            : (typeof value === 'string' ? value : JSON.stringify(value));
-                        return typeof __res.then === 'function' ? __res.then(__serialize) : __serialize(__res);
+                        return typeof __res === 'string' ? __res : JSON.stringify(__res);
                     })();
                 """.trimIndent()
                 quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName")
@@ -320,7 +318,7 @@ object NovelBookJsEngine {
                 val argsLiteral = anyListToJsonArray(args).toString()
                 val fnNameLiteral = JsonPrimitive(fnName).toString()
                 val invokeCode = """
-                    (function () {
+                    await (async function () {
                         const __fnName = $fnNameLiteral;
                         const __callArgs = $argsLiteral;
                         const __targetFn = typeof globalThis[__fnName] === 'function'
@@ -329,7 +327,7 @@ object NovelBookJsEngine {
                         if (!__targetFn) {
                             throw new Error('Inline script thiếu hàm ' + __fnName + '(...)');
                         }
-                        const __res = __targetFn.apply(globalThis, __callArgs);
+                        const __res = await __targetFn.apply(globalThis, __callArgs);
                         if (__res == null) return "";
                         return typeof __res === 'string' ? __res : JSON.stringify(__res);
                     })();
@@ -646,16 +644,22 @@ object NovelBookJsEngine {
             ?: throw IllegalStateException("Extension ${extension.metadata.name} chưa hỗ trợ chap.js")
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetUrl = prepareScriptUrl(chapterUrl, fallbackBase)
-        val raw = executeRaw(
-            extension = extension,
-            scriptName = script,
-            args = listOf(targetUrl),
-            httpExecutor = httpExecutor,
-            evalTimeoutMs = 45_000L,
-            totalTimeoutMs = 60_000L,
-        )
-        check(raw.success) { raw.errorMessage ?: "Không đọc được nội dung chương." }
         val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
+        val raw = retryWithBackoff(
+            maxAttempts = if (isComicExt) 1 else 2,
+            baseDelayMs = 300L,
+            shouldRetry = { !it.success && httpExecutor == null },
+        ) {
+            executeRaw(
+                extension = extension,
+                scriptName = script,
+                args = listOf(targetUrl),
+                httpExecutor = httpExecutor,
+                evalTimeoutMs = 45_000L,
+                totalTimeoutMs = 60_000L,
+            )
+        }
+        check(raw.success) { raw.errorMessage ?: "Không đọc được nội dung chương." }
         val extractedImages = if (isComicExt) {
             val payload = (raw.dataJson as? JsonPrimitive)?.content?.trim()
             val structured = payload?.takeIf { it.startsWith('[') || it.startsWith('{') }
