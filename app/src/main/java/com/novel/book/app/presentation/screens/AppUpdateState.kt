@@ -73,7 +73,10 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     val busy: Boolean get() = checking || downloading || clearing
 
     init {
-        scope.launch { storedBytes = updater.storageSize() }
+        scope.launch {
+            updater.removeInstalledApks()
+            storedBytes = updater.storageSize()
+        }
     }
 
     fun changeFrequency(value: UpdateFrequency) {

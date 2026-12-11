@@ -147,6 +147,10 @@ internal class AppUpdates(private val context: Context) {
         feed?.check(versionCode) ?: UpdateCheck.UnsupportedBuild
     }
 
+    suspend fun removeInstalledApks() = withContext(Dispatchers.IO) {
+        deleteInstalledUpdateApks(directory, versionCode)
+    }
+
     suspend fun storageSize(): Long = withContext(Dispatchers.IO) {
         directory.listFiles().orEmpty().filter { it.extension == "apk" && !it.name.endsWith(".part.apk") }.sumOf { it.length() }
     }
@@ -273,5 +277,14 @@ internal class AppUpdates(private val context: Context) {
         } else {
             PackageManager.GET_SIGNATURES
         }
+    }
+}
+
+private val cachedApkName = Regex("""([0-9]+)-[a-f0-9]{64}\.apk""")
+
+internal fun deleteInstalledUpdateApks(directory: File, installedCode: Long) {
+    directory.listFiles().orEmpty().forEach { apk ->
+        val downloadedCode = cachedApkName.matchEntire(apk.name)?.groupValues?.get(1)?.toLongOrNull()
+        if (downloadedCode != null && downloadedCode <= installedCode && apk.isFile) apk.delete()
     }
 }
