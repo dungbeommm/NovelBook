@@ -43,6 +43,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.CancellationException
 import java.io.InputStream
 import java.net.Proxy
 import java.net.ProxySelector
@@ -689,6 +692,8 @@ internal class NovelBookHostBridge(
 
     var lastHttpFailureStatus: Int? = null
         private set
+    var lastTransportFailure: String? = null
+        private set
 
     private var nextHandleId = 1
     private val domElements = HashMap<Int, Element>()
@@ -1033,8 +1038,15 @@ internal class NovelBookHostBridge(
         val rawCtEl = args["contentType"]
         val contentType = (rawCtEl as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
         val rawUrl = args.optStr("url").trim()
-        val requestUrl = if (rawUrl.startsWith('/') && !rawUrl.startsWith("//")) {
-            extension.effectiveSourceUrl(configOverrides).toHttpUrlOrNull()?.resolve(rawUrl)?.toString() ?: rawUrl
+        val parsedUrl = rawUrl.toHttpUrlOrNull()
+        val comicOrigin = extension.gocComicOrigin(configOverrides)?.toHttpUrlOrNull()
+        val requestUrl = if (parsedUrl != null && comicOrigin != null &&
+            parsedUrl.host.removePrefix("www.") in setOf("goctruyentranhvui6.com", "goctruyentranhvui17.com")
+        ) {
+            parsedUrl.newBuilder().scheme(comicOrigin.scheme).host(comicOrigin.host).port(comicOrigin.port).build().toString()
+        } else if (rawUrl.startsWith('/') && !rawUrl.startsWith("//")) {
+            (comicOrigin ?: extension.effectiveSourceUrl(configOverrides).toHttpUrlOrNull())
+                ?.resolve(rawUrl)?.toString() ?: rawUrl
         } else rawUrl
         val spec = NovelBookHttpSpec(
             url = requestUrl,
@@ -1047,17 +1059,24 @@ internal class NovelBookHostBridge(
             contentType = contentType,
             timeoutMs = args.optLongVal("timeout", 0L),
         )
+        lastTransportFailure = null
         val result = try {
             httpExecutor(spec)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (sec: SecurityException) {
             throw sec
-        } catch (err: Throwable) {
-            // NovelBook's Http_fetch catches transport/DNS/timeout errors and returns a non-throwing
-            // 504 Gateway Timeout response (ok=false, text="") so multi-host fallbacks keep running.
-            runCatching { Log.w(TAG, "fetch(${spec.url}) failed: ${err.message}") }
+        } catch (err: Exception) {
+            val cause = when (err) {
+                is UnknownHostException -> "Không phân giải được tên miền (DNS)"
+                is SocketTimeoutException -> "Quá thời gian kết nối tới nguồn"
+                else -> "Kết nối tới nguồn thất bại"
+            }
+            val endpoint = spec.url.toHttpUrlOrNull()?.host
+            lastTransportFailure = if (endpoint == null) "$cause." else "$cause ($endpoint)."
             NovelBookHttpResult(
                 status = 504,
-                statusText = err.message ?: "Gateway Timeout",
+                statusText = cause,
                 ok = false,
                 url = spec.url,
                 headers = emptyMap(),

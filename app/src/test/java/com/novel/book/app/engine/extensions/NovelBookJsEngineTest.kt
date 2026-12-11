@@ -822,6 +822,42 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun migratesTheHardcodedGocTruyenTranhFeedAndBookLinks() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Góc truyện tranh","source":"https://goctruyentranhvui6.com","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute() {}",
+                "src/config.js" to """let BASE_URL = "https://goctruyentranhvui6.com";""",
+                "src/gen.js" to """
+                    load("config.js");
+                    function execute(input) {
+                        const response = fetch("https://goctruyentranhvui6.com/api/v2/search?p=0&orders[]=" + input);
+                        if (!response.ok) return null;
+                        return Response.success(response.json().result.data.map(book => ({
+                            name: book.name, link: BASE_URL + "/truyen/" + book.nameEn
+                        })));
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val result = NovelBookJsEngine.browseTabInternal(extension, "gen.js", "recentDate") { spec ->
+            assertEquals("https://goctruyentranhvui31.com/api/v2/search?p=0&orders[]=recentDate", spec.url)
+            val type = "application/json"
+            val body = """{"result":{"data":[{"name":"Tên truyện","nameEn":"ten-truyen"}]}}"""
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+        assertEquals("https://goctruyentranhvui31.com/truyen/ten-truyen", result.items.single().link)
+        val failure = runCatching {
+            NovelBookJsEngine.browseTabInternal(extension, "gen.js", "recentDate") {
+                throw java.net.UnknownHostException()
+            }
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("DNS"))
+    }
+
+    @Test
     fun resolvesRelativeFeedRequestsAndReportsHttpFailuresOnMissingReturns() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Relative feeds","source":"https://comic.example","type":"comic"},

@@ -210,21 +210,27 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
-    val items = remember(allItems, searchQuery, isComic) {
+    val languagePattern = remember { Regex("""^(?:\[([A-Z]{2,3}(?:-[A-Z]{2})?)\])| · ([A-Z]{2,3}(?:-[A-Z]{2})?)$""") }
+    val chapterLanguages = remember(allItems, isComic) {
+        if (isComic) allItems.mapNotNull { item ->
+            languagePattern.find(item.title)?.groupValues?.drop(1)?.firstOrNull(String::isNotBlank)?.let { item.index to it }
+        }.toMap() else emptyMap()
+    }
+    val languages = remember(chapterLanguages) { chapterLanguages.values.distinct().sorted() }
+    var selectedLanguage by remember(ui.activeStory?.id) { mutableStateOf<String?>(null) }
+    val activeLanguage = selectedLanguage?.takeIf { it in languages }
+    val items = remember(allItems, searchQuery, isComic, activeLanguage, chapterLanguages) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) {
-            allItems
-        } else {
-            allItems.filter { item ->
-                item.title.lowercase().contains(q) ||
-                    (!isComic && "chương ${item.index}".contains(q))
-            }
+        allItems.filter { item ->
+            (activeLanguage == null || chapterLanguages[item.index] == activeLanguage) &&
+                (q.isEmpty() || item.title.lowercase().contains(q) ||
+                    (!isComic && "chương ${item.index}".contains(q)))
         }
     }
     val listState = rememberLazyListState()
     val currentIdx = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
 
-    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery) {
+    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery, activeLanguage) {
         if (items.isNotEmpty()) {
             listState.scrollToItem(if (searchQuery.isBlank()) currentIdx else 0)
         }
@@ -239,6 +245,24 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             label = "Tên hoặc số chương",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
+        if (languages.isNotEmpty()) {
+            val options = languages.map { code ->
+                when (code) {
+                    "VI", "VN" -> "Tiếng Việt ($code)"
+                    "EN" -> "Tiếng Anh"
+                    "JP", "JA" -> "Tiếng Nhật ($code)"
+                    "KO", "KR" -> "Tiếng Hàn ($code)"
+                    "ZH", "CN" -> "Tiếng Trung ($code)"
+                    else -> code
+                }
+            }
+            ReaderDropdownPreference(
+                title = "Ngôn ngữ chương",
+                items = listOf("Tất cả") + options,
+                selectedIndex = activeLanguage?.let(languages::indexOf)?.plus(1) ?: 0,
+                onSelectedIndexChange = { selectedLanguage = languages.getOrNull(it - 1) },
+            )
+        }
         val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
         if (sidePane) {

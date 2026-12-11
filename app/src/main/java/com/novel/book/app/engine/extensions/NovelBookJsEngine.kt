@@ -90,7 +90,13 @@ object NovelBookJsEngine {
         }
         check(depth <= MAX_SCRIPT_DEPTH) { "Script.execute đệ quy quá sâu." }
 
+        val comicOrigin = extension.gocComicOrigin(configOverrides)
+        val scriptSettings = if (extension.metadata.source.toHttpUrlOrNull()?.host?.removePrefix("www.") in
+            setOf("mangaball.net", "mangaball.com")
+        ) configOverrides + ("ENABLE_LANG_FILTER" to "false") else configOverrides
+
         var lastHttpFailure: Int? = null
+        var transportFailure: String? = null
         val resultJsonStr = withTimeout(totalTimeoutMs) {
             val quickJs = QuickJs.create(jobDispatcher = Dispatchers.IO)
             var bridge: NovelBookHostBridge? = null
@@ -174,7 +180,8 @@ object NovelBookJsEngine {
 
                 // Expose declared non-database config fields (including empty defaults) on globalThis,
                 // matching NovelBook's djf config injection so direct identifier reads never ReferenceError.
-                val effectiveCfg = buildEffectiveConfigGlobals(extension, configOverrides)
+                val effectiveCfg = buildEffectiveConfigGlobals(extension, scriptSettings).toMutableMap()
+                if (comicOrigin != null) effectiveCfg["CONFIG_URL"] = comicOrigin
                 if (effectiveCfg.isNotEmpty()) {
                     val cfgJs = buildString {
                         for ((key, value) in effectiveCfg) {
@@ -197,7 +204,11 @@ object NovelBookJsEngine {
                     loaded = preloaded,
                     depth = 0,
                 )
-                quickJs.evaluate<Any?>(combinedEntry, scriptName)
+                val compatibleEntry = if (comicOrigin != null) {
+                    combinedEntry.replace("https://goctruyentranhvui6.com", comicOrigin)
+                        .replace("https://goctruyentranhvui17.com", comicOrigin)
+                } else combinedEntry
+                quickJs.evaluate<Any?>(compatibleEntry, scriptName)
 
                 val argsLiteral = anyListToJsonArray(args).toString()
                 val fnNameLiteral = JsonPrimitive(entryFunction).toString()
@@ -224,6 +235,7 @@ object NovelBookJsEngine {
                 """.trimIndent()
                 quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName").also {
                     lastHttpFailure = activeBridge.lastHttpFailureStatus
+                    transportFailure = activeBridge.lastTransportFailure
                 }
             } catch (c: CancellationException) {
                 runCatching { quickJs.interruptEvaluation() }
@@ -242,7 +254,9 @@ object NovelBookJsEngine {
         if (result.success) result else {
             val detail = result.errorMessage.orEmpty()
             val status = lastHttpFailure?.let { "HTTP $it" }.orEmpty()
+            val networkError = transportFailure
             val message = when {
+                networkError != null -> networkError
                 status.isBlank() || detail.contains("HTTP ", ignoreCase = true) -> detail
                 resultJsonStr.isNullOrBlank() || resultJsonStr == "null" -> "Nguồn trả $status trước khi script kết thúc."
                 else -> "$detail ($status)"

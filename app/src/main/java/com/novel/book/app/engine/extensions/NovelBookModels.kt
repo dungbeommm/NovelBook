@@ -208,6 +208,17 @@ data class NovelBookExtension(
         return if ("://" in raw) raw else "https://${raw.trimStart('/')}"
     }
 
+    internal fun gocComicOrigin(configOverrides: Map<String, String>): String? {
+        if (metadata.source.substringAfter("://").substringBefore('/').removePrefix("www.") !in
+            setOf("goctruyentranhvui6.com", "goctruyentranhvui17.com")
+        ) return null
+        val configured = (configOverrides["DOMAIN"] ?: configOverrides["CONFIG_URL"]).orEmpty()
+            .trim().removePrefix("https://").removePrefix("http://").substringBefore('/').removePrefix("www.")
+        val publicHost = configured.takeIf { it.matches(Regex("goctruyentranhvui[0-9]+[.]com")) }
+            ?: "goctruyentranhvui31.com"
+        return "https://$publicHost"
+    }
+
     /** Normalized host without leading `www.` for matching and UI display. */
     fun effectiveDomain(configOverrides: Map<String, String> = emptyMap()): String =
         runCatching {
