@@ -3,12 +3,15 @@
 
 package com.novel.book.app.presentation.components.abouteffect
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Brush
 import top.yukonga.miuix.kmp.material.RuntimeShader
 import top.yukonga.miuix.kmp.material.asBrush
 import kotlin.math.cos
 import kotlin.math.sin
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class BgEffectPainter(
     private val isOs3: Boolean = true,
 ) {

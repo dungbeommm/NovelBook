@@ -3,8 +3,10 @@
 
 package com.novel.book.app.presentation.components.abouteffect
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import com.novel.book.app.presentation.useReaderWideLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.floor
 
@@ -32,9 +34,12 @@ internal fun BgEffectBackground(
     alpha: () -> Float = { 1f },
     content: @Composable (BoxScope.() -> Unit),
 ) {
-    val shaderSupported = remember { isRuntimeShaderSupported() }
-    if (!shaderSupported) {
-        Box(modifier = modifier, content = content)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val colors = MiuixTheme.colorScheme
+        Box(
+            modifier = modifier.background(Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surface))),
+            content = content,
+        )
         return
     }
     Box(
