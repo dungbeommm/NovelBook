@@ -66,40 +66,6 @@ internal fun SettingsUpdatePage() {
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (update != null) {
-            item(key = "available_version") {
-                var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
-                val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
-                Column {
-                    SettingsSubHeader("Phiên bản mới")
-                    SettingsPreferenceGroup {
-                        Column(
-                            Modifier.fillMaxWidth().padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(update.tag, style = MiuixTheme.textStyles.headline1)
-                            UpdateReleaseDetails(update)
-                            UpdateNotes(update, lineLimit = if (fullNotes) Int.MAX_VALUE else PAGE_NOTES_LIMIT)
-                            UpdateDownloadButton(state, update)
-                        }
-                        if (noteLines > PAGE_NOTES_LIMIT) {
-                            UpdatePreference(
-                                title = if (fullNotes) "Thu gọn ghi chú" else "Xem thêm ghi chú",
-                                icon = if (fullNotes) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
-                                onClick = { fullNotes = !fullNotes },
-                            )
-                        }
-                        update.releaseUrl?.let { url ->
-                            UpdatePreference(
-                                title = "Xem bản phát hành",
-                                icon = ReaderIcons.OpenWithOtherApp,
-                                onClick = { state.openGitHub(url) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
         item(key = "update_settings") {
             Column {
                 SettingsSubHeader("Cập nhật")
@@ -138,6 +104,40 @@ internal fun SettingsUpdatePage() {
                         selectedIndex = state.frequency.ordinal,
                         onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
                     )
+                }
+            }
+        }
+        if (update != null) {
+            item(key = "available_version") {
+                var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
+                val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
+                Column {
+                    SettingsSubHeader("Phiên bản mới")
+                    SettingsPreferenceGroup {
+                        Column(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(update.tag, style = MiuixTheme.textStyles.headline1)
+                            UpdateReleaseDetails(update)
+                            UpdateNotes(update, lineLimit = if (fullNotes) Int.MAX_VALUE else PAGE_NOTES_LIMIT)
+                            UpdateDownloadButton(state, update)
+                        }
+                        if (noteLines > PAGE_NOTES_LIMIT) {
+                            UpdatePreference(
+                                title = if (fullNotes) "Thu gọn ghi chú" else "Xem thêm ghi chú",
+                                icon = if (fullNotes) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
+                                onClick = { fullNotes = !fullNotes },
+                            )
+                        }
+                        update.releaseUrl?.let { url ->
+                            UpdatePreference(
+                                title = "Xem bản phát hành",
+                                icon = ReaderIcons.OpenWithOtherApp,
+                                onClick = { state.openGitHub(url) },
+                            )
+                        }
+                    }
                 }
             }
         }

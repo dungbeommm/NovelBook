@@ -486,6 +486,14 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     PlayerSheetColumn {
         SettingsPreferenceGroup {
+            SwitchPreference(
+                title = "Ngắt nghỉ tự nhiên",
+                summary = "Nghỉ nhịp theo dấu câu giống người đọc",
+                checked = ui.naturalSentencePause,
+                onCheckedChange = vm::setNaturalSentencePause,
+            )
+        }
+        SettingsPreferenceGroup {
             SliderPreference(
                 title = "Âm lượng",
                 valueText = "${(ui.playerVolume * 100).roundToInt()}%",
@@ -493,12 +501,6 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
                 onValueChange = vm::setPlayerVolume,
                 sliderHeight = if (wide) 20.dp else 24.dp,
                 startAction = { Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp)) },
-            )
-            SwitchPreference(
-                title = "Ngắt nghỉ tự nhiên",
-                summary = "Nghỉ nhịp theo dấu câu giống người đọc",
-                checked = ui.naturalSentencePause,
-                onCheckedChange = vm::setNaturalSentencePause,
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {

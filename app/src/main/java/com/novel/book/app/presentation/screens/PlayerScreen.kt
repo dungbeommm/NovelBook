@@ -535,7 +535,7 @@ private fun ImmersivePlayerControls(
     ) {
         PlayerLoopButton(ui.loop, vm::toggleLoop)
         PlayerAction(ReaderIcons.TimeLapse, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
-        PlayerAction(ReaderIcons.Audio, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
+        PlayerAction(ReaderIcons.Audio, "Âm thanh", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
