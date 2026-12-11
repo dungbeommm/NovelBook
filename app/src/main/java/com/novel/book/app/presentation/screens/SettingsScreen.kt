@@ -57,6 +57,7 @@ import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.readerTopNavigationHeight
@@ -398,6 +399,7 @@ internal fun SettingsScreen(
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
                 containerColor = cs.surface,
+                colorfulBackground = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE ||
@@ -512,6 +514,7 @@ internal fun SettingsPageFrame(
     navigationEnabled: Boolean = true,
     expandable: Boolean = onBack == null,
     containerColor: Color = MiuixTheme.colorScheme.surface,
+    colorfulBackground: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -544,16 +547,24 @@ internal fun SettingsPageFrame(
                 )
             },
         ) { padding ->
-            Box(
-                Modifier.fillMaxSize()
-                    .then(backdropModifier)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .overScrollVertical(onOffsetChanged = reportOverscroll),
-            ) {
-                CompositionLocalProvider(
-                    LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
+            Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                if (colorfulBackground) {
+                    BgEffectBackground(
+                        modifier = Modifier.matchParentSize(),
+                        dynamicBackground = true,
+                        isFullSize = true,
+                    ) {}
+                }
+                Box(
+                    Modifier.fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .overScrollVertical(onOffsetChanged = reportOverscroll),
                 ) {
-                    content()
+                    CompositionLocalProvider(
+                        LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
+                    ) {
+                        content()
+                    }
                 }
             }
         }

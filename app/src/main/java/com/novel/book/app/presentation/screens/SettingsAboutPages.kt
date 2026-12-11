@@ -36,7 +36,6 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.AppLogo
-import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,20 +57,7 @@ internal fun SettingsAboutPage(listState: LazyListState) {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
-    BgEffectBackground(
-        modifier = Modifier.fillMaxSize(),
-        dynamicBackground = true,
-        isFullSize = true,
-        alpha = {
-            if (listState.firstVisibleItemIndex > 0) 0f else {
-                val heroHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "about_brand" }?.size
-                if (heroHeight == null || heroHeight <= 0) 1f
-                else 1f - (listState.firstVisibleItemScrollOffset.toFloat() / heroHeight).coerceIn(0f, 1f)
-            }
-        },
-    ) {
-        AboutInformationPage(listState, versionName)
-    }
+    AboutInformationPage(listState, versionName)
 }
 
 @Composable
