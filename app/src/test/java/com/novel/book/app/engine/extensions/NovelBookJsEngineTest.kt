@@ -1,7 +1,9 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.engine.speech.ExtensionTtsProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,6 +14,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
+import java.util.Base64
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -727,6 +731,287 @@ class NovelBookJsEngineTest {
         assertNotNull(picked)
         assertEquals(extConfigured.id, picked!!.id)
         assertTrue(extUnconfigured.id != picked.id)
+    }
+
+    @Test
+    fun readsComicPagesInOrderAndResolvesRelativeImageUrls() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic fixture","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf("src/detail.js" to "function execute() {}", "src/chap.js" to """
+                function execute(url) {
+                    return Response.success(["/images/1.webp", {src:"pages/2.png"},
+                        "//cdn.example/images/3.jpg", ""], "Chương 1");
+                }
+            """.trimIndent()),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://comic.example/series/chapter-1")
+        assertTrue(chapter.isComic)
+        assertEquals("Chương 1", chapter.title)
+        assertEquals(
+            listOf(
+                "https://comic.example/images/1.webp",
+                "https://comic.example/series/pages/2.png",
+                "https://cdn.example/images/3.jpg",
+            ),
+            chapter.images.map { it.url },
+        )
+        assertEquals("", chapter.content)
+    }
+
+    @Test
+    fun readsBareComicArraysAndJsonWrappedByResponse() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic payloads","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to """
+                    async function execute(url) {
+                        const pages = ["/images/one.png", "/images/two.png"];
+                        if (url.endsWith("/wrapped")) return Response.success(JSON.stringify(pages));
+                        return pages;
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val expected = listOf("https://comic.example/images/one.png", "https://comic.example/images/two.png")
+        for (chapter in listOf("bare", "wrapped")) {
+            assertEquals(expected, NovelBookJsEngine.chap(extension, "https://comic.example/$chapter").images.map { it.url })
+        }
+    }
+
+    @Test
+    fun mangaBallKeepsTranslationsFromTheSameChapterNumberAndLoadsEitherVersion() = runBlocking {
+        val title = "1234567890abcdef12345678"
+        val english = "abcdef1234567890abcdef12"
+        val japanese = "abcdef1234567890abcdef13"
+        val extension = installFixture(
+            """{"metadata":{"name":"MangaBall","source":"https://mangaball.net","type":"comic"},
+                "script":{"chap":"chap.js","toc":"toc.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/toc.js" to "function execute() { return Response.error('Không có chương Tiếng Việt nào trong mục lục'); }",
+                "src/chap.js" to "function execute() { return Response.error('Legacy reader'); }",
+            ),
+        )
+        val type = "application/json"
+        val mockHttp: (NovelBookHttpSpec) -> NovelBookHttpResult = { spec ->
+            val body = when {
+                spec.url.endsWith("/chapter-listing-by-title-id") -> {
+                    assertEquals("POST", spec.method)
+                    assertTrue(spec.body.orEmpty().contains(title))
+                    """{"data":[{"id":"$english","lang":"en","name":"Prologue","number":0},
+                        {"id":"$japanese","lang":"jp","name":"序章","number":0}]}"""
+                }
+                spec.url.endsWith("/chapter-detail") -> {
+                    assertEquals(japanese, spec.queries["chapter_id"])
+                    """{"data":{"chapter":{"name":"序章","pages":["https://cdn.example/page.jpg"]}}}"""
+                }
+                else -> error("Unexpected MangaBall request: ${spec.url}")
+            }
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+
+        val chapters = NovelBookJsEngine.tocInternal(extension, "https://mangaball.net/title-detail/story-$title/", mockHttp)
+        assertEquals(listOf("Prologue · EN", "序章 · JP"), chapters.map { it.name })
+        val chapter = NovelBookJsEngine.chapInternal(extension, chapters.last().url, mockHttp)
+        assertEquals(listOf("https://cdn.example/page.jpg"), chapter.images.map { it.url })
+    }
+
+    @Test
+    fun migratesTheHardcodedGocTruyenTranhFeedAndBookLinks() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Góc truyện tranh","source":"https://goctruyentranhvui6.com","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute() {}",
+                "src/config.js" to """let BASE_URL = "https://goctruyentranhvui6.com";""",
+                "src/gen.js" to """
+                    load("config.js");
+                    function execute(input) {
+                        const response = fetch("https://goctruyentranhvui6.com/api/v2/search?p=0&orders[]=" + input);
+                        if (!response.ok) return null;
+                        return Response.success(response.json().result.data.map(book => ({
+                            name: book.name, link: BASE_URL + "/truyen/" + book.nameEn
+                        })));
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val result = NovelBookJsEngine.browseTabInternal(extension, "gen.js", "recentDate") { spec ->
+            assertEquals("https://goctruyentranhvui31.com/api/v2/search?p=0&orders[]=recentDate", spec.url)
+            val type = "application/json"
+            val body = """{"result":{"data":[{"name":"Tên truyện","nameEn":"ten-truyen"}]}}"""
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+        assertEquals("https://goctruyentranhvui31.com/truyen/ten-truyen", result.items.single().link)
+        val failure = runCatching {
+            NovelBookJsEngine.browseTabInternal(extension, "gen.js", "recentDate") {
+                throw java.net.UnknownHostException()
+            }
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("DNS"))
+    }
+
+    @Test
+    fun resolvesRelativeFeedRequestsAndReportsHttpFailuresOnMissingReturns() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Relative feeds","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute() {}",
+                "src/gen.js" to """
+                    function execute(input) {
+                        const response = fetch(input);
+                        if (response.ok) return Response.success(response.json());
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val type = "application/json"
+        val result = NovelBookJsEngine.browseTabInternal(extension, "gen.js", "/api/feed") { spec ->
+            assertEquals("https://comic.example/api/feed", spec.url)
+            val body = """{"items":[{"name":"Bản dịch","link":"/truyen/a"}],"next":"2"}"""
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+        assertEquals(listOf("Bản dịch"), result.items.map { it.name })
+        assertEquals("2", result.next)
+        val failure = runCatching {
+            NovelBookJsEngine.browseTabInternal(extension, "gen.js", "/api/feed") { spec ->
+                NovelBookHttpResult(502, "Gateway", false, spec.url, emptyMap(), ByteArray(0), null)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("Relative feeds · gen.js: Nguồn trả HTTP 502"))
+    }
+
+    @Test
+    fun identifiesHtmlResponsesAndNamesTheFailingScript() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic JSON","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute(url) { return Response.success(fetch(url).json()); }",
+            ),
+        )
+        val failure = runCatching {
+            NovelBookJsEngine.detailInternal(extension, "https://comic.example/book") { spec ->
+                val type = "text/html; charset=utf-8"
+                NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), "<html></html>".toByteArray(), type)
+            }
+        }.exceptionOrNull()
+        val message = failure?.message.orEmpty()
+        assertTrue(message, message.contains("Comic JSON · detail.js"))
+        assertTrue(message, message.contains("HTML thay vì JSON (HTTP 200)"))
+        assertTrue(message, !message.contains("novelbook_core.js"))
+    }
+
+    @Test
+    fun resolvesExtensionCoversAgainstBookPagesAndKeepsReferrerPolicy() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic covers","source":"https://comic.example","type":"comic"},
+                "script":{"detail":"detail.js","search":"search.js","chap":"chap.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() { return Response.success([]); }",
+                "src/detail.js" to """
+                    function execute(url) {
+                        return Response.success({name:"Comic", cover:"./cover.png#referrerpolicy=no-referrer",
+                            referrerpolicy:"origin"});
+                    }
+                """.trimIndent(),
+                "src/search.js" to """
+                    function execute(query, page) {
+                        return Response.success([{name:"Comic", link:"/series/book",
+                            cover:"//images.example/cover.png#referrerpolicy=no-referrer"}]);
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val bookUrl = "https://comic.example/series/book"
+        val detail = NovelBookJsEngine.detail(extension, bookUrl)
+        assertEquals("https://comic.example/series/cover.png#referrerpolicy=origin", detail.cover)
+        val cover = NovelBookJsEngine.search(extension, "Comic").items.single().cover
+        assertEquals("https://images.example/cover.png#referrerpolicy=no-referrer", cover)
+        assertEquals("https://comic.example/", com.novel.book.app.engine.Covers.coverReferer(detail.cover, bookUrl))
+        assertEquals(null, com.novel.book.app.engine.Covers.coverReferer(cover, bookUrl))
+        assertEquals(bookUrl, com.novel.book.app.engine.Covers.coverReferer(cover.substringBefore('#'), bookUrl))
+    }
+
+    @Test
+    fun preservesComicFallbackUrlsAndReferrerPolicies() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic fixture","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf("src/detail.js" to "function execute() {}", "src/chap.js" to """
+                function execute(url) {
+                    return Response.success({data: {pages: [
+                        {link:"./page-1.jpg", fallback:["//mirror.example/1.jpg", "./page-1.jpg"],
+                            referrerpolicy:"origin"},
+                        "https://cdn.example/2.jpg#referrerpolicy=no-referrer"
+                    ]}});
+                }
+            """.trimIndent()),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://comic.example/series/chapter-1")
+        assertEquals(2, chapter.images.size)
+        assertEquals("https://comic.example/series/page-1.jpg", chapter.images[0].url)
+        assertEquals(listOf("https://mirror.example/1.jpg"), chapter.images[0].fallbackUrls)
+        assertEquals("origin", chapter.images[0].referrerPolicy)
+        assertEquals("https://cdn.example/2.jpg", chapter.images[1].url)
+        assertEquals("no-referrer", chapter.images[1].referrerPolicy)
+    }
+
+    @Test
+    fun discoversExtensionVoiceSynthesizesAndHonorsDisabledState() = runBlocking {
+        val audio = "RIFF-test-audio".toByteArray()
+        val base64 = Base64.getEncoder().encodeToString(audio)
+        val extension = installFixture(
+            """{"metadata":{"name":"Voice fixture","source":"https://voice.example","type":"tts"},
+                "script":{"voice":"voice.js","tts":"tts.js"},
+                "config":{"max_length":120,"preload_parallel":false}}""",
+            mapOf(
+                "src/voice.js" to """
+                    function execute() {
+                        return Response.success([{id:"vi", name:"Giọng thử", language:"vi-VN"}]);
+                    }
+                """.trimIndent(),
+                "src/tts.js" to """
+                    function execute(text, voice) {
+                        if (text !== "Xin chào" || voice !== "vi") return Response.error("wrong input");
+                        return Response.success("data:audio/wav;base64,$base64");
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val provider = ExtensionTtsProvider()
+        provider.refreshVoices()
+        val voice = "exttts:${extension.id}:vi"
+        assertEquals(voice, provider.voiceList.single()["voice_id"]?.jsonPrimitive?.content)
+        assertEquals(120, provider.policyForVoice(voice)?.maxLength)
+        assertArrayEquals(audio, provider.synthesize("Xin chào", voice, 1.0, 1.0))
+
+        NovelBookExtensionStore.setEnabled(extension.id, false)
+        assertTrue(provider.voiceList.isEmpty())
+        assertNull(provider.synthesize("Xin chào", voice, 1.0, 1.0))
+    }
+
+    private fun installFixture(manifest: String, scripts: Map<String, String>): NovelBookExtension {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            for ((path, content) in mapOf("plugin.json" to manifest) + scripts) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return NovelBookExtensionInstaller.installZipBytesInternal(output.toByteArray())
     }
 
     private fun installSampleExtension(

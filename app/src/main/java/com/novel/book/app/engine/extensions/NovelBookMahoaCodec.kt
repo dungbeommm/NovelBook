@@ -14,14 +14,59 @@ import java.text.Normalizer
  */
 object NovelBookMahoaCodec {
 
-    const val EXT_CATALOG_URL =
+    const val LEGACY_EXT_CATALOG_URL =
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/ext.json"
+    const val TRUYEN_CHU_CATALOG_URL =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/truyenchu.json"
+    const val TRUYEN_TRANH_CATALOG_URL =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/truyentranh.json"
+    const val ENGINE_TTS_CATALOG_URL =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/engineTTS.json"
+    const val MODULE_EXT_CATALOG_URL =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/moduleext.json"
+
+    const val EXT_CATALOG_URL = TRUYEN_CHU_CATALOG_URL
     const val TTS_CATALOG_URL =
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/tts.json"
     const val MANIFEST_URL =
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/manifest.json"
     const val BUCKET_RESOLVE_PREFIX =
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/"
+
+    data class BuiltInCatalogRepo(
+        val url: String,
+        val label: String,
+        val description: String,
+    )
+
+    val BUILTIN_CATALOG_REPOS: List<BuiltInCatalogRepo> = listOf(
+        BuiltInCatalogRepo(
+            url = TRUYEN_CHU_CATALOG_URL,
+            label = "Truyện Chữ",
+            description = "Kho tiện ích đọc truyện chữ NovelBook",
+        ),
+        BuiltInCatalogRepo(
+            url = TRUYEN_TRANH_CATALOG_URL,
+            label = "Truyện Tranh",
+            description = "Kho tiện ích đọc truyện tranh NovelBook",
+        ),
+        BuiltInCatalogRepo(
+            url = ENGINE_TTS_CATALOG_URL,
+            label = "Giọng Đọc",
+            description = "Kho tiện ích giọng đọc TTS NovelBook",
+        ),
+        BuiltInCatalogRepo(
+            url = MODULE_EXT_CATALOG_URL,
+            label = "Mở Rộng",
+            description = "Kho module mở rộng NovelBook",
+        ),
+    )
+
+    fun builtInCatalogForUrl(url: String): BuiltInCatalogRepo? =
+        BUILTIN_CATALOG_REPOS.firstOrNull { it.url.equals(url.trim(), ignoreCase = true) }
+
+    fun isBuiltInCatalogUrl(url: String): Boolean =
+        builtInCatalogForUrl(url) != null || url.trim().equals(LEGACY_EXT_CATALOG_URL, ignoreCase = true)
 
     // 32 mã 2 ký tự ánh xạ 5-bit (0..31) tương ứng theo đúng thứ tự:
     // ! " # $ % & ' ( ) * + , - . / : ; < = > ? @ [ \ ] ^ _ ` { | } ~

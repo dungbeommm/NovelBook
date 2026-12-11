@@ -40,12 +40,12 @@ class NovelBookExtensionInstallerTest {
                   "locale": "vi_VN"
                 },
                 {
-                  "name": "NetTruyen Comic",
+                  "name": "Unsupported Audio Book",
                   "author": "NovelBook",
                   "path": "https://example.com/comic.zip",
                   "version": 3,
                   "source": "https://nettruyen.example",
-                  "type": "comic"
+                  "type": "audiobook"
                 },
                 {
                   "name": "Trung Văn",
@@ -133,7 +133,7 @@ class NovelBookExtensionInstallerTest {
     }
 
     @Test
-    fun rejectsZipSlipAndEncryptedAndNonNovelPackages() {
+    fun rejectsZipSlipEncryptedAndUnsupportedPackages() {
         val slipZip = buildZip(
             "../../evil.txt" to "pwned",
             "plugin.json" to "{}",
@@ -155,18 +155,63 @@ class NovelBookExtensionInstallerTest {
         assertTrue(encErr.isFailure)
         assertTrue(encErr.exceptionOrNull()?.message.orEmpty().contains("mã hoá"))
 
-        val comicZip = buildZip(
+        val unsupportedZip = buildZip(
             "plugin.json" to """
                 {
-                  "metadata": { "name": "Comic", "source": "https://a.example", "type": "comic" },
+                  "metadata": { "name": "Audiobook", "source": "https://a.example", "type": "audiobook" },
                   "script": { "detail": "detail.js", "chap": "chap.js" }
                 }
             """.trimIndent(),
             "src/detail.js" to "function execute() {}",
             "src/chap.js" to "function execute() {}",
         )
-        val comicErr = runCatching { NovelBookExtensionInstaller.installZipBytesInternal(comicZip) }
-        assertTrue(comicErr.isFailure)
+        val unsupportedErr = runCatching { NovelBookExtensionInstaller.installZipBytesInternal(unsupportedZip) }
+        assertTrue(unsupportedErr.isFailure)
+    }
+
+    @Test
+    fun installsComicAndVoiceExtensionsWithTheirOwnScripts() {
+        val comic = NovelBookExtensionInstaller.installZipBytesInternal(buildZip(
+            "plugin.json" to """{"metadata":{"name":"Comic","source":"https://comic.example","type":"comic"},
+                "script":{"detail":"detail.js","chap":"chap.js"}}""".trimIndent(),
+            "src/detail.js" to "function execute() {}",
+            "src/chap.js" to "function execute() {}",
+        ))
+        assertTrue(NovelBookExtensionPolicy.isComicType(comic.metadata.type))
+
+        val voice = NovelBookExtensionInstaller.installZipBytesInternal(buildZip(
+            "plugin.json" to """{"metadata":{"name":"Voice","source":"https://voice.example","type":"tts"},
+                "script":{"voice":"voice.js","tts":"tts.js"},
+                "config":{"preload_parallel":false,"max_length":120}}""".trimIndent(),
+            "src/voice.js" to "function execute() {}",
+            "src/tts.js" to "function execute() {}",
+        ))
+        assertTrue(NovelBookExtensionPolicy.isTtsType(voice.metadata.type))
+        assertEquals(120, voice.ttsPolicy.maxLength)
+        assertEquals(false, voice.ttsPolicy.preloadParallel)
+        assertEquals(null, NovelBookExtensionStore.findForUrl("https://voice.example/chapter"))
+    }
+
+    @Test
+    fun syncsAllFourBuiltInCategoriesAndSkipsOfflineModelsInExtensionList() {
+        val codec = NovelBookMahoaCodec
+        val fixtureItems = mapOf(
+            codec.TRUYEN_CHU_CATALOG_URL to """{"type":"novel","file":"novel.mahoa.txt"}""",
+            codec.TRUYEN_TRANH_CATALOG_URL to """{"type":"comic","file":"comic.mahoa.txt"}""",
+            codec.ENGINE_TTS_CATALOG_URL to """
+                {"type":"tts","file":"voice.mahoa.txt"},
+                {"type":"tts-model","file":"offline.mahoa.txt"}
+            """.trimIndent(),
+            codec.MODULE_EXT_CATALOG_URL to "",
+        )
+        val synced = codec.BUILTIN_CATALOG_REPOS.map { repo ->
+            val listing = """{"type":"extensions","encoded":true,"items":[${fixtureItems.getValue(repo.url)}]}"""
+            NovelBookExtensionInstaller.syncRepoFromBytes(repo.url, listing.toByteArray())
+        }
+        assertEquals(listOf("Truyện Chữ", "Truyện Tranh", "Giọng Đọc", "Mở Rộng"), synced.map { it.repo.name })
+        assertEquals(listOf("novel", "comic", "tts"), synced.flatMap { it.items }.map { it.type })
+        assertTrue(synced.last().items.isEmpty())
+        assertEquals(4, NovelBookExtensionStore.snapshot().repos.size)
     }
 
     @Test

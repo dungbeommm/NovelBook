@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.novel.book.app.engine.ApiError
 import com.novel.book.app.engine.Config
+import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -23,6 +24,7 @@ object TtsManager {
     private lateinit var gtts: GttsProvider
     private lateinit var tiktok: TikTokTtsProvider
     private lateinit var novelbook: NovelBookTtsProvider
+    private val extensions = ExtensionTtsProvider()
     @Volatile private var cloud: Map<String, TtsProvider> = emptyMap()
     /** Nguon giong bi tat trong Cai dat (key provider, chu thuong). */
     @Volatile var disabledProviders: Set<String> = emptySet()
@@ -85,6 +87,10 @@ object TtsManager {
         }
     }
 
+    suspend fun refreshExtensionVoices() = extensions.refreshVoices()
+
+    fun ttsPolicyForVoice(voiceKey: String?): NovelBookTtsPolicy? = extensions.policyForVoice(voiceKey)
+
     fun clearLastError() { lastError = null }
 
     private fun noteError(msg: String) {
@@ -105,6 +111,7 @@ object TtsManager {
             "gtts" -> gtts to voiceId
             "tiktok" -> tiktok to voiceId
             "novelbook" -> novelbook to voiceId
+            "exttts" -> extensions to voiceId
             // Cloud providers nhan FULL key (gemini:Kore / zalo:1) de map dung bang giong.
             in cloudSnapshot.keys -> cloudSnapshot[provider] to key
             else -> null to voiceId
@@ -151,6 +158,7 @@ object TtsManager {
                     is ZaloTtsProvider -> provider.lastError
                     is GttsProvider -> provider.lastError
                     is AndroidTtsProvider -> provider.lastError
+                    is ExtensionTtsProvider -> provider.lastError
                     else -> null
                 }
                 noteError(detail ?: "Giọng ${key.substringBefore(':')} không tạo được âm thanh")
@@ -189,6 +197,7 @@ object TtsManager {
         add(gtts.voiceList)
         add(tiktok.voiceList)
         add(novelbook.voiceList)
+        add(extensions.voiceList)
         for (p in cloud.values) add(p.voiceList)
         return out
     }
@@ -204,6 +213,7 @@ object TtsManager {
                 "gtts_available" to false,
                 "tiktok_available" to false,
                 "novelbook_available" to false,
+                "exttts_available" to false,
                 "cloud_providers" to cloudSnapshot.keys.toList(),
                 "total_voices" to 0,
                 "default_voice" to DEFAULT_VOICE,
@@ -217,6 +227,7 @@ object TtsManager {
             "gtts_available" to true,
             "tiktok_available" to tiktok.isConfigured(),
             "novelbook_available" to novelbook.isConfigured(),
+            "exttts_available" to extensions.isConfigured(),
             "cloud_providers" to cloudSnapshot.keys.toList(),
             "total_voices" to getAllVoices().size,
             "default_voice" to DEFAULT_VOICE,
@@ -234,6 +245,8 @@ object TtsManager {
         list.add(ProviderInfo("gtts", "Google Translate TTS", true, true, gtts.voiceList.size))
         list.add(ProviderInfo("tiktok", "TikTok TTS (trực tuyến)", tiktok.isConfigured(), true, tiktok.voiceList.size))
         list.add(ProviderInfo("novelbook", "NovelBook AI (ngoại tuyến)", novelbook.isConfigured(), true, novelbook.voiceList.size))
+        val extensionVoices = extensions.voiceList
+        list.add(ProviderInfo("exttts", "Extension TTS", extensions.isConfigured(), true, extensionVoices.size))
         for ((key, p) in cloud) list.add(ProviderInfo(key, key, p.isConfigured(), false, p.voiceList.size))
         return list
     }

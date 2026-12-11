@@ -63,6 +63,7 @@ import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
@@ -166,6 +167,16 @@ private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
 internal fun UiState.miniPlayerInset(wide: Boolean): Dp =
     if (taskbarStyle == TaskbarStyle.FIXED || miniPlayerStory() == null) 0.dp else miniPlayerHeight(wide) + 12.dp
 
+private fun UiState.miniPlayerHasChapter(story: Story, previous: Boolean): Boolean {
+    if (!story.isComic) return if (previous) playback.hasPrevious else playback.hasNext
+    if (isBuffering) return false
+    val directUrl = if (previous) story.prevUrl else story.nextUrl
+    val chapter = chapterNumber + if (previous) -1 else 1
+    return (!directUrl.isNullOrBlank() && directUrl != story.chapterUrl) ||
+        chapterItems.any { it.index == chapter && it.url.isNotBlank() } ||
+        (previous && chapterNumber > 1) || (!previous && story.totalChapters > chapterNumber)
+}
+
 @Composable
 private fun rememberOpenMiniPlayer(vm: PlayerViewModel, story: Story): () -> Unit {
     val reveal = LocalPlayerReveal.current
@@ -257,6 +268,8 @@ internal fun ReaderFloatingMiniPlayer(
             shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
         ) {
             if (compact) {
+                val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
+                val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = height).swipeUpToOpen(ui, openPlayer).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -266,7 +279,7 @@ internal fun ReaderFloatingMiniPlayer(
                         onClick = openPlayer,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
-                        modifier = Modifier.semantics { contentDescription = "Mở trình phát" },
+                        modifier = Modifier.semantics { contentDescription = if (story.isComic) "Mở trình đọc" else "Mở trình phát" },
                     ) {
                         CoverArt(
                             story,
@@ -280,7 +293,7 @@ internal fun ReaderFloatingMiniPlayer(
                     }
                     IconButton(
                         onClick = vm::prevChapter,
-                        enabled = ui.playback.hasPrevious,
+                        enabled = canGoBack,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
@@ -288,22 +301,14 @@ internal fun ReaderFloatingMiniPlayer(
                         ReaderChapterSkipIcon(
                             previous = true,
                             size = 20.dp,
-                            tint = if (ui.playback.hasPrevious) colors.onSurfaceContainer else colors.disabledOnSurface,
+                            tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface,
                             contentDescription = "Chương trước",
                         )
                     }
-                    ReaderPlayPauseButton(
-                        playing = ui.isPlaying,
-                        buffering = ui.isBuffering,
-                        smooth = ui.smoothAnimations,
-                        size = 44.dp,
-                        iconSize = 22.dp,
-                        tint = MiuixTheme.colorScheme.onSurfaceContainer,
-                        onClick = vm::togglePlay,
-                    )
+                    MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 22.dp)
                     IconButton(
                         onClick = vm::nextChapter,
-                        enabled = ui.playback.hasNext,
+                        enabled = canGoForward,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
@@ -311,7 +316,7 @@ internal fun ReaderFloatingMiniPlayer(
                         ReaderChapterSkipIcon(
                             previous = false,
                             size = 20.dp,
-                            tint = if (ui.playback.hasNext) colors.onSurfaceContainer else colors.disabledOnSurface,
+                            tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface,
                             contentDescription = "Chương sau",
                         )
                     }
@@ -329,8 +334,8 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val canGoBack = ui.playback.hasPrevious
-    val canGoForward = ui.playback.hasNext
+    val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
+    val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
     var dragDistance by remember(story.id) { mutableFloatStateOf(0f) }
 
     Row(
@@ -353,7 +358,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                         })
                     }
                 }
-                .clickable(onClickLabel = "Mở trình phát", onClick = openPlayer)
+                .clickable(onClickLabel = if (story.isComic) "Mở trình đọc" else "Mở trình phát", onClick = openPlayer)
                 .draggable(
                     state = rememberDraggableState { dragDistance += it },
                     orientation = Orientation.Horizontal,
@@ -386,7 +391,9 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                    if (story.isComic && ui.comicImages.isNotEmpty()) {
+                        "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
+                    } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
                     style = MiuixTheme.textStyles.footnote1,
                     color = colors.onSurfaceContainer.copy(alpha = 0.74f),
                     maxLines = 1,
@@ -394,15 +401,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 )
             }
         }
-        ReaderPlayPauseButton(
-            playing = ui.isPlaying,
-            buffering = ui.isBuffering,
-            smooth = ui.smoothAnimations,
-            size = 44.dp,
-            iconSize = 24.dp,
-            tint = colors.onSurfaceContainer,
-            onClick = vm::togglePlay,
-        )
+        MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 24.dp)
         IconButton(
             onClick = { vm.openSheet("chapters") },
             minWidth = 44.dp,
@@ -410,6 +409,32 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
         ) {
             Icon(ReaderIcons.Playlist, "Danh sách chương", modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerMainAction(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    openPlayer: () -> Unit,
+    iconSize: Dp,
+) {
+    val tint = MiuixTheme.colorScheme.onSurfaceContainer
+    if (story.isComic) {
+        IconButton(onClick = openPlayer, minWidth = 44.dp, minHeight = 44.dp) {
+            Icon(ReaderIcons.Book, "Đọc tiếp", modifier = Modifier.size(iconSize), tint = tint)
+        }
+    } else {
+        ReaderPlayPauseButton(
+            playing = ui.isPlaying,
+            buffering = ui.isBuffering,
+            smooth = ui.smoothAnimations,
+            size = 44.dp,
+            iconSize = iconSize,
+            tint = tint,
+            onClick = vm::togglePlay,
+        )
     }
 }
 

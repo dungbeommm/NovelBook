@@ -1,5 +1,7 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.engine.Covers
+import com.novel.book.app.model.ComicPageImage
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.function
 import kotlinx.coroutines.CancellationException
@@ -23,6 +25,7 @@ import kotlinx.serialization.json.buildJsonObject
 import com.novel.book.app.engine.Config
 import com.novel.book.app.model.StoryIds
 import java.io.File
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Executes NovelBook-compatible JavaScript extension scripts inside bounded QuickJS runtimes
@@ -80,12 +83,20 @@ object NovelBookJsEngine {
         depth: Int = 0,
         evalTimeoutMs: Long = SCRIPT_EVAL_TIMEOUT_MS,
         totalTimeoutMs: Long = TOTAL_CALL_TIMEOUT_MS,
+        builtInScript: String? = null,
     ): RawScriptOutput = withContext(Dispatchers.IO) {
         check(!extension.metadata.encrypt) {
             "Extension \"${extension.metadata.name}\" đang bị mã hoá. NovelBook chỉ hỗ trợ extension mã nguồn mở."
         }
         check(depth <= MAX_SCRIPT_DEPTH) { "Script.execute đệ quy quá sâu." }
 
+        val comicOrigin = extension.gocComicOrigin(configOverrides)
+        val scriptSettings = if (extension.metadata.source.toHttpUrlOrNull()?.host?.removePrefix("www.") in
+            setOf("mangaball.net", "mangaball.com")
+        ) configOverrides + ("ENABLE_LANG_FILTER" to "false") else configOverrides
+
+        var lastHttpFailure: Int? = null
+        var transportFailure: String? = null
         val resultJsonStr = withTimeout(totalTimeoutMs) {
             val quickJs = QuickJs.create(jobDispatcher = Dispatchers.IO)
             var bridge: NovelBookHostBridge? = null
@@ -169,7 +180,8 @@ object NovelBookJsEngine {
 
                 // Expose declared non-database config fields (including empty defaults) on globalThis,
                 // matching NovelBook's djf config injection so direct identifier reads never ReferenceError.
-                val effectiveCfg = buildEffectiveConfigGlobals(extension, configOverrides)
+                val effectiveCfg = buildEffectiveConfigGlobals(extension, scriptSettings).toMutableMap()
+                if (comicOrigin != null) effectiveCfg["CONFIG_URL"] = comicOrigin
                 if (effectiveCfg.isNotEmpty()) {
                     val cfgJs = buildString {
                         for ((key, value) in effectiveCfg) {
@@ -186,19 +198,23 @@ object NovelBookJsEngine {
                 // Inline static load('...') scripts at their exact call position (matching NovelBook's djf)
                 // so execution order and top-level `let`/`const` bindings match NovelBook verbatim.
                 val preloaded = LinkedHashSet<String>()
-                val combinedEntry = resolveStaticLoads(
+                val combinedEntry = builtInScript ?: resolveStaticLoads(
                     extension = extension,
                     scriptName = scriptName,
                     loaded = preloaded,
                     depth = 0,
                 )
-                quickJs.evaluate<Any?>(combinedEntry, scriptName)
+                val compatibleEntry = if (comicOrigin != null) {
+                    combinedEntry.replace("https://goctruyentranhvui6.com", comicOrigin)
+                        .replace("https://goctruyentranhvui17.com", comicOrigin)
+                } else combinedEntry
+                quickJs.evaluate<Any?>(compatibleEntry, scriptName)
 
                 val argsLiteral = anyListToJsonArray(args).toString()
                 val fnNameLiteral = JsonPrimitive(entryFunction).toString()
                 val fnHintLiteral = JsonPrimitive(entryFunctionHint.orEmpty()).toString()
                 val invokeCode = """
-                    (function () {
+                    await (async function () {
                         const __fnName = $fnNameLiteral;
                         const __fnHint = $fnHintLiteral;
                         const __rawArgs = $argsLiteral;
@@ -212,22 +228,41 @@ object NovelBookJsEngine {
                             throw new Error('Script $scriptName thiếu hàm ' + (__fnHint || __fnName) + '(...)');
                         }
                         const __callArgs = __useHint ? __rawArgs.slice(1) : __rawArgs;
-                        const __res = __targetFn.apply(globalThis, __callArgs);
+                        const __res = await __targetFn.apply(globalThis, __callArgs);
                         if (__res == null) return null;
                         return typeof __res === 'string' ? __res : JSON.stringify(__res);
                     })();
                 """.trimIndent()
-                quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName")
+                quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName").also {
+                    lastHttpFailure = activeBridge.lastHttpFailureStatus
+                    transportFailure = activeBridge.lastTransportFailure
+                }
             } catch (c: CancellationException) {
                 runCatching { quickJs.interruptEvaluation() }
                 throw c
+            } catch (e: Exception) {
+                val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+                    .removePrefix("Error: ").take(240).ifBlank { "Script không thực thi được." }
+                throw IllegalStateException("${extension.metadata.name} · $scriptName: $message", e)
             } finally {
                 runCatching { bridge?.close() }
                 runCatching { quickJs.close() }
             }
         }
 
-        parseRawOutput(resultJsonStr)
+        val result = parseRawOutput(resultJsonStr)
+        if (result.success) result else {
+            val detail = result.errorMessage.orEmpty()
+            val status = lastHttpFailure?.let { "HTTP $it" }.orEmpty()
+            val networkError = transportFailure
+            val message = when {
+                networkError != null -> networkError
+                status.isBlank() || detail.contains("HTTP ", ignoreCase = true) -> detail
+                resultJsonStr.isNullOrBlank() || resultJsonStr == "null" -> "Nguồn trả $status trước khi script kết thúc."
+                else -> "$detail ($status)"
+            }
+            result.copy(errorMessage = "${extension.metadata.name} · $scriptName: $message")
+        }
     }
 
     /**
@@ -309,7 +344,7 @@ object NovelBookJsEngine {
                 val argsLiteral = anyListToJsonArray(args).toString()
                 val fnNameLiteral = JsonPrimitive(fnName).toString()
                 val invokeCode = """
-                    (function () {
+                    await (async function () {
                         const __fnName = $fnNameLiteral;
                         const __callArgs = $argsLiteral;
                         const __targetFn = typeof globalThis[__fnName] === 'function'
@@ -318,7 +353,7 @@ object NovelBookJsEngine {
                         if (!__targetFn) {
                             throw new Error('Inline script thiếu hàm ' + __fnName + '(...)');
                         }
-                        const __res = __targetFn.apply(globalThis, __callArgs);
+                        const __res = await __targetFn.apply(globalThis, __callArgs);
                         if (__res == null) return "";
                         return typeof __res === 'string' ? __res : JSON.stringify(__res);
                     })();
@@ -366,16 +401,14 @@ object NovelBookJsEngine {
             else -> null
         } ?: throw IllegalStateException("Dữ liệu chi tiết truyện không hợp lệ.")
         val baseHost = obj.optStr("host").ifBlank { fallbackBase }
-        val coverRaw = obj.optStr("cover")
-        val resolvedCover = if (coverRaw.isBlank()) "" else {
-            NovelBookUrlNormalizer.resolveExtensionUrl(coverRaw, baseHost).ifBlank { coverRaw }
-        }
         val rawOutUrl = obj.optStr("url").ifBlank { targetUrl }
         val resolvedUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawOutUrl, baseHost).ifBlank { rawOutUrl }
         return NovelBookDetailResult(
             name = obj.optStr("name"),
             author = obj.optStr("author"),
-            cover = resolvedCover,
+            cover = Covers.resolveExtensionCover(
+                obj.optStr("cover"), obj.optStr("host").ifBlank { targetUrl }, obj.optStr("referrerpolicy"),
+            ),
             description = obj.optStr("description"),
             detail = obj.optStr("detail"),
             ongoing = obj.optBoolVal("ongoing", true),
@@ -434,6 +467,15 @@ object NovelBookJsEngine {
             ?: throw IllegalStateException("Extension ${extension.metadata.name} chưa hỗ trợ toc.js")
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetStoryUrl = prepareScriptUrl(storyUrl, fallbackBase)
+
+        loadMangaBall(extension, targetStoryUrl, "title-detail", "tocAllLanguages", httpExecutor)?.let { raw ->
+            val chapters = parseTocChapters(raw, "https://mangaball.com")
+            if (chapters.isNotEmpty()) return NovelBookTocSnapshot(
+                pageUrls = listOf(targetStoryUrl),
+                pages = listOf(NovelBookTocPageResult(targetStoryUrl, chapters)),
+                chapters = chapters,
+            )
+        }
 
         val pageUrls = extension.scripts.page?.let { pageScript ->
             val pageOut = retryWithBackoff(
@@ -603,11 +645,12 @@ object NovelBookJsEngine {
         val resolvedStoryUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawStoryUrl, baseHost).ifBlank { rawStoryUrl }
         val rawNext = obj.optStr("nextUrl").ifBlank { obj.optStr("next_url") }
         val rawPrev = obj.optStr("prevUrl").ifBlank { obj.optStr("prev_url") }
-        val rawCover = obj.optStr("cover")
         return NovelBookOpenResult(
             storyTitle = obj.optStr("storyTitle").ifBlank { obj.optStr("story_title") }.ifBlank { obj.optStr("name") },
             author = obj.optStr("author"),
-            cover = if (rawCover.isBlank()) "" else NovelBookUrlNormalizer.resolveExtensionUrl(rawCover, baseHost).ifBlank { rawCover },
+            cover = Covers.resolveExtensionCover(
+                obj.optStr("cover"), obj.optStr("host").ifBlank { resolvedStoryUrl }, obj.optStr("referrerpolicy"),
+            ),
             description = obj.optStr("description"),
             storyUrl = resolvedStoryUrl,
             chapterUrl = resolvedChapUrl,
@@ -636,8 +679,9 @@ object NovelBookJsEngine {
             ?: throw IllegalStateException("Extension ${extension.metadata.name} chưa hỗ trợ chap.js")
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetUrl = prepareScriptUrl(chapterUrl, fallbackBase)
-        val raw = retryWithBackoff(
-            maxAttempts = 2,
+        val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
+        val raw = loadMangaBall(extension, targetUrl, "chapter-detail", "chapterPages", httpExecutor) ?: retryWithBackoff(
+            maxAttempts = if (isComicExt) 1 else 2,
             baseDelayMs = 300L,
             shouldRetry = { !it.success && httpExecutor == null },
         ) {
@@ -651,8 +695,14 @@ object NovelBookJsEngine {
             )
         }
         check(raw.success) { raw.errorMessage ?: "Không đọc được nội dung chương." }
+        val extractedImages = if (isComicExt) {
+            val payload = (raw.dataJson as? JsonPrimitive)?.content?.trim()
+            val structured = payload?.takeIf { it.startsWith('[') || it.startsWith('{') }
+                ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() }
+            extractComicImages(structured ?: raw.dataJson, targetUrl)
+        } else emptyList()
         val content = when (val d = raw.dataJson) {
-            is JsonArray -> d.mapNotNull { el ->
+            is JsonArray -> if (extractedImages.isNotEmpty()) "" else d.mapNotNull { el ->
                 (el as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }
             }.joinToString("\n")
             is JsonObject -> d.optStr("content").ifBlank { d.optStr("text") }.ifBlank { d.optStr("html") }
@@ -661,7 +711,109 @@ object NovelBookJsEngine {
         val title = raw.data2Json.asTextOrEmpty().ifBlank {
             (raw.dataJson as? JsonObject)?.optStr("title").orEmpty()
         }
-        return NovelBookChapterResult(content = content, title = title)
+        val isComic = isComicExt || extractedImages.isNotEmpty()
+        return NovelBookChapterResult(
+            content = if (isComic && extractedImages.isNotEmpty()) "" else content,
+            title = title,
+            images = extractedImages,
+            isComic = isComic,
+        )
+    }
+
+    private val mangaBallScript by lazy { loadRuntimeAsset("novelbook_mangaball.js") }
+    private val mangaBallId = Regex("(?i)(?:^|-)([0-9a-f]{24})(?=-|$)")
+
+    private suspend fun loadMangaBall(
+        extension: NovelBookExtension,
+        url: String,
+        resource: String,
+        operation: String,
+        httpExecutor: ((NovelBookHttpSpec) -> NovelBookHttpResult)?,
+    ): RawScriptOutput? {
+        val host = extension.metadata.source.toHttpUrlOrNull()?.host?.removePrefix("www.")
+        if (host != "mangaball.com" && host != "mangaball.net") return null
+        val link = url.toHttpUrlOrNull() ?: return null
+        val linkHost = link.host.removePrefix("www.")
+        if (linkHost != "mangaball.com" && linkHost != "mangaball.net") return null
+        if (link.pathSegments.firstOrNull() != resource) return null
+        val id = mangaBallId.find(link.pathSegments.getOrNull(1).orEmpty())?.groupValues?.get(1) ?: return null
+        val script = mangaBallScript ?: return null
+        return try {
+            executeRaw(
+                extension, "novelbook_mangaball.js", listOf(id),
+                entryFunction = operation,
+                httpExecutor = httpExecutor,
+                builtInScript = script,
+            ).takeIf { it.success && (it.dataJson as? JsonArray)?.isNotEmpty() == true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null // Keep the installed script as the fallback when MangaBall's API is unavailable.
+        }
+    }
+
+    private fun extractComicImages(data: JsonElement?, baseUrl: String): List<ComicPageImage> {
+        fun normalize(raw: String): String? {
+            val value = raw.trim()
+            if (value.isBlank() || value.startsWith('<')) return null
+            if (value.startsWith("data:image/", ignoreCase = true)) return value
+            return runCatching {
+                java.net.URI(baseUrl).resolve(value.replace(" ", "%20"))
+                    .takeIf { it.scheme.equals("https", true) || it.scheme.equals("http", true) }
+                    ?.takeIf { it.host != null }
+                    ?.toASCIIString()
+            }.getOrNull()
+        }
+
+        fun page(raw: String, policy: String = "", fallback: List<String> = emptyList()): ComicPageImage? {
+            val fromFragment = raw.substringAfterLast("#referrerpolicy=", "")
+            val url = normalize(if (fromFragment.isNotEmpty()) raw.substringBeforeLast("#referrerpolicy=") else raw)
+                ?: return null
+            val referrerPolicy = policy.ifBlank { fromFragment }.trim().lowercase()
+                .takeIf { it == "no-referrer" || it == "origin" }
+            return ComicPageImage(
+                url = url,
+                fallbackUrls = fallback.mapNotNull(::normalize).distinct().filterNot { it == url },
+                referrerPolicy = referrerPolicy,
+            )
+        }
+
+        fun extract(el: JsonElement?, depth: Int): List<ComicPageImage> {
+            if (depth > 5) return emptyList()
+            return when (el) {
+                is JsonArray -> el.flatMap { extract(it, depth + 1) }
+                is JsonObject -> {
+                    val link = el.optStr("link").ifBlank { el.optStr("url") }
+                        .ifBlank { el.optStr("src") }.ifBlank { el.optStr("image") }
+                        .ifBlank { (el["data"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty() }
+                    val fallbacks = (el["fallback"] as? JsonArray).orEmpty().mapNotNull {
+                        (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+                    }
+                    val image = page(link, el.optStr("referrerpolicy"), fallbacks)
+                    if (image != null) listOf(image)
+                    else sequenceOf("images", "pages", "data", "content", "html")
+                        .map { extract(el[it], depth + 1) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+                }
+                is JsonPrimitive -> {
+                    if (!el.isString) return emptyList()
+                    val value = el.content
+                    if (value.contains("<img", ignoreCase = true)) {
+                        val doc = org.jsoup.Jsoup.parseBodyFragment(value, baseUrl)
+                        doc.select("img").mapNotNull { img ->
+                            val src = img.attr("data-original")
+                                .ifBlank { img.attr("data-src") }
+                                .ifBlank { img.attr("data-lazy-src") }
+                                .ifBlank { img.attr("src") }
+                            page(src, img.attr("referrerpolicy"))
+                        }
+                    } else if (depth > 0 || value.startsWith("http", ignoreCase = true) || value.startsWith("data:image/")) {
+                        listOfNotNull(page(value))
+                    } else emptyList()
+                }
+                null -> emptyList()
+            }
+        }
+        return extract(data, 0)
     }
 
     /** Executes `search.js(query, page)`. */
@@ -799,6 +951,10 @@ object NovelBookJsEngine {
             }
             return emptyList()
         }
+        return parseTocChapters(raw, fallbackBase)
+    }
+
+    private fun parseTocChapters(raw: RawScriptOutput, fallbackBase: String): List<NovelBookChapterRef> {
         val arr = raw.dataJson as? JsonArray ?: return emptyList()
         val out = ArrayList<NovelBookChapterRef>(arr.size)
         var currentSection = ""
@@ -860,7 +1016,13 @@ object NovelBookJsEngine {
     }
 
     private fun parseBookListResult(extension: NovelBookExtension, raw: RawScriptOutput): NovelBookPagedResult {
-        val arr = raw.dataJson as? JsonArray ?: return NovelBookPagedResult()
+        val data = raw.dataJson
+        val payload = (data as? JsonPrimitive)?.content
+            ?.takeIf { it.trimStart().startsWith('[') || it.trimStart().startsWith('{') }
+            ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() } ?: data
+        val envelope = payload as? JsonObject
+        val arr = payload as? JsonArray ?: envelope?.optArr("items") ?: envelope?.optArr("data")
+            ?: return NovelBookPagedResult()
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val items = ArrayList<NovelBookBookItem>(arr.size)
         for (el in arr) {
@@ -870,21 +1032,19 @@ object NovelBookJsEngine {
             val rawLink = obj.optStr("link").ifBlank { obj.optStr("url") }.trim()
             val resolvedLink = NovelBookUrlNormalizer.resolveExtensionUrl(rawLink, host).ifBlank { rawLink }
             if (title.isBlank() || resolvedLink.isBlank()) continue
-            val rawCover = obj.optStr("cover").trim()
-            val resolvedCover = if (rawCover.isBlank()) "" else {
-                NovelBookUrlNormalizer.resolveExtensionUrl(rawCover, host).ifBlank { rawCover }
-            }
             items += NovelBookBookItem(
                 name = title,
                 link = resolvedLink,
-                cover = resolvedCover,
+                cover = Covers.resolveExtensionCover(
+                    obj.optStr("cover"), obj.optStr("host").ifBlank { resolvedLink }, obj.optStr("referrerpolicy"),
+                ),
                 description = obj.optStr("description").trim(),
                 tag = obj.optStr("tag").trim(),
                 host = host,
             )
         }
-        val next = raw.data2Json.asTextOrEmpty().takeIf { it.isNotBlank() }
-        return NovelBookPagedResult(items = items, next = next)
+        val next = raw.data2Json.asTextOrEmpty().ifBlank { envelope?.optStr("next").orEmpty() }
+        return NovelBookPagedResult(items = items, next = next.takeIf { it.isNotBlank() })
     }
 
     private fun parseTabsArray(arr: JsonArray?): List<NovelBookTab> {
@@ -1024,29 +1184,29 @@ object NovelBookJsEngine {
 
     private fun parseRawOutput(rawStr: String?): RawScriptOutput {
         if (rawStr.isNullOrBlank() || rawStr == "null") {
-            return RawScriptOutput(success = false, dataJson = null, data2Json = null, errorMessage = "Script trả về rỗng.")
+            return RawScriptOutput(success = false, dataJson = null, data2Json = null, errorMessage = "Script không trả dữ liệu (thiếu return hoặc trả null).")
         }
         val trimmed = rawStr.trim()
-        if (trimmed.startsWith("{")) {
-            val obj = runCatching { jsonParser.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
-            if (obj != null && obj.containsKey("code")) {
-                val code = obj.optIntVal("code", 1)
-                val data = obj["data"]?.takeUnless { it is JsonNull }
-                val data2 = obj["data2"]?.takeUnless { it is JsonNull }
-                return if (code == 0) {
-                    RawScriptOutput(success = true, dataJson = data, data2Json = data2, rawText = rawStr)
-                } else {
-                    RawScriptOutput(
-                        success = false,
-                        dataJson = null,
-                        data2Json = null,
-                        errorMessage = data.asTextOrEmpty().ifBlank { "Extension báo lỗi." },
-                        rawText = rawStr,
-                    )
-                }
+        val structured = trimmed.takeIf { it.startsWith('{') || it.startsWith('[') }
+            ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() }
+        if (structured is JsonObject && structured.containsKey("code")) {
+            val obj = structured
+            val code = obj.optIntVal("code", 1)
+            val data = obj["data"]?.takeUnless { it is JsonNull }
+            val data2 = obj["data2"]?.takeUnless { it is JsonNull }
+            return if (code == 0) {
+                RawScriptOutput(success = true, dataJson = data, data2Json = data2, rawText = rawStr)
+            } else {
+                RawScriptOutput(
+                    success = false,
+                    dataJson = null,
+                    data2Json = null,
+                    errorMessage = data.asTextOrEmpty().ifBlank { "Extension báo lỗi." },
+                    rawText = rawStr,
+                )
             }
         }
-        return RawScriptOutput(success = true, dataJson = JsonPrimitive(rawStr), data2Json = null, rawText = rawStr)
+        return RawScriptOutput(success = true, dataJson = structured ?: JsonPrimitive(rawStr), data2Json = null, rawText = rawStr)
     }
 
     private fun buildChildReturnJson(out: RawScriptOutput): String =
@@ -1082,6 +1242,59 @@ object NovelBookJsEngine {
             for (el in value) add(anyToJsonElement(el))
         }
         else -> JsonPrimitive(value.toString())
+    }
+
+    data class NovelBookTtsVoice(
+        val id: String,
+        val name: String,
+        val language: String = "vi-VN",
+        val gender: String = "",
+    )
+
+    suspend fun ttsVoices(extension: NovelBookExtension): List<NovelBookTtsVoice> {
+        val script = extension.scripts.voice?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val out = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = emptyList(),
+            evalTimeoutMs = 15_000L,
+            totalTimeoutMs = 25_000L,
+        )
+        if (!out.success) {
+            throw IllegalStateException(out.errorMessage ?: "Không lấy được danh sách giọng từ ${extension.metadata.name}")
+        }
+        val arr = when (val data = out.dataJson) {
+            is JsonArray -> data
+            is JsonObject -> (data["voices"] as? JsonArray)
+                ?: (data["data"] as? JsonArray)
+                ?: (data["items"] as? JsonArray)
+            else -> null
+        } ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val id = obj.optStr("id").ifBlank { obj.optStr("voice_id") }.ifBlank { obj.optStr("code") }.trim()
+            if (id.isEmpty()) return@mapNotNull null
+            val name = obj.optStr("name").ifBlank { obj.optStr("title") }.ifBlank { id }.trim()
+            val lang = obj.optStr("language").ifBlank { obj.optStr("lang") }.ifBlank { "vi-VN" }.trim()
+            val gender = obj.optStr("gender").trim()
+            NovelBookTtsVoice(id = id, name = name, language = lang, gender = gender)
+        }
+    }
+
+    suspend fun ttsSpeak(extension: NovelBookExtension, text: String, voiceId: String): String {
+        val script = extension.scripts.tts?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Extension ${extension.metadata.name} thiếu script tts.js")
+        val out = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = listOf(text, voiceId),
+            evalTimeoutMs = 25_000L,
+            totalTimeoutMs = 40_000L,
+        )
+        if (!out.success) {
+            throw IllegalStateException(out.errorMessage ?: "Extension ${extension.metadata.name} báo lỗi tổng hợp giọng nói.")
+        }
+        return out.dataJson.asTextOrEmpty().trim()
     }
 
     private fun JsonElement?.asTextOrEmpty(): String = when {

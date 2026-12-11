@@ -390,7 +390,15 @@
                 return _Blob(this.base64(), this.header("content-type") || "application/octet-stream");
             },
             json: function () {
-                return JSON.parse(this.text().replace(/^\uFEFF/, "").trim());
+                const body = this.text().replace(/^\uFEFF/, "").trim();
+                try {
+                    return JSON.parse(body);
+                } catch (_) {
+                    const status = this.status > 0 ? " (HTTP " + this.status + ")" : "";
+                    if (!body) throw new Error("Nguồn trả phản hồi rỗng khi cần JSON" + status + ".");
+                    if (body.startsWith("<")) throw new Error("Nguồn trả HTML thay vì JSON" + status + ".");
+                    throw new Error("Phản hồi của nguồn không phải JSON hợp lệ" + status + ".");
+                }
             },
             readLine: function () {
                 return __call("http.readLine", { id: id });

@@ -77,8 +77,38 @@ internal object SpeechAudioPolicy {
     }
 }
 
-fun splitIntoChunks(text: String, firstOnly: Boolean = false): List<String> =
-    SentenceSegments.split(text, SpeechAudioPolicy.MAX_CHUNK, firstOnly)
+fun splitIntoChunks(
+    text: String,
+    firstOnly: Boolean = false,
+    voiceId: String? = null,
+): List<String> {
+    val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
+    val maxChunk = policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
+    val batchSize = policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
+    if (batchSize <= 1) {
+        return SentenceSegments.split(text, maxChunk, firstOnly)
+    }
+    val separator = policy?.sentenceSeparator?.ifEmpty { " " } ?: " "
+    val rawSentences = SentenceSegments.split(text, maxChunk, false)
+    if (rawSentences.isEmpty()) return emptyList()
+    val merged = ArrayList<String>(rawSentences.size)
+    val buf = StringBuilder()
+    var countInBuf = 0
+    for (sentence in rawSentences) {
+        val addLen = if (buf.isEmpty()) sentence.length else separator.length + sentence.length
+        if (countInBuf > 0 && (countInBuf >= batchSize || buf.length + addLen > maxChunk)) {
+            merged.add(buf.toString())
+            if (firstOnly) return merged
+            buf.setLength(0)
+            countInBuf = 0
+        }
+        if (buf.isNotEmpty()) buf.append(separator)
+        buf.append(sentence)
+        countInBuf++
+    }
+    if (buf.isNotEmpty()) merged.add(buf.toString())
+    return merged
+}
 
 /** Estimate speech duration from character count (ms). */
 fun estimateDurationMs(text: String, speed: Float): Long {

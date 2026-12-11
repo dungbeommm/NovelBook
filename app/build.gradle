@@ -50,9 +50,9 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 115
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 116
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.20" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.21" : "0.0-ota-${otaTestVersionCode}")
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
         resValue "string", "adblock_extension_download_url",

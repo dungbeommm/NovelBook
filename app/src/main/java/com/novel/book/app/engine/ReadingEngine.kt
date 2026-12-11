@@ -233,7 +233,9 @@ object ReadingEngine {
                         ?: cachedToc.chapters.getOrNull(idx + 1)?.url
                     val prevUrl = chapter.prevUrl?.takeIf { it.isNotBlank() }
                         ?: cachedToc.chapters.getOrNull(idx - 1)?.url
-                    val chTitle = chapter.title.ifBlank { cachedToc.chapters[idx].title }
+                    val tocTitle = cachedToc.chapters[idx].title
+                    val chTitle = if (chapter.isComic) tocTitle.ifBlank { chapter.title }
+                    else chapter.title.ifBlank { tocTitle }
                     val storyTitle = chapter.storyTitle.ifBlank { meta.title }
                     return@synchronized Triple(
                         chapter.copy(
@@ -518,7 +520,7 @@ object ReadingEngine {
                 ?: if (extensionId.isNullOrBlank()) (chapterCache[safeUrl] ?: chapterCache[chKey]) else null
         }
         if (memHit != null) {
-            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit)
+            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit, extensionId)
             val (storyUrl, indexPair) = storyInfo
             return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)
         }
@@ -604,7 +606,12 @@ object ReadingEngine {
         // and chapter index are resolved immediately even right after app restart (matching NovelBook TTS).
         val effectiveExtId = extensionId?.trim()?.takeIf { it.isNotBlank() }
             ?: (adapterForToc as? com.novel.book.app.engine.extensions.NovelBookSiteAdapter)?.extension?.id
-        ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        if (rawChapter.isComic) {
+            // ComicReader publishes the pages immediately and its view model loads the TOC afterwards.
+            hydrateTocFromStoreKey(safeUrl)
+        } else {
+            ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        }
         val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, rawChapter, effectiveExtId)
         val (storyUrl, indexPair) = storyInfo
         return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)
@@ -652,7 +659,9 @@ object ReadingEngine {
                 "Chưa có extension NovelBook nào hỗ trợ trang này. Hãy cài đặt hoặc bật extension phù hợp.",
             )
         // PRIORITY 1: Autonomous extension with `script.open` (`open.js`) -> Extension has 100% control!
-        if (!ext.scripts.open.isNullOrBlank()) {
+        if (!ext.scripts.open.isNullOrBlank() &&
+            !com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext.metadata.type)
+        ) {
             val opened = NovelBookJsEngine.open(ext, safeUrl)
             val cleanedContent = Cleaner.cleanExtractedText(
                 if (opened.content.contains('<')) Cleaner.cleanChapterContent(opened.content) else Cleaner.cleanChapterText(opened.content),
@@ -737,6 +746,9 @@ object ReadingEngine {
         return buildJsonObject {
             put("title", chapTitle)
             put("content", chapJson.optStr("content"))
+            listOf("is_comic", "images", "comic_pages").forEach { key ->
+                chapJson[key]?.let { put(key, it) }
+            }
             put("story_title", storyTitle)
             put("author", meta.author.ifBlank { chapJson.optStr("author") })
             put("next_url", nextUrl)
@@ -792,9 +804,14 @@ object ReadingEngine {
         tocIndex: Int = 0,
         totalChapters: Int = 0,
     ): String {
+        val isComic = chapter.isComic || chapter.images.isNotEmpty()
         val content = chapter.content.lineSequence().filterNot { it.startsWith("[ảnh]", ignoreCase = true) }
             .joinToString("\n").trim()
-        if (content.none(Char::isLetterOrDigit)) throw ApiError(422, "Nguồn không trả nội dung chương")
+        if (isComic) {
+            if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
+        } else if (content.none(Char::isLetterOrDigit)) {
+            throw ApiError(422, "Nguồn không trả nội dung chương")
+        }
         val storyTitle = listOf(chapter.storyTitle, meta.title)
             .asSequence()
             .map { Cleaner.cleanStoryTitle(it, chapter.title) }
@@ -802,6 +819,11 @@ object ReadingEngine {
         return buildJsonObject {
             put("title", chapter.title)
             put("content", content)
+            put("is_comic", isComic)
+            if (chapter.images.isNotEmpty()) {
+                put("images", JsonArray(chapter.images.map { JsonPrimitive(it.url) }))
+                put("comic_pages", JsonArray(chapter.images.map { json.encodeToJsonElement(com.novel.book.app.model.ComicPageImage.serializer(), it) }))
+            }
             put("story_title", storyTitle)
             put("author", meta.author)
             put("next_url", chapter.nextUrl.orEmpty())
@@ -1250,6 +1272,7 @@ object ReadingEngine {
         val st = TtsManager.statusMap()
         return buildJsonObject {
             put("android_available", true)
+            put("exttts_available", st["exttts_available"] as? Boolean ?: false)
             put("edge_available", true)
             put("gtts_available", true)
             put("capcut_available", true)
