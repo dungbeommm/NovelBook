@@ -1,5 +1,6 @@
 package com.novel.book.app.engine
 
+import com.novel.book.app.presentation.splitIntoChunks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,6 +75,18 @@ class TextPipelineTest {
         )
         assertTrue(result.contains("chương"))
         assertFalse(result.contains("https://"))
+    }
+
+    @Test
+    fun preservesJoinedSentenceStopsAndStillCleansHiddenDots() {
+        assertEquals(
+            "Cậu đi về. Rồi trời tối. Ừ. Đến chương 1.200.",
+            TextPipeline.cleanExtracted("Cậu đi về.Rồi trời tối.Ừ. Đến ch.ư.ơ.ng 1.200."),
+        )
+        assertEquals(
+            listOf("Cậu đi về.", "Rồi trời tối."),
+            splitIntoChunks("Cậu đi về.Rồi trời tối."),
+        )
     }
 
     @Test

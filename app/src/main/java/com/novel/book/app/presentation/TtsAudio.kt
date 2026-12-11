@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import android.media.MediaDataSource
+import com.novel.book.app.engine.Cleaner
 import java.util.LinkedHashMap
 
 /** In-memory compressed-audio source used by MediaExtractor (API 23+). */
@@ -100,14 +101,15 @@ fun splitIntoChunks(
     firstOnly: Boolean = false,
     voiceId: String? = null,
 ): List<String> {
+    val spacedText = Cleaner.restoreJoinedSentenceSpacing(text)
     val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
     val maxChunk = policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
     val batchSize = policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
     if (batchSize <= 1) {
-        return SentenceSegments.split(text, maxChunk, firstOnly)
+        return SentenceSegments.split(spacedText, maxChunk, firstOnly)
     }
     val separator = policy?.sentenceSeparator?.ifEmpty { " " } ?: " "
-    val rawSentences = SentenceSegments.split(text, maxChunk, false)
+    val rawSentences = SentenceSegments.split(spacedText, maxChunk, false)
     if (rawSentences.isEmpty()) return emptyList()
     val merged = ArrayList<String>(rawSentences.size)
     val buf = StringBuilder()
