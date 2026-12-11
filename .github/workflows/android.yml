@@ -2,7 +2,7 @@ name: Android
 
 on:
   push:
-    branches: [main, master, ui/miuix, feature/in-app-updates, release/ota-github-preview]
+    branches: [main, master, ui/miuix, feature/in-app-updates, release/ota-github-preview, "release/official-v*"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -21,7 +21,7 @@ env:
 
 jobs:
   verify:
-    if: ${{ !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/release/ota-github-preview' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref, 'refs/heads/release/official-v') && github.ref != 'refs/heads/release/ota-github-preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -144,7 +144,7 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/ota-github-preview' }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/official-v') || github.ref == 'refs/heads/release/ota-github-preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -176,9 +176,25 @@ jobs:
           }
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
+      - name: Resolve official release tag
+        id: official
+        if: ${{ github.ref != 'refs/heads/release/ota-github-preview' }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#release/official-}"
+          if [[ "$GITHUB_REF_TYPE" == "branch" ]]; then
+            main_sha="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+            if [[ "$GITHUB_SHA" != "$main_sha" ]]; then
+              echo "::error::Create the official release branch from the current main commit."
+              exit 1
+            fi
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
       - name: Build signed release APK
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ steps.official.outputs.tag != '' }}
         env:
+          OFFICIAL_TAG: ${{ steps.official.outputs.tag }}
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -195,12 +211,14 @@ jobs:
             }
           ./gradlew standaloneJavaTests :app:assembleRelease --stacktrace
 
-          base_apk="NovelBook-${GITHUB_REF_NAME}.apk"
+          base_apk="NovelBook-${OFFICIAL_TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$base_apk"
+          "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$base_apk" |
+            grep -F "package: name='com.novel.book.app' versionCode="
           apk_version="$(${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt dump badging "$base_apk" |
             sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")"
           expected_tag="v${apk_version// /-}"
-          if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+          if [[ "$OFFICIAL_TAG" != "$expected_tag" ]]; then
             echo "::error::Release tag must match APK versionName ($apk_version), using hyphens for spaces"
             exit 1
           fi
@@ -208,23 +226,35 @@ jobs:
           "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$base_apk"
 
       - name: Create update metadata
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ steps.official.outputs.tag != '' }}
+        env:
+          OFFICIAL_TAG: ${{ steps.official.outputs.tag }}
         run: |
           set -eu
-          apk="NovelBook-${GITHUB_REF_NAME}.apk"
+          apk="NovelBook-${OFFICIAL_TAG}.apk"
           version_code="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$apk" |
             sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")"
           python3 scripts/write-update-metadata.py "$apk" "$version_code"
 
       - name: Publish GitHub Release
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ steps.official.outputs.tag != '' }}
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.official.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            NovelBook-${{ github.ref_name }}.apk
+            NovelBook-${{ steps.official.outputs.tag }}.apk
             update.json
+
+      - name: Upload official release APK
+        if: ${{ steps.official.outputs.tag != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovelBook-${{ steps.official.outputs.tag }}-release
+          path: NovelBook-${{ steps.official.outputs.tag }}.apk
+          if-no-files-found: error
 
       - name: Build signed GitHub OTA test APKs
         if: ${{ github.ref == 'refs/heads/release/ota-github-preview' }}
