@@ -3,8 +3,6 @@ package com.novel.book.app.presentation.screens
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -45,11 +44,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val PAGE_NOTES_LIMIT = 3
+
 @Composable
 internal fun SettingsUpdatePage() {
     val state = LocalAppUpdateState.current
@@ -71,6 +69,7 @@ internal fun SettingsUpdatePage() {
         if (update != null) {
             item(key = "available_version") {
                 var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
+                val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
                 Column {
                     SettingsSubHeader("Phiên bản mới")
                     SettingsPreferenceGroup {
@@ -80,27 +79,21 @@ internal fun SettingsUpdatePage() {
                         ) {
                             Text(update.tag, style = MiuixTheme.textStyles.headline1)
                             UpdateReleaseDetails(update)
-                            UpdateNotes(update, fullNotes)
+                            UpdateNotes(update, lineLimit = if (fullNotes) Int.MAX_VALUE else PAGE_NOTES_LIMIT)
                             UpdateDownloadButton(state, update)
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                TextButton("Sao chép link", { state.copyApkLink(update) })
-                                update.releaseUrl?.let { url ->
-                                    TextButton("Bản phát hành", { state.openGitHub(url) })
-                                }
-                                TextButton("Bỏ qua", { state.skip(update) })
-                            }
                         }
-                        if (update.notes.isNotBlank()) {
-                            ArrowPreference(
-                                title = if (fullNotes) "Thu gọn ghi chú" else "Xem ghi chú đầy đủ",
+                        if (noteLines > PAGE_NOTES_LIMIT) {
+                            UpdatePreference(
+                                title = if (fullNotes) "Thu gọn ghi chú" else "Xem thêm ghi chú",
+                                icon = if (fullNotes) ReaderIcons.ExpandLess else ReaderIcons.ExpandMore1,
                                 onClick = { fullNotes = !fullNotes },
                             )
                         }
-                        if (update.releaseUrl != null && state.revision.isNotBlank()) {
-                            val repo = update.releaseUrl.substringBefore("/releases/")
-                            ArrowPreference(
-                                title = "Xem thay đổi trên GitHub",
-                                onClick = { state.openGitHub("$repo/compare/${state.revision}...${update.tag}") },
+                        update.releaseUrl?.let { url ->
+                            UpdatePreference(
+                                title = "Xem bản phát hành",
+                                icon = ReaderIcons.OpenWithOtherApp,
+                                onClick = { state.openGitHub(url) },
                             )
                         }
                     }
@@ -111,26 +104,33 @@ internal fun SettingsUpdatePage() {
             Column {
                 SettingsSubHeader("Cập nhật")
                 SettingsPreferenceGroup {
-                    val current = "${state.versionName} (${state.versionCode})"
+                    val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
                     BasicComponent(
                         title = "Phiên bản hiện tại",
-                        summary = if (state.revision.isBlank()) current else "$current\nCommit ${state.revision.take(8)}",
+                        summary = listOfNotNull(
+                            "${state.versionName} (${state.versionCode})",
+                            state.channelName,
+                            build,
+                        ).joinToString(" · "),
                     )
                     UpdatePreference(
                         title = "Kiểm tra cập nhật",
-                        summary = if (state.checking) "Đang kiểm tra…" else state.resultSummary,
+                        summary = if (state.checking) {
+                            "Đang kiểm tra…"
+                        } else {
+                            state.resultSummary.takeUnless { update != null && it == "Có phiên bản ${update.tag}" }
+                        },
                         icon = ReaderIcons.Refresh,
                         enabled = !state.busy,
                         onClick = { state.check() },
                     )
-                    state.releasePage?.let { url ->
+                    if (update == null) state.releasePage?.let { url ->
                         UpdatePreference(
                             title = "Mở trang phát hành",
                             icon = ReaderIcons.OpenWithOtherApp,
                             onClick = { state.openGitHub(url) },
                         )
                     }
-                    BasicComponent(title = "Kênh cập nhật", summary = state.channelName)
                     ReaderDropdownPreference(
                         title = "Kiểm tra tự động",
                         summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
@@ -141,27 +141,22 @@ internal fun SettingsUpdatePage() {
                 }
             }
         }
-        item(key = "download_source") {
-            Column {
-                SettingsSubHeader("Kết nối")
-                SettingsPreferenceGroup {
-                    BasicComponent(title = "Nguồn tải xuống", summary = state.sourceName)
-                }
-            }
-        }
-        item(key = "update_storage") {
-            Column {
-                SettingsSubHeader("Bộ nhớ")
-                SettingsPreferenceGroup {
-                    UpdatePreference(
-                        title = "Xóa gói cập nhật đã tải",
-                        summary = if (state.storedBytes > 0) Formatter.formatFileSize(context, state.storedBytes)
-                            else "Chưa có gói cập nhật nào",
-                        icon = ReaderIcons.Delete,
-                        enabled = state.storedBytes > 0 && !state.busy,
-                        onClick = state::clearStorage,
-                    )
-                    if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
+        if (state.storedBytes > 0 || state.storageStatus.isNotBlank()) {
+            item(key = "update_storage") {
+                Column {
+                    SettingsSubHeader("Bộ nhớ")
+                    SettingsPreferenceGroup {
+                        if (state.storedBytes > 0) {
+                            UpdatePreference(
+                                title = "Xóa gói cập nhật đã tải",
+                                summary = Formatter.formatFileSize(context, state.storedBytes),
+                                icon = ReaderIcons.Delete,
+                                enabled = !state.busy,
+                                onClick = state::clearStorage,
+                            )
+                        }
+                        if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
+                    }
                 }
             }
         }
@@ -256,24 +251,20 @@ private fun UpdateReleaseDetails(update: AppUpdate) {
 }
 
 @Composable
-private fun UpdateNotes(update: AppUpdate, full: Boolean = false) {
+private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
     if (update.notes.isBlank()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Có gì mới", style = MiuixTheme.textStyles.title3)
-        if (full) {
-            Text(update.notes, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        } else {
-            update.notes.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).forEach { line ->
-                val heading = line.startsWith("#")
-                val text = line.trimStart('#', ' ').replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
-                    .replace("**", "").replace(Regex("""^[-*]\s+"""), "• ")
-                Text(
-                    text,
-                    style = if (heading) MiuixTheme.textStyles.title4 else MiuixTheme.textStyles.body2,
-                    color = if (heading) MiuixTheme.colorScheme.onSurface
-                        else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
+        update.notes.lineSequence().map(String::trim).filter(String::isNotBlank).take(lineLimit).forEach { line ->
+            val heading = line.startsWith("#")
+            val text = line.trimStart('#', ' ').replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+                .replace("**", "").replace(Regex("""^[-*]\s+"""), "• ")
+            Text(
+                text,
+                style = if (heading) MiuixTheme.textStyles.title4 else MiuixTheme.textStyles.body2,
+                color = if (heading) MiuixTheme.colorScheme.onSurface
+                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }

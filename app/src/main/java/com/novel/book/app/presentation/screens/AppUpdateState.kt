@@ -36,7 +36,6 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     val versionCode = updater.versionCode
     private val lastCheckKey = if (updater.githubPreview) "last_check_$versionCode" else "last_check"
     val revision = updater.revision
-    val sourceName = if (updater.testBuild) "Máy chủ thử nghiệm trên thiết bị" else "GitHub Releases"
     val channelName = when {
         updater.testBuild -> "Thử nghiệm OTA nội bộ"
         updater.githubPreview -> "Thử nghiệm OTA trên GitHub"
