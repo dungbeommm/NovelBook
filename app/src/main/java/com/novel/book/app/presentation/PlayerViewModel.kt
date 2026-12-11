@@ -306,6 +306,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 disabledTtsSources = p.disabledTtsSources,
                 pronunciationRules = smartStore.rules(),
                 pitch = p.pitch,
+                naturalSentencePause = p.naturalSentencePause,
                 speed = p.speed,
                 uiStyle = p.uiStyle,
                 taskbarStyle = p.taskbarStyle,
@@ -2101,15 +2102,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetchWindow(
         startIndex: Int,
         token: Int,
-        count: Int = TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadSize?.takeIf { it > 0 } ?: 3,
+        count: Int = PlaybackPrefetchPolicy.parallelPrefetchCount(s.selectedVoice),
         staggerMs: Long = 0L,
     ) {
         if (count <= 0) return
         val start = startIndex.coerceAtLeast(0)
         if (start >= s.sentences.size) return
         val end = minOf(s.sentences.lastIndex, start + count - 1)
-        if (TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadParallel == false) {
+        if (!PlaybackPrefetchPolicy.isParallelPrefetch(s.selectedVoice)) {
             viewModelScope.launch(Dispatchers.IO) {
+                if (staggerMs > 0L) delay(staggerMs)
                 for (i in start..end) {
                     if (token != playToken) return@launch
                     synth(i)
@@ -2184,6 +2186,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             var i = startIndex
             var failures = 0
             val isCapcut = s.selectedVoice.startsWith("capcut:", ignoreCase = true)
+            val deferNeighborAudio = PlaybackPrefetchPolicy.defersNeighborAudio(s.selectedVoice)
             var nextWarmStarted = false
             while (isActive && token == playToken && i < s.sentences.size) {
                 if (pcmEngine.queued() >= pcmQueueDepth) {
@@ -2195,7 +2198,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             hasNext = !nextUrl.isNullOrBlank(),
                             alreadyStarted = nextWarmStarted,
                         )) {
-                        nextWarmStarted = warmCapcutNextAudio(nextUrl, token)
+                        nextWarmStarted = warmDeferredNextAudio(nextUrl, token)
                     }
                     // Queue da du am thanh; ngu lau hon de nhường CPU cho UI/
                     // RenderThread ma van du xa nguong underrun.
@@ -2217,14 +2220,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (!isActive || token != playToken) return@launch
                 val decodeKey = synthKey(i)
+                val sentence = s.sentences.getOrNull(i).orEmpty()
+                val tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(sentence, s.naturalSentencePause)
                 val decoded = pcmCache.get(decodeKey) ?: if (bytes == null) {
                     null
                 } else {
                     PcmDecoder.decode(
                         bytes,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(
-                            s.sentences.getOrNull(i).orEmpty()
-                        ),
+                        tailSilenceMs = tailSilenceMs,
                     )?.also { pcm -> synchronized(warmEpoch) {
                         if (decodeEpoch == warmEpoch.get() && token == playToken) pcmCache.put(decodeKey, pcm)
                     } }
@@ -2232,8 +2235,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 if (!isActive || token != playToken) return@launch
                 val truncated = decoded != null && isCapcut &&
                     CapcutTtsProtocol.isSuspiciouslyShort(
-                        s.sentences.getOrNull(i)?.length ?: 0,
-                        decoded.durationMs,
+                        sentence.length,
+                        (decoded.durationMs - tailSilenceMs + SpeechAudioPolicy.tailSilenceMs(sentence)).coerceAtLeast(0),
                     )
                 if (decoded == null || truncated) {
                     failures++
@@ -2276,13 +2279,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             // Fallback an toàn: nếu queue chưa từng đầy, khi toàn bộ câu hiện tại
             // đã submit thì provider đã rảnh. Chờ ngắn cho content-warm hoàn tất
             // rồi tạo trước câu đầu chương kế trong lúc các PCM cuối vẫn đang phát.
-            if (isActive && token == playToken && isCapcut && !nextWarmStarted) {
+            if (isActive && token == playToken && deferNeighborAudio && !nextWarmStarted) {
                 val nextUrl = adjacentChapterUrl(1)
                 var attempts = 0
                 while (!nextWarmStarted && attempts < 20 &&
                     isActive && token == playToken && !nextUrl.isNullOrBlank()
                 ) {
-                    nextWarmStarted = warmCapcutNextAudio(nextUrl, token)
+                    nextWarmStarted = warmDeferredNextAudio(nextUrl, token)
                     if (!nextWarmStarted) delay(100L)
                     attempts++
                 }
@@ -2410,11 +2413,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val chapterUrl = res.optString("chapter_url", url)
                 val firstText = splitIntoChunks(content, firstOnly = true, voiceId = voice).firstOrNull()
                 val spokenFirstText = firstText?.let { smartStore.applyPronunciation(it, s.activeStory?.id) }
-                // Không warm audio CapCut ở nền: task chương bên cạnh từng chen
-                // trước task đang phát và làm hàng đợi hiện tại bị đói dữ liệu.
-                val bytes = if (spokenFirstText != null &&
-                    !voice.startsWith("capcut:", ignoreCase = true)
-                ) {
+                // Providers with limited concurrency reserve their requests for the current chapter.
+                val bytes = if (spokenFirstText != null && !PlaybackPrefetchPolicy.defersNeighborAudio(voice)) {
                     try {
                         val body = JSONObject()
                             .put("text", spokenFirstText)
@@ -2430,7 +2430,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val decoded = bytes?.let {
                     PcmDecoder.decode(
                         it,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(firstText.orEmpty()),
+                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(firstText.orEmpty(), s.naturalSentencePause),
                     )
                 }
                 val warmed = WarmedChapter(
@@ -2464,18 +2464,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Warm đúng một câu đầu của chương kế khi hàng PCM hiện tại đã đầy. Task nền
      * không chen trước câu đang phát; nếu vẫn đang chạy lúc chuyển chương, feeder
-     * mới await chính Deferred này thay vì gửi request CapCut thứ hai.
+     * mới await chính Deferred này thay vì gửi request TTS thứ hai.
      */
-    private fun warmCapcutNextAudio(rawUrl: String?, token: Int): Boolean {
+    private fun warmDeferredNextAudio(rawUrl: String?, token: Int): Boolean {
         if (token != playToken) return false
         val url = rawUrl?.takeIf { it.isNotBlank() } ?: return false
         val voice = s.selectedVoice
-        if (!voice.startsWith("capcut:", ignoreCase = true)) return false
+        if (!PlaybackPrefetchPolicy.defersNeighborAudio(voice)) return false
         val warm = warmedChapters[url] ?: run {
             warmChapter(url)
             return false
         }
-        if (warm.firstChunkText.isBlank()) return false
+        if (warm.voice != voice || warm.firstChunkText.isBlank()) return false
         if (warm.bytes != null) return true
 
         val requestKey = warmAudioKey(url, voice)
@@ -2499,7 +2499,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     val bytes = ReadingEngine.synthesize(body.toString())
                     val decoded = PcmDecoder.decode(
                         bytes,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(warm.firstChunkText),
+                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(warm.firstChunkText, s.naturalSentencePause),
                     )
                     val result = WarmedAudio(bytes, decoded)
                     val updated = warm.copy(voice = voice, bytes = bytes, decoded = decoded)
@@ -2705,6 +2705,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         publishPlayback()
     }
 
+    fun setNaturalSentencePause(enabled: Boolean) {
+        if (s.naturalSentencePause == enabled) return
+        _ui.update { it.copy(naturalSentencePause = enabled) }
+        invalidatePausePcm()
+        persist()
+    }
+
+    private fun invalidatePausePcm() {
+        synchronized(warmEpoch) {
+            warmEpoch.incrementAndGet()
+            pcmCache.clear()
+            warmedChapters.clear()
+            warmAudioTasks.clear()
+        }
+    }
+
     private fun estimateChapterDuration(sentences: List<String>, speed: Float): Long =
         sentences.sumOf { sentence -> estimateDurationMs(sentence, speed) }
 
@@ -2728,7 +2744,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (chapter != chapterSig) return false
         val decoded = PcmDecoder.decode(
             bytes,
-            tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(s.sentences.getOrNull(index).orEmpty()),
+            tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(s.sentences.getOrNull(index).orEmpty(), s.naturalSentencePause),
         )
         if (decoded == null) {
             audioCache.remove(key)
@@ -3295,6 +3311,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("miuixAppearance", s.miuixAppearance.toJson())
                 .put("volume", s.playerVolume)
                 .put("pitch", s.pitch)
+                .put("naturalSentencePause", s.naturalSentencePause)
                 .put("speed", s.speed)
                 .put("uiStyle", s.uiStyle.id)
                 .put("taskbarStyle", s.taskbarStyle.id)
@@ -3314,6 +3331,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             Store.importBackup(o.getJSONObject("store").toString())
             smartStore.importJson(o.optJSONObject("features") ?: JSONObject())
             val set = o.optJSONObject("settings")
+            val previousPause = s.naturalSentencePause
             _ui.update { cur ->
                 val rawImportedVoice = set?.optString("voice", cur.selectedVoice) ?: cur.selectedVoice
                 val safeVoice = availableSavedVoice(rawImportedVoice)
@@ -3324,6 +3342,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     miuixAppearance = set?.optJSONObject("miuixAppearance")
                         ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
+                    naturalSentencePause = set?.optBoolean("naturalSentencePause", cur.naturalSentencePause) ?: cur.naturalSentencePause,
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),
                     uiStyle = if (set != null && set.has("uiStyle")) UiStyle.fromId(set.optString("uiStyle")) else cur.uiStyle,
@@ -3346,6 +3365,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 pcmEngine.setVolume(s.playerVolume)
                 pcmEngine.setSpeed(s.speed)
             }
+            if (s.naturalSentencePause != previousPause) invalidatePausePcm()
             ReadingPreferences.update(s.contentLanguage, s.contentExtractionMode)
             persist()
             refreshCollections()

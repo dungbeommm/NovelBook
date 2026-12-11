@@ -46,37 +46,104 @@ class AndroidTtsProvider(private val context: Context) : TtsProvider {
         }
     }
 
+    private fun resolveEngineLabel(engine: TextToSpeech): String {
+        val pkg = runCatching { engine.defaultEngine.orEmpty() }.getOrDefault("")
+        val installedLabel = runCatching {
+            engine.engines.firstOrNull { it.name == pkg }?.label?.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        return when {
+            pkg.equals("com.google.android.tts", ignoreCase = true) -> "Google TTS"
+            pkg.equals("com.samsung.smt", ignoreCase = true) -> "Samsung TTS"
+            !installedLabel.isNullOrBlank() -> installedLabel
+            else -> "Android TTS"
+        }
+    }
+
+    private fun isLocalVoice(voice: Voice): Boolean {
+        val netRequired = runCatching { voice.isNetworkConnectionRequired }.getOrDefault(false)
+        if (netRequired) return false
+        val features = runCatching { voice.features ?: emptySet() }.getOrDefault(emptySet())
+        if (features.any { it.contains("network", ignoreCase = true) }) return false
+        return !voice.name.contains("-network", ignoreCase = true)
+    }
+
     private fun refreshVoices() {
         try {
             val engine = tts ?: return
             val out = ArrayList<JsonObject>()
-            val engineName = when (engine.defaultEngine.orEmpty().lowercase()) {
-                "com.google.android.tts" -> "Google"
-                "com.samsung.smt" -> "Samsung"
-                else -> "Android"
-            }
-            out.add(TtsUtil.voice(
-                "android:default", "$engineName 1", "NEUTRAL", "Thiết bị",
-                "vi-VN", "Android TTS", "android", false,
-            ))
-            val voices: Set<Voice> = try { engine.voices ?: emptySet() } catch (_: Exception) { emptySet() }
-            val vietnamese = voices.filter { voice ->
-                val lang = try { voice.locale.language } catch (_: Exception) { "" }
-                lang.equals("vi", true) || lang.equals("vie", true)
-            }.sortedBy { it.name }
-            vietnamese.forEachIndexed { index, voice ->
-                val network = try { voice.isNetworkConnectionRequired } catch (_: Exception) { false }
-                out.add(TtsUtil.voice(
-                    "android:${voice.name}", "$engineName ${index + 2}", "NEUTRAL",
-                    if (network) "Online" else "Thiết bị", "vi-VN",
-                    "Android TTS", "android", false,
-                ))
+            val engineLabel = resolveEngineLabel(engine)
+            out.add(
+                TtsUtil.voice(
+                    voiceId = "android:default",
+                    name = "$engineLabel · Mặc định",
+                    gender = "NEUTRAL",
+                    tier = "Thiết bị",
+                    language = "vi-VN",
+                    provider = "Android TTS",
+                    icon = "android",
+                    needsApiKey = false,
+                ),
+            )
+            val allVoices: Set<Voice> = runCatching { engine.voices ?: emptySet() }.getOrDefault(emptySet())
+            val sysLang = Locale.getDefault().language
+            val localVoices = allVoices
+                .filter { voice ->
+                    if (!isLocalVoice(voice)) return@filter false
+                    val lang = runCatching { voice.locale.language }.getOrDefault("")
+                    lang.equals("vi", true) || lang.equals("vie", true) ||
+                        lang.equals("en", true) || lang.equals(sysLang, true)
+                }
+                .sortedWith(
+                    compareBy<Voice>(
+                        {
+                            val lang = runCatching { it.locale.language }.getOrDefault("")
+                            if (lang.equals("vi", true) || lang.equals("vie", true)) 0 else 1
+                        },
+                        { runCatching { it.locale.toLanguageTag() }.getOrDefault("") },
+                        { it.name },
+                    ),
+                )
+            localVoices.forEachIndexed { index, voice ->
+                val locale = runCatching { voice.locale }.getOrNull()
+                val langTag = locale?.toLanguageTag()?.ifBlank { "vi-VN" } ?: "vi-VN"
+                val langDisplay = locale?.getDisplayLanguage(Locale("vi", "VN"))
+                    ?.replaceFirstChar { it.uppercase() }
+                    ?.ifBlank { langTag }
+                    ?: langTag
+                val shortCode = voice.name
+                    .substringAfterLast('#')
+                    .substringAfterLast('-')
+                    .removeSuffix("_local")
+                    .ifBlank { "${index + 1}" }
+                val gender = when {
+                    voice.name.contains("female", true) || shortCode.endsWith("f", true) -> "FEMALE"
+                    voice.name.contains("male", true) || shortCode.endsWith("m", true) -> "MALE"
+                    else -> "NEUTRAL"
+                }
+                out.add(
+                    TtsUtil.voice(
+                        voiceId = "android:${voice.name}",
+                        name = "$engineLabel · $langDisplay ($shortCode)",
+                        gender = gender,
+                        tier = "Thiết bị",
+                        language = langTag,
+                        provider = "Android TTS",
+                        icon = "android",
+                        needsApiKey = false,
+                    ),
+                )
             }
             voicesCache = out
         } catch (_: Exception) {}
     }
 
-    override val voiceList: List<JsonObject> get() = voicesCache
+    override val voiceList: List<JsonObject>
+        get() {
+            if (ready.isCompleted && voicesCache.size <= 1) {
+                refreshVoices()
+            }
+            return voicesCache
+        }
 
     override fun isConfigured(): Boolean = true
 

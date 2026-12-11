@@ -68,12 +68,30 @@ class LruPcmCache(private val maxBytes: Long = 48L * 1024L * 1024L) {
 internal object SpeechAudioPolicy {
     const val MAX_CHUNK = 280
 
-    fun tailSilenceMs(text: String): Int = when (
-        text.trimEnd().trimEnd('"', '\'', '”', '’', '»', ')', ']', '」', '』').lastOrNull()
-    ) {
-        '.', '!', '?', '…', '。', '！', '？' -> 24
-        ',', ';', ':' -> 10
-        else -> 0
+    fun tailSilenceMs(text: String, naturalPause: Boolean = false): Int {
+        val trimmed = text.trimEnd()
+        if (trimmed.isEmpty()) return 0
+        val quoteChars = charArrayOf('"', '\'', '”', '’', '»', ')', ']', '」', '』')
+        val endedWithQuote = trimmed.last() in quoteChars
+        val core = trimmed.trimEnd(*quoteChars)
+        if (!naturalPause) {
+            return when (core.lastOrNull()) {
+                '.', '!', '?', '…', '。', '！', '？' -> 24
+                ',', ';', ':' -> 10
+                else -> 0
+            }
+        }
+        val base = when {
+            core.endsWith("...") || core.endsWith("…") -> 540
+            else -> when (core.lastOrNull()) {
+                '!', '?', '！', '？' -> 420
+                '.', '。' -> 360
+                ';', ':' -> 220
+                ',', '、' -> 160
+                else -> 180
+            }
+        }
+        return if (endedWithQuote) base + 40 else base
     }
 }
 

@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,5 +21,18 @@ class PlaybackPrefetchPolicyTest {
         assertTrue(PlaybackPrefetchPolicy.shouldWarmSerializedNext(voice, 4, 4, true, false))
         assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext(voice, 4, 4, false, false))
         assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext(voice, 4, 4, true, true))
+    }
+    @Test
+    fun extensionSettingsControlWindowAndNeighborAudio() {
+        val voice = "exttts:demo:vi"
+        val sequential = NovelBookTtsPolicy(preloadParallel = false, preloadSize = 16)
+        assertEquals(10, PlaybackPrefetchPolicy.parallelPrefetchCount(voice, sequential))
+        assertFalse(PlaybackPrefetchPolicy.isParallelPrefetch(sequential))
+        assertTrue(PlaybackPrefetchPolicy.defersNeighborAudio(voice, sequential))
+
+        val parallel = NovelBookTtsPolicy(preloadSize = 2)
+        assertEquals(2, PlaybackPrefetchPolicy.parallelPrefetchCount(voice, parallel))
+        assertTrue(PlaybackPrefetchPolicy.isParallelPrefetch(parallel))
+        assertFalse(PlaybackPrefetchPolicy.defersNeighborAudio(voice, parallel))
     }
 }

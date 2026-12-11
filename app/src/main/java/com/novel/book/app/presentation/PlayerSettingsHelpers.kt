@@ -449,6 +449,7 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("miuixAppearance", st.miuixAppearance.toJson())
                 .put("volume", st.playerVolume)
                 .put("pitch", st.pitch)
+                .put("naturalSentencePause", st.naturalSentencePause)
                 .put("speed", st.speed)
                 .put("uiStyle", st.uiStyle.id)
                 .put("taskbarStyle", st.taskbarStyle.id)
