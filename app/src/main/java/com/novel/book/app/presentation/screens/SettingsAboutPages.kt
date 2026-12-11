@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import java.io.File
@@ -45,6 +47,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -108,7 +111,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
             }
         }
         item("about_source") {
-            SettingsPreferenceGroup {
+            AboutCard {
                 ArrowPreference(
                     title = "Mã nguồn NovelBook",
                     summary = "tuankietcom3130-lgtm/NovelBook",
@@ -119,7 +122,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
         item("about_credits") {
             Column {
                 SettingsSubHeader("Ghi công")
-                SettingsPreferenceGroup {
+                AboutCard {
                     ArrowPreference(
                         title = "NovelBook gốc",
                         summary = "dungbeommm",
@@ -147,6 +150,19 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AboutCard(content: @Composable ColumnScope.() -> Unit) {
+    if (useMiuixGlass()) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(0.dp),
+            content = content,
+        )
+    } else {
+        SettingsPreferenceGroup(content)
     }
 }
 

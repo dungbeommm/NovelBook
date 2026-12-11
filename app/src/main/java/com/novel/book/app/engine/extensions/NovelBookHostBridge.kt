@@ -687,6 +687,9 @@ internal class NovelBookHostBridge(
         var lineIndex: Int = 0,
     )
 
+    var lastHttpFailureStatus: Int? = null
+        private set
+
     private var nextHandleId = 1
     private val domElements = HashMap<Int, Element>()
     private val httpBuffers = object : LinkedHashMap<Int, ResponseBuffer>(16, 0.75f, false) {
@@ -1029,8 +1032,12 @@ internal class NovelBookHostBridge(
         }
         val rawCtEl = args["contentType"]
         val contentType = (rawCtEl as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
+        val rawUrl = args.optStr("url").trim()
+        val requestUrl = if (rawUrl.startsWith('/') && !rawUrl.startsWith("//")) {
+            extension.effectiveSourceUrl(configOverrides).toHttpUrlOrNull()?.resolve(rawUrl)?.toString() ?: rawUrl
+        } else rawUrl
         val spec = NovelBookHttpSpec(
-            url = args.optStr("url"),
+            url = requestUrl,
             method = args.optStr("method").ifBlank { "GET" }.uppercase(),
             headers = jsonObjectToMap(args.optObj("headers")),
             queries = jsonObjectToMap(args.optObj("queries")),
@@ -1059,6 +1066,7 @@ internal class NovelBookHostBridge(
                 requestHeaders = spec.headers,
             )
         }
+        lastHttpFailureStatus = result.status.takeIf { !result.ok && it in 400..599 }
         val id = nextHandleId++
         httpBuffers[id] = ResponseBuffer(result)
         return buildJsonObject {

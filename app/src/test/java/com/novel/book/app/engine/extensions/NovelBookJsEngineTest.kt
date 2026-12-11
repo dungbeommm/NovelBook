@@ -784,6 +784,76 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun mangaBallKeepsTranslationsFromTheSameChapterNumberAndLoadsEitherVersion() = runBlocking {
+        val title = "1234567890abcdef12345678"
+        val english = "abcdef1234567890abcdef12"
+        val japanese = "abcdef1234567890abcdef13"
+        val extension = installFixture(
+            """{"metadata":{"name":"MangaBall","source":"https://mangaball.net","type":"comic"},
+                "script":{"chap":"chap.js","toc":"toc.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/toc.js" to "function execute() { return Response.error('Không có chương Tiếng Việt nào trong mục lục'); }",
+                "src/chap.js" to "function execute() { return Response.error('Legacy reader'); }",
+            ),
+        )
+        val type = "application/json"
+        val mockHttp: (NovelBookHttpSpec) -> NovelBookHttpResult = { spec ->
+            val body = when {
+                spec.url.endsWith("/chapter-listing-by-title-id") -> {
+                    assertEquals("POST", spec.method)
+                    assertTrue(spec.body.orEmpty().contains(title))
+                    """{"data":[{"id":"$english","lang":"en","name":"Prologue","number":0},
+                        {"id":"$japanese","lang":"jp","name":"序章","number":0}]}"""
+                }
+                spec.url.endsWith("/chapter-detail") -> {
+                    assertEquals(japanese, spec.queries["chapter_id"])
+                    """{"data":{"chapter":{"name":"序章","pages":["https://cdn.example/page.jpg"]}}}"""
+                }
+                else -> error("Unexpected MangaBall request: ${spec.url}")
+            }
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+
+        val chapters = NovelBookJsEngine.tocInternal(extension, "https://mangaball.net/title-detail/story-$title/", mockHttp)
+        assertEquals(listOf("Prologue · EN", "序章 · JP"), chapters.map { it.name })
+        val chapter = NovelBookJsEngine.chapInternal(extension, chapters.last().url, mockHttp)
+        assertEquals(listOf("https://cdn.example/page.jpg"), chapter.images.map { it.url })
+    }
+
+    @Test
+    fun resolvesRelativeFeedRequestsAndReportsHttpFailuresOnMissingReturns() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Relative feeds","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute() {}",
+                "src/gen.js" to """
+                    function execute(input) {
+                        const response = fetch(input);
+                        if (response.ok) return Response.success(response.json());
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val type = "application/json"
+        val result = NovelBookJsEngine.browseTabInternal(extension, "gen.js", "/api/feed") { spec ->
+            assertEquals("https://comic.example/api/feed", spec.url)
+            val body = """{"items":[{"name":"Bản dịch","link":"/truyen/a"}],"next":"2"}"""
+            NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), body.toByteArray(), type)
+        }
+        assertEquals(listOf("Bản dịch"), result.items.map { it.name })
+        assertEquals("2", result.next)
+        val failure = runCatching {
+            NovelBookJsEngine.browseTabInternal(extension, "gen.js", "/api/feed") { spec ->
+                NovelBookHttpResult(502, "Gateway", false, spec.url, emptyMap(), ByteArray(0), null)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("Relative feeds · gen.js: Nguồn trả HTTP 502"))
+    }
+
+    @Test
     fun identifiesHtmlResponsesAndNamesTheFailingScript() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic JSON","source":"https://comic.example","type":"comic"},

@@ -25,6 +25,7 @@ import kotlinx.serialization.json.buildJsonObject
 import com.novel.book.app.engine.Config
 import com.novel.book.app.model.StoryIds
 import java.io.File
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Executes NovelBook-compatible JavaScript extension scripts inside bounded QuickJS runtimes
@@ -82,12 +83,14 @@ object NovelBookJsEngine {
         depth: Int = 0,
         evalTimeoutMs: Long = SCRIPT_EVAL_TIMEOUT_MS,
         totalTimeoutMs: Long = TOTAL_CALL_TIMEOUT_MS,
+        builtInScript: String? = null,
     ): RawScriptOutput = withContext(Dispatchers.IO) {
         check(!extension.metadata.encrypt) {
             "Extension \"${extension.metadata.name}\" đang bị mã hoá. NovelBook chỉ hỗ trợ extension mã nguồn mở."
         }
         check(depth <= MAX_SCRIPT_DEPTH) { "Script.execute đệ quy quá sâu." }
 
+        var lastHttpFailure: Int? = null
         val resultJsonStr = withTimeout(totalTimeoutMs) {
             val quickJs = QuickJs.create(jobDispatcher = Dispatchers.IO)
             var bridge: NovelBookHostBridge? = null
@@ -188,7 +191,7 @@ object NovelBookJsEngine {
                 // Inline static load('...') scripts at their exact call position (matching NovelBook's djf)
                 // so execution order and top-level `let`/`const` bindings match NovelBook verbatim.
                 val preloaded = LinkedHashSet<String>()
-                val combinedEntry = resolveStaticLoads(
+                val combinedEntry = builtInScript ?: resolveStaticLoads(
                     extension = extension,
                     scriptName = scriptName,
                     loaded = preloaded,
@@ -219,7 +222,9 @@ object NovelBookJsEngine {
                         return typeof __res === 'string' ? __res : JSON.stringify(__res);
                     })();
                 """.trimIndent()
-                quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName")
+                quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName").also {
+                    lastHttpFailure = activeBridge.lastHttpFailureStatus
+                }
             } catch (c: CancellationException) {
                 runCatching { quickJs.interruptEvaluation() }
                 throw c
@@ -234,9 +239,16 @@ object NovelBookJsEngine {
         }
 
         val result = parseRawOutput(resultJsonStr)
-        if (result.success) result else result.copy(
-            errorMessage = "${extension.metadata.name} · $scriptName: ${result.errorMessage}",
-        )
+        if (result.success) result else {
+            val detail = result.errorMessage.orEmpty()
+            val status = lastHttpFailure?.let { "HTTP $it" }.orEmpty()
+            val message = when {
+                status.isBlank() || detail.contains("HTTP ", ignoreCase = true) -> detail
+                resultJsonStr.isNullOrBlank() || resultJsonStr == "null" -> "Nguồn trả $status trước khi script kết thúc."
+                else -> "$detail ($status)"
+            }
+            result.copy(errorMessage = "${extension.metadata.name} · $scriptName: $message")
+        }
     }
 
     /**
@@ -442,6 +454,15 @@ object NovelBookJsEngine {
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetStoryUrl = prepareScriptUrl(storyUrl, fallbackBase)
 
+        loadMangaBall(extension, targetStoryUrl, "title-detail", "tocAllLanguages", httpExecutor)?.let { raw ->
+            val chapters = parseTocChapters(raw, "https://mangaball.com")
+            if (chapters.isNotEmpty()) return NovelBookTocSnapshot(
+                pageUrls = listOf(targetStoryUrl),
+                pages = listOf(NovelBookTocPageResult(targetStoryUrl, chapters)),
+                chapters = chapters,
+            )
+        }
+
         val pageUrls = extension.scripts.page?.let { pageScript ->
             val pageOut = retryWithBackoff(
                 maxAttempts = 2,
@@ -645,7 +666,7 @@ object NovelBookJsEngine {
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetUrl = prepareScriptUrl(chapterUrl, fallbackBase)
         val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
-        val raw = retryWithBackoff(
+        val raw = loadMangaBall(extension, targetUrl, "chapter-detail", "chapterPages", httpExecutor) ?: retryWithBackoff(
             maxAttempts = if (isComicExt) 1 else 2,
             baseDelayMs = 300L,
             shouldRetry = { !it.success && httpExecutor == null },
@@ -683,6 +704,38 @@ object NovelBookJsEngine {
             images = extractedImages,
             isComic = isComic,
         )
+    }
+
+    private val mangaBallScript by lazy { loadRuntimeAsset("novelbook_mangaball.js") }
+    private val mangaBallId = Regex("(?i)(?:^|-)([0-9a-f]{24})(?=-|$)")
+
+    private suspend fun loadMangaBall(
+        extension: NovelBookExtension,
+        url: String,
+        resource: String,
+        operation: String,
+        httpExecutor: ((NovelBookHttpSpec) -> NovelBookHttpResult)?,
+    ): RawScriptOutput? {
+        val host = extension.metadata.source.toHttpUrlOrNull()?.host?.removePrefix("www.")
+        if (host != "mangaball.com" && host != "mangaball.net") return null
+        val link = url.toHttpUrlOrNull() ?: return null
+        val linkHost = link.host.removePrefix("www.")
+        if (linkHost != "mangaball.com" && linkHost != "mangaball.net") return null
+        if (link.pathSegments.firstOrNull() != resource) return null
+        val id = mangaBallId.find(link.pathSegments.getOrNull(1).orEmpty())?.groupValues?.get(1) ?: return null
+        val script = mangaBallScript ?: return null
+        return try {
+            executeRaw(
+                extension, "novelbook_mangaball.js", listOf(id),
+                entryFunction = operation,
+                httpExecutor = httpExecutor,
+                builtInScript = script,
+            ).takeIf { it.success && (it.dataJson as? JsonArray)?.isNotEmpty() == true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null // Keep the installed script as the fallback when MangaBall's API is unavailable.
+        }
     }
 
     private fun extractComicImages(data: JsonElement?, baseUrl: String): List<ComicPageImage> {
@@ -884,6 +937,10 @@ object NovelBookJsEngine {
             }
             return emptyList()
         }
+        return parseTocChapters(raw, fallbackBase)
+    }
+
+    private fun parseTocChapters(raw: RawScriptOutput, fallbackBase: String): List<NovelBookChapterRef> {
         val arr = raw.dataJson as? JsonArray ?: return emptyList()
         val out = ArrayList<NovelBookChapterRef>(arr.size)
         var currentSection = ""
@@ -945,7 +1002,13 @@ object NovelBookJsEngine {
     }
 
     private fun parseBookListResult(extension: NovelBookExtension, raw: RawScriptOutput): NovelBookPagedResult {
-        val arr = raw.dataJson as? JsonArray ?: return NovelBookPagedResult()
+        val data = raw.dataJson
+        val payload = (data as? JsonPrimitive)?.content
+            ?.takeIf { it.trimStart().startsWith('[') || it.trimStart().startsWith('{') }
+            ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() } ?: data
+        val envelope = payload as? JsonObject
+        val arr = payload as? JsonArray ?: envelope?.optArr("items") ?: envelope?.optArr("data")
+            ?: return NovelBookPagedResult()
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val items = ArrayList<NovelBookBookItem>(arr.size)
         for (el in arr) {
@@ -966,8 +1029,8 @@ object NovelBookJsEngine {
                 host = host,
             )
         }
-        val next = raw.data2Json.asTextOrEmpty().takeIf { it.isNotBlank() }
-        return NovelBookPagedResult(items = items, next = next)
+        val next = raw.data2Json.asTextOrEmpty().ifBlank { envelope?.optStr("next").orEmpty() }
+        return NovelBookPagedResult(items = items, next = next.takeIf { it.isNotBlank() })
     }
 
     private fun parseTabsArray(arr: JsonArray?): List<NovelBookTab> {
