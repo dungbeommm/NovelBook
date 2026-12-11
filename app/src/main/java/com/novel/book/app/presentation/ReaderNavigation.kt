@@ -165,8 +165,8 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
     val scope = rememberCoroutineScope()
     val updates = remember(context, scope) { AppUpdateState(context, scope) }
     LifecycleResumeEffect(updates) {
-        updates.check(automatic = true)
-        onPauseOrDispose {}
+        updates.onResume()
+        onPauseOrDispose { updates.onPause() }
     }
     val audioStory = ui.activeStory?.takeIf { !it.isComic && ui.comicImages.isEmpty() }
     val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)

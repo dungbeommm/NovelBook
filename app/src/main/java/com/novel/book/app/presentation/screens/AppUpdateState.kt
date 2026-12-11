@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,6 +13,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.novel.book.app.engine.update.AppUpdate
 import com.novel.book.app.engine.update.AppUpdates
 import com.novel.book.app.engine.update.UpdateCheck
+import com.novel.book.app.engine.update.UpdateDownloadProgress
+import com.novel.book.app.engine.update.UpdateFailure
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +59,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         private set
     var downloading by mutableStateOf(false)
         private set
-    var progress by mutableStateOf<Float?>(null)
+    var progress by mutableStateOf<UpdateDownloadProgress?>(null)
         private set
     var status by mutableStateOf("")
         private set
@@ -70,14 +73,32 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         private set
     private var clearing by mutableStateOf(false)
     private var dismissedCode: Long? = null
+    private var foreground = false
+    private var autoInstall = false
 
     val busy: Boolean get() = checking || downloading || clearing
 
     init {
+        val pending = updater.pendingDownload()
+        if (pending != null) {
+            update = pending
+            resultSummary = "Có phiên bản ${pending.tag}"
+            startDownload(pending, installOnCompletion = false)
+        }
         scope.launch {
             updater.removeInstalledApks()
             storedBytes = updater.storageSize()
         }
+    }
+
+    fun onResume() {
+        foreground = true
+        check(automatic = true)
+    }
+
+    fun onPause() {
+        foreground = false
+        autoInstall = false
     }
 
     fun changeFrequency(value: UpdateFrequency) {
@@ -133,6 +154,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     }
 
     fun skip(available: AppUpdate) {
+        if (busy) return
         prefs.edit().putLong("skipped_version", available.versionCode).apply()
         notice = null
         status = "Đã tắt nhắc cho phiên bản ${available.tag}."
@@ -140,16 +162,23 @@ internal class AppUpdateState(private val context: Context, private val scope: C
 
     fun downloadAndInstall(available: AppUpdate) {
         if (busy) return
+        startDownload(available, installOnCompletion = foreground)
+    }
+
+    private fun startDownload(available: AppUpdate, installOnCompletion: Boolean) {
         status = ""
-        progress = null
+        progress = UpdateDownloadProgress(totalBytes = available.size, phase = "Đang chuẩn bị tải…")
         downloading = true
+        autoInstall = installOnCompletion
         scope.launch {
             try {
                 val apk = updater.download(available) { value ->
                     withContext(Dispatchers.Main.immediate) { progress = value }
                 }
                 ready = true
-                if (updater.canInstall()) {
+                if (!autoInstall || !foreground) {
+                    status = "Đã tải xong. Bấm Cài đặt để tiếp tục."
+                } else if (updater.canInstall()) {
                     updater.install(apk)
                     dismissNotice()
                 } else {
@@ -159,8 +188,10 @@ internal class AppUpdateState(private val context: Context, private val scope: C
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                status = message(error)
+                status = message(error, downloading = true)
             } finally {
+                autoInstall = false
+                progress = null
                 ready = updater.cachedApk(available) != null
                 storedBytes = updater.storageSize()
                 downloading = false
@@ -198,6 +229,17 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         }
     }
 
-    private fun message(error: Exception): String =
-        (error as? IOException)?.message ?: "Không thể cập nhật ứng dụng. Hãy thử lại."
+    private fun message(error: Exception, downloading: Boolean = false): String = when (error) {
+        is UpdateFailure -> error.message.orEmpty()
+        is ActivityNotFoundException -> "Thiết bị không có trình cài đặt APK phù hợp."
+        is java.net.SocketTimeoutException -> "Kết nối quá thời gian chờ. Hãy thử lại."
+        is java.net.UnknownHostException, is java.net.ConnectException ->
+            "Không kết nối được với máy chủ. Hãy kiểm tra mạng rồi thử lại."
+        is javax.net.ssl.SSLException -> "Không thiết lập được kết nối bảo mật với máy chủ cập nhật."
+        is SecurityException -> "Android không cấp quyền tải hoặc mở APK cập nhật."
+        is IOException -> if (downloading) "Không thể đọc hoặc lưu APK. Hãy kiểm tra dung lượng rồi thử lại."
+            else "Không thể đọc thông tin cập nhật. Hãy thử lại."
+        else -> if (downloading) "Không thể hoàn tất lượt tải APK. Hãy thử lại."
+            else "Không thể cập nhật ứng dụng. Hãy thử lại."
+    }
 }

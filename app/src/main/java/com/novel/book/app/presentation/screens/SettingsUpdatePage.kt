@@ -182,10 +182,15 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
                         state.openGitHub(url)
                     }
                 }
-                UpdateNoticeAction("Bỏ qua", "Bỏ qua bản này", ReaderIcons.Hide, Modifier.weight(1f)) {
+                UpdateNoticeAction(
+                    "Bỏ qua", "Bỏ qua bản này", ReaderIcons.Hide, Modifier.weight(1f),
+                    enabled = !state.busy,
+                ) {
                     state.skip(update)
                 }
-                UpdateNoticeAction("Để sau", "Để sau", ReaderIcons.Close1, Modifier.weight(1f), state::dismissNotice)
+                UpdateNoticeAction(
+                    "Để sau", "Để sau", ReaderIcons.Close1, Modifier.weight(1f), onClick = state::dismissNotice,
+                )
             }
         }
     }
@@ -197,9 +202,12 @@ private fun UpdateNoticeAction(
     description: String,
     icon: ImageVector,
     modifier: Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSecondaryVariant
     IconButton(
+        enabled = enabled,
         onClick = onClick,
         modifier = modifier.semantics { contentDescription = description },
         cornerRadius = 14.dp,
@@ -211,8 +219,8 @@ private fun UpdateNoticeAction(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, null, Modifier.size(22.dp))
-            Text(label, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
+            Icon(icon, null, Modifier.size(22.dp), tint = color)
+            Text(label, color = color, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
         }
     }
 }
@@ -271,30 +279,41 @@ private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
 
 @Composable
 private fun UpdateDownloadButton(state: AppUpdateState, update: AppUpdate) {
+    val context = LocalContext.current
+    val colors = MiuixTheme.colorScheme
+    val enabled = !state.busy
+    val progress = state.progress
+    val actionColor = if (enabled) colors.onPrimary else colors.disabledOnSecondaryVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val progress = state.progress
-        if (state.downloading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress)
+        if (state.downloading && progress != null) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress.fraction)
+            val downloaded = Formatter.formatFileSize(context, progress.bytes)
+            val total = progress.totalBytes?.let { Formatter.formatFileSize(context, it) }
+            val size = if (total != null) "$downloaded / $total" else "Đã tải $downloaded"
+            val speed = progress.bytesPerSecond?.let { "${Formatter.formatFileSize(context, it)}/s" }
+            Text(
+                listOfNotNull(size, speed, progress.phase).joinToString(" · "),
+                color = colors.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1,
+            )
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 28.dp,
-            enabled = !state.busy,
-            colors = ButtonDefaults.buttonColorsPrimary(),
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColorsPrimary(
+                disabledColor = colors.disabledSecondaryVariant,
+                disabledContentColor = colors.disabledOnSecondaryVariant,
+            ),
             onClick = { state.downloadAndInstall(update) },
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!state.downloading) Icon(ReaderIcons.Download, null)
-                Text(when {
-                    state.downloading && progress == null -> "Đang kiểm tra gói cập nhật…"
-                    state.downloading -> "Đang tải ${((progress ?: 0f) * 100).toInt()}%"
-                    state.ready -> "Cài đặt"
-                    else -> "Tải và cài đặt"
-                })
+                Icon(ReaderIcons.Download, null, tint = actionColor)
+                Text(if (state.ready) "Cài đặt" else "Tải và cài đặt", color = actionColor)
             }
         }
         if (state.status.isNotBlank()) {
-            Text(state.status, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(state.status, color = colors.onSurfaceVariantSummary)
         }
     }
 }
