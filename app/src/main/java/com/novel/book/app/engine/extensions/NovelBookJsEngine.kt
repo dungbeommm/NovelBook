@@ -216,20 +216,29 @@ object NovelBookJsEngine {
                         const __callArgs = __useHint ? __rawArgs.slice(1) : __rawArgs;
                         const __res = __targetFn.apply(globalThis, __callArgs);
                         if (__res == null) return null;
-                        return typeof __res === 'string' ? __res : JSON.stringify(__res);
+                        const __serialize = (value) => value == null ? null
+                            : (typeof value === 'string' ? value : JSON.stringify(value));
+                        return typeof __res.then === 'function' ? __res.then(__serialize) : __serialize(__res);
                     })();
                 """.trimIndent()
                 quickJs.evaluate<String?>(invokeCode, "invoke:$scriptName")
             } catch (c: CancellationException) {
                 runCatching { quickJs.interruptEvaluation() }
                 throw c
+            } catch (e: Exception) {
+                val message = e.message?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+                    .removePrefix("Error: ").take(240).ifBlank { "Script không thực thi được." }
+                throw IllegalStateException("${extension.metadata.name} · $scriptName: $message", e)
             } finally {
                 runCatching { bridge?.close() }
                 runCatching { quickJs.close() }
             }
         }
 
-        parseRawOutput(resultJsonStr)
+        val result = parseRawOutput(resultJsonStr)
+        if (result.success) result else result.copy(
+            errorMessage = "${extension.metadata.name} · $scriptName: ${result.errorMessage}",
+        )
     }
 
     /**
@@ -637,23 +646,22 @@ object NovelBookJsEngine {
             ?: throw IllegalStateException("Extension ${extension.metadata.name} chưa hỗ trợ chap.js")
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetUrl = prepareScriptUrl(chapterUrl, fallbackBase)
-        val raw = retryWithBackoff(
-            maxAttempts = 2,
-            baseDelayMs = 300L,
-            shouldRetry = { !it.success && httpExecutor == null },
-        ) {
-            executeRaw(
-                extension = extension,
-                scriptName = script,
-                args = listOf(targetUrl),
-                httpExecutor = httpExecutor,
-                evalTimeoutMs = 45_000L,
-                totalTimeoutMs = 60_000L,
-            )
-        }
+        val raw = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = listOf(targetUrl),
+            httpExecutor = httpExecutor,
+            evalTimeoutMs = 45_000L,
+            totalTimeoutMs = 60_000L,
+        )
         check(raw.success) { raw.errorMessage ?: "Không đọc được nội dung chương." }
         val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
-        val extractedImages = if (isComicExt) extractComicImages(raw.dataJson, targetUrl) else emptyList()
+        val extractedImages = if (isComicExt) {
+            val payload = (raw.dataJson as? JsonPrimitive)?.content?.trim()
+            val structured = payload?.takeIf { it.startsWith('[') || it.startsWith('{') }
+                ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() }
+            extractComicImages(structured ?: raw.dataJson, targetUrl)
+        } else emptyList()
         val content = when (val d = raw.dataJson) {
             is JsonArray -> if (extractedImages.isNotEmpty()) "" else d.mapNotNull { el ->
                 (el as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }
@@ -1095,29 +1103,29 @@ object NovelBookJsEngine {
 
     private fun parseRawOutput(rawStr: String?): RawScriptOutput {
         if (rawStr.isNullOrBlank() || rawStr == "null") {
-            return RawScriptOutput(success = false, dataJson = null, data2Json = null, errorMessage = "Script trả về rỗng.")
+            return RawScriptOutput(success = false, dataJson = null, data2Json = null, errorMessage = "Script không trả dữ liệu (thiếu return hoặc trả null).")
         }
         val trimmed = rawStr.trim()
-        if (trimmed.startsWith("{")) {
-            val obj = runCatching { jsonParser.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
-            if (obj != null && obj.containsKey("code")) {
-                val code = obj.optIntVal("code", 1)
-                val data = obj["data"]?.takeUnless { it is JsonNull }
-                val data2 = obj["data2"]?.takeUnless { it is JsonNull }
-                return if (code == 0) {
-                    RawScriptOutput(success = true, dataJson = data, data2Json = data2, rawText = rawStr)
-                } else {
-                    RawScriptOutput(
-                        success = false,
-                        dataJson = null,
-                        data2Json = null,
-                        errorMessage = data.asTextOrEmpty().ifBlank { "Extension báo lỗi." },
-                        rawText = rawStr,
-                    )
-                }
+        val structured = trimmed.takeIf { it.startsWith('{') || it.startsWith('[') }
+            ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() }
+        if (structured is JsonObject && structured.containsKey("code")) {
+            val obj = structured
+            val code = obj.optIntVal("code", 1)
+            val data = obj["data"]?.takeUnless { it is JsonNull }
+            val data2 = obj["data2"]?.takeUnless { it is JsonNull }
+            return if (code == 0) {
+                RawScriptOutput(success = true, dataJson = data, data2Json = data2, rawText = rawStr)
+            } else {
+                RawScriptOutput(
+                    success = false,
+                    dataJson = null,
+                    data2Json = null,
+                    errorMessage = data.asTextOrEmpty().ifBlank { "Extension báo lỗi." },
+                    rawText = rawStr,
+                )
             }
         }
-        return RawScriptOutput(success = true, dataJson = JsonPrimitive(rawStr), data2Json = null, rawText = rawStr)
+        return RawScriptOutput(success = true, dataJson = structured ?: JsonPrimitive(rawStr), data2Json = null, rawText = rawStr)
     }
 
     private fun buildChildReturnJson(out: RawScriptOutput): String =

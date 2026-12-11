@@ -34,6 +34,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.components.AppLogo
+import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,12 +50,30 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun SettingsAboutPage(listState: LazyListState) {
-    val uri = LocalUriHandler.current
     val context = LocalContext.current
     val versionName = remember(context) {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
+    BgEffectBackground(
+        modifier = Modifier.fillMaxSize(),
+        dynamicBackground = true,
+        isFullSize = true,
+        alpha = {
+            if (listState.firstVisibleItemIndex > 0) 0f else {
+                val heroHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "about_brand" }?.size
+                if (heroHeight == null || heroHeight <= 0) 1f
+                else 1f - (listState.firstVisibleItemScrollOffset.toFloat() / heroHeight).coerceIn(0f, 1f)
+            }
+        },
+    ) {
+        AboutInformationPage(listState, versionName)
+    }
+}
+
+@Composable
+private fun AboutInformationPage(listState: LazyListState, versionName: String) {
+    val uri = LocalUriHandler.current
     InformationPageList(listState = listState) {
         item("about_brand") {
             Column(

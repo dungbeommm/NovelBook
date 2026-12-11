@@ -520,7 +520,7 @@ object ReadingEngine {
                 ?: if (extensionId.isNullOrBlank()) (chapterCache[safeUrl] ?: chapterCache[chKey]) else null
         }
         if (memHit != null) {
-            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit)
+            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit, extensionId)
             val (storyUrl, indexPair) = storyInfo
             return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)
         }
@@ -606,7 +606,12 @@ object ReadingEngine {
         // and chapter index are resolved immediately even right after app restart (matching NovelBook TTS).
         val effectiveExtId = extensionId?.trim()?.takeIf { it.isNotBlank() }
             ?: (adapterForToc as? com.novel.book.app.engine.extensions.NovelBookSiteAdapter)?.extension?.id
-        ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        if (rawChapter.isComic) {
+            // ComicReader publishes the pages immediately and its view model loads the TOC afterwards.
+            hydrateTocFromStoreKey(safeUrl)
+        } else {
+            ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        }
         val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, rawChapter, effectiveExtId)
         val (storyUrl, indexPair) = storyInfo
         return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)

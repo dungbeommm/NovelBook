@@ -38,7 +38,6 @@ import org.jsoup.select.Elements
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HtmlCharsetDecoder
 import com.novel.book.app.engine.HttpClient
-import com.novel.book.app.engine.ReadingPreferences
 import com.novel.book.app.engine.network.ProxyManager
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -397,7 +396,6 @@ internal class NovelBookHostBridge(
             val reqBuilder = Request.Builder().url(finalHttpUrl)
             val sentHeaders = LinkedHashMap<String, String>()
             var hasUa = false
-            var hasLang = false
             var hasAccept = false
             var hasExplicitCookie = false
             var hasExplicitAuth = false
@@ -409,7 +407,6 @@ internal class NovelBookHostBridge(
                 reqBuilder.header(k, v)
                 sentHeaders[k] = v
                 if (k.equals("user-agent", ignoreCase = true)) hasUa = true
-                if (k.equals("accept-language", ignoreCase = true)) hasLang = true
                 if (k.equals("accept", ignoreCase = true)) hasAccept = true
                 if (k.equals("cookie", ignoreCase = true)) hasExplicitCookie = true
                 if (k.equals("authorization", ignoreCase = true)) hasExplicitAuth = true
@@ -418,11 +415,6 @@ internal class NovelBookHostBridge(
                 val sysUa = resolveSystemUserAgent()
                 reqBuilder.header("User-Agent", sysUa)
                 sentHeaders["User-Agent"] = sysUa
-            }
-            if (!hasLang) {
-                val lang = ReadingPreferences.acceptLanguageHeader()
-                reqBuilder.header("Accept-Language", lang)
-                sentHeaders["Accept-Language"] = lang
             }
             if (!hasAccept) {
                 reqBuilder.header("Accept", "*/*")

@@ -761,6 +761,51 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun readsBareComicArraysAndJsonWrappedByResponse() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic payloads","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to """
+                    async function execute(url) {
+                        const pages = ["/images/one.png", "/images/two.png"];
+                        if (url.endsWith("/wrapped")) return Response.success(JSON.stringify(pages));
+                        return pages;
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val expected = listOf("https://comic.example/images/one.png", "https://comic.example/images/two.png")
+        for (chapter in listOf("bare", "wrapped")) {
+            assertEquals(expected, NovelBookJsEngine.chap(extension, "https://comic.example/$chapter").images.map { it.url })
+        }
+    }
+
+    @Test
+    fun identifiesHtmlResponsesAndNamesTheFailingScript() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Comic JSON","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/chap.js" to "function execute() {}",
+                "src/detail.js" to "function execute(url) { return Response.success(fetch(url).json()); }",
+            ),
+        )
+        val failure = runCatching {
+            NovelBookJsEngine.detailInternal(extension, "https://comic.example/book") { spec ->
+                val type = "text/html; charset=utf-8"
+                NovelBookHttpResult(200, "OK", true, spec.url, mapOf("content-type" to type), "<html></html>".toByteArray(), type)
+            }
+        }.exceptionOrNull()
+        val message = failure?.message.orEmpty()
+        assertTrue(message, message.contains("Comic JSON · detail.js"))
+        assertTrue(message, message.contains("HTML thay vì JSON (HTTP 200)"))
+        assertTrue(message, !message.contains("novelbook_core.js"))
+    }
+
+    @Test
     fun resolvesExtensionCoversAgainstBookPagesAndKeepsReferrerPolicy() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic covers","source":"https://comic.example","type":"comic"},
