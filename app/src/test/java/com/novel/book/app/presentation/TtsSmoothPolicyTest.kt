@@ -36,9 +36,9 @@ class TtsSmoothPolicyTest {
 
     @Test
     fun usesNaturalPauseByPunctuation() {
-        assertEquals(24, SpeechAudioPolicy.tailSilenceMs("Kết thúc."))
-        assertEquals(10, SpeechAudioPolicy.tailSilenceMs("Tiếp theo,"))
-        assertEquals(0, SpeechAudioPolicy.tailSilenceMs("không dấu"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Kết thúc."))
+        assertEquals(250, SpeechAudioPolicy.tailSilenceMs("Tiếp theo,"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("không dấu"))
     }
 
     @Test fun prefetchFirstChunkMatchesPlaybackForShortAndLongChapters() {

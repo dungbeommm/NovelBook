@@ -202,6 +202,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var progressFloorMs = 0L
     private var progressFloorFraction = 0f
     private var chapterSig = ""
+    @Volatile private var paragraphEndIndices: Set<Int> = emptySet()
     private var backendReady = false
     private var sleepSeconds = 0
     private var progressJob: Job? = null
@@ -306,7 +307,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 disabledTtsSources = p.disabledTtsSources,
                 pronunciationRules = smartStore.rules(),
                 pitch = p.pitch,
-                naturalSentencePause = p.naturalSentencePause,
                 speed = p.speed,
                 uiStyle = p.uiStyle,
                 taskbarStyle = p.taskbarStyle,
@@ -896,6 +896,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         stopAfterSentenceAt = -1
         releasePlayer()
         chapterSig = ""
+        paragraphEndIndices = emptySet()
         chunkDurations.clear()
         offsetsDirty = true
         _ui.update {
@@ -970,6 +971,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 if (!isComicChapter && chunks.isEmpty()) {
                     throw ApiError(422, "Chương không có nội dung để đọc")
                 }
+                val paragraphEnds = SpeechAudioPolicy.paragraphEndIndices(
+                    Cleaner.restoreJoinedSentenceSpacing(content), chunks,
+                )
                 val chapterId = StoryIds.chapterId(chapterUrl)
                 val engineTocIdx = if (!isEpub) res.optInt("toc_index", 0) else 0
                 val resolvedChapterNo = when {
@@ -1015,10 +1019,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val effectiveVoice = profileVoice ?: s.selectedVoice
                 val effectiveSpeed = profile?.second?.coerceIn(0.5f,3f) ?: s.speed
-                val estTotal = chunks.sumOf { estimateDurationMs(it, effectiveSpeed) }
+                val estTotal = chunks.withIndex().sumOf { (index, chunk) ->
+                    estimateDurationMs(chunk, effectiveSpeed) +
+                        SpeechAudioPolicy.tailSilenceMs(chunk, index in paragraphEnds)
+                }
                 withContext(Dispatchers.Main) {
                 if (loadToken != playToken) return@withContext
                 chapterSig = chapterUrl
+                paragraphEndIndices = paragraphEnds
                 if (browserChapter != null) {
                     warmAudioTasks.remove(warmAudioKey(chapterUrl, effectiveVoice))?.cancel()
                 }
@@ -1920,7 +1928,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (size <= 0) return 0f
         val i = index.coerceIn(0, size - 1)
         val duration = (chunkDurations[i]
-            ?: estimateDurationMs(s.sentences[i], s.speed)).coerceAtLeast(1L)
+            ?: estimateChunkDuration(i, s.sentences[i], s.speed)).coerceAtLeast(1L)
         val inside = (withinChunkMs.toFloat() / duration.toFloat()).coerceIn(0f, 0.999f)
         return ((i + inside) / size.toFloat()).coerceIn(0f, 1f)
     }
@@ -1950,7 +1958,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val arr = LongArray(sentences.size + 1)
         var acc = 0L
         for (i in sentences.indices) {
-            acc += chunkDurations[i] ?: estimateDurationMs(sentences[i], speed)
+            acc += chunkDurations[i] ?: estimateChunkDuration(i, sentences[i], speed)
             arr[i + 1] = acc
         }
         chunkOffsets = arr
@@ -2221,14 +2229,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 if (!isActive || token != playToken) return@launch
                 val decodeKey = synthKey(i)
                 val sentence = s.sentences.getOrNull(i).orEmpty()
-                val tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(sentence, s.naturalSentencePause)
                 val decoded = pcmCache.get(decodeKey) ?: if (bytes == null) {
                     null
                 } else {
-                    PcmDecoder.decode(
-                        bytes,
-                        tailSilenceMs = tailSilenceMs,
-                    )?.also { pcm -> synchronized(warmEpoch) {
+                    PcmDecoder.decode(bytes, tailSilenceMs = 0)?.also { pcm -> synchronized(warmEpoch) {
                         if (decodeEpoch == warmEpoch.get() && token == playToken) pcmCache.put(decodeKey, pcm)
                     } }
                 }
@@ -2236,7 +2240,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val truncated = decoded != null && isCapcut &&
                     CapcutTtsProtocol.isSuspiciouslyShort(
                         sentence.length,
-                        (decoded.durationMs - tailSilenceMs + SpeechAudioPolicy.tailSilenceMs(sentence)).coerceAtLeast(0),
+                        decoded.durationMs,
                     )
                 if (decoded == null || truncated) {
                     failures++
@@ -2263,17 +2267,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 failures = 0
-                val exact = (decoded.durationMs / s.speed.coerceIn(0.5f, 3.0f))
-                    .toLong().coerceAtLeast(1L)
                 val at = i
                 withContext(Dispatchers.Main) {
-                    // chunkDurations la HashMap -> chi ghi tren main thread.
-                    // Thoi luong nay la SO THAT (tinh tu so frame PCM), khong con la
-                    // uoc luong theo so ky tu, nen thanh tien trinh khop that.
-                    chunkDurations[at] = exact
+                    if (token != playToken) return@withContext
+                    val tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(sentence, at in paragraphEndIndices)
+                    val speechMs = (decoded.durationMs / s.speed.coerceIn(0.5f, 3.0f)).toLong()
+                    chunkDurations[at] = speechMs.coerceAtLeast(1L) + tailSilenceMs
                     offsetsDirty = true
+                    pcmEngine.submit(at, decoded, tailSilenceMs = tailSilenceMs)
                 }
-                pcmEngine.submit(at, decoded)
                 i++
             }
             // Fallback an toàn: nếu queue chưa từng đầy, khi toàn bộ câu hiện tại
@@ -2427,12 +2429,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         throw cancelled
                     } catch (_: Exception) { null }
                 } else null
-                val decoded = bytes?.let {
-                    PcmDecoder.decode(
-                        it,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(firstText.orEmpty(), s.naturalSentencePause),
-                    )
-                }
+                val decoded = bytes?.let { PcmDecoder.decode(it, tailSilenceMs = 0) }
                 val warmed = WarmedChapter(
                     chapterUrl = chapterUrl,
                     firstChunkText = firstText ?: "",
@@ -2497,10 +2494,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         .put("pitch", s.pitch.toDouble())
                         .put("normalize", false)
                     val bytes = ReadingEngine.synthesize(body.toString())
-                    val decoded = PcmDecoder.decode(
-                        bytes,
-                        tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(warm.firstChunkText, s.naturalSentencePause),
-                    )
+                    val decoded = PcmDecoder.decode(bytes, tailSilenceMs = 0)
                     val result = WarmedAudio(bytes, decoded)
                     val updated = warm.copy(voice = voice, bytes = bytes, decoded = decoded)
                     synchronized(warmEpoch) {
@@ -2705,24 +2699,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         publishPlayback()
     }
 
-    fun setNaturalSentencePause(enabled: Boolean) {
-        if (s.naturalSentencePause == enabled) return
-        _ui.update { it.copy(naturalSentencePause = enabled) }
-        invalidatePausePcm()
-        persist()
-    }
-
-    private fun invalidatePausePcm() {
-        synchronized(warmEpoch) {
-            warmEpoch.incrementAndGet()
-            pcmCache.clear()
-            warmedChapters.clear()
-            warmAudioTasks.clear()
-        }
-    }
+    private fun estimateChunkDuration(index: Int, sentence: String, speed: Float): Long =
+        estimateDurationMs(sentence, speed) +
+            SpeechAudioPolicy.tailSilenceMs(sentence, index in paragraphEndIndices)
 
     private fun estimateChapterDuration(sentences: List<String>, speed: Float): Long =
-        sentences.sumOf { sentence -> estimateDurationMs(sentence, speed) }
+        sentences.withIndex().sumOf { (index, sentence) -> estimateChunkDuration(index, sentence, speed) }
 
     private suspend fun rampPcmVolume(from: Float, to: Float, durationMs: Long) {
         val steps = 8
@@ -2742,10 +2724,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (pcmCache.get(key) != null) return true
         val bytes = synthesizeForVoice(index, voice, updateUi = false) ?: return false
         if (chapter != chapterSig) return false
-        val decoded = PcmDecoder.decode(
-            bytes,
-            tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(s.sentences.getOrNull(index).orEmpty(), s.naturalSentencePause),
-        )
+        val decoded = PcmDecoder.decode(bytes, tailSilenceMs = 0)
         if (decoded == null) {
             audioCache.remove(key)
             return false
@@ -3311,7 +3290,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 .put("miuixAppearance", s.miuixAppearance.toJson())
                 .put("volume", s.playerVolume)
                 .put("pitch", s.pitch)
-                .put("naturalSentencePause", s.naturalSentencePause)
                 .put("speed", s.speed)
                 .put("uiStyle", s.uiStyle.id)
                 .put("taskbarStyle", s.taskbarStyle.id)
@@ -3331,7 +3309,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             Store.importBackup(o.getJSONObject("store").toString())
             smartStore.importJson(o.optJSONObject("features") ?: JSONObject())
             val set = o.optJSONObject("settings")
-            val previousPause = s.naturalSentencePause
             _ui.update { cur ->
                 val rawImportedVoice = set?.optString("voice", cur.selectedVoice) ?: cur.selectedVoice
                 val safeVoice = availableSavedVoice(rawImportedVoice)
@@ -3342,7 +3319,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     miuixAppearance = set?.optJSONObject("miuixAppearance")
                         ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
-                    naturalSentencePause = set?.optBoolean("naturalSentencePause", cur.naturalSentencePause) ?: cur.naturalSentencePause,
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),
                     uiStyle = if (set != null && set.has("uiStyle")) UiStyle.fromId(set.optString("uiStyle")) else cur.uiStyle,
@@ -3365,7 +3341,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 pcmEngine.setVolume(s.playerVolume)
                 pcmEngine.setSpeed(s.speed)
             }
-            if (s.naturalSentencePause != previousPause) invalidatePausePcm()
             ReadingPreferences.update(s.contentLanguage, s.contentExtractionMode)
             persist()
             refreshCollections()

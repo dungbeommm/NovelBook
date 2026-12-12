@@ -69,30 +69,46 @@ class LruPcmCache(private val maxBytes: Long = 48L * 1024L * 1024L) {
 internal object SpeechAudioPolicy {
     const val MAX_CHUNK = 280
 
-    fun tailSilenceMs(text: String, naturalPause: Boolean = false): Int {
-        val trimmed = text.trimEnd()
-        if (trimmed.isEmpty()) return 0
-        val quoteChars = charArrayOf('"', '\'', '”', '’', '»', ')', ']', '」', '』')
-        val endedWithQuote = trimmed.last() in quoteChars
-        val core = trimmed.trimEnd(*quoteChars)
-        if (!naturalPause) {
-            return when (core.lastOrNull()) {
-                '.', '!', '?', '…', '。', '！', '？' -> 24
-                ',', ';', ':' -> 10
-                else -> 0
+    private val CLOSING_CHARS = charArrayOf('"', '\'', '”', '’', '»', ')', ']', '}', '」', '』', '】')
+
+    const val PAUSE_COMMA_MS = 250        // 0.25s: dau phay (,)
+    const val PAUSE_OTHER_MS = 450        // 0.45s: dau cham (.) va toan bo dau khac
+    const val PAUSE_PARAGRAPH_MS = 600    // 0.60s: xuong dong (ngat doan)
+
+    fun tailSilenceMs(
+        text: String,
+        isParagraphEnd: Boolean = false,
+    ): Int {
+        if (isParagraphEnd) return PAUSE_PARAGRAPH_MS
+        val trimmed = text.trimEnd().trimEnd(*CLOSING_CHARS).trimEnd()
+        if (trimmed.isEmpty()) return PAUSE_OTHER_MS
+        return when (trimmed.last()) {
+            ',', '，' -> PAUSE_COMMA_MS
+            else -> PAUSE_OTHER_MS
+        }
+    }
+
+    /**
+     * Find chunks followed by a newline in the chapter text.
+     */
+    fun paragraphEndIndices(content: String, chunks: List<String>): Set<Int> {
+        if (content.isEmpty() || chunks.isEmpty()) return emptySet()
+        val result = HashSet<Int>()
+        var cursor = 0
+        val len = content.length
+        for (i in chunks.indices) {
+            val chunk = chunks[i]
+            if (chunk.isEmpty()) continue
+            val pos = content.indexOf(chunk, cursor)
+            if (pos < 0) continue
+            var after = pos + chunk.length
+            cursor = after
+            while (after < len && (content[after] == ' ' || content[after] == '\t')) after++
+            if (after < len && (content[after] == '\n' || content[after] == '\r')) {
+                result.add(i)
             }
         }
-        val base = when {
-            core.endsWith("...") || core.endsWith("…") -> 540
-            else -> when (core.lastOrNull()) {
-                '!', '?', '！', '？' -> 420
-                '.', '。' -> 360
-                ';', ':' -> 220
-                ',', '、' -> 160
-                else -> 180
-            }
-        }
-        return if (endedWithQuote) base + 40 else base
+        return result
     }
 }
 
@@ -104,30 +120,9 @@ fun splitIntoChunks(
     val spacedText = Cleaner.restoreJoinedSentenceSpacing(text)
     val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
     val maxChunk = policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
-    val batchSize = policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
-    if (batchSize <= 1) {
-        return SentenceSegments.split(spacedText, maxChunk, firstOnly)
-    }
-    val separator = policy?.sentenceSeparator?.ifEmpty { " " } ?: " "
-    val rawSentences = SentenceSegments.split(spacedText, maxChunk, false)
-    if (rawSentences.isEmpty()) return emptyList()
-    val merged = ArrayList<String>(rawSentences.size)
-    val buf = StringBuilder()
-    var countInBuf = 0
-    for (sentence in rawSentences) {
-        val addLen = if (buf.isEmpty()) sentence.length else separator.length + sentence.length
-        if (countInBuf > 0 && (countInBuf >= batchSize || buf.length + addLen > maxChunk)) {
-            merged.add(buf.toString())
-            if (firstOnly) return merged
-            buf.setLength(0)
-            countInBuf = 0
-        }
-        if (buf.isNotEmpty()) buf.append(separator)
-        buf.append(sentence)
-        countInBuf++
-    }
-    if (buf.isNotEmpty()) merged.add(buf.toString())
-    return merged
+    // Sentence boundaries must stay outside extension requests so the PCM engine can
+    // insert a timed pause even when a voice ignores punctuation inside its input.
+    return SentenceSegments.split(spacedText, maxChunk, firstOnly)
 }
 
 /** Estimate speech duration from character count (ms). */

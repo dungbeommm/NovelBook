@@ -64,7 +64,6 @@ data class PersistedSettings(
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
-    val naturalSentencePause: Boolean = false,
     val speed: Float = 1.0f,
     val readerFontFamily: ReaderFontFamily = ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
@@ -147,7 +146,6 @@ class SettingsStore(private val context: Context) {
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
         val pitch = floatPreferencesKey("pitch")
-        val naturalSentencePause = booleanPreferencesKey("naturalSentencePause")
         val speed = floatPreferencesKey("speed")
         val readerFontFamily = stringPreferencesKey("readerFontFamily")
         val karaokeAutoScroll = booleanPreferencesKey("karaokeAutoScroll")
@@ -235,7 +233,6 @@ class SettingsStore(private val context: Context) {
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
-            naturalSentencePause = p[Keys.naturalSentencePause] ?: false,
             pitch = (p[Keys.pitch] ?: 1.0f).coerceIn(0.5f, 2.0f),
             speed = (p[Keys.speed] ?: 1.0f).coerceIn(0.5f, 3.0f),
             readerFontFamily = ReaderFontFamily.fromId(p[Keys.readerFontFamily]),
@@ -304,7 +301,6 @@ class SettingsStore(private val context: Context) {
             e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
             e[Keys.pitch] = s.pitch.coerceIn(0.5f, 2.0f)
-            e[Keys.naturalSentencePause] = s.naturalSentencePause
             e[Keys.speed] = s.speed.coerceIn(0.5f, 3.0f)
             e[Keys.readerFontFamily] = s.readerFontFamily.id
             e[Keys.karaokeAutoScroll] = s.karaokeAutoScroll

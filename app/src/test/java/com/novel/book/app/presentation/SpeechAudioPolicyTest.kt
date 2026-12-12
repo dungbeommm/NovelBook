@@ -5,18 +5,19 @@ import org.junit.Test
 
 class SpeechAudioPolicyTest {
     @Test
-    fun naturalPauseUsesPunctuationAndDialogue() {
-        assertEquals(0, SpeechAudioPolicy.tailSilenceMs("   ", naturalPause = true))
-        assertEquals(160, SpeechAudioPolicy.tailSilenceMs("Chào,", naturalPause = true))
-        assertEquals(360, SpeechAudioPolicy.tailSilenceMs("Xin chào.", naturalPause = true))
-        assertEquals(460, SpeechAudioPolicy.tailSilenceMs("“Ai đó?”", naturalPause = true))
-        assertEquals(540, SpeechAudioPolicy.tailSilenceMs("Đợi đã...", naturalPause = true))
+    fun appliesUpstreamPausesAtChunkAndParagraphEnds() {
+        assertEquals(250, SpeechAudioPolicy.tailSilenceMs("“Chào,”"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Câu thứ nhất."))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("“Ai đó?”"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Một đoạn"))
+        assertEquals(600, SpeechAudioPolicy.tailSilenceMs("Hết đoạn,", isParagraphEnd = true))
     }
 
     @Test
-    fun disabledKeepsShortPauses() {
-        assertEquals(10, SpeechAudioPolicy.tailSilenceMs("Chào,"))
-        assertEquals(24, SpeechAudioPolicy.tailSilenceMs("“Ai đó?”"))
-        assertEquals(0, SpeechAudioPolicy.tailSilenceMs("Một đoạn"))
+    fun findsParagraphEndsWithRepeatedSentencesAndCrLf() {
+        val content = "Câu lặp. Câu lặp.  \r\nCâu lặp.\nCâu cuối."
+        val chunks = splitIntoChunks(content)
+        assertEquals(listOf("Câu lặp.", "Câu lặp.", "Câu lặp.", "Câu cuối."), chunks)
+        assertEquals(setOf(1, 2), SpeechAudioPolicy.paragraphEndIndices(content, chunks))
     }
 }

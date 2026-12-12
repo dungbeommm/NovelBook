@@ -198,7 +198,6 @@ data class UiState(
     val paste: PasteState = PasteState(),
     val epubImport: EpubImportState = EpubImportState(),
     val pitch: Float = 1.0f,
-    val naturalSentencePause: Boolean = false,
     val uiStyle: com.novel.book.app.model.UiStyle = com.novel.book.app.model.UiStyle.MIUIX,
     val taskbarStyle: com.novel.book.app.model.TaskbarStyle = com.novel.book.app.model.TaskbarStyle.FIXED,
     val amoledDark: Boolean = false,
