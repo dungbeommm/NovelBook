@@ -78,6 +78,28 @@ class NovelBookExtensionInstallerTest {
     }
 
     @Test
+    fun ttsInstallUsesCurrentCatalogMetadataForReplacedZip() {
+        val stale = NovelBookRepoItem(
+            name = "TikTok TTS",
+            path = "https://example.com/tts.mahoa.txt",
+            type = "tts",
+            mahoaMethod = "bytes",
+            mahoaPadBits = 2,
+            mahoaSha256 = "a".repeat(64),
+        )
+        val current = stale.copy(version = 2, mahoaPadBits = 4, mahoaSha256 = "b".repeat(64))
+        val other = current.copy(path = "https://example.com/other.mahoa.txt")
+
+        assertEquals(current, NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(other, current)))
+        assertTrue(runCatching {
+            NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(other))
+        }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching {
+            NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(current.copy(mahoaSha256 = "")))
+        }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
     fun installsValidZipAndMatchesUrlsAndConfigOverrides() {
         val zip = buildZip(
             "plugin.json" to """
