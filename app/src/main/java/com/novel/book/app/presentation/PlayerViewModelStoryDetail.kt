@@ -171,8 +171,11 @@ fun PlayerViewModel.closeStoryDetail() {
         it.copy(
             storyDetail = it.storyDetail.copy(
                 isOpen = false,
-                loading = false,
-                error = null,
+                loadingDetail = false,
+                loadingChapters = false,
+                refreshingChapters = false,
+                errorMessage = null,
+                chaptersError = null,
             )
         )
     }
