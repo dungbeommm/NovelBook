@@ -129,7 +129,7 @@ jobs:
           if ! release=$(gh api "$endpoint" 2>/dev/null); then
             gh release create "$tag" "$apk" "$metadata" --target "$GITHUB_SHA" \
               --prerelease --latest=false --title 'NovelBook Debug' \
-              --notes 'Bản Debug mới nhất. Mở Cài đặt → Cập nhật ứng dụng để kiểm tra.'
+              --notes-file .github/release-notes/debug.md
             exit 0
           fi
           jq -e '.prerelease and (.draft | not) and (.immutable | not)' <<< "$release" > /dev/null
@@ -164,3 +164,5 @@ jobs:
             gh release delete-asset "$tag" "update-$old.json" --yes
             gh release delete-asset "$tag" "NovelBook-debug-$old.apk" --yes
           done
+
+          gh release edit "$tag" --notes-file .github/release-notes/debug.md
