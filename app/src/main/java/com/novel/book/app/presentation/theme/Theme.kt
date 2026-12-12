@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
@@ -31,6 +32,8 @@ import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.TextStyles
+import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 internal val LocalMiuixAppearance = staticCompositionLocalOf { MiuixAppearance() }
 
@@ -90,6 +93,8 @@ fun ReaderTheme(
         )
     }
 
+    val fontFamily = rememberAppFontFamily()
+    val textStyles = remember(fontFamily) { defaultTextStyles().withFontFamily(fontFamily) }
     val deviceDensity = LocalDensity.current
     val scaledDensity = remember(deviceDensity, appearance.scalePercent) {
         Density(deviceDensity.density * appearance.scalePercent / 100f, deviceDensity.fontScale)
@@ -100,7 +105,7 @@ fun ReaderTheme(
         LocalSquircleEnabled provides appearance.squircle,
         LocalDensity provides scaledDensity,
     ) {
-        MiuixTheme(controller = controller) {
+        MiuixTheme(controller = controller, textStyles = textStyles) {
             val colors = MiuixTheme.colorScheme
             val surfaceColors = if (useAmoled) colors.withAmoledSurfaces() else colors
             MiuixTheme(colors = surfaceColors, content = content)
@@ -138,6 +143,23 @@ internal fun PlayerFlowTheme(colorMode: ColorMode, flowDark: Boolean?, content: 
         MiuixTheme(colors = colors, content = content)
     }
 }
+
+private fun TextStyles.withFontFamily(family: FontFamily?): TextStyles = if (family == null) this else copy(
+    main = main.copy(fontFamily = family),
+    paragraph = paragraph.copy(fontFamily = family),
+    body1 = body1.copy(fontFamily = family),
+    body2 = body2.copy(fontFamily = family),
+    button = button.copy(fontFamily = family),
+    footnote1 = footnote1.copy(fontFamily = family),
+    footnote2 = footnote2.copy(fontFamily = family),
+    headline1 = headline1.copy(fontFamily = family),
+    headline2 = headline2.copy(fontFamily = family),
+    subtitle = subtitle.copy(fontFamily = family),
+    title1 = title1.copy(fontFamily = family),
+    title2 = title2.copy(fontFamily = family),
+    title3 = title3.copy(fontFamily = family),
+    title4 = title4.copy(fontFamily = family),
+)
 
 private fun Colors.withAmoledSurfaces() = copy(
     background = AmoledSurfacePalette.Background,

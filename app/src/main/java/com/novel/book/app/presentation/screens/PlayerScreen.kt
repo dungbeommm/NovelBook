@@ -88,7 +88,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +99,7 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.model.ReaderFontFamily
+import com.novel.book.app.presentation.theme.overrideFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalPlayerReveal
@@ -141,12 +140,6 @@ private fun fmtMs(ms: Long): String {
     val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
     val remainder = (seconds % 60).toString().padStart(2, '0')
     return if (hours > 0) "$hours:$minutes:$remainder" else "$minutes:$remainder"
-}
-
-private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
-    ReaderFontFamily.SYSTEM -> FontFamily.Default
-    ReaderFontFamily.SERIF -> FontFamily.Serif
-    ReaderFontFamily.SANS -> FontFamily.SansSerif
 }
 
 @Composable
@@ -594,7 +587,7 @@ private fun KaraokeLyricsList(
 ) {
     val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
-    val fontFamily = remember(ui.readerFontFamily) { ui.readerFontFamily.toComposeFontFamily() }
+    val fontFamily = ui.readerFontFamily.overrideFamily ?: MiuixTheme.textStyles.main.fontFamily
     val lines = ui.sentences.ifEmpty {
         when {
             ui.isBuffering -> listOf("Đang tải lời truyện…")

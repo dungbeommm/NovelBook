@@ -96,6 +96,7 @@ internal fun SettingsAppearancePage(
     vm: PlayerViewModel,
     ui: UiState,
     onOpenLayout: () -> Unit,
+    onOpenFont: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
@@ -374,6 +375,11 @@ internal fun SettingsAppearancePage(
                         title = "Tuỳ chỉnh bố cục & hiển thị",
                         summary = "Mini Player, trình phát và tiến độ trên bìa",
                         onClick = onOpenLayout,
+                    )
+                    ArrowPreference(
+                        title = "Phông chữ",
+                        summary = "Chọn hoặc nhập phông cho ứng dụng",
+                        onClick = onOpenFont,
                     )
                 }
             }

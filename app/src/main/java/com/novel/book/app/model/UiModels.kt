@@ -139,7 +139,7 @@ enum class ReaderFontFamily(
     val id: String,
     val label: String,
 ) {
-    SYSTEM("system", "Hệ thống"),
+    SYSTEM("system", "Theo ứng dụng"),
     SERIF("serif", "Serif"),
     SANS("sans", "Sans"),
     ;

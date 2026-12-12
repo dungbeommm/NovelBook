@@ -111,6 +111,7 @@ internal object SettingsRoute {
     const val SEARCH = "settings_search"
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
+    const val APPEARANCE_FONT = "appearance_font"
     const val APPEARANCE_LAYOUT = "appearance_layout"
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
     const val APPEARANCE_LAYOUT_PLAYER = "appearance_layout_player"
@@ -214,6 +215,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
     SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than"),
@@ -234,6 +236,7 @@ private val settingsSearchKeywords = mapOf(
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
@@ -246,6 +249,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.SEARCH -> "Tìm cài đặt"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
+    SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
@@ -456,7 +460,9 @@ internal fun SettingsScreen(
                         vm = vm,
                         ui = ui,
                         onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                        onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
                     )
+                    SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
                     SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
                         vm = vm,
                         ui = ui,

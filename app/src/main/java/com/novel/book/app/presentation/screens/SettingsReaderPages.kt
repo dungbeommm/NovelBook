@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.model.ReaderFontFamily
+import com.novel.book.app.presentation.theme.overrideFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -104,11 +104,7 @@ internal fun SettingsReaderVoicePage(
     }
     val showAiLocal = listOf("piper", "vifast", "vieneu", "vieneu_nano", "supertonic", "korva").any { it !in ui.disabledTtsSources }
 
-    val previewFontFamily = when (ui.readerFontFamily) {
-        ReaderFontFamily.SYSTEM -> FontFamily.Default
-        ReaderFontFamily.SERIF -> FontFamily.Serif
-        ReaderFontFamily.SANS -> FontFamily.SansSerif
-    }
+    val previewFontFamily = ui.readerFontFamily.overrideFamily ?: MiuixTheme.textStyles.main.fontFamily
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
