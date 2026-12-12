@@ -99,7 +99,11 @@ internal fun SettingsUpdatePage() {
                     }
                     ReaderDropdownPreference(
                         title = "Kiểm tra tự động",
-                        summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
+                        summary = if (state.frequency == UpdateFrequency.ON_OPEN) {
+                            "Kiểm tra cả khi quay lại ứng dụng"
+                        } else {
+                            "Chọn tần suất kiểm tra khi mở ứng dụng"
+                        },
                         items = UpdateFrequency.entries.map { it.label },
                         selectedIndex = state.frequency.ordinal,
                         onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },

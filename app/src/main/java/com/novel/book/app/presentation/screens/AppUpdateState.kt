@@ -28,6 +28,7 @@ internal val LocalAppUpdateState = staticCompositionLocalOf<AppUpdateState> {
 
 internal enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
     OFF("Tắt", null),
+    ON_OPEN("Mỗi lần mở ứng dụng", 0L),
     DAILY("Hằng ngày", 24 * 60 * 60 * 1000L),
     WEEKLY("Hằng tuần", 7 * 24 * 60 * 60 * 1000L),
 }
@@ -49,7 +50,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
 
     var frequency by mutableStateOf(UpdateFrequency.entries.firstOrNull {
         it.name == prefs.getString("frequency", null)
-    } ?: UpdateFrequency.DAILY)
+    } ?: if (updater.githubDebug) UpdateFrequency.ON_OPEN else UpdateFrequency.DAILY)
         private set
     var update by mutableStateOf<AppUpdate?>(null)
         private set
