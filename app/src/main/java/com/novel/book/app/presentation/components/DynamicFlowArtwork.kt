@@ -14,7 +14,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,18 +64,32 @@ internal fun rememberDynamicFlowPhase(playing: Boolean): FloatState {
 @Composable
 internal fun DynamicFlowArtwork(artwork: Bitmap, phase: FloatState, dark: Boolean, modifier: Modifier) {
     Spacer(modifier.graphicsLayer { clip = true }.drawWithCache {
-        val gain = if (dark) 0.57f else 0.64f
-        val lift = if (dark) 0f else 92f
+        val toneColor = if (dark) Color.Black else Color.White
+        // The input is already blurred, so the centre gives a stable cover tint for dark mode.
+        val coverTint = Color(artwork.getPixel(artwork.width / 2, artwork.height / 2))
+            .compositeOver(Color(0xFF242424))
+        val primaryWash = if (dark) lerp(coverTint, Color.Black, 0.43f).copy(alpha = 0.24f)
+            else Color.White.copy(alpha = 0.44f)
+        val secondaryWash = if (dark) Color(0xFF121316).copy(alpha = 0.16f)
+            else Color.White.copy(alpha = 0.16f)
+        val wash = secondaryWash.compositeOver(primaryWash)
+        val keep = 1f - wash.alpha
+        val offset = wash.alpha * 255f
         val tone = ColorMatrix(floatArrayOf(
-            gain, 0f, 0f, 0f, lift,
-            0f, gain, 0f, 0f, lift,
-            0f, 0f, gain, 0f, lift,
+            keep, 0f, 0f, 0f, wash.red * offset,
+            0f, keep, 0f, 0f, wash.green * offset,
+            0f, 0f, keep, 0f, wash.blue * offset,
             0f, 0f, 0f, 1f, 0f,
         ))
         val palette = ColorMatrix().apply {
-            setSaturation(1.5f)
+            setSaturation(2.5f)
             postConcat(tone)
         }
+        val scrim = Brush.verticalGradient(
+            0f to toneColor.copy(alpha = 0.18f),
+            0.5f to toneColor.copy(alpha = 0f),
+            1f to toneColor.copy(alpha = 0.30f),
+        )
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(palette)
         }
@@ -82,6 +100,7 @@ internal fun DynamicFlowArtwork(artwork: Bitmap, phase: FloatState, dark: Boolea
             drawContext.canvas.nativeCanvas.drawBitmapMesh(
                 artwork, MESH_CELLS, MESH_CELLS, mesh.vertices, 0, null, 0, paint,
             )
+            drawRect(scrim)
         }
     })
 }

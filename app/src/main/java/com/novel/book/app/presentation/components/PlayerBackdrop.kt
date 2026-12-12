@@ -104,20 +104,20 @@ internal fun PlayerBackdrop(
     val dark = LocalUiStyleConfig.current.isDark
     val colors = MiuixTheme.colorScheme
     val surface = colors.surface
-    val fallback = remember(surface, colors.primaryContainer) {
-        Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
-    }
     val dynamicFlow = style == PlayerBackdropStyle.DYNAMIC_FLOW
+    val fallback = remember(surface, colors.primaryContainer, dynamicFlow, dark) {
+        if (dynamicFlow) {
+            Brush.verticalGradient(
+                if (dark) listOf(Color(0xFF242424), Color(0xFF242424))
+                else listOf(Color(0xFFF2F2F2), Color(0xFFF2F2F2)),
+            )
+        } else {
+            Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
+        }
+    }
     val phase = if (dynamicFlow) {
         rememberDynamicFlowPhase(animate && flowPlaying && artwork != null)
     } else null
-    val scrim = remember(surface, dynamicFlow) {
-        Brush.verticalGradient(
-            0f to surface.copy(alpha = if (dynamicFlow) 0.32f else 0.72f),
-            0.52f to surface.copy(alpha = if (dynamicFlow) 0.43f else 0.78f),
-            1f to surface.copy(alpha = if (dynamicFlow) 0.78f else 0.94f),
-        )
-    }
     Box(modifier.background(fallback)) {
         Crossfade(
             targetState = artwork,
@@ -137,7 +137,16 @@ internal fun PlayerBackdrop(
                 )
             }
         }
-        Box(Modifier.matchParentSize().background(scrim))
+        if (!dynamicFlow) {
+            val scrim = remember(surface) {
+                Brush.verticalGradient(
+                    0f to surface.copy(alpha = 0.72f),
+                    0.52f to surface.copy(alpha = 0.78f),
+                    1f to surface.copy(alpha = 0.94f),
+                )
+            }
+            Box(Modifier.matchParentSize().background(scrim))
+        }
     }
 }
 
