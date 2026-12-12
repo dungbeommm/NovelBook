@@ -59,6 +59,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
@@ -130,7 +131,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // Single gapless PCM playback engine.
     /** So doan PCM giu san trong hang doi cua engine. */
-    private val pcmQueueDepth = 4
+    private val pcmQueueDepth = 6
+    private val pcmDecodeDispatcher = Dispatchers.IO.limitedParallelism(2)
     /** Engine da khoi tao chua - tranh tao thread khi chua he phat gi. */
     private var pcmActive = false
     private var feedJob: Job? = null
@@ -163,6 +165,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // Fix 2: next-chapter warm cache (content prefetched into ReadingEngine + first-chunk audio).
+    private data class WarmedAudioChunk(
+        val index: Int,
+        val text: String,
+        val bytes: ByteArray,
+        val decoded: DecodedPcm?,
+    )
     private data class WarmedChapter(
         val chapterUrl: String,
         val firstChunkText: String,
@@ -170,6 +178,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val bytes: ByteArray?,
         val decoded: DecodedPcm?,
         val responseJson: String,
+        val preloadedChunks: List<WarmedAudioChunk> = emptyList(),
     )
     private data class WarmedAudio(val bytes: ByteArray, val decoded: DecodedPcm?)
     /**
@@ -178,6 +187,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val warmEpoch = java.util.concurrent.atomic.AtomicLong(0)
     private val warmedChapters = java.util.concurrent.ConcurrentHashMap<String, WarmedChapter>()
+    /** Task tai noi dung + audio chuong ke dang chay ngam de loadChapter await chung thay vi tai lai. */
+    private val warmingTasks = java.util.concurrent.ConcurrentHashMap<String, Deferred<WarmedChapter?>>()
     /** Task audio đầu chương dùng chung giữa warm nền và feeder sau chuyển chương. */
     private val warmAudioTasks = java.util.concurrent.ConcurrentHashMap<String, Deferred<WarmedAudio?>>()
     /**
@@ -239,18 +250,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var focusRequest: AudioFocusRequest? = null
+    @Volatile private var hasAudioFocus = false
     // Chi nguoi dung moi duoc tam dung: nut tam dung o mini-player, o player, hoac
     // nut tren notification / tai nghe (media session cua Android).
     // Moi su kien he thong khac (mat audio focus vi thong bao, chuong bao, app khac
     // phat am thanh ngan...) chi HA AM LUONG roi tra lai, KHONG BAO GIO tu tam dung.
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                if (pcmActive) pcmEngine.setVolume(s.playerVolume * 0.3f)
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 if (pcmActive) pcmEngine.setVolume(s.playerVolume * 0.3f)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
                 if (pcmActive) pcmEngine.setVolume(s.playerVolume)
             }
         }
@@ -380,10 +396,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     internal fun appCtx(): android.app.Application = getApplication()
     internal fun updateUiState(transform: (UiState) -> UiState) = _ui.update(transform)
     internal fun clearTtsAudioCachesForSettings() {
-        warmEpoch.incrementAndGet()
-        audioCache.clear()
-        pcmCache.clear()
-        warmAudioTasks.clear()
+        synchronized(warmEpoch) {
+            warmEpoch.incrementAndGet()
+            cancelNextChapterAudioWarm()
+            warmingTasks.values.forEach { it.cancel() }
+            warmingTasks.clear()
+            warmingUrls.clear()
+            warmedChapters.clear()
+            audioCache.clear()
+            pcmCache.clear()
+        }
     }
     internal fun reloadCollectionsAfterBackup() {
         refreshCollections()
@@ -407,6 +429,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun bootstrapBackend() = viewModelScope.launch(Dispatchers.IO) {
+        TtsManager.setOnAndroidVoicesChanged {
+            viewModelScope.launch(Dispatchers.Main) { loadVoices() }
+        }
         ensureReady()
         runCatching { Store.migrateSchema() }
         // Khoa Gemini nam trong SharedPreferences "tts_keys" (NovelBookApplication da nap vao
@@ -422,6 +447,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 zaloKeyOk = savedZalo.isNotBlank(),
             )
         }
+        val extRefresh = async { runCatching { TtsManager.refreshExtensionVoices() } }
+        val androidRefresh = async { runCatching { TtsManager.refreshAndroidVoices(2_500L) } }
+        extRefresh.await()
+        androidRefresh.await()
         loadVoices()
         refreshCollections()
         restoreLastSession()
@@ -849,6 +878,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         browserChapter: String? = null,
         allowTocRefresh: Boolean = true,
         preserveTocWhenBaseProvided: Boolean = false,
+        fromAutoAdvance: Boolean = false,
+        retryAttempt: Int = 0,
     ) {
         chapterLoadJob?.cancel()
         retryChapterLoad = null
@@ -928,7 +959,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 ensureReady()
                 if (epubRef == null && url.startsWith("epub://")) throw ApiError(400, "Đường dẫn chương EPUB không hợp lệ")
-                val warmAtLoad = warmedChapters[url]
+                val warmAtLoad = warmedChapters[url] ?: if (browserChapter == null) {
+                    warmingTasks[url]?.let { pendingWarm ->
+                        runCatching { withTimeoutOrNull(2_500L) { pendingWarm.await() } }.getOrNull()
+                    } ?: warmedChapters[url]
+                } else null
                 val responseJson = browserChapter ?: warmAtLoad?.responseJson ?: if (epubRef != null) {
                     ReadingEngine.epubChapter(epubRef.first, epubRef.second)
                 } else {
@@ -1037,21 +1072,33 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // phan giai ma MediaCodec).
                 chunkDurations.clear()
                 offsetsDirty = true
-                // Seed am thanh doan dau da duoc warmChapter() chuan bi san.
+                // Seed toan bo cac cau dau da duoc warmChapter() chuan bi san cho moi giong doc.
                 run {
                     val warm = warmedChapters.remove(chapterUrl)
+                        ?.takeIf { it.voice == effectiveVoice && (it.bytes != null || it.preloadedChunks.isNotEmpty()) }
                         ?: warmedChapters.remove(url)
+                            ?.takeIf { it.voice == effectiveVoice && (it.bytes != null || it.preloadedChunks.isNotEmpty()) }
                         ?: warmAtLoad
                     warmedChapters.remove(url)
-                    val warmBytes = warm?.bytes
-                    if (browserChapter == null && warm != null && warmBytes != null &&
-                        warm.voice == effectiveVoice && startIdx == 0 &&
-                        chunks.isNotEmpty() && chunks[0] == warm.firstChunkText) {
-                        val key = synthKeyFor(chapterUrl, 0, effectiveVoice, chunks[0])
-                        audioCache.put(key, warmBytes)
-                        warm.decoded?.let { pcmCache.put(key, it) }
-                        warmAudioTasks.remove(warmAudioKey(url, effectiveVoice))
-                        warmAudioTasks.remove(warmAudioKey(chapterUrl, effectiveVoice))
+                    if (browserChapter == null && warm != null && warm.voice == effectiveVoice && chunks.isNotEmpty()) {
+                        val warmBytes = warm.bytes
+                        if (warmBytes != null && chunks[0] == warm.firstChunkText) {
+                            val key0 = synthKeyFor(chapterUrl, 0, effectiveVoice, chunks[0])
+                            audioCache.put(key0, warmBytes)
+                            warm.decoded?.let { pcmCache.put(key0, it) }
+                        }
+                        for (preChunk in warm.preloadedChunks) {
+                            val idx = preChunk.index
+                            if (idx in chunks.indices && chunks[idx] == preChunk.text) {
+                                val keyN = synthKeyFor(chapterUrl, idx, effectiveVoice, chunks[idx])
+                                audioCache.put(keyN, preChunk.bytes)
+                                preChunk.decoded?.let { pcmCache.put(keyN, it) }
+                            }
+                        }
+                        synchronized(warmAudioTasks) {
+                            warmAudioTasks.remove(warmAudioKey(url, effectiveVoice))
+                            warmAudioTasks.remove(warmAudioKey(chapterUrl, effectiveVoice))
+                        }
                     }
                 }
 
@@ -1060,6 +1107,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     chunks.isEmpty() -> 0f
                     else -> startIdx.toFloat() / chunks.size
                 }
+                val willAutoPlay = !isComicChapter && autoPlay && chunks.isNotEmpty()
                 _ui.update {
                     it.copy(
                         activeStory = story.copy(progress = initialProgress),
@@ -1072,7 +1120,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         progress = initialProgress,
                         positionMs = 0L,
                         durationMs = if (isComicChapter) 0L else estTotal,
-                        isBuffering = false,
+                        // Giu isBuffering=true khi sap tu dong phat de ReadingPlaybackService
+                        // khong ha Foreground Service / WakeLock giua khe chuyen chuong.
+                        isBuffering = willAutoPlay,
                         isPlaying = false,
                         selectedVoice = effectiveVoice,
                         speed = effectiveSpeed,
@@ -1088,7 +1138,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     // nua ngay sau do, nen ca 4 job prefetch nay chet o dong
                     // `if (token != playToken) return@launch` truoc khi kip chay - dung
                     // tren nhanh autoPlay, tuc dung luc chuyen chuong.
-                    // CapCut giờ prefetch song song (provider có 3 lane + throttle toàn cục);
+                    // Tiện ích TTS prefetch song song theo chính sách PlaybackPrefetchPolicy;
                     // stagger ngắn để câu đầu chương giành lane trước, hết delay hàng đợi.
                     prefetchWindow(
                         startIdx, loadToken,
@@ -1098,8 +1148,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     publishPlayback()
                     saveProgressAndHistory(story, chapterId, chTitle, startIdx, chunks.size, completed = false)
                     loadToc(story)
-                    warmNeighborChapters()
-                    if (autoPlay && chunks.isNotEmpty()) speakFrom(startIdx, loadToken)
+                    warmNeighborChapters(preloadNextAudio = willAutoPlay || s.isPlaying)
+                    if (willAutoPlay) speakFrom(startIdx, loadToken, fromAutoAdvance = fromAutoAdvance)
                 }
                 }
             } catch (cancelled: CancellationException) {
@@ -1110,6 +1160,31 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val accessCheckRequired = e.message
                     ?.contains("yêu cầu xác minh", ignoreCase = true) == true || (e as? ApiError)?.status == 429
                 val targetChapter = chapterNumberHint ?: requestedNumber
+                if (fromAutoAdvance && !isRequestedComic && epubRef == null && browserChapter == null &&
+                    !accessCheckRequired && retryAttempt < 2
+                ) {
+                    delay(1_500L * (retryAttempt + 1))
+                    if (isActive && loadToken == playToken) {
+                        withContext(Dispatchers.Main) {
+                            if (loadToken != playToken) return@withContext
+                            chapterLoadJob = null
+                            loadChapter(
+                                url = url,
+                                autoPlay = autoPlay,
+                                baseStory = baseStory,
+                                resumeSentence = resumeSentence,
+                                chapterDelta = chapterDelta,
+                                chapterNumberHint = chapterNumberHint,
+                                allowSourceFallback = allowSourceFallback,
+                                allowTocRefresh = allowTocRefresh,
+                                preserveTocWhenBaseProvided = preserveTocWhenBaseProvided,
+                                fromAutoAdvance = true,
+                                retryAttempt = retryAttempt + 1,
+                            )
+                        }
+                    }
+                    return@launch
+                }
                 // Like NovelBook's Ljfc.g(force=true) fallback: if an online chapter link returned empty/failed
                 // (e.g., site changed chapter URL slugs), refresh TOC once to look up the updated link.
                 val refreshedChapterUrl = if (!isRequestedComic && epubRef == null && browserChapter == null &&
@@ -1140,6 +1215,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             allowSourceFallback = allowSourceFallback,
                             allowTocRefresh = false,
                             preserveTocWhenBaseProvided = preserveTocWhenBaseProvided,
+                            fromAutoAdvance = fromAutoAdvance,
                         )
                     }
                     return@launch
@@ -1160,7 +1236,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         chapterLoadJob = null
                         loadChapter(mirrorChapterUrl, autoPlay=autoPlay, baseStory=switched,
                             resumeSentence=resumeSentence, chapterNumberHint=targetChapter,
-                            allowSourceFallback=false)
+                            allowSourceFallback=false, fromAutoAdvance=fromAutoAdvance)
                     }
                     return@launch
                 }
@@ -1733,15 +1809,44 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         resolveAdjacentChapterFromTocAndLoad(direction = -1)
     }
 
-    private fun resolveAdjacentChapterFromTocAndLoad(direction: Int) {
-        val story = s.activeStory ?: return
-        if (story.sourceType == StorySourceType.EPUB) return
+    private fun finishPlaybackAtChapterEnd() {
+        releasePlayer()
+        // Dua ve dau chuong: de nguyen activeSentenceIndex o cau cuoi thi
+        // nut Play sau do chi phat lai dung cau cuoi roi dung.
+        _ui.update { it.copy(isPlaying = false, isBuffering = false, progress = 0f, positionMs = 0L, activeSentenceIndex = 0) }
+        resetProgressClock(0)
+        publishPlayback()
+        persistProgress()
+    }
+
+    private fun resolveAdjacentChapterFromTocAndLoad(
+        direction: Int,
+        autoPlayOverride: Boolean? = null,
+        fromAutoAdvance: Boolean = false,
+    ) {
+        val story = s.activeStory ?: run {
+            if (fromAutoAdvance) finishPlaybackAtChapterEnd()
+            return
+        }
+        if (story.sourceType == StorySourceType.EPUB) {
+            if (fromAutoAdvance) finishPlaybackAtChapterEnd()
+            return
+        }
         val storyUrl = story.storyUrl?.takeIf { it.isNotBlank() }
             ?: story.chapterUrl?.let { ReadingEngine.resolveStoryUrl(it) }?.takeIf { it.isNotBlank() }
-            ?: return
-        val wasPlaying = s.isPlaying
+            ?: run {
+                if (fromAutoAdvance) finishPlaybackAtChapterEnd()
+                return
+            }
+        val wasPlaying = autoPlayOverride ?: s.isPlaying
         chapterLoadJob?.cancel()
-        _ui.update { it.copy(isBuffering = true, chapterLoadError = null) }
+        if (fromAutoAdvance) {
+            releasePlayer()
+            _ui.update { it.copy(isBuffering = true, isPlaying = false, chapterLoadError = null) }
+            publishPlayback()
+        } else {
+            _ui.update { it.copy(isBuffering = true, chapterLoadError = null) }
+        }
         chapterLoadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 ensureReady()
@@ -1775,15 +1880,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     chapterLoadJob = null
                     if (targetUrl != null && targetIndex != null) {
-                        markCurrentChapter(completed = false)
+                        if (!fromAutoAdvance) markCurrentChapter(completed = false)
                         loadChapter(
                             url = targetUrl,
                             autoPlay = wasPlaying,
                             chapterDelta = direction,
                             chapterNumberHint = targetIndex + 1,
+                            fromAutoAdvance = fromAutoAdvance,
                         )
+                    } else if (fromAutoAdvance) {
+                        finishPlaybackAtChapterEnd()
                     } else {
                         _ui.update { it.copy(isBuffering = false) }
+                        publishPlayback()
                     }
                 }
             } catch (e: CancellationException) {
@@ -1791,7 +1900,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     chapterLoadJob = null
-                    _ui.update { it.copy(isBuffering = false, errorMessage = e.message) }
+                    if (fromAutoAdvance) {
+                        _ui.update { it.copy(isBuffering = false, isPlaying = false, errorMessage = e.message) }
+                    } else {
+                        _ui.update { it.copy(isBuffering = false, errorMessage = e.message) }
+                    }
+                    publishPlayback()
                 }
             }
         }
@@ -1835,9 +1949,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { ReadingPlaybackService.stop(getApplication()) }
     }
 
-    private fun requestAudioFocus(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+    private fun requestAudioFocus(reuseExisting: Boolean = false): Boolean {
+        if (reuseExisting && hasAudioFocus) return true
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -1846,7 +1961,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 .setOnAudioFocusChangeListener(focusChangeListener)
                 .build()
-            focusRequest = req
+                .also { focusRequest = it }
             audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
@@ -1854,15 +1969,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN
             ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
+        hasAudioFocus = granted
+        return granted
     }
 
     private fun abandonAudioFocus() {
+        hasAudioFocus = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         } else {
             @Suppress("DEPRECATION")
             audioManager.abandonAudioFocus(focusChangeListener)
         }
+        focusRequest = null
     }
 
     private fun resume() {
@@ -1890,6 +2009,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun pause() {
+        cancelNextChapterAudioWarm()
         if (pcmActive) pcmEngine.pause()
         listeningTime.pause()
         _ui.update { it.copy(isPlaying = false) }
@@ -1903,11 +2023,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         volumeRampJob?.cancel()
         volumeRampJob = null
         voiceFadeInPending = false
+        cancelNextChapterAudioWarm()
         playToken++
         releasePlayer()
         abandonAudioFocus()
         _ui.update { it.copy(isPlaying = false, isBuffering = false) }
         publishPlayback()
+    }
+
+    private fun cancelNextChapterAudioWarm() {
+        synchronized(warmAudioTasks) {
+            warmAudioTasks.values.forEach { it.cancel() }
+            warmAudioTasks.clear()
+        }
     }
 
     private fun releasePlayer() {
@@ -2018,10 +2146,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             return it
         }
         // Nếu warm câu đầu vẫn đang chạy khi chương đổi, dùng chung đúng task đó
-        // thay vì gửi thêm một request CapCut trùng lặp rồi chờ hai lần.
+        // thay vì gửi thêm một request TTS trùng lặp rồi chờ hai lần.
         if (index == 0 && voice == s.selectedVoice) {
             val warmTask = warmAudioTasks[warmAudioKey(chapter, voice)]
-            if (warmTask != null) {
+            if (warmTask != null && warmedChapters[chapter]?.firstChunkText == rawText) {
                 val warmed = try {
                     warmTask.await()
                 } catch (cancelled: CancellationException) {
@@ -2096,14 +2224,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun preDecodePcm(index: Int, token: Int, bytes: ByteArray?) {
+        if (bytes == null || token != playToken) return
+        val key = synthKey(index)
+        if (pcmCache.get(key) != null) return
+        val decodeEpoch = warmEpoch.get()
+        val decoded = withContext(pcmDecodeDispatcher) {
+            if (token != playToken) null
+            else PcmDecoder.decode(bytes, tailSilenceMs = 0)
+        } ?: return
+        synchronized(warmEpoch) {
+            if (decodeEpoch == warmEpoch.get() && token == playToken) {
+                pcmCache.put(key, decoded)
+            }
+        }
+    }
+
     private fun prefetch(index: Int, token: Int, staggerMs: Long = 0L) {
         if (index < 0 || index >= s.sentences.size) return
+        val key = synthKey(index)
+        if (pcmCache.get(key) != null) return
+        val cachedBytes = audioCache.get(key)
+        if (cachedBytes == null && synthInFlight.containsKey(key)) return
         viewModelScope.launch(Dispatchers.IO) {
+            if (cachedBytes != null) {
+                preDecodePcm(index, token, cachedBytes)
+                return@launch
+            }
             // Stagger ngắn để câu đang phát (feeder gọi synth trực tiếp) giành
-            // lane CapCut trước, prefetch không tạo backlog chắn đầu câu.
+            // lane trước, prefetch không tạo backlog chắn đầu câu.
             if (staggerMs > 0L) delay(staggerMs)
             if (token != playToken) return@launch
-            synth(index)
+            val bytes = synth(index)
+            preDecodePcm(index, token, bytes)
         }
     }
 
@@ -2119,10 +2272,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val end = minOf(s.sentences.lastIndex, start + count - 1)
         if (!PlaybackPrefetchPolicy.isParallelPrefetch(s.selectedVoice)) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (staggerMs > 0L) delay(staggerMs)
                 for (i in start..end) {
                     if (token != playToken) return@launch
-                    synth(i)
+                    val key = synthKey(i)
+                    if (pcmCache.get(key) != null) continue
+                    val bytes = audioCache.get(key) ?: synth(i)
+                    preDecodePcm(i, token, bytes)
                 }
             }
             return
@@ -2137,9 +2292,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * de speakFrom cap token moi - neu khong, moi prefetch ma loadChapter da khoi
      * dong deu bi vo hieu ngay tai khe chuyen chuong (Fix B).
      */
-    private fun speakFrom(index: Int, reuseToken: Int? = null) {
+    private fun speakFrom(index: Int, reuseToken: Int? = null, fromAutoAdvance: Boolean = false) {
         mediaSessionDismissed = false
-        if (!requestAudioFocus()) {
+        if (!requestAudioFocus(reuseExisting = fromAutoAdvance) && !fromAutoAdvance) {
             _ui.update { it.copy(isPlaying = false, isBuffering = false) }
             publishPlayback()
             return
@@ -2170,7 +2325,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 isPlaying = true,
-                isBuffering = true,
+                isBuffering = pcmCache.get(synthKey(index)) == null,
                 activeSentenceIndex = index,
                 progress = progressFor(index),
                 positionMs = positionMsFor(index),
@@ -2194,42 +2349,49 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             var i = startIndex
             var failures = 0
             val isCapcut = s.selectedVoice.startsWith("capcut:", ignoreCase = true)
-            val deferNeighborAudio = PlaybackPrefetchPolicy.defersNeighborAudio(s.selectedVoice)
+            val defersNextAudio = PlaybackPrefetchPolicy.defersNeighborAudio(s.selectedVoice)
+            val nextAudioThreshold = if (isCapcut) pcmQueueDepth else 2
             var nextWarmStarted = false
             while (isActive && token == playToken && i < s.sentences.size) {
-                if (pcmEngine.queued() >= pcmQueueDepth) {
+                // Ngay khi chương hiện tại đã có tối thiểu 2 câu trong hàng đợi PCM,
+                // chủ động tải trước nội dung + audio chương kế tiếp (áp dụng cho mọi chương
+                // liên tục từ chương 1 cho đến khi người dùng dừng nghe).
+                if (!nextWarmStarted && pcmEngine.queued() >= nextAudioThreshold) {
                     val nextUrl = adjacentChapterUrl(1)
-                    if (PlaybackPrefetchPolicy.shouldWarmSerializedNext(
-                            voiceId = s.selectedVoice,
-                            queued = pcmEngine.queued(),
-                            queueDepth = pcmQueueDepth,
-                            hasNext = !nextUrl.isNullOrBlank(),
-                            alreadyStarted = nextWarmStarted,
-                        )) {
-                        nextWarmStarted = warmDeferredNextAudio(nextUrl, token)
+                    if (!nextUrl.isNullOrBlank()) {
+                        nextWarmStarted = if (defersNextAudio) {
+                            warmSerializedNextAudio(nextUrl, token)
+                        } else {
+                            ensureNextChapterAudioWarmed(nextUrl)
+                        }
                     }
+                }
+                if (pcmEngine.queued() >= pcmQueueDepth) {
                     // Queue da du am thanh; ngu lau hon de nhường CPU cho UI/
                     // RenderThread ma van du xa nguong underrun.
-                    delay(60)
+                    delay(80)
                     continue
                 }
-                // CapCut giờ chạy song song 3 lane trong provider; prefetch có
-                // stagger nên không tranh lane với câu đang phát (khắc phục đúng
-                // lỗi backlog của thiết kế tuần tự trước đây).
                 prefetchWindow(i + 1, token, staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS)
                 val decodeEpoch = warmEpoch.get()
+                val decodeKey = synthKey(i)
+                val cachedPcm = pcmCache.get(decodeKey)
                 // CancellationException tu mot deferred dung chung (chu so huu
                 // bi huy) khong duoc giet feeder: feeder con song thi coi nhu
                 // doan nay that bai va di qua nhanh thu lai ben duoi.
-                val bytes = try {
-                    synth(i)
-                } catch (cancelled: CancellationException) {
-                    if (isActive && token == playToken) null else throw cancelled
+                val bytes = if (cachedPcm != null) {
+                    null
+                } else {
+                    try {
+                        synth(i)
+                    } catch (cancelled: CancellationException) {
+                        if (isActive && token == playToken) null else throw cancelled
+                    }
                 }
                 if (!isActive || token != playToken) return@launch
-                val decodeKey = synthKey(i)
-                val sentence = s.sentences.getOrNull(i).orEmpty()
-                val decoded = pcmCache.get(decodeKey) ?: if (bytes == null) {
+                val decoded = if (cachedPcm != null) {
+                    cachedPcm
+                } else if (bytes == null) {
                     null
                 } else {
                     PcmDecoder.decode(bytes, tailSilenceMs = 0)?.also { pcm -> synchronized(warmEpoch) {
@@ -2237,15 +2399,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     } }
                 }
                 if (!isActive || token != playToken) return@launch
+                val rawSentence = s.sentences.getOrNull(i).orEmpty()
                 val truncated = decoded != null && isCapcut &&
-                    CapcutTtsProtocol.isSuspiciouslyShort(
-                        sentence.length,
-                        decoded.durationMs,
-                    )
+                    CapcutTtsProtocol.isSuspiciouslyShort(rawSentence.length, decoded.durationMs)
                 if (decoded == null || truncated) {
                     failures++
                     // Không bỏ qua câu lỗi. Xóa file hỏng rồi thử lại chính câu đó;
-                    // trước đây i++ khiến người nghe thấy mất câu hoặc ngắt hẳn.
+                    // giữ nguyên câu 0 nếu bị lỗi, chỉ dừng hẳn khi thử lại liên tiếp không được.
                     audioCache.remove(synthKey(i))
                     pcmCache.remove(synthKey(i))
                     val why = if (truncated) {
@@ -2258,36 +2418,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             _ui.update { st -> st.copy(ttsFallbackReason = why) }
                         }
                     }
-                    val failureLimit = if (isCapcut && bytes == null) 1 else 3
+                    val failureLimit = if (isCapcut) {
+                        if (bytes == null && cachedPcm == null) 1 else 3
+                    } else 5
                     if (failures >= failureLimit) {
                         withContext(Dispatchers.Main) { onPcmFatal() }
                         return@launch
                     }
-                    delay(400L * failures)
+                    delay(minOf(4_000L, 600L * failures))
                     continue
                 }
                 failures = 0
                 val at = i
                 withContext(Dispatchers.Main) {
                     if (token != playToken) return@withContext
-                    val tailSilenceMs = SpeechAudioPolicy.tailSilenceMs(sentence, at in paragraphEndIndices)
+                    val tailPauseMs = SpeechAudioPolicy.tailSilenceMs(rawSentence, at in paragraphEndIndices)
                     val speechMs = (decoded.durationMs / s.speed.coerceIn(0.5f, 3.0f)).toLong()
-                    chunkDurations[at] = speechMs.coerceAtLeast(1L) + tailSilenceMs
+                    chunkDurations[at] = speechMs.coerceAtLeast(1L) + tailPauseMs
                     offsetsDirty = true
-                    pcmEngine.submit(at, decoded, tailSilenceMs = tailSilenceMs)
+                    pcmEngine.submit(at, decoded, tailSilenceMs = tailPauseMs)
                 }
                 i++
             }
-            // Fallback an toàn: nếu queue chưa từng đầy, khi toàn bộ câu hiện tại
-            // đã submit thì provider đã rảnh. Chờ ngắn cho content-warm hoàn tất
-            // rồi tạo trước câu đầu chương kế trong lúc các PCM cuối vẫn đang phát.
-            if (isActive && token == playToken && deferNeighborAudio && !nextWarmStarted) {
+            if (isActive && token == playToken && !nextWarmStarted) {
                 val nextUrl = adjacentChapterUrl(1)
                 var attempts = 0
                 while (!nextWarmStarted && attempts < 20 &&
                     isActive && token == playToken && !nextUrl.isNullOrBlank()
                 ) {
-                    nextWarmStarted = warmDeferredNextAudio(nextUrl, token)
+                    nextWarmStarted = if (defersNextAudio) {
+                        warmSerializedNextAudio(nextUrl, token)
+                    } else {
+                        ensureNextChapterAudioWarmed(nextUrl)
+                    }
                     if (!nextWarmStarted) delay(100L)
                     attempts++
                 }
@@ -2378,136 +2541,336 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * de nut Prev cung nhanh. Khong con phu thuoc autoNextChapter.
      */
     private fun maybeWarmNeighbors(index: Int) {
+        if (!s.isPlaying) return
         val total = s.sentences.size
         if (total <= 0) return
-        if (index <= 1 || index >= (total * 2) / 3) warmNeighborChapters()
+        // Chuẩn bị chương kế ngay từ đầu chương (câu 0/1) và kiểm tra lại giữa/cuối chương
+        // (phòng trường hợp lần tải trước đó gặp lỗi mạng hoặc TOC vừa tải xong).
+        if (index <= 1 || index == total / 2 || index >= (total * 2) / 3) {
+            warmNeighborChapters(preloadNextAudio = true)
+        }
     }
 
-    private fun warmNeighborChapters() {
-        warmChapter(adjacentChapterUrl(1))
-        warmChapter(adjacentChapterUrl(-1))
+    private fun warmNeighborChapters(preloadNextAudio: Boolean = s.isPlaying) {
+        warmChapter(adjacentChapterUrl(1), preloadAudio = preloadNextAudio)
+        warmChapter(adjacentChapterUrl(-1), preloadAudio = false)
     }
 
-    /**
-     * Nap truoc mot chuong o nen: do noi dung vao chapterCache cua ReadingEngine (bo
-     * han cu fetch mang tai khe chuyen chuong) va tong hop san am thanh doan dau.
-     * Ket qua duoc loadChapter tieu thu qua warmedChapters.
-     */
-    private fun warmChapter(rawUrl: String?) {
-        val url = rawUrl?.takeIf { it.isNotBlank() } ?: return
-        if (warmedChapters.containsKey(url)) return
-        // Khac cu: co "dang warm" duoc GO RA trong finally, ke ca khi loi, nen mot
-        // lan fetch that bai khong khoa vinh vien viec warm chuong nay.
-        if (!warmingUrls.add(url)) return
-        _ui.update { it.copy(prefetchStatus = "Đang tải trước chương kế tiếp") }
-        val epoch = warmEpoch.get()
+    /** Kiểm tra xem chương kế đã có sẵn audio cho giọng hiện tại chưa; nếu chưa thì kích hoạt warm. */
+    private fun ensureNextChapterAudioWarmed(url: String): Boolean {
         val voice = s.selectedVoice
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val epubRef = parseEpubRef(url)
-                val responseJson = if (epubRef != null) {
-                    ReadingEngine.epubChapter(epubRef.first, epubRef.second)
-                } else {
-                    ReadingEngine.chapter(url, extensionId = _ui.value.activeStory?.extensionId)
-                }
-                val res = JSONObject(responseJson)
-                val content = res.optString("content", "")
-                val chapterUrl = res.optString("chapter_url", url)
-                val firstText = splitIntoChunks(content, firstOnly = true, voiceId = voice).firstOrNull()
-                val spokenFirstText = firstText?.let { smartStore.applyPronunciation(it, s.activeStory?.id) }
-                // Providers with limited concurrency reserve their requests for the current chapter.
-                val bytes = if (spokenFirstText != null && !PlaybackPrefetchPolicy.defersNeighborAudio(voice)) {
-                    try {
-                        val body = JSONObject()
-                            .put("text", spokenFirstText)
-                            .put("voice_id", voice)
-                            .put("speed", 1.0)
-                            .put("pitch", s.pitch.toDouble())
-                            .put("normalize", false)
-                        ReadingEngine.synthesize(body.toString())
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) { null }
-                } else null
-                val decoded = bytes?.let { PcmDecoder.decode(it, tailSilenceMs = 0) }
-                val warmed = WarmedChapter(
-                    chapterUrl = chapterUrl,
-                    firstChunkText = firstText ?: "",
-                    voice = voice,
-                    bytes = bytes,
-                    decoded = decoded,
-                    responseJson = responseJson,
-                )
-                // Luu theo ca URL yeu cau lan URL da giai quyet - hai cai co the khac
-                // nhau (redirect / chuan hoa), loadChapter tra cuu duoc bang ca hai.
-                synchronized(warmEpoch) {
-                    if (epoch != warmEpoch.get()) return@launch
-                    if (warmedChapters.size > 4) warmedChapters.clear()
-                    warmedChapters[url] = warmed
-                    warmedChapters[chapterUrl] = warmed
-                }
-                _ui.update { it.copy(prefetchStatus = if (bytes != null) "Chương kế tiếp và TTS đã sẵn sàng" else "Nội dung chương kế tiếp đã sẵn sàng") }
-            } catch (_: CancellationException) {
-                return@launch
-            } catch (_: Exception) {
-                if (epoch != warmEpoch.get()) return@launch
-                _ui.update { it.copy(prefetchStatus = "Tải trước thất bại; sẽ tải khi chuyển chương") }
-            } finally {
-                warmingUrls.remove(url)
-            }
+        val existing = warmedChapters[url]
+        if (existing != null && existing.voice == voice &&
+            (existing.bytes != null || existing.preloadedChunks.isNotEmpty())
+        ) {
+            return true
+        }
+        warmChapter(url, preloadAudio = true)
+        return warmingUrls.contains(url)
+    }
+
+    private fun trimWarmedChaptersLocked(keepUrl: String, keepResolvedUrl: String) {
+        if (warmedChapters.size <= 6) return
+        val toRemove = warmedChapters.keys.filter { it != keepUrl && it != keepResolvedUrl }
+        for (k in toRemove.take(warmedChapters.size - 4)) {
+            warmedChapters.remove(k)
         }
     }
 
     /**
-     * Warm đúng một câu đầu của chương kế khi hàng PCM hiện tại đã đầy. Task nền
-     * không chen trước câu đang phát; nếu vẫn đang chạy lúc chuyển chương, feeder
-     * mới await chính Deferred này thay vì gửi request TTS thứ hai.
+     * Nap truoc mot chuong o nen: tai san noi dung vao cache va tong hop + giai ma PCM
+     * san toi da 4 cau doc duoc dau tien cua chuong ke tiep, ghi tang dan tung cau vao
+     * audioCache/pcmCache ngay khi xong de chuyen chuong phat lien mach gan nhu 0ms delay.
      */
-    private fun warmDeferredNextAudio(rawUrl: String?, token: Int): Boolean {
+    private fun warmChapter(rawUrl: String?, preloadAudio: Boolean = true) {
+        val url = rawUrl?.takeIf { it.isNotBlank() } ?: return
+        val voice = s.selectedVoice
+        val existing = warmedChapters[url]
+        val hasMatchingAudio = existing != null &&
+            existing.voice == voice &&
+            (existing.bytes != null || existing.preloadedChunks.isNotEmpty())
+        if (existing != null && (!preloadAudio || hasMatchingAudio)) return
+
+        // Với tiện ích TTS tuần tự, nếu đã có sẵn nội dung chữ thì giao phần audio cho warmSerializedNextAudio.
+        if (existing != null && preloadAudio && PlaybackPrefetchPolicy.defersNeighborAudio(voice)) {
+            if (s.isPlaying && pcmEngine.queued() >= minOf(pcmQueueDepth, 2)) {
+                warmSerializedNextAudio(url, playToken)
+            }
+            return
+        }
+
+        // Khac cu: co "dang warm" duoc GO RA trong finally, ke ca khi loi, nen mot
+        // lan fetch that bai khong khoa vinh vien viec warm chuong nay.
+        if (!warmingUrls.add(url)) return
+        if (preloadAudio) {
+            _ui.update { it.copy(prefetchStatus = "Đang chuẩn bị chương kế tiếp…") }
+        }
+        val epoch = warmEpoch.get()
+        val storyId = s.activeStory?.id
+        val extId = _ui.value.activeStory?.extensionId
+        val pitch = s.pitch.toDouble()
+        val cachedResponseJson = existing?.responseJson
+        val task = viewModelScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            try {
+                val responseJson = cachedResponseJson ?: run {
+                    val epubRef = parseEpubRef(url)
+                    if (epubRef != null) {
+                        ReadingEngine.epubChapter(epubRef.first, epubRef.second)
+                    } else {
+                        ReadingEngine.chapter(url, extensionId = extId)
+                    }
+                }
+                val res = JSONObject(responseJson)
+                val content = res.optString("content", "")
+                val chapterUrl = res.optString("chapter_url", url).ifBlank { url }
+                val allChunks = if (preloadAudio) {
+                    splitIntoChunks(content, voiceId = voice)
+                } else {
+                    splitIntoChunks(content, firstOnly = true, voiceId = voice)
+                }
+                val firstText = allChunks.firstOrNull()
+                val preloaded = ArrayList<WarmedAudioChunk>(4)
+                var firstBytes: ByteArray? = null
+                var firstDecoded: DecodedPcm? = null
+
+                // Lưu ngay nội dung chương vào cache để chuyển chương dùng tức thì không phải chờ TTS.
+                val textReady = WarmedChapter(
+                    chapterUrl = chapterUrl,
+                    firstChunkText = firstText ?: "",
+                    voice = voice,
+                    bytes = null,
+                    decoded = null,
+                    responseJson = responseJson,
+                    preloadedChunks = emptyList(),
+                )
+                synchronized(warmEpoch) {
+                    if (epoch != warmEpoch.get()) return@async null
+                    trimWarmedChaptersLocked(url, chapterUrl)
+                    warmedChapters[url] = textReady
+                    warmedChapters[chapterUrl] = textReady
+                }
+
+                // Các giọng chạy song song warm sẵn tối đa 4 câu đọc được đầu tiên của chương kế ngay tại đây,
+                // lưu tăng dần vào audioCache/pcmCache ngay khi từng câu xong để không bao giờ bị hụt.
+                if (preloadAudio && allChunks.isNotEmpty() &&
+                    !PlaybackPrefetchPolicy.defersNeighborAudio(voice)
+                ) {
+                    // Nhuong nhe 250ms de cau 0 cua chuong hien tai luon uu tien truoc.
+                    delay(250L)
+                    val scanLimit = minOf(allChunks.size, 8)
+                    for (idx in 0 until scanLimit) {
+                        if (preloaded.size >= 4) break
+                        if (epoch != warmEpoch.get() || voice != s.selectedVoice) break
+                        val chunkText = allChunks[idx]
+                        val spoken = smartStore.applyPronunciation(chunkText, storyId)
+                        if (spoken.isBlank() || !spoken.any { it.isLetterOrDigit() }) continue
+                        val k = synthKeyFor(chapterUrl, idx, voice, chunkText)
+                        val existingPcm = pcmCache.get(k)
+                        val existingBytes = audioCache.get(k)
+                        val bytes: ByteArray
+                        val decoded: DecodedPcm?
+                        if (existingBytes != null && existingPcm != null) {
+                            bytes = existingBytes
+                            decoded = existingPcm
+                        } else {
+                            val synthBytes = existingBytes ?: try {
+                                val body = JSONObject()
+                                    .put("text", spoken)
+                                    .put("voice_id", voice)
+                                    .put("speed", 1.0)
+                                    .put("pitch", pitch)
+                                    .put("normalize", false)
+                                ReadingEngine.synthesize(body.toString())
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            } ?: continue
+                            bytes = synthBytes
+                            decoded = PcmDecoder.decode(bytes, tailSilenceMs = 0)
+                        }
+                        if (idx == 0) {
+                            firstBytes = bytes
+                            firstDecoded = decoded
+                        }
+                        val chunk = WarmedAudioChunk(idx, chunkText, bytes, decoded)
+                        preloaded.add(chunk)
+                        val snapshot = WarmedChapter(
+                            chapterUrl = chapterUrl,
+                            firstChunkText = firstText ?: "",
+                            voice = voice,
+                            bytes = firstBytes,
+                            decoded = firstDecoded,
+                            responseJson = responseJson,
+                            preloadedChunks = preloaded.toList(),
+                        )
+                        synchronized(warmEpoch) {
+                            if (epoch != warmEpoch.get()) return@async null
+                            trimWarmedChaptersLocked(url, chapterUrl)
+                            warmedChapters[url] = snapshot
+                            warmedChapters[chapterUrl] = snapshot
+                            audioCache.put(k, bytes)
+                            decoded?.let { pcmCache.put(k, it) }
+                        }
+                    }
+                }
+
+                val warmed = WarmedChapter(
+                    chapterUrl = chapterUrl,
+                    firstChunkText = firstText ?: "",
+                    voice = voice,
+                    bytes = firstBytes,
+                    decoded = firstDecoded,
+                    responseJson = responseJson,
+                    preloadedChunks = preloaded.toList(),
+                )
+                synchronized(warmEpoch) {
+                    if (epoch != warmEpoch.get()) return@async null
+                    trimWarmedChaptersLocked(url, chapterUrl)
+                    warmedChapters[url] = warmed
+                    warmedChapters[chapterUrl] = warmed
+                }
+                if (preloadAudio) {
+                    _ui.update {
+                        it.copy(
+                            prefetchStatus = if (preloaded.isNotEmpty()) {
+                                "Chương kế tiếp và audio đã sẵn sàng"
+                            } else {
+                                "Nội dung chương kế tiếp đã sẵn sàng"
+                            },
+                        )
+                    }
+                }
+                warmed
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (epoch == warmEpoch.get() && preloadAudio) {
+                    _ui.update { it.copy(prefetchStatus = "Tải trước thất bại; sẽ tải khi chuyển chương") }
+                }
+                null
+            } finally {
+                warmingUrls.remove(url)
+                warmingTasks.remove(url)
+            }
+        }
+        warmingTasks[url] = task
+        task.start()
+    }
+
+    /**
+     * Warm san toi da 4 cau doc duoc dau tien cua chuong ke cho tien ich TTS tuan tu
+     * ngay khi hang dem PCM cua chuong hien tai dat >= 2 cau.
+     * Ghi tang dan tung cau vao audioCache/pcmCache ngay khi giai ma xong de chuyen chuong
+     * phat lien mach tu chuong 1 -> 2 -> 3 ... cho den khi nguoi dung dung nghe.
+     */
+    private fun warmSerializedNextAudio(rawUrl: String?, token: Int): Boolean {
         if (token != playToken) return false
         val url = rawUrl?.takeIf { it.isNotBlank() } ?: return false
         val voice = s.selectedVoice
         if (!PlaybackPrefetchPolicy.defersNeighborAudio(voice)) return false
         val warm = warmedChapters[url] ?: run {
-            warmChapter(url)
+            warmChapter(url, preloadAudio = true)
             return false
         }
-        if (warm.voice != voice || warm.firstChunkText.isBlank()) return false
-        if (warm.bytes != null) return true
+        if (warm.firstChunkText.isBlank()) return false
+        if (warm.voice == voice && warm.bytes != null && warm.preloadedChunks.size >= 3) return true
 
         val requestKey = warmAudioKey(url, voice)
         val resolvedKey = warmAudioKey(warm.chapterUrl, voice)
         synchronized(warmAudioTasks) {
-            if (warmAudioTasks[requestKey] != null || warmAudioTasks[resolvedKey] != null) {
+            if (warmAudioTasks[requestKey]?.isActive == true || warmAudioTasks[resolvedKey]?.isActive == true) {
                 return true
             }
-            if (warmAudioTasks.size > 16) warmAudioTasks.clear()
+            if (warmAudioTasks.size > 16) {
+                warmAudioTasks.entries.removeAll { !it.value.isActive }
+            }
             val epoch = warmEpoch.get()
             val storyId = s.activeStory?.id
+            val pitch = s.pitch.toDouble()
+            val nextContent = runCatching { JSONObject(warm.responseJson).optString("content", "") }.getOrDefault("")
+            val allNextChunks = if (nextContent.isNotBlank()) {
+                splitIntoChunks(nextContent, voiceId = voice)
+            } else {
+                listOf(warm.firstChunkText)
+            }
             val task = viewModelScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 try {
-                    val spoken = smartStore.applyPronunciation(warm.firstChunkText, storyId)
-                    val body = JSONObject()
-                        .put("text", spoken)
-                        .put("voice_id", voice)
-                        .put("speed", 1.0)
-                        .put("pitch", s.pitch.toDouble())
-                        .put("normalize", false)
-                    val bytes = ReadingEngine.synthesize(body.toString())
-                    val decoded = PcmDecoder.decode(bytes, tailSilenceMs = 0)
-                    val result = WarmedAudio(bytes, decoded)
-                    val updated = warm.copy(voice = voice, bytes = bytes, decoded = decoded)
-                    synchronized(warmEpoch) {
-                        if (epoch != warmEpoch.get()) return@async null
-                        warmedChapters[url] = updated
-                        warmedChapters[warm.chapterUrl] = updated
+                    val preloaded = ArrayList<WarmedAudioChunk>(4)
+                    var firstResult: WarmedAudio? = null
+                    val scanLimit = minOf(allNextChunks.size, 8)
+                    for (idx in 0 until scanLimit) {
+                        if (preloaded.size >= 4) break
+                        if (epoch != warmEpoch.get() || voice != s.selectedVoice) break
+                        val chunkText = allNextChunks[idx]
+                        val spoken = smartStore.applyPronunciation(chunkText, storyId)
+                        if (spoken.isBlank() || !spoken.any { it.isLetterOrDigit() }) continue
+                        val k = synthKeyFor(warm.chapterUrl, idx, voice, chunkText)
+                        val existingBytes = audioCache.get(k)
+                        val existingPcm = pcmCache.get(k)
+                        val bytes: ByteArray
+                        val decoded: DecodedPcm?
+                        if (existingBytes != null && existingPcm != null) {
+                            bytes = existingBytes
+                            decoded = existingPcm
+                        } else {
+                            val synthBytes = existingBytes ?: try {
+                                val body = JSONObject()
+                                    .put("text", spoken)
+                                    .put("voice_id", voice)
+                                    .put("speed", 1.0)
+                                    .put("pitch", pitch)
+                                    .put("normalize", false)
+                                ReadingEngine.synthesize(body.toString())
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            } ?: continue
+                            bytes = synthBytes
+                            decoded = PcmDecoder.decode(bytes, tailSilenceMs = 0)
+                        }
+                        if (idx == 0) firstResult = WarmedAudio(bytes, decoded)
+                        preloaded.add(WarmedAudioChunk(idx, chunkText, bytes, decoded))
+                        val updated = warm.copy(
+                            firstChunkText = allNextChunks.firstOrNull().orEmpty(),
+                            voice = voice,
+                            bytes = firstResult?.bytes,
+                            decoded = firstResult?.decoded,
+                            preloadedChunks = preloaded.toList(),
+                        )
+                        synchronized(warmEpoch) {
+                            if (epoch != warmEpoch.get()) return@async null
+                            trimWarmedChaptersLocked(url, warm.chapterUrl)
+                            warmedChapters[url] = updated
+                            warmedChapters[warm.chapterUrl] = updated
+                            audioCache.put(k, bytes)
+                            decoded?.let { pcmCache.put(k, it) }
+                        }
                     }
-                    _ui.update { it.copy(prefetchStatus = "Chương kế tiếp và TTS đã sẵn sàng") }
-                    result
+                    _ui.update {
+                        it.copy(
+                            prefetchStatus = if (preloaded.isNotEmpty()) {
+                                "Chương kế tiếp và audio đã sẵn sàng"
+                            } else {
+                                "Nội dung chương kế tiếp đã sẵn sàng"
+                            },
+                        )
+                    }
+                    firstResult
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     if (epoch != warmEpoch.get()) return@async null
                     _ui.update { it.copy(prefetchStatus = "Nội dung chương kế tiếp đã sẵn sàng") }
                     null
+                } finally {
+                    synchronized(warmAudioTasks) {
+                        val job = coroutineContext[Job]
+                        warmAudioTasks.entries.removeAll { (key, deferred) ->
+                            (key == requestKey || key == resolvedKey) && deferred === job
+                        }
+                    }
                 }
             }
             warmAudioTasks[requestKey] = task
@@ -2536,15 +2899,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (s.loop) { speakFrom(0); return }
         val next = adjacentChapterUrl(1)
         if (s.autoNextChapter && !next.isNullOrBlank()) {
-            loadChapter(next, autoPlay = true, chapterDelta = 1)
+            loadChapter(next, autoPlay = true, chapterDelta = 1, fromAutoAdvance = true)
+        } else if (s.autoNextChapter && s.activeStory?.sourceType != StorySourceType.EPUB) {
+            resolveAdjacentChapterFromTocAndLoad(
+                direction = 1,
+                autoPlayOverride = true,
+                fromAutoAdvance = true,
+            )
         } else {
-            releasePlayer()
-            // Dua ve dau chuong: de nguyen activeSentenceIndex o cau cuoi thi
-            // nut Play sau do chi phat lai dung cau cuoi roi dung.
-            _ui.update { it.copy(isPlaying = false, isBuffering = false, progress = 0f, positionMs = 0L, activeSentenceIndex = 0) }
-            resetProgressClock(0)
-            publishPlayback()
-            persistProgress()
+            finishPlaybackAtChapterEnd()
         }
     }
 
@@ -2941,7 +3304,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openSheet(name: String?) = _ui.update { it.copy(sheet = if (it.sheet == name) null else name) }
+    fun openSheet(name: String?) {
+        _ui.update { it.copy(sheet = if (it.sheet == name) null else name) }
+        if (s.sheet == "voice") {
+            viewModelScope.launch(Dispatchers.IO) {
+                TtsManager.refreshAndroidVoices(1_500L)
+                withContext(Dispatchers.Main) { loadVoices() }
+            }
+        }
+    }
     fun setComicPageIndex(index: Int) {
         val images = s.comicImages
         if (images.isEmpty()) return
@@ -3579,8 +3950,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Cache keys are shared/text-based: clear disposable caches, never other books/settings.
         synchronized(warmEpoch) {
         warmEpoch.incrementAndGet()
-        warmAudioTasks.values.forEach { it.cancel() }
-        warmAudioTasks.clear(); warmedChapters.clear(); warmingUrls.clear()
+        cancelNextChapterAudioWarm()
+        warmingTasks.values.forEach { it.cancel() }
+        warmingTasks.clear()
+        warmedChapters.clear(); warmingUrls.clear()
         audioCache.clear(); pcmCache.clear()
         if (deletingActive) { chunkDurations.clear(); chapterSig = ""; chunkOffsets = LongArray(1) }
         synthInFlight.values.forEach { it.cancel() }; synthInFlight.clear()
@@ -4542,6 +4915,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        TtsManager.setOnAndroidVoicesChanged(null)
         voicePreviewPlayer?.runCatching { release() }
         voicePreviewPlayer = null
         ReadingMediaBridge.unregister(mediaCommands)

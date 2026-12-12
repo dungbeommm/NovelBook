@@ -51,7 +51,9 @@ object TtsManager {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            android = AndroidTtsProvider(context)
+            android = AndroidTtsProvider(context).also {
+                it.onVoicesUpdated = onAndroidVoicesChangedListener
+            }
             edge = EdgeTtsProvider()
             capcut = CapcutTtsProvider(context.applicationContext)
             gtts = GttsProvider()
@@ -87,6 +89,19 @@ object TtsManager {
         }
     }
 
+    @Volatile private var onAndroidVoicesChangedListener: (() -> Unit)? = null
+
+    fun setOnAndroidVoicesChanged(listener: (() -> Unit)?) {
+        onAndroidVoicesChangedListener = listener
+        if (initialized) android.onVoicesUpdated = listener
+    }
+
+    suspend fun refreshAndroidVoices(timeoutMs: Long = 3_000L): Int {
+        ensureInitialized()
+        if (!initialized) return 0
+        return android.awaitAndRefreshVoices(timeoutMs)
+    }
+
     suspend fun refreshExtensionVoices() = extensions.refreshVoices()
 
     fun ttsPolicyForVoice(voiceKey: String?): NovelBookTtsPolicy? = extensions.policyForVoice(voiceKey)
@@ -111,7 +126,7 @@ object TtsManager {
             "gtts" -> gtts to voiceId
             "tiktok" -> tiktok to voiceId
             "novelbook" -> novelbook to voiceId
-            "exttts" -> extensions to voiceId
+            "exttts" -> extensions to key
             // Cloud providers nhan FULL key (gemini:Kore / zalo:1) de map dung bang giong.
             in cloudSnapshot.keys -> cloudSnapshot[provider] to key
             else -> null to voiceId

@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import okhttp3.Dns
 import okhttp3.Request
 import com.novel.book.app.engine.HttpClient
 import com.novel.book.app.engine.network.AppDns
@@ -46,20 +45,10 @@ object NovelBookExtensionInstaller {
 
     private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
     private val installMutex = Mutex()
-    private val safeExternalDns: Dns by lazy {
-        val delegate = HttpClient.sharedClient.dns
-        Dns { hostname ->
-            val addresses = delegate.lookup(hostname)
-            if (addresses.any { NovelBookUrlNormalizer.isDisallowedAddress(it) }) {
-                throw SecurityException("Tên miền trỏ về địa chỉ nội bộ: $hostname")
-            }
-            addresses
-        }
-    }
 
     private val httpClient by lazy {
         AppDns.clientBuilder()
-            .dns(safeExternalDns)
+            .dns(NovelBookUrlNormalizer.externalDns(HttpClient.sharedClient.dns))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(45, TimeUnit.SECONDS)

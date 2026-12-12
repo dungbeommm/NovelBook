@@ -6,7 +6,7 @@ import com.novel.book.app.engine.speech.TtsManager
 internal object PlaybackPrefetchPolicy {
 
     // Give the sentence being played the first opportunity to use a provider lane.
-    const val PREFETCH_STAGGER_MS = 150L
+    const val PREFETCH_STAGGER_MS = 120L
 
     fun isParallelPrefetch(policy: NovelBookTtsPolicy?): Boolean = policy?.preloadParallel != false
 

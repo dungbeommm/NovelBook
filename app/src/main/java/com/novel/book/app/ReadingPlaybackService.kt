@@ -49,6 +49,7 @@ class ReadingPlaybackService : Service() {
         private const val X_AUTHOR = "author"
         private const val X_CHAPTER = "chapter"
         private const val X_PLAYING = "playing"
+        private const val X_BUFFERING = "buffering"
         private const val X_POSITION = "position"
         private const val X_DURATION = "duration"
         private const val X_HAS_PREVIOUS = "hasPrevious"
@@ -57,6 +58,7 @@ class ReadingPlaybackService : Service() {
         private const val X_COVER_URL = "coverUrl"
         private const val COVER_MAX_SIZE = 512
         private const val WAKELOCK_TIMEOUT_MS = 30L * 60L * 1000L
+        private const val WAKELOCK_RENEW_INTERVAL_MS = 20L * 60L * 1000L
 
         fun update(context: Context, meta: PlaybackMetadata) {
             val intent = Intent(context, ReadingPlaybackService::class.java)
@@ -65,6 +67,7 @@ class ReadingPlaybackService : Service() {
                 .putExtra(X_AUTHOR, meta.author)
                 .putExtra(X_CHAPTER, meta.chapterTitle.ifBlank { "Ch\u01b0\u01a1ng ${meta.chapterIndex}" })
                 .putExtra(X_PLAYING, meta.isPlaying)
+                .putExtra(X_BUFFERING, meta.isBuffering)
                 .putExtra(X_POSITION, meta.positionMs)
                 .putExtra(X_DURATION, meta.durationMs)
                 .putExtra(X_HAS_PREVIOUS, meta.hasPrevious)
@@ -100,6 +103,8 @@ class ReadingPlaybackService : Service() {
     private var author = ""
     private var chapter = "\u0110ang \u0111\u1ecdc"
     private var playing = false
+    private var buffering = false
+    private val keepAlive: Boolean get() = playing || buffering
     private var position = 0L
     private var duration = 1L
     private var hasPrevious = false
@@ -205,6 +210,7 @@ class ReadingPlaybackService : Service() {
         author = intent.getStringExtra(X_AUTHOR) ?: author
         chapter = intent.getStringExtra(X_CHAPTER) ?: chapter
         playing = intent.getBooleanExtra(X_PLAYING, playing)
+        buffering = intent.getBooleanExtra(X_BUFFERING, false)
         position = intent.getLongExtra(X_POSITION, position)
         duration = intent.getLongExtra(X_DURATION, duration)
         hasPrevious = intent.getBooleanExtra(X_HAS_PREVIOUS, hasPrevious)
@@ -220,7 +226,7 @@ class ReadingPlaybackService : Service() {
         // when the VISIBLE content actually changes; otherwise just push the cheap
         // playback-state position so lock-screen/Bluetooth controls stay in sync.
         val notificationSig =
-            "$title|$author|$chapter|$playing|$hasPrevious|$hasNext|$coverUrl"
+            "$title|$author|$chapter|$playing|$buffering|$hasPrevious|$hasNext|$coverUrl"
         val metadataSig = "$title|$author|$chapter|${duration.coerceAtLeast(1L)}|$coverUrl"
         val firstStart = lastNotificationSig.isEmpty()
         val notificationChanged = notificationSig != lastNotificationSig
@@ -245,7 +251,7 @@ class ReadingPlaybackService : Service() {
         }
 
         if (!isForeground) {
-            if (playing) {
+            if (keepAlive) {
                 if (!promoteToForeground()) {
                     releaseWakeLock()
                     stopSelf(startId)
@@ -261,7 +267,7 @@ class ReadingPlaybackService : Service() {
                 postNotification()
             }
         } else {
-            if (!playing) {
+            if (!keepAlive) {
                 runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) }
                 isForeground = false
                 postNotification()
@@ -308,11 +314,21 @@ class ReadingPlaybackService : Service() {
         }
     }
 
+    private val wakeLockRenewTask = object : Runnable {
+        override fun run() {
+            if (destroyed || !keepAlive) return
+            runCatching { wakeLock?.acquire(WAKELOCK_TIMEOUT_MS) }
+            mainHandler.postDelayed(this, WAKELOCK_RENEW_INTERVAL_MS)
+        }
+    }
+
     private fun updateWakeLock() {
         val wl = wakeLock ?: return
+        mainHandler.removeCallbacks(wakeLockRenewTask)
         runCatching {
-            if (playing) {
+            if (keepAlive && !destroyed) {
                 wl.acquire(WAKELOCK_TIMEOUT_MS)
+                mainHandler.postDelayed(wakeLockRenewTask, WAKELOCK_RENEW_INTERVAL_MS)
             } else if (wl.isHeld) {
                 wl.release()
             }
@@ -320,6 +336,7 @@ class ReadingPlaybackService : Service() {
     }
 
     private fun releaseWakeLock() {
+        mainHandler.removeCallbacks(wakeLockRenewTask)
         val wl = wakeLock ?: return
         runCatching {
             if (wl.isHeld) wl.release()
@@ -415,7 +432,11 @@ class ReadingPlaybackService : Service() {
             PlaybackStateCompat.Builder()
                 .setActions(actions)
                 .setState(
-                    if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
+                    when {
+                        playing -> PlaybackStateCompat.STATE_PLAYING
+                        buffering -> PlaybackStateCompat.STATE_BUFFERING
+                        else -> PlaybackStateCompat.STATE_PAUSED
+                    },
                     position.coerceAtLeast(0L),
                     if (playing) 1f else 0f,
                 )
@@ -482,7 +503,7 @@ class ReadingPlaybackService : Service() {
             "Ch\u01b0\u01a1ng tr\u01b0\u1edbc",
             controlPendingIntent(ReadingMediaNotifier.ACTION_PREV, 91),
         )
-        val toggle = if (playing) {
+        val toggle = if (keepAlive) {
             NotificationCompat.Action(
                 android.R.drawable.ic_media_pause,
                 "T\u1ea1m d\u1eebng",
@@ -515,7 +536,7 @@ class ReadingPlaybackService : Service() {
             .setLargeIcon(cover)
             .setContentIntent(openAppPendingIntent())
             .setOnlyAlertOnce(true)
-            .setOngoing(playing)
+            .setOngoing(keepAlive)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         val compactIndices = ArrayList<Int>(3)

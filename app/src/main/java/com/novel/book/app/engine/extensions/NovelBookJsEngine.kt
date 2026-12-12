@@ -1294,7 +1294,16 @@ object NovelBookJsEngine {
         if (!out.success) {
             throw IllegalStateException(out.errorMessage ?: "Extension ${extension.metadata.name} báo lỗi tổng hợp giọng nói.")
         }
-        return out.dataJson.asTextOrEmpty().trim()
+        return when (val data = out.dataJson) {
+            is JsonObject -> {
+                data.optStr("audio")
+                    .ifBlank { data.optStr("data") }
+                    .ifBlank { data.optStr("base64") }
+                    .ifBlank { data.optStr("url") }
+                    .trim()
+            }
+            else -> data.asTextOrEmpty().trim()
+        }
     }
 
     private fun JsonElement?.asTextOrEmpty(): String = when {
