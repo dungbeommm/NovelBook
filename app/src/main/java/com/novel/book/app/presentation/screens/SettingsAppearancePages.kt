@@ -508,7 +508,7 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
                 color = colors.onSurfaceVariantSummary,
             )
         }
-        items(TaskbarStyle.entries.size, key = { TaskbarStyle.entries[it].id }) { index ->
+        items(TaskbarStyle.entries.size, key = { TaskbarStyle.entries[it].id }, contentType = { "taskbar_style_card" }) { index ->
             val style = TaskbarStyle.entries[index]
             val selected = ui.taskbarStyle == style
             Card(

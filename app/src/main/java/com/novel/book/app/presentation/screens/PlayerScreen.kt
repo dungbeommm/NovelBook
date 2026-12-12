@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -626,6 +626,11 @@ private fun KaraokeLyricsList(
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var menuSentenceIndex by remember { mutableStateOf<Int?>(null) }
+    val smooth = styleConfig.smoothAnimations
+    val lineShape = nbControlShape(16.dp)
+    val activeBgColor = remember(cs.onSurface) { cs.onSurface.copy(alpha = 0.055f) }
+    val fontSizeSp = ui.karaokeFontSize.sp
+    val lineHeightSp = (ui.karaokeFontSize * 1.44f).sp
 
     LazyColumn(
         state = listState,
@@ -636,17 +641,16 @@ private fun KaraokeLyricsList(
         itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, _ -> "archive_lyric" }) { i, line ->
             val distance = abs(i - ui.activeSentenceIndex)
             val active = distance == 0
-            val smooth = styleConfig.smoothAnimations
             val targetAlpha = when (distance) {
                 0 -> 1f
                 1 -> 0.75f
                 2 -> 0.64f
                 else -> 0.56f
             }
-            val lineColor by animateColorAsState(
-                targetValue = cs.onSurface.copy(alpha = targetAlpha),
-                animationSpec = Motion.effectsColor(smooth),
-                label = "karaokeLineColor",
+            val lineAlpha by animateFloatAsState(
+                targetValue = targetAlpha,
+                animationSpec = Motion.effectsFloat(smooth),
+                label = "karaokeLineAlpha",
             )
 
             Box(Modifier.fillMaxWidth()) {
@@ -658,8 +662,8 @@ private fun KaraokeLyricsList(
                         Text(
                             text = line,
                             modifier = Modifier.fillMaxWidth()
-                                .clip(nbControlShape(16.dp))
-                                .background(if (active) cs.onSurface.copy(alpha = 0.055f) else Color.Transparent)
+                                .clip(lineShape)
+                                .background(if (active) activeBgColor else Color.Transparent)
                                 .noGrayCombinedClick(
                                     onClick = {
                                         if (active) onActiveLineClick() else vm.seekToSentence(i)
@@ -669,12 +673,13 @@ private fun KaraokeLyricsList(
                                         menuSentenceIndex = i
                                     },
                                 )
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                                .graphicsLayer { alpha = lineAlpha },
                             fontFamily = fontFamily,
-                            fontSize = ui.karaokeFontSize.sp,
-                            lineHeight = (ui.karaokeFontSize * 1.44f).sp,
+                            fontSize = fontSizeSp,
+                            lineHeight = lineHeightSp,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                            color = lineColor,
+                            color = cs.onSurface,
                         )
                     },
                 ) {

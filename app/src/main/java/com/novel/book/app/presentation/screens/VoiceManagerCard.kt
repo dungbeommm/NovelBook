@@ -223,7 +223,7 @@ fun VoiceManagerPage(
             if (named.isEmpty()) continue
             val sectionHeader = if (section == Downloadable) "Có sẵn" else section
             item("section:$section") { VoiceSectionTitle(sectionHeader, named.size) }
-            items(named, key = { "voice:${it.key}" }) { group ->
+            items(named, key = { "voice:${it.key}" }, contentType = { "voice_group_card" }) { group ->
                 val defaultOpen = group.key == firstInstalledKey ||
                     group.variants.any { it.key == ui.selectedVoice } ||
                     search.isNotEmpty()

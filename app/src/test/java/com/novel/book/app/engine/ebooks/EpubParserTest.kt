@@ -5,7 +5,11 @@ import com.novel.book.app.engine.Store
 import com.novel.book.app.presentation.splitIntoChunks
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -156,6 +160,35 @@ class EpubParserTest {
         assertTrue(EpubParser.delete(id))
     }
 
+    @Test fun addsBoilerplateCacheToExistingV2IndexWithoutMovingChapters() {
+        val source = makeBook(
+            "<html><body><p>Mưa vừa tạnh.</p></body></html>",
+            "<html><body><h1>Chương 2 — Trở về</h1><p>Cô dừng trước cổng.</p><p>Đèn đã sáng.</p></body></html>",
+        )
+        val digest = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
+        val id = "epub-" + digest.take(12).joinToString("") { "%02x".format(it) }
+        val folder = File(directory, "epubs").apply { mkdirs() }
+        source.copyTo(File(folder, "$id.v2.epub"))
+        val indexFile = File(folder, "$id.index-v2.json")
+        indexFile.writeText("""
+            {"v":2,"title":"Sách thử","author":"Tác giả","chapters":[
+                {"path":"chương+1.xhtml","title":"Chương 1"},
+                {"path":"hai.xhtml","title":"Chương 2 — Trở về","heading":"Chương 2 — Trở về"}
+            ]}
+        """.trimIndent())
+        val originalIndex = Json.parseToJsonElement(indexFile.readText()).jsonObject
+
+        val chapter = EpubParser.chapter(id, 1)
+        assertEquals("epub://$id/1", chapter.getValue("chapter_url").jsonPrimitive.content)
+        assertEquals("Cô dừng trước cổng.\n\nĐèn đã sáng.", chapter.getValue("content").jsonPrimitive.content)
+
+        val cachedIndex = Json.parseToJsonElement(indexFile.readText()).jsonObject
+        assertEquals(originalIndex, JsonObject(cachedIndex.filterKeys { it != "lead" && it != "trail" }))
+        assertTrue(cachedIndex.getValue("lead").jsonArray.isEmpty())
+        assertTrue(cachedIndex.getValue("trail").jsonArray.isEmpty())
+        assertTrue(EpubParser.delete(id))
+    }
+
     @Test fun stripsCalibreHeaderAuthorPartDuplicateHeadingAndSkipsTocPage() {
         val opf = """
             <package xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -299,6 +332,10 @@ class EpubParserTest {
         val ch2 = EpubParser.chapter(id, 1)
         assertEquals("Chương 2: Lên đường", ch2["title"]?.jsonPrimitive?.content)
         assertEquals("Đoạn mở đầu chương hai.", ch2["content"]?.jsonPrimitive?.content)
+        val indexFile = File(directory, "epubs/$id.index-v2.json")
+        val cachedIndex = Json.parseToJsonElement(indexFile.readText()).jsonObject
+        assertTrue(cachedIndex.getValue("lead").jsonArray.isNotEmpty())
+        assertTrue(cachedIndex.getValue("trail").jsonArray.isNotEmpty())
         assertTrue(EpubParser.delete(id))
     }
 }

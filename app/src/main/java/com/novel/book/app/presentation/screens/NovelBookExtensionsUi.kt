@@ -643,7 +643,7 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                     if (filters.size > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(filters, key = { it.first.name }) { (filter, title) ->
+                            items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
                                 Button(
                                     onClick = { selectedTab = filter },
                                     colors = if (selectedTab == filter) ButtonDefaults.buttonColorsPrimary()
