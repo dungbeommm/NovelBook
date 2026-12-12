@@ -52,16 +52,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun SettingsAboutPage(listState: LazyListState) {
-    val context = LocalContext.current
-    val versionName = remember(context) {
-        @Suppress("DEPRECATION")
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-    }
-    AboutInformationPage(listState, versionName)
+    AboutInformationPage(listState, LocalAppUpdateState.current.versionSummary)
 }
 
 @Composable
-private fun AboutInformationPage(listState: LazyListState, versionName: String) {
+private fun AboutInformationPage(listState: LazyListState, versionSummary: String) {
     val uri = LocalUriHandler.current
     InformationPageList(listState = listState) {
         item("about_brand") {
@@ -87,21 +82,20 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
                     }
                 }
                 Text("NovelBook Android", style = MiuixTheme.textStyles.title1, textAlign = TextAlign.Center)
-                if (versionName.isNotBlank()) {
-                    Text(
-                        "Phiên bản $versionName",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                Text(
+                    versionSummary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         item("about_source") {
             InformationCard {
                 ArrowPreference(
                     title = "Mã nguồn NovelBook",
-                    summary = "tuankietcom3130-lgtm/NovelBook",
-                    onClick = { uri.openUri("https://github.com/tuankietcom3130-lgtm/NovelBook") },
+                    summary = "dungbeommm/NovelBook",
+                    onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
                 )
             }
         }
@@ -110,9 +104,14 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
                 SettingsSubHeader("Ghi công")
                 InformationCard {
                     ArrowPreference(
-                        title = "NovelBook gốc",
-                        summary = "dungbeommm",
-                        onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
+                        title = "Dũng Béo",
+                        summary = "Phát triển và phát hành NovelBook",
+                        onClick = { uri.openUri("https://github.com/dungbeommm") },
+                    )
+                    ArrowPreference(
+                        title = "Kiệt",
+                        summary = "Đóng góp giao diện Miuix, trình phát, thư viện và thống kê",
+                        onClick = { uri.openUri("https://github.com/tuankietcom3130-lgtm/NovelBook") },
                     )
                     ArrowPreference(
                         title = "vBook",

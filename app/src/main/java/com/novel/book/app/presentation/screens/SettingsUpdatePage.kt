@@ -93,7 +93,7 @@ internal fun SettingsUpdatePage() {
                                 onClick = { fullNotes = !fullNotes },
                             )
                         }
-                        update.releaseUrl?.let { url ->
+                        update.releaseUrl?.takeIf { state.canInstallUpdates }?.let { url ->
                             UpdatePreference(
                                 title = "Trang cập nhật GitHub",
                                 summary = url,
@@ -109,17 +109,9 @@ internal fun SettingsUpdatePage() {
             Column {
                 SettingsSubHeader("Cập nhật")
                 SettingsPreferenceGroup {
-                    val versionSummary = remember(state.versionName, state.versionCode, state.channelName, state.revision) {
-                        val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
-                        listOfNotNull(
-                            "${state.versionName} (${state.versionCode})",
-                            state.channelName,
-                            build,
-                        ).joinToString(" · ")
-                    }
                     BasicComponent(
                         title = "Phiên bản hiện tại",
-                        summary = versionSummary,
+                        summary = state.versionSummary,
                     )
                     UpdatePreference(
                         title = "Kiểm tra cập nhật",
@@ -142,7 +134,11 @@ internal fun SettingsUpdatePage() {
                     }
                     ReaderDropdownPreference(
                         title = "Kiểm tra tự động",
-                        summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
+                        summary = when (state.frequency) {
+                            UpdateFrequency.OFF -> "Chỉ kiểm tra khi bấm Kiểm tra cập nhật"
+                            UpdateFrequency.ON_OPEN -> "Kiểm tra khi mở hoặc quay lại ứng dụng"
+                            else -> "Kiểm tra khi mở ứng dụng nếu đã đến kỳ"
+                        },
                         items = frequencyLabels,
                         selectedIndex = state.frequency.ordinal,
                         onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
@@ -150,22 +146,20 @@ internal fun SettingsUpdatePage() {
                 }
             }
         }
-        if (state.storedBytes > 0 || state.storageStatus.isNotBlank()) {
-            item(key = "update_storage", contentType = "update_storage") {
-                Column {
-                    SettingsSubHeader("Bộ nhớ")
-                    SettingsPreferenceGroup {
-                        if (state.storedBytes > 0) {
-                            UpdatePreference(
-                                title = "Xóa gói cập nhật đã tải",
-                                summary = Formatter.formatFileSize(context, state.storedBytes),
-                                icon = ReaderIcons.Delete,
-                                enabled = !state.busy,
-                                onClick = state::clearStorage,
-                            )
-                        }
-                        if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
-                    }
+        item(key = "update_storage", contentType = "update_storage") {
+            Column {
+                SettingsSubHeader("Bộ nhớ")
+                SettingsPreferenceGroup {
+                    val hasApks = state.storedBytes > 0
+                    UpdatePreference(
+                        title = "Xóa gói cập nhật đã tải",
+                        summary = if (hasApks) Formatter.formatFileSize(context, state.storedBytes)
+                            else "Chưa có gói cập nhật đã tải",
+                        icon = ReaderIcons.Delete,
+                        enabled = hasApks && !state.busy,
+                        onClick = state::clearStorage,
+                    )
+                    if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
                 }
             }
         }
@@ -186,7 +180,7 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
                 UpdateNoticeAction("Link", "Sao chép link APK", ReaderIcons.Link, Modifier.weight(1f)) {
                     state.copyApkLink(update)
                 }
-                update.releaseUrl?.let { url ->
+                update.releaseUrl?.takeIf { state.canInstallUpdates }?.let { url ->
                     UpdateNoticeAction("GitHub", "Mở trang GitHub", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
                         state.openGitHub(url)
                     }
@@ -294,6 +288,15 @@ private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
 
 @Composable
 private fun UpdateDownloadButton(state: AppUpdateState, update: AppUpdate) {
+    if (!state.canInstallUpdates) {
+        UpdatePreference(
+            title = "Mở bản phát hành",
+            summary = "Bản Debug chỉ kiểm tra bản phát hành chính thức",
+            icon = ReaderIcons.OpenWithOtherApp,
+            onClick = { state.openGitHub(update.releaseUrl ?: state.releasePage) },
+        )
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val progress = state.progress
         if (state.downloading) {

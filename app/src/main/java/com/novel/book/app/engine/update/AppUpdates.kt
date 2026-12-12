@@ -171,9 +171,10 @@ internal class AppUpdates(private val context: Context) {
     val versionName: String = basicPackageInfo.versionName.orEmpty()
     val versionCode: Long = PackageInfoCompat.getLongVersionCode(basicPackageInfo)
     val revision: String = context.getString(com.novel.book.app.R.string.update_build_revision)
-    val githubDebug = context.packageName == GITHUB_DEBUG_PACKAGE &&
-        context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
-    val releasePage: String = REPOSITORY_URL
+    val debugPackage = context.packageName == GITHUB_DEBUG_PACKAGE
+    val githubDebug = debugPackage && context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
+    val canInstallUpdates = !debugPackage || githubDebug
+    val releasePage: String = "$REPOSITORY_URL/releases"
     val githubPreview = context.packageName == GITHUB_PREVIEW_PACKAGE
     val testBuild: Boolean = context.packageName == "com.novel.book.app.ota.ui"
     private val directory = File(context.cacheDir, "app-updates")
@@ -197,23 +198,23 @@ internal class AppUpdates(private val context: Context) {
     }
 
     private val feed: AppUpdateFeed? by lazy {
-        when (context.packageName) {
-            GITHUB_DEBUG_PACKAGE -> if (githubDebug) AppUpdateFeed(
+        when {
+            githubDebug -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases?per_page=30",
                 "$REPOSITORY_URL/releases/download",
                 metaClient,
                 debugChannel = true,
-            ) else null
-            "com.novel.book.app.ota.ui" -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
-            GITHUB_PREVIEW_PACKAGE -> AppUpdateFeed(
+            )
+            testBuild -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
+            githubPreview -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases/tags/$GITHUB_PREVIEW_TAG",
                 "$REPOSITORY_URL/releases/download",
                 metaClient,
                 prereleaseTag = GITHUB_PREVIEW_TAG,
             )
-            "com.novel.book.app" -> AppUpdateFeed(
+            context.packageName == "com.novel.book.app" || debugPackage -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases/latest",
-                "https://github.com/$REPOSITORY/releases/download",
+                "$REPOSITORY_URL/releases/download",
                 metaClient,
             )
             else -> null
@@ -231,11 +232,14 @@ internal class AppUpdates(private val context: Context) {
     }
 
     suspend fun storageSize(): Long = withContext(Dispatchers.IO) {
-        directory.listFiles().orEmpty().filter { it.extension == "apk" && !it.name.endsWith(".part.apk") }.sumOf { it.length() }
+        directory.listFiles().orEmpty().filter { it.isFile && it.extension == "apk" }.sumOf { it.length() }
     }
 
     suspend fun clearStorage() = withContext(Dispatchers.IO) {
-        if (directory.listFiles().orEmpty().any { it.isFile && !it.delete() }) {
+        val remainingApks = directory.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "apk" }
+            .filterNot { it.delete() }
+        if (remainingApks.isNotEmpty()) {
             throw IOException("Không thể xóa hết các tệp cập nhật.")
         }
     }
