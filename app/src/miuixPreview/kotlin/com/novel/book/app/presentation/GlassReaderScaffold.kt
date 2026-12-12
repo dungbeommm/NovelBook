@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -106,9 +107,9 @@ internal fun GlassReaderScaffold(
                 Box(
                     Modifier.fillMaxSize()
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                        .background(colors.surface)
-                        .padding(railPadding),
+                        .background(colors.surface),
                 ) {
+                    ReaderWallpaperLayer()
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp
@@ -121,7 +122,7 @@ internal fun GlassReaderScaffold(
                         LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
                         LocalReaderNavigationRail provides rail.takeIf { wide },
                     ) {
-                        content(windowPadding)
+                        Box(Modifier.fillMaxSize().padding(railPadding)) { content(windowPadding) }
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {

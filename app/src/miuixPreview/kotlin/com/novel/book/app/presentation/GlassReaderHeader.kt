@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -74,13 +75,13 @@ internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = surface)
+        rememberLayerBackdrop(backgroundColor = wallpaperSurfaceColor(surface))
     } else {
         null
     }
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
     CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalPageMenus provides menus) {
-        val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
+        val scene = if (backdrop == null) Modifier.background(wallpaperSurfaceColor(surface)) else Modifier.layerBackdrop(backdrop)
         Box(Modifier.fillMaxSize()) {
             content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }

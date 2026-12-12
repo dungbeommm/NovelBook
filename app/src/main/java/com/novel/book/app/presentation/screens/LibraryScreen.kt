@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -74,7 +75,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -134,6 +135,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
+            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(

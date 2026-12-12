@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ProvideReaderWallpaper
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -365,12 +367,14 @@ private fun ReaderNavigationContent(
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
     ) {
-        ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                ReaderTabs(
-                    vm, ui, pager, navigationTarget, settingsRoute,
-                    Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
-                )
+        ProvideReaderWallpaper {
+            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    ReaderTabs(
+                        vm, ui, pager, navigationTarget, settingsRoute,
+                        Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                    )
+                }
             }
         }
 
@@ -557,7 +561,7 @@ private fun ReaderTabs(
                         clip = true
                     }
                     .then(searchPreview)
-                    .background(MiuixTheme.colorScheme.surface),
+                    .background(wallpaperSurfaceColor(MiuixTheme.colorScheme.surface)),
             ) {
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
                     SearchScreen(vm, ui, onBack = vm::goBack)

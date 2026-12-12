@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ReaderWallpaperLayer
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -81,9 +83,10 @@ internal fun ReaderScaffold(
             }
         }
         Box(Modifier.weight(1f)) {
+            ReaderWallpaperLayer()
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MiuixTheme.colorScheme.surface,
+                containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
                 bottomBar = {
                     if (wide) {
                         NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, maxWidth = 720.dp)

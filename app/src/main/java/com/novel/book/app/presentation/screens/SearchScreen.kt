@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -161,6 +162,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
+            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
             modifier = Modifier.fillMaxSize()
                 .collapseHeaderOnScroll(
                     scrollBehavior = scrollBehavior,

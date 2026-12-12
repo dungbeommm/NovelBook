@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,7 +32,7 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
-    val scene = Modifier.background(MiuixTheme.colorScheme.surface)
+    val scene = Modifier.background(wallpaperSurfaceColor(MiuixTheme.colorScheme.surface))
     content(if (scrollFeedback) scene.scrollEndHaptic() else scene)
 }
 
