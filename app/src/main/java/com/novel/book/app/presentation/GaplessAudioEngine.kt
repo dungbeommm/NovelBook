@@ -374,8 +374,7 @@ class GaplessAudioEngine(
 
             if (!running || released || gen != generation) continue
             writingIndex = item.index
-            var activeTrack = ensureTrack(item, gen)
-            if (activeTrack == null) {
+            var activeTrack: AudioTrack = ensureTrack(item, gen) ?: run {
                 writingIndex = -1
                 continue
             }
