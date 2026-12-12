@@ -699,7 +699,9 @@ object NovelBookJsEngine {
             val payload = (raw.dataJson as? JsonPrimitive)?.content?.trim()
             val structured = payload?.takeIf { it.startsWith('[') || it.startsWith('{') }
                 ?.let { runCatching { jsonParser.parseToJsonElement(it) }.getOrNull() }
-            extractComicImages(structured ?: raw.dataJson, targetUrl)
+            extractComicImages(structured ?: raw.dataJson, targetUrl).map { page ->
+                if (page.script.isNullOrBlank()) page else page.copy(extensionId = extension.id)
+            }
         } else emptyList()
         val content = when (val d = raw.dataJson) {
             is JsonArray -> if (extractedImages.isNotEmpty()) "" else d.mapNotNull { el ->
@@ -718,6 +720,103 @@ object NovelBookJsEngine {
             images = extractedImages,
             isComic = isComic,
         )
+    }
+
+    // Image scripts decrypt CPU-heavy payloads; cap parallelism so a
+    // webtoon chapter does not spawn a QuickJS runtime per visible page.
+    private val comicImageSemaphore = Semaphore(2)
+
+    /**
+     * Runs a comic image script (`{link, script}` pages from chap.js, e.g.
+     * MoeTruyen's decrypt.js or Cứu Truyện's image.js) and returns the
+     * decoded image bytes. Accepted script results: a base64 string, a
+     * `data:image/...;base64,...` URI, a Blob, or a `Graphics.createImage`
+     * handle (converted to bytes before the bridge session closes).
+     */
+    suspend fun comicPageImage(
+        extension: NovelBookExtension,
+        script: String,
+        link: String,
+    ): ByteArray = comicPageImageInternal(extension, script, link, httpExecutor = null)
+
+    internal suspend fun comicPageImageInternal(
+        extension: NovelBookExtension,
+        script: String,
+        link: String,
+        httpExecutor: ((NovelBookHttpSpec) -> NovelBookHttpResult)? = null,
+    ): ByteArray {
+        val scriptName = script.trim()
+        check(extension.resolveScriptFile(scriptName) != null) {
+            "Extension ${extension.metadata.name} không có script ảnh $scriptName."
+        }
+        // Wrap execute() so Graphics/Blob results become base64 while the
+        // bridge (and its bitmap handles) is still alive.
+        val combined = resolveStaticLoads(extension, scriptName, LinkedHashSet(), depth = 0) + """
+
+            ;(function () {
+                var __origExecute = execute;
+                execute = async function (url) {
+                    var __res = await __origExecute(url);
+                    if (__res && typeof __res === 'object') {
+                        if (typeof __res.image === 'number' &&
+                            typeof Graphics !== 'undefined' && Graphics.captureImage) {
+                            return Graphics.captureImage(__res);
+                        }
+                        if (__res._isBlob && typeof __res.base64 === 'function') {
+                            return __res.base64();
+                        }
+                    }
+                    return __res;
+                };
+            })();
+        """.trimIndent()
+        val raw = comicImageSemaphore.withPermit {
+            executeRaw(
+                extension = extension,
+                scriptName = scriptName,
+                args = listOf(link),
+                httpExecutor = httpExecutor,
+                evalTimeoutMs = 30_000L,
+                totalTimeoutMs = 45_000L,
+                builtInScript = combined,
+            )
+        }
+        check(raw.success) { raw.errorMessage ?: "Không giải mã được ảnh trang truyện." }
+        val payload = when (val data = raw.dataJson) {
+            is JsonPrimitive -> data.contentOrNullCompat()
+            is JsonObject -> listOf("_base64", "base64", "data")
+                .firstNotNullOfOrNull { key -> (data[key] as? JsonPrimitive)?.contentOrNullCompat() }
+            else -> null
+        }?.trim().orEmpty()
+        check(payload.isNotBlank()) { "Script ảnh $scriptName không trả dữ liệu ảnh." }
+        val base64 = if (payload.startsWith("data:", ignoreCase = true)) {
+            payload.substringAfter(',', "")
+        } else {
+            payload
+        }.filterNot { it.isWhitespace() }
+        val bytes = runCatching { java.util.Base64.getDecoder().decode(base64) }.getOrNull()
+        check(bytes != null && bytes.isNotEmpty() && looksLikeImageBytes(bytes)) {
+            "Script ảnh $scriptName trả dữ liệu không phải ảnh."
+        }
+        return bytes
+    }
+
+    private fun JsonPrimitive.contentOrNullCompat(): String? =
+        if (this is JsonNull) null else content.takeIf { it.isNotBlank() }
+
+    private fun looksLikeImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        fun at(i: Int) = bytes[i].toInt() and 0xFF
+        return when {
+            at(0) == 0xFF && at(1) == 0xD8 -> true // JPEG
+            at(0) == 0x89 && at(1) == 0x50 && at(2) == 0x4E && at(3) == 0x47 -> true // PNG
+            bytes.decodeToString(0, 4) == "GIF8" -> true
+            bytes.size >= 12 && bytes.decodeToString(0, 4) == "RIFF" &&
+                bytes.decodeToString(8, 12) == "WEBP" -> true
+            at(0) == 0x42 && at(1) == 0x4D -> true // BMP
+            bytes.size >= 12 && bytes.decodeToString(4, 8) == "ftyp" -> true // AVIF/HEIF
+            else -> false
+        }
     }
 
     private val mangaBallScript by lazy { loadRuntimeAsset("novelbook_mangaball.js") }
@@ -789,7 +888,20 @@ object NovelBookJsEngine {
                     val fallbacks = (el["fallback"] as? JsonArray).orEmpty().mapNotNull {
                         (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
                     }
-                    val image = page(link, el.optStr("referrerpolicy"), fallbacks)
+                    val imageScript = el.optStr("script").trim()
+                    val image = if (imageScript.isNotBlank() && link.isNotBlank()) {
+                        // Keep the raw link untouched: it is a payload for the
+                        // image script, not a loadable URL.
+                        ComicPageImage(
+                            url = link,
+                            fallbackUrls = fallbacks.mapNotNull(::normalize).distinct(),
+                            referrerPolicy = el.optStr("referrerpolicy").trim().lowercase()
+                                .takeIf { it == "no-referrer" || it == "origin" },
+                            script = imageScript,
+                        )
+                    } else {
+                        page(link, el.optStr("referrerpolicy"), fallbacks)
+                    }
                     if (image != null) listOf(image)
                     else sequenceOf("images", "pages", "data", "content", "html")
                         .map { extract(el[it], depth + 1) }.firstOrNull { it.isNotEmpty() }.orEmpty()

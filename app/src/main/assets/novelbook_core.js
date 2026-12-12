@@ -1007,6 +1007,10 @@
             const info = __call("graphics.createImage", { base64: base64 == null ? "" : String(base64) });
             return { image: info.id, width: info.width, height: info.height };
         },
+        captureImage: function (image) {
+            const imageId = image && typeof image === "object" ? image.image : image;
+            return __call("graphics.captureImage", { imageId: Number(imageId) || -1 });
+        },
     };
 
     const Qt = {

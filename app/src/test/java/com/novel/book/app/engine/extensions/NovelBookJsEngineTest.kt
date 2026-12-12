@@ -1002,6 +1002,86 @@ class NovelBookJsEngineTest {
         assertNull(provider.synthesize("Xin chào", voice, 1.0, 1.0))
     }
 
+    @Test
+    fun preservesComicImageScriptPagesAndDecodesThem() = runBlocking {
+        // 1x1 white PNG, the same fixture MoeTruyen's decrypt.js falls back to.
+        val pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
+        val pngBytes = Base64.getDecoder().decode(pngBase64)
+        val extension = installFixture(
+            """{"metadata":{"name":"Moe fixture","source":"https://truyen.moe","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to """
+                    function execute(url) {
+                        return Response.success([
+                            {link: "https://cdn.example/page1.imgx {\"grant\":\"abc\"}",
+                             script: "decrypt.js"},
+                            {link: "https://cdn.example/page2.imgx {\"grant\":\"def\"}",
+                             script: "image.js"},
+                            "https://cdn.example/plain.jpg"
+                        ]);
+                    }
+                """.trimIndent(),
+                // MoeTruyen-style: returns raw base64 image bytes.
+                "src/decrypt.js" to """
+                    function execute(url) {
+                        if (url.indexOf("page1.imgx") < 0) return null;
+                        return "$pngBase64";
+                    }
+                """.trimIndent(),
+                // Cứu Truyện-style: returns a data URI.
+                "src/image.js" to """
+                    function execute(url) {
+                        return "data:image/png;base64,$pngBase64";
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://truyen.moe/manga/1-demo/chapters/1")
+        assertEquals(3, chapter.images.size)
+        // Script pages keep the raw payload link untouched (not URL-normalized).
+        assertEquals("https://cdn.example/page1.imgx {\"grant\":\"abc\"}", chapter.images[0].url)
+        assertEquals("decrypt.js", chapter.images[0].script)
+        assertEquals(extension.id, chapter.images[0].extensionId)
+        assertEquals("image.js", chapter.images[1].script)
+        assertEquals(null, chapter.images[2].script)
+
+        assertArrayEquals(
+            pngBytes,
+            NovelBookJsEngine.comicPageImage(extension, "decrypt.js", chapter.images[0].url),
+        )
+        assertArrayEquals(
+            pngBytes,
+            NovelBookJsEngine.comicPageImage(extension, "image.js", chapter.images[1].url),
+        )
+    }
+
+    @Test
+    fun comicPageImageRejectsMissingScriptAndNonImagePayload() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"Moe fixture","source":"https://truyen.moe","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to "function execute() { return Response.success([]); }",
+                "src/decrypt.js" to "function execute(url) { return 'aGVsbG8='; }",
+            ),
+        )
+
+        val missing = runCatching {
+            NovelBookJsEngine.comicPageImage(extension, "nope.js", "https://cdn.example/p.imgx {}")
+        }.exceptionOrNull()
+        assertTrue(missing?.message.orEmpty().contains("nope.js"))
+
+        val notImage = runCatching {
+            NovelBookJsEngine.comicPageImage(extension, "decrypt.js", "https://cdn.example/p.imgx {}")
+        }.exceptionOrNull()
+        assertTrue(notImage?.message.orEmpty().contains("không phải ảnh"))
+        Unit
+    }
+
     private fun installFixture(manifest: String, scripts: Map<String, String>): NovelBookExtension {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->

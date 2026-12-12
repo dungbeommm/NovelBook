@@ -81,6 +81,7 @@ import com.novel.book.app.model.ComicImageScaleMode
 import com.novel.book.app.model.ComicPageImage
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.model.ComicScreenOrientation
+import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.PlayerViewModel
@@ -102,7 +103,10 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -777,6 +781,32 @@ private fun PagedComicViewport(
     }
 }
 
+// Decoded bytes for script-backed comic pages (e.g. MoeTruyen decrypt.js).
+// Keyed by extension+script+link so scrolling back does not re-decrypt;
+// bounded by total bytes because each page can be several hundred KB.
+private object ComicScriptImageCache {
+    private const val MAX_BYTES = 64L * 1024 * 1024
+    private val entries = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
+    private var totalBytes = 0L
+
+    @Synchronized
+    fun get(key: String): ByteArray? = entries[key]
+
+    @Synchronized
+    fun put(key: String, bytes: ByteArray) {
+        entries.remove(key)?.let { totalBytes -= it.size }
+        entries[key] = bytes
+        totalBytes += bytes.size
+        val iterator = entries.entries.iterator()
+        while (totalBytes > MAX_BYTES && iterator.hasNext()) {
+            val eldest = iterator.next()
+            if (eldest.key == key) break
+            totalBytes -= eldest.value.size
+            iterator.remove()
+        }
+    }
+}
+
 @Composable
 private fun ComicImagePage(
     image: ComicPageImage,
@@ -796,13 +826,59 @@ private fun ComicImagePage(
     val imageUrl = if (requestedIndex == 0) image.url else image.fallbackUrls[requestedIndex - 1]
     val imageReferer = remember(referer, image.referrerPolicy) { comicImageReferer(referer, image.referrerPolicy) }
 
-    val request = remember(imageUrl, imageReferer, reloadAllNonce, retryNonce) {
+    // Script-backed pages: `image.url` is a payload for the extension's
+    // image script (decrypt.js/image.js), not a loadable URL. Decode lazily
+    // when the page is composed; fallbacks (plain URLs) skip the script.
+    val pageScript = image.script?.takeIf { it.isNotBlank() && requestedIndex == 0 }
+    val scriptCacheKey = remember(image, pageScript) {
+        pageScript?.let { "${image.extensionId.orEmpty()}|$it|${image.url}" }
+    }
+    var scriptBytes by remember(scriptCacheKey, retryNonce) {
+        mutableStateOf(scriptCacheKey?.let { ComicScriptImageCache.get(it) })
+    }
+    var scriptFailed by remember(scriptCacheKey, retryNonce) { mutableStateOf(false) }
+    LaunchedEffect(scriptCacheKey, retryNonce) {
+        val key = scriptCacheKey ?: return@LaunchedEffect
+        if (scriptBytes != null) return@LaunchedEffect
+        scriptFailed = false
+        try {
+            val bytes = withContext(Dispatchers.IO) {
+                ReadingEngine.comicPageImage(image.extensionId, pageScript.orEmpty(), image.url)
+            }
+            ComicScriptImageCache.put(key, bytes)
+            scriptBytes = bytes
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            scriptFailed = true
+        }
+    }
+
+    // Coil 2 has no data-URI fetcher; decode inline base64 pages ourselves
+    // (same approach as the cover component).
+    val dataUriBytes = remember(imageUrl) {
+        val raw = imageUrl.trim()
+        if (raw.startsWith("data:image/", ignoreCase = true)) {
+            val comma = raw.indexOf(',')
+            if (comma in 1 until raw.length - 1 &&
+                raw.substring(0, comma).contains(";base64", ignoreCase = true)
+            ) {
+                runCatching {
+                    android.util.Base64.decode(raw.substring(comma + 1), android.util.Base64.DEFAULT)
+                }.getOrNull()
+            } else null
+        } else null
+    }
+
+    val request = remember(imageUrl, imageReferer, reloadAllNonce, retryNonce, scriptBytes, dataUriBytes) {
         ImageRequest.Builder(context)
-            .data(imageUrl)
+            .data(scriptBytes ?: dataUriBytes ?: imageUrl)
             .apply {
-                addHeader("User-Agent", COMIC_MOBILE_USER_AGENT)
-                if (imageReferer != null && !imageUrl.startsWith("data:", ignoreCase = true)) {
-                    addHeader("Referer", imageReferer)
+                if (scriptBytes == null && dataUriBytes == null) {
+                    addHeader("User-Agent", COMIC_MOBILE_USER_AGENT)
+                    if (imageReferer != null && !imageUrl.startsWith("data:", ignoreCase = true)) {
+                        addHeader("Referer", imageReferer)
+                    }
                 }
                 setParameter("retry_nonce", "${reloadAllNonce}_$retryNonce", memoryCacheKey = null)
             }
@@ -826,7 +902,45 @@ private fun ComicImagePage(
         contentAlignment = Alignment.Center,
         modifier = if (isWebtoon) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
     ) {
-        SubcomposeAsyncImage(
+        if (pageScript != null && scriptBytes == null) {
+            // Decoding (or failed): never hand the payload to Coil.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (isWebtoon) 320.dp else 420.dp),
+            ) {
+                if (scriptFailed) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Không tải được trang ${pageIndex + 1}",
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                        TextButton(
+                            text = "Thử lại",
+                            onClick = { retryNonce++ },
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(size = 28.dp)
+                        Text(
+                            text = "Trang ${pageIndex + 1}",
+                            color = cs.onSurfaceVariantSummary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+        } else SubcomposeAsyncImage(
             model = request,
             contentDescription = "Trang ${pageIndex + 1}/$totalPages",
             contentScale = contentScale,

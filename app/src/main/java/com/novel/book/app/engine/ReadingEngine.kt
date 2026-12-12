@@ -773,6 +773,18 @@ object ReadingEngine {
     suspend fun chapterFromBrowser(url: String, html: String): String =
         resolveLinkForListen(url)
 
+    /**
+     * Decodes one comic page whose chap.js entry carries an image script
+     * (`{link, script}`, e.g. MoeTruyen decrypt.js). Called lazily by the
+     * comic reader as each page becomes visible.
+     */
+    suspend fun comicPageImage(extensionId: String?, script: String, link: String): ByteArray {
+        val ext = extensionId?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { NovelBookExtensionStore.findById(it) }
+            ?: throw ApiError(400, "Không tìm thấy extension để giải mã ảnh trang truyện.")
+        return NovelBookJsEngine.comicPageImage(ext, script, link)
+    }
+
     private suspend fun parseChapter(
         adapter: BaseSiteAdapter,
         url: String,
