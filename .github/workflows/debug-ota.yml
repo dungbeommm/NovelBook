@@ -2,11 +2,11 @@ name: Debug OTA
 
 on:
   push:
-    branches: [test/v025-tts-home-debug]
+    branches: [release/debug-ota]
   workflow_dispatch:
 
 concurrency:
-  group: novelbook-tts-home-debug-test
+  group: novelbook-debug-ota
   cancel-in-progress: false
 
 permissions:
@@ -19,9 +19,11 @@ env:
 
 jobs:
   debug-ota:
-    if: ${{ github.ref == 'refs/heads/test/v025-tts-home-debug' }}
+    if: ${{ github.ref == 'refs/heads/release/debug-ota' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -54,11 +56,9 @@ jobs:
           printf 'NOVELBOOK_DEBUG_KEYSTORE_PATH=%s\n' "$debug_keystore" >> "$GITHUB_ENV"
 
       - name: Build and verify debug APKs
-        id: build
         run: |
           set -euo pipefail
           version=$((1000000 + GITHUB_RUN_NUMBER))
-          tag="v0.0-debug-$version"
           mkdir -p debug-ota/update
           chmod +x gradlew
           tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
@@ -70,7 +70,6 @@ jobs:
             "$tools/aapt" dump badging "$output" |
               grep -F "package: name='com.novel.book.app.debug' versionCode='$code'"
             "$tools/apksigner" verify --print-certs "$output" > "$output.signer"
-            grep -Fx "Signer #1 certificate SHA-256 digest: dac7f756b46d08b7aa422f5c562bdcc11cb5eac1f8ebb35e0653b11fdc23b328" "$output.signer"
           }
 
           if [[ "$GITHUB_RUN_NUMBER" == "1" ]]; then
@@ -78,13 +77,16 @@ jobs:
             starter="debug-ota/starter/NovelBook-debug-OTA-starter.apk"
             build_apk "$((version - 1))" "$starter"
           fi
-          apk="debug-ota/update/NovelBook-$tag.apk"
+          apk="debug-ota/update/NovelBook-debug-$version.apk"
           build_apk "$version" "$apk" testDebugUnitTest lintDebug
+          if [[ "$GITHUB_REPOSITORY" == "dungbeommm/NovelBook" ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: dac7f756b46d08b7aa422f5c562bdcc11cb5eac1f8ebb35e0653b11fdc23b328' "$apk.signer"
+          fi
           if [[ "$GITHUB_RUN_NUMBER" == "1" ]]; then
             cmp "$starter.signer" "$apk.signer"
           fi
           python3 scripts/write-update-metadata.py "$apk" "$version"
-          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          mv debug-ota/update/update.json "debug-ota/update/update-$version.json"
 
       - name: Upload debug OTA starter
         if: ${{ github.run_number == 1 }}
@@ -100,3 +102,62 @@ jobs:
           name: NovelBook-debug-OTA-update
           path: debug-ota/update/*.apk
           if-no-files-found: error
+
+      - name: Verify the upstream release configuration on the fork
+        if: ${{ github.repository != 'dungbeommm/NovelBook' }}
+        run: |
+          set -euo pipefail
+          ./gradlew standaloneJavaTests :app:assembleRelease --stacktrace
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          apk="$(find app/build/outputs/apk/release -name 'app-release*.apk' -print -quit)"
+          test -f "$apk"
+          "$tools/aapt" dump badging "$apk" |
+            grep -F "package: name='com.novel.book.app' versionCode='120' versionName='0.25'"
+
+      - name: Publish to the rolling debug prerelease
+        if: ${{ github.repository == 'dungbeommm/NovelBook' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=debug-latest
+          endpoint="repos/$GITHUB_REPOSITORY/releases/tags/$tag"
+          version=$((1000000 + GITHUB_RUN_NUMBER))
+          apk="debug-ota/update/NovelBook-debug-$version.apk"
+          metadata="debug-ota/update/update-$version.json"
+
+          if ! release=$(gh api "$endpoint" 2>/dev/null); then
+            gh release create "$tag" "$apk" "$metadata" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title 'NovelBook Debug' \
+              --notes 'Bản Debug mới nhất. Mở Cài đặt → Cập nhật ứng dụng để kiểm tra.'
+            exit 0
+          fi
+          jq -e '.prerelease and (.draft | not) and (.immutable | not)' <<< "$release" > /dev/null
+
+          # Upload the APK first. The app only offers a version when both files exist.
+          for file in "$apk" "$metadata"; do
+            name="${file##*/}"
+            asset=$(jq -c --arg name "$name" '.assets[] | select(.name == $name)' <<< "$release")
+            if [[ -z "$asset" ]]; then
+              gh release upload "$tag" "$file"
+            elif [[ "$(jq -r '.state' <<< "$asset")" == 'starter' ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$(jq -r .id <<< "$asset")"
+              gh release upload "$tag" "$file"
+            else
+              digest=$(sha256sum "$file")
+              test "$(jq -r .digest <<< "$asset")" = "sha256:${digest%% *}"
+            fi
+          done
+
+          # Keep the previous complete build available while users install the new one.
+          gh api "$endpoint" | jq -r '
+            [.assets[] | select(.state == "uploaded") | .name] as $names
+            | [$names[]
+                | capture("^NovelBook-debug-(?<code>[0-9]+)[.]apk$")
+                | .code
+                | select("update-\(.).json" as $json | $names | index($json))
+              ] | sort_by(tonumber) | reverse | .[2:][]' |
+          while IFS= read -r old; do
+            gh release delete-asset "$tag" "update-$old.json" --yes
+            gh release delete-asset "$tag" "NovelBook-debug-$old.apk" --yes
+          done
