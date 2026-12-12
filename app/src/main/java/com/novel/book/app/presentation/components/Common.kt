@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,10 +97,10 @@ fun CoverArt(
     shape: Shape = RoundedCornerShape(corner),
     progress: Float? = null,
     bookUrl: String? = null,
+    asynchronousFallback: Boolean = false,
 ) {
     val context = LocalContext.current
     val fallback = CoverDefaults.forKey(fallbackKey.ifBlank { imageUrl ?: colorHex })
-    val fallbackPainter = painterResource(fallback)
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
@@ -147,23 +150,37 @@ fun CoverArt(
             .background(backgroundBrush),
         contentAlignment = Alignment.BottomStart,
     ) {
-        if (imageRequest == null) {
-            androidx.compose.foundation.Image(
-                fallbackPainter,
-                null,
-                Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop,
-            )
-        } else {
+        val imageModifier = Modifier.matchParentSize()
+        if (asynchronousFallback) {
+            var failed by remember(imageRequest) { mutableStateOf(false) }
+            val model = if (failed || imageRequest == null) fallback else imageRequest
             AsyncImage(
-                model = imageRequest,
+                model = model,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
-                placeholder = fallbackPainter,
-                error = fallbackPainter,
-                fallback = fallbackPainter,
-                modifier = Modifier.matchParentSize(),
+                modifier = imageModifier,
+                onError = { if (model == imageRequest) failed = true },
             )
+        } else {
+            val fallbackPainter = painterResource(fallback)
+            if (imageRequest == null) {
+                androidx.compose.foundation.Image(
+                    fallbackPainter,
+                    null,
+                    imageModifier,
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    placeholder = fallbackPainter,
+                    error = fallbackPainter,
+                    fallback = fallbackPainter,
+                    modifier = imageModifier,
+                )
+            }
         }
         if (label != null) {
             Box(
@@ -220,6 +237,7 @@ fun CoverArt(
     label: String? = null,
     sizeHintPx: Int = 256,
     shape: Shape = RoundedCornerShape(corner),
+    asynchronousFallback: Boolean = false,
 ) {
     CoverArt(
         colorHex = story.color,
@@ -230,6 +248,7 @@ fun CoverArt(
         sizeHintPx = sizeHintPx,
         fallbackKey = story.id,
         bookUrl = story.storyUrl ?: story.chapterUrl,
+        asynchronousFallback = asynchronousFallback,
         shape = shape,
         progress = if (showProgressBar && story.progress > 0f) story.progress else null,
     )
