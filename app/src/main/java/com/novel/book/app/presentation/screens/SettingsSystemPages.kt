@@ -879,6 +879,47 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             )
         },
     ) {
+        val matchedRepoByExtId = remember(novelbook.installed, novelbook.repoItems) {
+            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
+            novelbook.installed.associate { ext ->
+                ext.id to allRepoItems.firstOrNull { repoItem ->
+                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
+                }
+            }
+        }
+        val prioritizedInstalled = remember(novelbook.installed, matchedRepoByExtId, searchQuery) {
+            val q = searchQuery.trim()
+            val filtered = if (q.isEmpty()) {
+                novelbook.installed
+            } else {
+                novelbook.installed.filter { ext ->
+                    ext.metadata.name.contains(q, ignoreCase = true) ||
+                        ext.metadata.source.contains(q, ignoreCase = true) ||
+                        ext.metadata.author.contains(q, ignoreCase = true) ||
+                        ext.metadata.description.contains(q, ignoreCase = true)
+                }
+            }
+            filtered.sortedWith(
+                compareByDescending<com.novel.book.app.engine.extensions.NovelBookExtension> { ext ->
+                    val repoItem = matchedRepoByExtId[ext.id]
+                    repoItem != null && repoItem.version > ext.metadata.version
+                }.thenBy { it.metadata.name.lowercase() }
+            )
+        }
+        val extPageContext = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(prioritizedInstalled, matchedRepoByExtId) {
+            if (prioritizedInstalled.isEmpty()) return@LaunchedEffect
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val loader = coil.Coil.imageLoader(extPageContext)
+                for (ext in prioritizedInstalled) {
+                    val fallbackUrl = matchedRepoByExtId[ext.id]?.icon.orEmpty()
+                    val model: Any = ext.localIconFileFast()
+                        ?: normalizeIconUrl(ext.iconUrl.ifBlank { fallbackUrl })
+                        ?: continue
+                    loader.enqueue(buildExtensionIconRequest(extPageContext, model))
+                }
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -903,6 +944,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                 searchQuery = searchQuery,
                 onOpenStore = { showCatalogSheet = true },
                 onOpenImport = { showImportSheet = true },
+                precomputedInstalled = prioritizedInstalled,
+                precomputedRepoMatches = matchedRepoByExtId,
             )
         }
 

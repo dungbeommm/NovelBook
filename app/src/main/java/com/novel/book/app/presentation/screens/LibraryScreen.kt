@@ -501,8 +501,23 @@ private fun LibraryExtensionBadge(
         }
     }
     val current = badge ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val request = remember(context, current.model) {
+        val key = "ext_icon_${current.model}"
+        coil.request.ImageRequest.Builder(context)
+            .data(current.model)
+            .size(72)
+            .precision(coil.size.Precision.INEXACT)
+            .memoryCacheKey(key)
+            .diskCacheKey(key)
+            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+            .allowHardware(true)
+            .crossfade(false)
+            .build()
+    }
     AsyncImage(
-        model = current.model,
+        model = request,
         contentDescription = current.label,
         contentScale = ContentScale.Fit,
         modifier = modifier.size(24.dp).clip(RoundedCornerShape(6.dp)),

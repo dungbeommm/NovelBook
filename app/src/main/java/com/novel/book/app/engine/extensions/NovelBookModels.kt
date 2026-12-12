@@ -299,6 +299,12 @@ data class NovelBookExtension(
         return f.takeIf { it.isFile }
     }
 
+    /** Trả về đối tượng File icon cục bộ mà không gọi stat() trên UI thread khi cuộn danh sách. */
+    fun localIconFileFast(): File? {
+        if (!hasLocalIcon || installDirPath.isBlank()) return null
+        return File(installDirPath, "icon.png")
+    }
+
     /** True when the extension exposes either static `plugin.json` config fields or a dynamic `script.config`. */
     fun hasConfigurableSettings(): Boolean =
         configFields.isNotEmpty() || !scripts.config.isNullOrBlank()

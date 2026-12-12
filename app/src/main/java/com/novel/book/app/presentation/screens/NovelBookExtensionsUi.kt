@@ -55,8 +55,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
@@ -194,6 +199,8 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
     searchQuery: String,
     onOpenStore: () -> Unit,
     onOpenImport: () -> Unit,
+    precomputedInstalled: List<NovelBookExtension>? = null,
+    precomputedRepoMatches: Map<String, NovelBookRepoItem?>? = null,
 ) {
     val novelbook = ui.novelbook
     val q = searchQuery.trim()
@@ -295,13 +302,15 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
             }
         }
     } else {
-        val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-        val matchedRepoByExtId = filteredInstalled.associate { ext ->
-            ext.id to allRepoItems.firstOrNull { repoItem ->
-                NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
+        val matchedRepoByExtId = precomputedRepoMatches ?: run {
+            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
+            filteredInstalled.associate { ext ->
+                ext.id to allRepoItems.firstOrNull { repoItem ->
+                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
+                }
             }
         }
-        val prioritizedInstalled = filteredInstalled.sortedWith(
+        val prioritizedInstalled = precomputedInstalled ?: filteredInstalled.sortedWith(
             compareByDescending<NovelBookExtension> { ext ->
                 val repoItem = matchedRepoByExtId[ext.id]
                 repoItem != null && repoItem.version > ext.metadata.version
@@ -468,6 +477,29 @@ internal fun NovelBookCatalogDownloadSheet(
         }
     }
 
+    val filteredCatalogItems = remember(rawItems, installedByPath, selectedTab, novelbook.catalogFilterQuery) {
+        filterAndSortCatalogItems(
+            rawItems = rawItems,
+            installedByPath = installedByPath,
+            selectedTab = selectedTab,
+            filterQuery = novelbook.catalogFilterQuery,
+        )
+    }
+
+    val sheetContext = LocalContext.current
+    LaunchedEffect(filteredCatalogItems, installedByPath) {
+        if (filteredCatalogItems.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val loader = Coil.imageLoader(sheetContext)
+            for (item in filteredCatalogItems) {
+                val model: Any = installedByPath[item.path]?.localIconFileFast()
+                    ?: normalizeIconUrl(item.icon)
+                    ?: continue
+                loader.enqueue(buildExtensionIconRequest(sheetContext, model))
+            }
+        }
+    }
+
     ReaderBottomSheet(
         show = true,
         title = "Kho tiện ích",
@@ -536,20 +568,12 @@ internal fun NovelBookCatalogDownloadSheet(
                             color = cs.onSurface,
                         )
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                ReaderIcons.ThirdPartyAppsData,
-                                contentDescription = null,
-                                tint = cs.onPrimaryContainer,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        Icon(
+                            ReaderIcons.ThirdPartyAppsData,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariantSummary,
+                            modifier = Modifier.size(32.dp),
+                        )
                         Text(
                             text = "Chưa có kho tiện ích nào",
                             style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
@@ -697,6 +721,7 @@ internal fun NovelBookCatalogDownloadSheet(
                         rawItems = rawItems,
                         installedByPath = installedByPath,
                         selectedTab = selectedTab,
+                        precomputedItems = filteredCatalogItems,
                     )
                 }
             }
@@ -860,18 +885,24 @@ private fun NovelBookInstalledExtensionCard(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
     ) {
-        SwitchPreference(
-            title = ext.metadata.name,
-            summary = buildString {
+        val summaryText = remember(ext.metadata.version, domain, ext.metadata.author) {
+            buildString {
                 append("v${ext.metadata.version}")
                 if (domain.isNotBlank()) append(" · $domain")
                 if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
-            },
+            }
+        }
+        val localIcon = remember(ext.id, ext.hasLocalIcon, ext.installDirPath) {
+            ext.localIconFileFast()
+        }
+        SwitchPreference(
+            title = ext.metadata.name,
+            summary = summaryText,
             checked = ext.enabled,
             onCheckedChange = onToggle,
             startAction = {
                 ExtensionIconBox(
-                    localIconFile = ext.localIconFile(),
+                    localIconFile = localIcon,
                     iconUrl = ext.iconUrl.ifBlank { fallbackIconUrl },
                     fallbackLabel = ext.metadata.name,
                 )
@@ -1159,23 +1190,18 @@ private fun NovelBookInstalledExtensionCard(
     }
 }
 
-private fun LazyListScope.novelbookReposCatalogItems(
-    vm: PlayerViewModel,
-    ui: UiState,
-    activeRepo: NovelBookRepo?,
+private fun filterAndSortCatalogItems(
     rawItems: List<NovelBookRepoItem>,
     installedByPath: Map<String, NovelBookExtension?>,
     selectedTab: CatalogFilterTab,
-) {
-    val novelbook = ui.novelbook
-    val filterQuery = novelbook.catalogFilterQuery
+    filterQuery: String,
+): List<NovelBookRepoItem> {
     val k = filterQuery.trim().lowercase()
-    val indexedRaw = rawItems.withIndex().toList()
     val hasExplicitRecents = rawItems.any { item ->
         val inst = installedByPath[item.path]
         item.updatedAt > 0L || (inst != null && item.version > inst.metadata.version)
     }
-    val filteredItems = indexedRaw.filter { (_, item) ->
+    return rawItems.withIndex().filter { (_, item) ->
         val installed = installedByPath[item.path]
         val tabMatch = when (selectedTab) {
             CatalogFilterTab.ALL -> true
@@ -1213,6 +1239,25 @@ private fun LazyListScope.novelbookReposCatalogItems(
             else -> matched
         }
     }.map { it.value }
+}
+
+private fun LazyListScope.novelbookReposCatalogItems(
+    vm: PlayerViewModel,
+    ui: UiState,
+    activeRepo: NovelBookRepo?,
+    rawItems: List<NovelBookRepoItem>,
+    installedByPath: Map<String, NovelBookExtension?>,
+    selectedTab: CatalogFilterTab,
+    precomputedItems: List<NovelBookRepoItem>? = null,
+) {
+    val novelbook = ui.novelbook
+    val filterQuery = novelbook.catalogFilterQuery
+    val filteredItems = precomputedItems ?: filterAndSortCatalogItems(
+        rawItems = rawItems,
+        installedByPath = installedByPath,
+        selectedTab = selectedTab,
+        filterQuery = filterQuery,
+    )
 
     if (filteredItems.isEmpty()) {
         item("novelbook_repo_empty", contentType = "empty") {
@@ -1238,29 +1283,42 @@ private fun LazyListScope.novelbookReposCatalogItems(
             }
         }
     } else {
+        val seenKeys = HashMap<String, Int>(filteredItems.size)
+        val stableKeys = ArrayList<String>(filteredItems.size)
+        val repoPrefix = activeRepo?.url.orEmpty()
+        for (item in filteredItems) {
+            val base = "repo_item_${repoPrefix}_${item.path}"
+            val dup = seenKeys[base] ?: 0
+            seenKeys[base] = dup + 1
+            stableKeys.add(if (dup == 0) base else "${base}_$dup")
+        }
         itemsIndexed(
             items = filteredItems,
-            key = { index, item -> "repo_item_${activeRepo?.url}_${index}_${item.path}" },
+            key = { index, _ -> stableKeys[index] },
             contentType = { _, _ -> "repo_item" },
         ) { _, item ->
             val installedMatch = installedByPath[item.path]
             val itemError = novelbook.itemErrors[item.path]
-            val sameHostAlternatives = remember(rawItems, item, itemError, novelbook.itemErrors) {
-                val host = NovelBookExtensionPolicy.normalizeHost(item.source)
-                if (host.isBlank() || !itemError.isNovelBookEncryptionError()) {
-                    emptyList()
-                } else {
-                    rawItems.asSequence()
-                        .filter { other ->
-                            other.path != item.path &&
-                                NovelBookExtensionPolicy.normalizeHost(other.source) == host &&
-                                (novelbook.itemErrors[other.path]?.let {
-                                    !it.isNovelBookEncryptionError() && "HTTP 404" !in it
-                                } != false)
-                        }
-                        .map { "${it.name} v${it.version}" + if (it.author.isNotBlank()) " (${it.author})" else "" }
-                        .take(2)
-                        .toList()
+            val sameHostAlternatives = if (itemError == null || !itemError.isNovelBookEncryptionError()) {
+                emptyList()
+            } else {
+                remember(rawItems, item.path, item.source, itemError, novelbook.itemErrors) {
+                    val host = NovelBookExtensionPolicy.normalizeHost(item.source)
+                    if (host.isBlank()) {
+                        emptyList()
+                    } else {
+                        rawItems.asSequence()
+                            .filter { other ->
+                                other.path != item.path &&
+                                    NovelBookExtensionPolicy.normalizeHost(other.source) == host &&
+                                    (novelbook.itemErrors[other.path]?.let {
+                                        !it.isNovelBookEncryptionError() && "HTTP 404" !in it
+                                    } != false)
+                            }
+                            .map { "${it.name} v${it.version}" + if (it.author.isNotBlank()) " (${it.author})" else "" }
+                            .take(2)
+                            .toList()
+                    }
                 }
             }
             NovelBookRepoCatalogItemRow(
@@ -1317,8 +1375,11 @@ private fun NovelBookRepoCatalogItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val localIcon = remember(installed?.id, installed?.hasLocalIcon, installed?.installDirPath) {
+                installed?.localIconFileFast()
+            }
             ExtensionIconBox(
-                localIconFile = installed?.localIconFile(),
+                localIconFile = localIcon,
                 iconUrl = item.icon,
                 fallbackLabel = item.name,
             )
@@ -1469,6 +1530,29 @@ private fun NovelBookRepoCatalogItemRow(
     }
 }
 
+internal fun normalizeIconUrl(iconUrl: String): String? =
+    iconUrl.trim().takeIf {
+        it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+    }
+
+internal fun buildExtensionIconRequest(
+    context: android.content.Context,
+    data: Any,
+): ImageRequest {
+    val cacheKey = "ext_icon_$data"
+    return ImageRequest.Builder(context)
+        .data(data)
+        .size(96)
+        .precision(Precision.INEXACT)
+        .memoryCacheKey(cacheKey)
+        .diskCacheKey(cacheKey)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .allowHardware(true)
+        .crossfade(false)
+        .build()
+}
+
 @Composable
 private fun ExtensionIconBox(
     localIconFile: java.io.File?,
@@ -1477,36 +1561,32 @@ private fun ExtensionIconBox(
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
-    val resolvedUrl = remember(iconUrl) {
-        iconUrl.trim().takeIf {
-            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-        }
-    }
+    val resolvedUrl = remember(iconUrl) { normalizeIconUrl(iconUrl) }
     val model: Any? = localIconFile ?: resolvedUrl
+    var loadFailed by remember(model) { mutableStateOf(false) }
     val request = remember(context, model) {
-        model?.let { data ->
-            ImageRequest.Builder(context)
-                .data(data)
-                .size(128)
-                .allowHardware(true)
-                .crossfade(false)
-                .build()
-        }
+        model?.let { buildExtensionIconRequest(context, it) }
     }
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(cs.primaryContainer),
+            .clip(RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(ReaderIcons.ThirdPartyAppsData, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
-        if (request != null) {
+        if (request != null && !loadFailed) {
             AsyncImage(
                 model = request,
                 contentDescription = fallbackLabel,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
+                onError = { loadFailed = true },
                 modifier = Modifier.size(40.dp),
+            )
+        } else {
+            Icon(
+                ReaderIcons.ThirdPartyAppsData,
+                contentDescription = null,
+                tint = cs.onSurfaceVariantSummary,
+                modifier = Modifier.size(24.dp),
             )
         }
     }
