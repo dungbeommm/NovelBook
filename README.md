@@ -2,7 +2,7 @@
 
 NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn web, nhập sách EPUB và theo dõi tiến độ trong một thư viện chung. Ứng dụng dùng Kotlin, Jetpack Compose và Miuix, với bố cục cho màn hình dọc và ngang.
 
-**[Tải NovelBook v0.18](https://github.com/tuankietcom3130-lgtm/NovelBook/releases/tag/v0.18)** · [Các bản phát hành](https://github.com/tuankietcom3130-lgtm/NovelBook/releases) · [Báo lỗi](https://github.com/tuankietcom3130-lgtm/NovelBook/issues)
+**[Tải NovelBook v0.25](https://github.com/dungbeommm/NovelBook/releases/tag/v0.25)** · [Các bản phát hành](https://github.com/dungbeommm/NovelBook/releases) · [Báo lỗi](https://github.com/dungbeommm/NovelBook/issues)
 
 ## Xem trước
 
@@ -73,20 +73,20 @@ NovelBook là ứng dụng Android để đọc và nghe truyện từ nguồn w
 
 ## Cài đặt
 
-Tải `NovelBook-v0.18.apk` trong phần **Assets** của bản phát hành. APK được build cho **ARM64 (`arm64-v8a`)** và yêu cầu **Android 8.0 trở lên**. Nếu Android yêu cầu, cấp quyền cài ứng dụng từ nguồn bạn dùng để mở tệp APK.
+Tải `NovelBook-v0.25.apk` trong phần **Assets** của bản phát hành. APK được build cho **ARM64 (`arm64-v8a`)** và yêu cầu **Android 8.0 trở lên**. Nếu Android yêu cầu, cấp quyền cài ứng dụng từ nguồn bạn dùng để mở tệp APK.
 
 Bản release dùng package `com.novel.book.app`. Bản debug từ nhánh `ui/miuix` dùng `com.novel.book.app.debug` để cài thử song song với release.
 
 ## Phát triển
 
-Nhánh [`ui/miuix`](https://github.com/tuankietcom3130-lgtm/NovelBook/tree/ui/miuix) chứa giao diện Miuix và các thay đổi đang phát triển. Với nhánh này, workflow hiện dùng JDK 25, Android SDK 37.2 và Build Tools 36.0.0.
+Nhánh [`ui/miuix`](https://github.com/dungbeommm/NovelBook/tree/ui/miuix) chứa giao diện Miuix và các thay đổi đang phát triển. Với nhánh này, workflow hiện dùng JDK 25, Android SDK 37.2 và Build Tools 36.0.0.
 
 ```bash
 ./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest standaloneJavaTests :app:lintDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI từ artifact **NovelBook-Miuix-debug** trong [GitHub Actions](https://github.com/tuankietcom3130-lgtm/NovelBook/actions/workflows/android.yml). Workflow phát hành dùng tag dạng `v*` khớp với `versionName` và ký bằng keystore release được cấu hình trong Actions Secrets.
+APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI từ artifact **NovelBook-Miuix-debug** trong [GitHub Actions](https://github.com/dungbeommm/NovelBook/actions/workflows/android.yml). Workflow phát hành dùng tag dạng `v*` khớp với `versionName` và ký bằng keystore release được cấu hình trong Actions Secrets.
 
 | Vị trí | Nội dung |
 |---|---|
@@ -98,6 +98,6 @@ APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI t
 ## Ghi công và quyền riêng tư
 
 - [NovelBook gốc](https://github.com/dungbeommm/NovelBook) của **dungbeommm**.
-- **vBook (Darkrai9x)**, định dạng tiện ích và danh mục giọng ngoại tuyến trong [vbook-settings](https://github.com/Darkrai9x/vbook-settings).
+- **NovelBook**, định dạng tiện ích mở rộng và danh mục giọng đọc ngoại tuyến.
 - [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix), Jetpack Compose, QuickJS và các dự án giọng đọc được tích hợp.
-- [Chính sách quyền riêng tư và điều khoản](https://github.com/tuankietcom3130-lgtm/NovelBook/tree/novelbook-pages/docs).
+- [Chính sách quyền riêng tư và điều khoản](https://dungbeommm.github.io/privacy.html).

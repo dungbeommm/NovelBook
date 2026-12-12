@@ -69,6 +69,10 @@ class HttpClient(
     private val client: OkHttpClient get() = sharedClient
 
     companion object {
+        private val basePoolClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+
+        fun baseClientBuilder(): OkHttpClient.Builder = basePoolClient.newBuilder()
+
         /** OkHttpClient dung chung cho toan bo app — chi khoi tao 1 lan (lazy, thread-safe). */
         val sharedClient: OkHttpClient by lazy {
             AppDns.clientBuilder()

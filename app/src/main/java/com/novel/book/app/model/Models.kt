@@ -54,6 +54,12 @@ data class ComicPageImage(
     val url: String,
     val fallbackUrls: List<String> = emptyList(),
     val referrerPolicy: String? = null,
+    // vBook image-script contract: chap.js may return {link, script} where
+    // `link` is an opaque payload (often "downloadUrl + grant JSON") and the
+    // named script (e.g. decrypt.js) turns it into image bytes. The reader
+    // runs it lazily per page instead of loading `url` directly.
+    val script: String? = null,
+    val extensionId: String? = null,
 )
 
 enum class ComicReadingMode(val id: String, val label: String) {

@@ -891,6 +891,7 @@ internal class NovelBookHostBridge(
                     JsonPrimitive(true)
                 }
                 "graphics.capture" -> JsonPrimitive(handleGraphicsCapture(args))
+                "graphics.captureImage" -> JsonPrimitive(handleGraphicsCaptureImage(args))
                 else -> throw IllegalArgumentException("Không hỗ trợ bridge op: $op")
             }
             buildJsonObject {
@@ -981,6 +982,20 @@ internal class NovelBookHostBridge(
                 canvas.drawBitmap(img, src, dst, null)
             }
         }
+    }
+
+    private fun handleGraphicsCaptureImage(args: JsonObject): String {
+        val bmp = graphicBitmaps[args.optIntVal("imageId", -1)]
+            ?: throw IllegalArgumentException("Image không tồn tại.")
+        val out = java.io.ByteArrayOutputStream()
+        // Decrypted comic pages are usually JPEG/WebP without alpha; JPEG
+        // keeps the base64 payload far smaller than a PNG re-encode.
+        if (bmp.hasAlpha()) {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        } else {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        }
+        return Base64.getEncoder().encodeToString(out.toByteArray())
     }
 
     private fun handleGraphicsCapture(args: JsonObject): String {

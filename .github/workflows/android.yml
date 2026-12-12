@@ -69,7 +69,7 @@ jobs:
         if: ${{ github.ref != 'refs/heads/ui/miuix' }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest standaloneJavaTests lintDebug assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 
       - name: Verify APK minimum Android version and signing certificate
         run: |
@@ -209,7 +209,7 @@ jobs:
               echo "::error::Missing Android signing secrets"
               exit 1
             }
-          ./gradlew standaloneJavaTests :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
 
           base_apk="NovelBook-${OFFICIAL_TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$base_apk"

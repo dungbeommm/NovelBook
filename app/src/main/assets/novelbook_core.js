@@ -64,7 +64,9 @@
             outerHtml: function () { return ""; },
             remove: function () { return this; },
             attributes: function () { return {}; },
-            parent: function () { return _EmptyHtmlElement(); },
+            // Null (not another empty element) so `while (node != null)`
+            // ancestor walks terminate, matching vBook semantics.
+            parent: function () { return null; },
             children: function () { return _HtmlElements([]); },
             siblings: function () { return _HtmlElements([]); },
             val: function () { return ""; },
@@ -128,7 +130,8 @@
                 return __call("html.attributes", { id: handleId });
             },
             parent: function () {
-                return _HtmlElement(__call("html.parent", { id: handleId }));
+                const parentId = __call("html.parent", { id: handleId });
+                return parentId == null || parentId < 0 ? null : _HtmlElement(parentId);
             },
             children: function () {
                 return _HtmlElements(__call("html.children", { id: handleId }));
@@ -1006,6 +1009,10 @@
         createImage: function (base64) {
             const info = __call("graphics.createImage", { base64: base64 == null ? "" : String(base64) });
             return { image: info.id, width: info.width, height: info.height };
+        },
+        captureImage: function (image) {
+            const imageId = image && typeof image === "object" ? image.image : image;
+            return __call("graphics.captureImage", { imageId: Number(imageId) || -1 });
         },
     };
 

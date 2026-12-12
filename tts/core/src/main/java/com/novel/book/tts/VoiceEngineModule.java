@@ -43,7 +43,7 @@ public record VoiceEngineModule(
             Class<?> v127 = loader.loadClass("ap");
             if (v127.isEnum()) return v127;
         } catch (ClassNotFoundException ignored) {
-            // Fall back to vBook 1.3.2 DEX profile.
+            // Fall back to NovelBook 1.3.2 DEX profile.
         }
         return loader.loadClass("cp");
     }
