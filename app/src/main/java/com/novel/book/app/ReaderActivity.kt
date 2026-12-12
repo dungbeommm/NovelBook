@@ -38,7 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.FrameRateMode
-import com.novel.book.app.model.MiuixAppearance
+import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
