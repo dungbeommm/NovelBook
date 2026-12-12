@@ -22,6 +22,7 @@ import com.novel.book.app.engine.auth.GoogleSignInOutcome
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import java.util.concurrent.atomic.AtomicLong
 import com.novel.book.app.engine.catalog.AdBlockExtensionInstaller
+import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
@@ -650,6 +651,11 @@ fun PlayerViewModel.showVoiceActionStatus(message: String) {
     updateUiState { it.copy(voiceActionStatus = message) }
 }
 
+fun PlayerViewModel.selectDnsPreset(preset: AppDns.Provider) {
+    AppDns.select(appCtx(), preset)
+    refreshExtensionStatus()
+}
+
 fun PlayerViewModel.refreshExtensionStatus() {
     launchIo {
         val ctx = appCtx()
@@ -666,6 +672,7 @@ fun PlayerViewModel.refreshExtensionStatus() {
                     adBlockInstalled = adblock != null,
                     adBlockVersion = adblock?.version,
                     adBlockRuleCount = adblock?.ruleCount ?: AdBlockManager.state.value.ruleCount,
+                    dnsLabel = AppDns.provider.value.label,
                     novelbookInstalledCount = novelbookSnap.installed.size,
                     novelbookEnabledCount = novelbookSnap.installed.count { ext -> ext.enabled },
                     novelbookRepoCount = novelbookSnap.repos.size,

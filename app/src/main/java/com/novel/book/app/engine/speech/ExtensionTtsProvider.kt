@@ -1,12 +1,12 @@
 package com.novel.book.app.engine.speech
 
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookUrlNormalizer
 import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Request
+import java.util.Base64
 
 /**
  * Primary TTS provider powered by installed NovelBook `type = "tts"` extensions.
@@ -46,6 +47,16 @@ class ExtensionTtsProvider : TtsProvider {
     @Volatile
     var lastError: String? = null
         private set
+
+    private val audioHttp by lazy {
+        TtsUtil.http.newBuilder()
+            .dns(NovelBookUrlNormalizer.externalDns(TtsUtil.http.dns))
+            .addNetworkInterceptor { chain ->
+                NovelBookUrlNormalizer.assertSafeExternalUrl(chain.request().url.toString(), allowHttp = true)
+                chain.proceed(chain.request())
+            }
+            .build()
+    }
 
     private val cachedVoicesByExt = ConcurrentHashMap<String, List<JsonObject>>()
     private val throttleMutexByExt = ConcurrentHashMap<String, Mutex>()
@@ -225,18 +236,18 @@ class ExtensionTtsProvider : TtsProvider {
         if (b64.isEmpty()) return null
         val mod = b64.length % 4
         if (mod != 0) b64 += "=".repeat(4 - mod)
-        return runCatching { Base64.decode(b64, Base64.DEFAULT) }
+        return runCatching { Base64.getDecoder().decode(b64) }
             .onFailure { lastError = "Tiện ích $extName trả về dữ liệu âm thanh không hợp lệ" }
             .getOrNull()
     }
 
     private fun downloadAudioUrl(url: String, extName: String): ByteArray? {
         val req = Request.Builder()
-            .url(url)
+            .url(NovelBookUrlNormalizer.assertSafeExternalUrl(url, allowHttp = true))
             .header("User-Agent", USER_AGENT)
             .build()
         return runCatching {
-            TtsUtil.http.newCall(req).execute().use { res ->
+            audioHttp.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) {
                     lastError = "Tiện ích $extName tải âm thanh lỗi HTTP ${res.code}"
                     return@use null

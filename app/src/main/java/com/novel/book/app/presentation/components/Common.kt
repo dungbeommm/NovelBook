@@ -19,9 +19,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import android.util.Base64
-import top.yukonga.miuix.kmp.basic.Icon
-import java.io.File
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,7 +96,8 @@ fun CoverArt(
     bookUrl: String? = null,
 ) {
     val context = LocalContext.current
-
+    val fallback = CoverDefaults.forKey(fallbackKey.ifBlank { imageUrl ?: colorHex })
+    val fallbackPainter = painterResource(fallback)
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
@@ -116,24 +115,10 @@ fun CoverArt(
             1f to Color(0x99000000),
         )
     }
-    val decodedDataBytes = remember(imageUrl) {
-        val raw = imageUrl?.trim().orEmpty()
-        if (raw.startsWith("data:image/", ignoreCase = true)) {
-            val comma = raw.indexOf(',')
-            if (comma in 1 until raw.length - 1 && raw.substring(0, comma).contains(";base64", ignoreCase = true)) {
-                runCatching { Base64.decode(raw.substring(comma + 1), Base64.DEFAULT) }.getOrNull()
-            } else null
-        } else null
-    }
-    val imageRequest = remember(context, imageUrl, decodedDataBytes, coverReferer, sizeHintPx, coverCacheKey) {
-        imageUrl?.trim()?.takeIf { it.isNotBlank() }?.let { url ->
-            val modelData: Any = when {
-                decodedDataBytes != null -> decodedDataBytes
-                url.startsWith("/") -> File(url)
-                else -> url
-            }
+    val imageRequest = remember(context, imageUrl, coverReferer, sizeHintPx, coverCacheKey) {
+        imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
-                .data(modelData)
+                .data(url)
                 .coverHeaders(url, coverReferer)
                 .apply {
                     coverCacheKey?.let { key ->
@@ -163,24 +148,20 @@ fun CoverArt(
         contentAlignment = Alignment.BottomStart,
     ) {
         if (imageRequest == null) {
-            if (label == null) {
-                Box(
-                    Modifier.matchParentSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ReaderIcons.Read,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.28f),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
+            androidx.compose.foundation.Image(
+                fallbackPainter,
+                null,
+                Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
         } else {
             AsyncImage(
                 model = imageRequest,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
+                placeholder = fallbackPainter,
+                error = fallbackPainter,
+                fallback = fallbackPainter,
                 modifier = Modifier.matchParentSize(),
             )
         }

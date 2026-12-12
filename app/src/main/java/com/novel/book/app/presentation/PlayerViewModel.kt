@@ -639,15 +639,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun findStory(id: String): Story? = allStories().firstOrNull { it.id == id }
 
-    fun libraryStories(filter: String = s.libFilter): List<Story> {
-        val active=s.activeStory;val base=s.libraryItems.map{if(active!=null&&it.id==active.id)active else it}
-        return when (filter) {
-            "reading" -> base.filter { it.lastListenedAt>0L||it.progress>0f||it.sentenceIndex>0||it.sentenceCount>0||it.chapterTitle.isNotBlank() }
-            "completed" -> base.filter { it.totalChapters in 1..it.currentChapter && it.progress >= 0.95f }
-            else -> base.distinctBy { it.id }
-        }
-    }
-
     fun historyStories(): List<Story> = s.historyItems.filter { it.id != placeholderStory.id }
     fun trendingStories(): List<Story> = allStories().filter { it.id != placeholderStory.id }.take(3)
 
@@ -4726,8 +4717,28 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun clearEpubImport()=_ui.update{it.copy(epubImport=EpubImportState())}
-    fun listenImportedEpub(){val r=s.epubImport.result?:return;clearEpubImport();openPlayer(r.story)}
-    fun saveImportedEpub(openLibrary:Boolean=true){val r=s.epubImport.result?:return;saveToLibrary(r.story);clearEpubImport();if(openLibrary)setTab(Tab.LIBRARY)}
+    private fun importedEpubStory(): Story? {
+        val state = s
+        val imported = state.epubImport.result?.story ?: return null
+        return state.activeStory?.takeIf { it.id == imported.id }
+            ?: (state.libraryItems.asSequence() + state.historyItems.asSequence())
+                .filter { it.id == imported.id }
+                .maxByOrNull { it.updatedAt }
+            ?: imported
+    }
+
+    fun listenImportedEpub() {
+        val story = importedEpubStory() ?: return
+        clearEpubImport()
+        openPlayer(story)
+    }
+
+    fun saveImportedEpub(openLibrary: Boolean = true) {
+        val story = importedEpubStory() ?: return
+        saveToLibrary(story)
+        clearEpubImport()
+        if (openLibrary) setTab(Tab.LIBRARY)
+    }
 
     // ---------- media metadata ----------
     private fun publishPlayback() {

@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.novel.book.app.engine.Store
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryCategory
@@ -58,6 +61,8 @@ import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.chapterActivity
+import com.novel.book.app.presentation.hasReadOrListened
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -79,6 +84,8 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
@@ -92,15 +99,30 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
     var filterOpen by remember { mutableStateOf(false) }
     val showComics = selectedCategory == StoryCategory.COMICS
     val tabState = rememberSaveableStateHolder()
+    val reading = ui.libFilter == "reading"
     val allStories = remember(ui.libraryItems, ui.activeStory) {
-        vm.libraryStories("all").filterNot { it.id == placeholderStory.id }
+        ui.libraryItems.asSequence()
+            .filterNot { it.id == placeholderStory.id }
+            .map { saved -> ui.activeStory?.takeIf { it.id == saved.id } ?: saved }
+            .distinctBy(Story::id)
+            .toList()
     }
-    val inProgress = remember(ui.libraryItems, ui.activeStory) {
-        vm.libraryStories("reading").filterNot { it.id == placeholderStory.id }
+    val playbackRevision by vm.listeningTime.revision.collectAsState()
+    val activityIds by produceState<Set<String>?>(null, reading, ui.historyItems, ui.libraryItems, playbackRevision) {
+        if (reading) {
+            value = withContext(Dispatchers.IO) {
+                val comicIds = (ui.libraryItems + ui.historyItems).filter(Story::isComic).map(Story::id).toSet()
+                buildSet {
+                    chapterActivity(Store.getAllChapterHistory(), comicIds)
+                        .filter { it.isComic || it.hasListeningProgress }
+                        .forEach { add(it.storyId) }
+                    vm.listeningTime.read().forEach { add(it.storyId) }
+                }
+            }
+        }
     }
     val category = remember(allStories, selectedCategory) { allStories.filter(selectedCategory::includes) }
-    val reading = ui.libFilter == "reading"
-    val stories = if (reading) inProgress.filter(selectedCategory::includes) else category
+    val stories = if (reading) category.filter { it.hasReadOrListened(activityIds.orEmpty()) } else category
     val progressLabel = when (selectedCategory) {
         StoryCategory.ALL -> "Đã đọc hoặc nghe"
         StoryCategory.TEXT -> "Đã nghe"
@@ -176,7 +198,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         if (stories.isEmpty()) {
                             item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
                                 Card(Modifier.fillMaxWidth()) {
-                                    Text("Chưa có truyện • $progressLabel")
+                                    Text(if (activityIds == null) "Đang tải…" else "Chưa có truyện • $progressLabel")
                                 }
                             }
                         }

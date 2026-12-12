@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.auth
 
+import com.novel.book.app.engine.network.AppDns
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -73,7 +74,7 @@ object GoogleDriveAppDataClient {
     private const val RETRY_DELAY_MS = 650L
 
     private val httpClient: OkHttpClient by lazy {
-        com.novel.book.app.engine.HttpClient.baseClientBuilder()
+        AppDns.clientBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

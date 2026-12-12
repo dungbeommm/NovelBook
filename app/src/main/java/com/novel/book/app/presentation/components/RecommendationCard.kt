@@ -31,7 +31,6 @@ internal fun RecommendationCard(
         CoverArt(
             colorHex = CoverDefaults.colorForKey(url),
             imageUrl = coverUrl,
-            bookUrl = url,
             modifier = Modifier.fillMaxWidth().aspectRatio(104f / 140f),
             corner = corner.coerceAtMost(12.dp),
             sizeHintPx = 220,
