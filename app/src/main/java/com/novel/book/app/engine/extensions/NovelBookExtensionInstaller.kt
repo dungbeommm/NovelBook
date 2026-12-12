@@ -183,14 +183,17 @@ object NovelBookExtensionInstaller {
         check(NovelBookExtensionPolicy.isSupportedType(item.type)) {
             "Extension \"${item.name}\" (${item.type}) chưa được NovelBook hỗ trợ."
         }
-        val installItem = if (item.repoUrl == NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL) {
-            // The official catalog replaces ZIPs in place, so saved metadata can refer to older bytes.
-            val latest = refreshRepo(context, NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL)
-            currentTtsCatalogItem(item.path, latest.items)
+        val builtInRepo = NovelBookMahoaCodec.builtInCatalogForUrl(item.repoUrl)
+        val officialRepoUrl = builtInRepo?.url ?: item.repoUrl.takeIf {
+            it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true)
+        }
+        val installItem = if (officialRepoUrl != null && item.isMahoaArchive()) {
+            // The official catalogs replace ZIPs in place. Keep metadata and archive in sync.
+            val latest = refreshRepo(context, officialRepoUrl)
+            currentMahoaCatalogItem(item.path, latest.items)
         } else item
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(installItem.path, allowHttp = true)
-        val isMahoa = installItem.mahoaMethod.equals("bytes", ignoreCase = true) ||
-            zipUrl.substringBefore('?').endsWith(".mahoa.txt", ignoreCase = true)
+        val isMahoa = installItem.isMahoaArchive()
         val maxBytes = if (isMahoa) MAX_ZIP_BYTES * 4L else MAX_ZIP_BYTES
         val rawBytes = downloadBytes(zipUrl, maxBytes, onProgress)
         val bytes = if (isMahoa) {
@@ -215,11 +218,15 @@ object NovelBookExtensionInstaller {
         }
     }
 
-    internal fun currentTtsCatalogItem(path: String, items: List<NovelBookRepoItem>): NovelBookRepoItem {
-        val current = items.singleOrNull { it.path == path && it.type.equals("tts", ignoreCase = true) }
-        checkNotNull(current) { "Gói giọng đọc đã thay đổi. Hãy làm mới kho và chọn lại gói." }
+    private fun NovelBookRepoItem.isMahoaArchive(): Boolean =
+        mahoaMethod.equals("bytes", ignoreCase = true) ||
+            path.substringBefore('?').endsWith(".mahoa.txt", ignoreCase = true)
+
+    internal fun currentMahoaCatalogItem(path: String, items: List<NovelBookRepoItem>): NovelBookRepoItem {
+        val current = items.singleOrNull { it.path == path && NovelBookExtensionPolicy.isSupportedType(it.type) }
+        checkNotNull(current) { "Gói tiện ích đã thay đổi. Hãy làm mới kho và chọn lại gói." }
         check(current.mahoaMethod.equals("bytes", ignoreCase = true) && current.mahoaSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
-            "Kho giọng đọc chưa cung cấp thông tin kiểm chứng cho gói này."
+            "Kho tiện ích chưa cung cấp thông tin kiểm chứng cho gói này."
         }
         return current
     }

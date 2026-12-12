@@ -113,7 +113,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.SnackbarHost
@@ -211,12 +210,15 @@ private fun ReaderNavigationContent(
 ) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
-    val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage
-    val selectPage: (Int) -> Unit = { page ->
-        readerTabs.getOrNull(page)?.let { tab ->
-            // GlassNavigationBar settles its indicator as soon as onSelect returns.
-            if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
-            vm.setTab(tab)
+    // The pager handles the moving content. Avoid changing the dock during a drag.
+    val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.settledPage
+    val selectPage: (Int) -> Unit = remember(vm, navigationTarget) {
+        { page ->
+            readerTabs.getOrNull(page)?.let { tab ->
+                // GlassNavigationBar settles its indicator as soon as onSelect returns.
+                if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
+                vm.setTab(tab)
+            }
         }
     }
     val snackbar = remember { SnackbarHostState() }
@@ -499,7 +501,7 @@ private fun ReaderTabs(
         if (!swipeEnabled) return@LaunchedEffect
         snapshotFlow {
             pager.settledPage.takeIf { navigationTarget.intValue < 0 && !pager.isScrollInProgress }
-        }.drop(1).collect { page ->
+        }.collect { page ->
             if (page != null && page != selectedIndex && pager.settledPage == page &&
                 vm.currentUi().currentTab == readerTabs.getOrNull(selectedIndex)
             ) {
