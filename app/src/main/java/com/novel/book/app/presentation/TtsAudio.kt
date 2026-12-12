@@ -1,7 +1,6 @@
 package com.novel.book.app.presentation
 
 import android.media.MediaDataSource
-import com.novel.book.app.engine.Cleaner
 import java.util.LinkedHashMap
 
 /** In-memory compressed-audio source used by MediaExtractor (API 23+). */
@@ -89,7 +88,8 @@ internal object SpeechAudioPolicy {
     }
 
     /**
-     * Find chunks followed by a newline in the chapter text.
+     * Xac dinh cac chi so cau ket thuc doan (theo sau boi ky tu xuong dong trong
+     * noi dung goc) de chen khoang nghi het doan (2 - 3 giay).
      */
     fun paragraphEndIndices(content: String, chunks: List<String>): Set<Int> {
         if (content.isEmpty() || chunks.isEmpty()) return emptySet()
@@ -111,6 +111,10 @@ internal object SpeechAudioPolicy {
         return result
     }
 
+    fun isFirstChunkParagraphEnd(content: String, firstChunk: String): Boolean {
+        if (content.isEmpty() || firstChunk.isEmpty()) return false
+        return 0 in paragraphEndIndices(content, listOf(firstChunk))
+    }
 }
 
 fun splitIntoChunks(
@@ -118,15 +122,14 @@ fun splitIntoChunks(
     firstOnly: Boolean = false,
     voiceId: String? = null,
 ): List<String> {
-    val spacedText = Cleaner.restoreJoinedSentenceSpacing(text)
     val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
     val maxChunk = policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
     val batchSize = policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
     if (batchSize <= 1) {
-        return SentenceSegments.split(spacedText, maxChunk, firstOnly)
+        return SentenceSegments.split(text, maxChunk, firstOnly)
     }
     val separator = policy?.sentenceSeparator?.ifEmpty { " " } ?: " "
-    val rawSentences = SentenceSegments.split(spacedText, maxChunk, false)
+    val rawSentences = SentenceSegments.split(text, maxChunk, false)
     if (rawSentences.isEmpty()) return emptyList()
     val merged = ArrayList<String>(rawSentences.size)
     val buf = StringBuilder()

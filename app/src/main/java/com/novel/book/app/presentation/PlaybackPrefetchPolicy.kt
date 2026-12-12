@@ -1,37 +1,42 @@
 package com.novel.book.app.presentation
 
-import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
+import com.novel.book.app.engine.speech.ExtensionTtsProvider
 import com.novel.book.app.engine.speech.TtsManager
 
+/**
+ * Chính sách prefetch thuần Kotlin, tối ưu cho tiện ích TTS (`exttts:*`)
+ * dựa trên `NovelBookTtsPolicy` của từng tiện ích.
+ */
 internal object PlaybackPrefetchPolicy {
 
-    // Give the sentence being played the first opportunity to use a provider lane.
+    /**
+     * Stagger giữa các prefetch: câu đang phát (feeder gọi synth trực tiếp)
+     * giành lane trước, prefetch không tạo backlog chắn đầu.
+     */
     const val PREFETCH_STAGGER_MS = 120L
 
-    fun isParallelPrefetch(policy: NovelBookTtsPolicy?): Boolean = policy?.preloadParallel != false
+    fun isExtensionVoice(voiceId: String): Boolean =
+        voiceId.startsWith(ExtensionTtsProvider.PREFIX, ignoreCase = true)
 
-    fun isParallelPrefetch(voiceId: String): Boolean = isParallelPrefetch(TtsManager.ttsPolicyForVoice(voiceId))
+    fun isSerializedProvider(voiceId: String): Boolean =
+        isExtensionVoice(voiceId) &&
+            TtsManager.ttsPolicyForVoice(voiceId)?.preloadParallel == false
 
-    fun parallelPrefetchCount(
-        voiceId: String,
-        policy: NovelBookTtsPolicy? = TtsManager.ttsPolicyForVoice(voiceId),
-    ): Int = policy?.preloadSize?.takeIf { it > 0 }?.coerceIn(1, 10)
-        ?: if (isCapcut(voiceId)) 3 else 4
+    /**
+     * Độ sâu cửa sổ prefetch lúc vào chương: tôn trọng `preloadSize` của tiện ích,
+     * mặc định 4 cho tiện ích TTS và 3 cho giọng ngoại tuyến.
+     */
+    fun parallelPrefetchCount(voiceId: String): Int =
+        TtsManager.ttsPolicyForVoice(voiceId)?.preloadSize?.takeIf { it > 0 }
+            ?: if (isExtensionVoice(voiceId)) 4 else 3
 
-    // CapCut retains its three parallel lanes for this chapter, but delays next-chapter audio.
-    fun defersNeighborAudio(
-        voiceId: String,
-        policy: NovelBookTtsPolicy? = TtsManager.ttsPolicyForVoice(voiceId),
-    ): Boolean = isCapcut(voiceId) || !isParallelPrefetch(policy)
-
+    /** Warm sẵn câu đầu chương kế cho tiện ích chạy tuần tự khi hàng đệm PCM đã ổn định. */
     fun shouldWarmSerializedNext(
         voiceId: String,
         queued: Int,
         queueDepth: Int,
         hasNext: Boolean,
         alreadyStarted: Boolean,
-    ): Boolean = defersNeighborAudio(voiceId) &&
+    ): Boolean = isSerializedProvider(voiceId) &&
         hasNext && !alreadyStarted && queueDepth > 0 && queued >= queueDepth
-
-    private fun isCapcut(voiceId: String) = voiceId.startsWith("capcut:", ignoreCase = true)
 }

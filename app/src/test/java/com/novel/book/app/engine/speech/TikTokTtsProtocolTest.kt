@@ -53,11 +53,8 @@ class TikTokTtsProtocolTest {
         assertTrue(TikTokTtsProtocol.httpError(429).contains("429"))
         assertTrue(TikTokTtsProtocol.httpError(307).contains("endpoint"))
     }
-    @Test fun exposesTwoVietnameseVoicesWithoutChangingOtherProviders() {
+    @Test fun exposesTwoVietnameseVoices() {
         val vi = TikTokTtsProtocol.voices.filter { it.language == "vi-VN" }
         assertEquals(listOf("BV074_streaming", "BV075_streaming"), vi.map { it.id })
-        assertEquals("tiktok:BV075_streaming", TtsVoicePolicy.migrate("tiktok:BV075_streaming"))
-        assertEquals("gtts:vi", TtsVoicePolicy.migrate("gtts:vi"))
-        assertEquals("gtts:vi", TtsVoicePolicy.migrate("offline:mytam2"))
     }
 }

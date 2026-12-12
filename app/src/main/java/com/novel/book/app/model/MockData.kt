@@ -20,20 +20,7 @@ val CHAP_TITLES = listOf(
 
 fun chapTitle(n: Int): String = CHAP_TITLES[((maxOf(1, n) - 1) % CHAP_TITLES.size)]
 
-val VOICE_GROUPS = listOf(
-    VoiceGroup(
-        "Google TTS (trực tuyến)", listOf(
-            VoiceOption("gtts:vi", "Google Translate · Tiếng Việt", "Trực tuyến · cần mạng"),
-            VoiceOption("gtts:vi-tld-com.vn", "Google TTS · Tiếng Việt (VN)", "Trực tuyến · cần mạng"),
-        )
-    ),
-    VoiceGroup(
-        "Edge TTS", listOf(
-            VoiceOption("edge:vi-VN-HoaiMyNeural", "Hoài My", "Nữ · tự nhiên"),
-            VoiceOption("edge:vi-VN-NamMinhNeural", "Nam Minh", "Nam · trầm ấm"),
-        )
-    ),
-)
+val VOICE_GROUPS: List<VoiceGroup> = emptyList()
 
 val SUGGESTIONS: List<Suggestion> = emptyList()
 

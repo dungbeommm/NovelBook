@@ -21,14 +21,6 @@ import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import java.io.File
-import android.util.Base64
-import android.security.keystore.KeyProperties
-import android.security.keystore.KeyGenParameterSpec
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.SecretKey
-import javax.crypto.KeyGenerator
-import javax.crypto.Cipher
-import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import java.util.concurrent.TimeUnit
@@ -119,22 +111,12 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
             } catch (e: Exception) { Log.e(TAG, "novelbook ext init: ${e.message}") }
 
             try { ProxyManager.load() } catch (e: Exception) { Log.e(TAG, "proxy.json: ${e.message}") }
-            loadTtsKeys()
             try { TtsManager.init(applicationContext) } catch (e: Exception) { Log.e(TAG, "TTS init: ${e.message}") }
 
         } catch (e: Exception) {
             Log.e(TAG, "Init core loi: ${e.message}", e)
         } finally {
             readyLatch.countDown()
-        }
-    }
-
-    private fun loadTtsKeys() {
-        try {
-            Config.geminiApiKey = geminiApiKey(this)
-            Config.zaloApiKey = zaloApiKey(this)
-        } catch (e: Exception) {
-            Log.e(TAG, "Load TTS keys loi: ${e.message}")
         }
     }
 
@@ -146,109 +128,6 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
 
         fun awaitReady() {
             try { readyLatch.await() } catch (_: InterruptedException) {}
-        }
-
-        private const val TTS_PREFS = "tts_keys"
-        private const val LEGACY_KEY_GEMINI = "gemini_api_key"
-        private const val KEY_GEMINI_ENCRYPTED = "gemini_api_key_v2"
-        private const val KEY_ZALO_ENCRYPTED = "zalo_api_key_v2"
-        private const val KEYSTORE_ALIAS = "novelreader_gemini_key"
-
-        private fun secretKey(): SecretKey {
-            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            (store.getKey(KEYSTORE_ALIAS, null) as? SecretKey)?.let { return it }
-            return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-                init(KeyGenParameterSpec.Builder(
-                    KEYSTORE_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setRandomizedEncryptionRequired(true)
-                    .build())
-                generateKey()
-            }
-        }
-
-        private fun encryptSecret(value: String): String {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-            val payload = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-            return Base64.encodeToString(payload, Base64.NO_WRAP)
-        }
-
-        private fun decryptSecret(value: String): String {
-            val payload = Base64.decode(value, Base64.NO_WRAP)
-            require(payload.size > 12)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, payload.copyOfRange(0, 12)))
-            return cipher.doFinal(payload.copyOfRange(12, payload.size)).toString(Charsets.UTF_8)
-        }
-
-        /** Read encrypted Gemini key and migrate the old plaintext value once. */
-        fun geminiApiKey(context: Context): String = try {
-            val prefs = context.getSharedPreferences(TTS_PREFS, Context.MODE_PRIVATE)
-            prefs.getString(KEY_GEMINI_ENCRYPTED, null)?.let(::decryptSecret) ?: run {
-                val legacy = prefs.getString(LEGACY_KEY_GEMINI, "").orEmpty()
-                if (legacy.isNotBlank()) {
-                    prefs.edit()
-                        .putString(KEY_GEMINI_ENCRYPTED, encryptSecret(legacy))
-                        .remove(LEGACY_KEY_GEMINI)
-                        .apply()
-                }
-                legacy
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Doc Gemini key loi: ${e.message}")
-            ""
-        }
-
-        /**
-         * Luu khoa Gemini va AP DUNG NGAY, khong doi khoi dong lai app:
-         * ghi SharedPreferences (de lan sau NovelBookApplication.loadTtsKeys doc lai),
-         * cap nhat Config, roi dung lai bang provider cloud cua TtsManager.
-         */
-
-        fun zaloApiKey(context: Context): String = try {
-            val encrypted = context.getSharedPreferences(TTS_PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_ZALO_ENCRYPTED, null)
-            if (encrypted.isNullOrBlank()) "" else decryptSecret(encrypted)
-        } catch (e: Exception) {
-            Log.e(TAG, "Đọc Zalo key lỗi: ${e.message}")
-            ""
-        }
-
-        fun saveZaloApiKey(context: Context, key: String) {
-            val clean = key.trim()
-            try {
-                val edit = context.getSharedPreferences(TTS_PREFS, Context.MODE_PRIVATE).edit()
-                if (clean.isBlank()) edit.remove(KEY_ZALO_ENCRYPTED)
-                else edit.putString(KEY_ZALO_ENCRYPTED, encryptSecret(clean))
-                edit.apply()
-            } catch (e: Exception) {
-                Log.e(TAG, "Lưu Zalo key lỗi: ${e.message}")
-            }
-            Config.zaloApiKey = clean
-            try { TtsManager.reloadCloudProviders() } catch (e: Exception) {
-                Log.e(TAG, "Reload Zalo TTS lỗi: ${e.message}")
-            }
-        }
-
-        fun saveGeminiApiKey(context: Context, key: String) {
-            val clean = key.trim()
-            try {
-                val edit = context.getSharedPreferences(TTS_PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .remove(LEGACY_KEY_GEMINI)
-                if (clean.isBlank()) edit.remove(KEY_GEMINI_ENCRYPTED)
-                else edit.putString(KEY_GEMINI_ENCRYPTED, encryptSecret(clean))
-                edit.apply()
-            } catch (e: Exception) {
-                Log.e(TAG, "Luu gemini key loi: ${e.message}")
-            }
-            Config.geminiApiKey = clean
-            try { TtsManager.reloadCloudProviders() } catch (e: Exception) {
-                Log.e(TAG, "Reload TTS loi: ${e.message}")
-            }
         }
     }
 }

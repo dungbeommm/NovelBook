@@ -27,7 +27,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.novel.book.app.model.PlaybackMetadata
-import com.novel.book.app.presentation.components.CoverDefaults
+import com.novel.book.app.engine.Covers
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
@@ -350,6 +350,19 @@ class ReadingPlaybackService : Service() {
             coverExecutor.submit {
                 if (destroyed || Thread.currentThread().isInterrupted) return@submit
                 val bmp = when {
+                    url.startsWith("data:image/", ignoreCase = true) -> {
+                        runCatching {
+                            val comma = url.indexOf(',')
+                            if (comma in 1 until url.length - 1 && url.substring(0, comma).contains(";base64", ignoreCase = true)) {
+                                val data = android.util.Base64.decode(url.substring(comma + 1), android.util.Base64.DEFAULT)
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                                var sample = 1
+                                while (bounds.outWidth / sample > COVER_MAX_SIZE * 2 || bounds.outHeight / sample > COVER_MAX_SIZE * 2) sample *= 2
+                                BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                            } else null
+                        }.getOrNull()
+                    }
                     url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> {
                         runCatching {
                             val reqBuilder = okhttp3.Request.Builder()
@@ -360,12 +373,13 @@ class ReadingPlaybackService : Service() {
                                         "AppleWebKit/537.36 (KHTML, like Gecko) " +
                                         "Chrome/122.0.0.0 Mobile Safari/537.36",
                                 )
-                            if (runCatching {
-                                    java.net.URI(url).host.orEmpty()
-                                        .endsWith("truyennet.org", ignoreCase = true)
-                                }.getOrDefault(false)
-                            ) {
-                                reqBuilder.header("Referer", "https://truyennet.org/")
+                                .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                            Covers.coverReferer(url, null)?.let { reqBuilder.header("Referer", it) }
+                            val webCookie = runCatching {
+                                android.webkit.CookieManager.getInstance().getCookie(url)
+                            }.getOrNull()?.trim().orEmpty()
+                            if (webCookie.isNotBlank()) {
+                                reqBuilder.header("Cookie", webCookie)
                             }
                             com.novel.book.app.engine.HttpClient.sharedClient.newCall(reqBuilder.build()).execute().use { resp ->
                                 if (!resp.isSuccessful || destroyed || Thread.currentThread().isInterrupted) return@use null
@@ -396,7 +410,7 @@ class ReadingPlaybackService : Service() {
                         }.getOrNull()
                     }
                     else -> null
-                } ?: runCatching { BitmapFactory.decodeResource(resources, CoverDefaults.forKey(sid)) }.getOrNull()
+                }
                 if (bmp == null || destroyed || Thread.currentThread().isInterrupted) return@submit
                 val w = bmp.width
                 val h = bmp.height

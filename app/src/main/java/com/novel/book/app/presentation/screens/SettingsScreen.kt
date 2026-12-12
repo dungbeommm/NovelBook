@@ -217,7 +217,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến"),
-    SettingsCategory(SettingsRoute.VOICE_API, "Giọng API", "Nghe thử, Gemini, Google TTS, Edge, CapCut và Zalo"),
+    SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc"),
 )
 
@@ -250,7 +250,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
-    SettingsRoute.VOICE_API -> "Giọng API"
+    SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
     SettingsRoute.STATS -> "Thống kê nghe truyện"
     SettingsRoute.STORAGE -> "Lưu trữ"

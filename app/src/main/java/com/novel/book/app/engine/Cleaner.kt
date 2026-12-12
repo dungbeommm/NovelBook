@@ -39,12 +39,7 @@ object Cleaner {
 
     private val VIET_LETTER = Regex("(?<=[a-zA-Z\u00c0-\u1ef9\u0110\u0111])\\.(?=[a-zA-Z\u00c0-\u1ef9\u0110\u0111])")
 
-    private val joinedSentence = Regex("""(?<=\p{Ll})\.(?=\p{Lu}(?:\p{Ll}|[.!?。！？…]))""")
-
-    // Distinguish "về.Rồi" from obfuscated words such as "ch.ư.ơ.ng".
-    internal fun restoreJoinedSentenceSpacing(text: String): String = joinedSentence.replace(text, ". ")
-
-    fun removeHiddenDots(text: String): String = VIET_LETTER.replace(restoreJoinedSentenceSpacing(text), "")
+    fun removeHiddenDots(text: String): String = VIET_LETTER.replace(text, "")
 
     // Cac mau LINK bi chen trong noi dung chuong (se bi xoa khi lam sach).
     private val LINK_PATTERNS: List<Regex> = listOf(
