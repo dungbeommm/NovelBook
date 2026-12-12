@@ -22,7 +22,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,7 +99,6 @@ fun CoverArt(
     asynchronousFallback: Boolean = false,
 ) {
     val context = LocalContext.current
-    val fallback = CoverDefaults.forKey(fallbackKey.ifBlank { imageUrl ?: colorHex })
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
@@ -150,37 +148,13 @@ fun CoverArt(
             .background(backgroundBrush),
         contentAlignment = Alignment.BottomStart,
     ) {
-        val imageModifier = Modifier.matchParentSize()
-        if (asynchronousFallback) {
-            var failed by remember(imageRequest) { mutableStateOf(false) }
-            val model = if (failed || imageRequest == null) fallback else imageRequest
+        if (imageRequest != null) {
             AsyncImage(
-                model = model,
+                model = imageRequest,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
-                modifier = imageModifier,
-                onError = { if (model == imageRequest) failed = true },
+                modifier = Modifier.matchParentSize(),
             )
-        } else {
-            val fallbackPainter = painterResource(fallback)
-            if (imageRequest == null) {
-                androidx.compose.foundation.Image(
-                    fallbackPainter,
-                    null,
-                    imageModifier,
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = label,
-                    contentScale = ContentScale.Crop,
-                    placeholder = fallbackPainter,
-                    error = fallbackPainter,
-                    fallback = fallbackPainter,
-                    modifier = imageModifier,
-                )
-            }
         }
         if (label != null) {
             Box(

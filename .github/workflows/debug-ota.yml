@@ -46,7 +46,7 @@ jobs:
 
       - name: Restore the dedicated debug OTA signer
         env:
-          DEBUG_OTA_SIGNING_SEED: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DEBUG_OTA_SIGNING_SEED: ${{ secrets.DEBUG_OTA_SIGNING_SEED || secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           test -n "$DEBUG_OTA_SIGNING_SEED"
@@ -145,7 +145,10 @@ jobs:
               gh release upload "$tag" "$file"
             else
               digest=$(sha256sum "$file")
-              test "$(jq -r .digest <<< "$asset")" = "sha256:${digest%% *}"
+              existing_digest="$(jq -r '.digest // empty' <<< "$asset")"
+              if [[ "$existing_digest" != "sha256:${digest%% *}" ]]; then
+                gh release upload "$tag" "$file" --clobber
+              fi
             fi
           done
 

@@ -133,6 +133,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Engine da khoi tao chua - tranh tao thread khi chua he phat gi. */
     private var pcmActive = false
     private var feedJob: Job? = null
+    private var serializedPrefetchJob: Job? = null
     /**
      * User bam "Dung" tren thanh media -> tat notification cho den lan phat tiep.
      * Khong dung flag nay thi collector o ReaderActivity se start lai service ngay
@@ -2028,6 +2029,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         listeningTime.pause()
         feedJob?.cancel()
         feedJob = null
+        serializedPrefetchJob?.cancel()
+        serializedPrefetchJob = null
         if (pcmActive) pcmEngine.reset()
     }
 
@@ -2249,15 +2252,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun prefetchWindow(
         startIndex: Int,
         token: Int,
-        count: Int = TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadSize?.takeIf { it > 0 } ?: 3,
+        count: Int = PlaybackPrefetchPolicy.parallelPrefetchCount(s.selectedVoice),
         staggerMs: Long = 0L,
     ) {
         if (count <= 0) return
         val start = startIndex.coerceAtLeast(0)
         if (start >= s.sentences.size) return
         val end = minOf(s.sentences.lastIndex, start + count - 1)
-        if (TtsManager.ttsPolicyForVoice(s.selectedVoice)?.preloadParallel == false) {
-            viewModelScope.launch(Dispatchers.IO) {
+        if (PlaybackPrefetchPolicy.isSerializedProvider(s.selectedVoice)) {
+            serializedPrefetchJob?.cancel()
+            serializedPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+                if (staggerMs > 0L) delay(staggerMs)
                 for (i in start..end) {
                     if (token != playToken) return@launch
                     val key = synthKey(i)
@@ -2336,16 +2341,32 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun startPcmFeeder(startIndex: Int, token: Int) {
         feedJob?.cancel()
+        val isSerializedProvider = PlaybackPrefetchPolicy.isSerializedProvider(s.selectedVoice)
+        if (isSerializedProvider) {
+            serializedPrefetchJob?.cancel()
+            serializedPrefetchJob = null
+        }
         feedJob = viewModelScope.launch(Dispatchers.IO) {
             var i = startIndex
             var failures = 0
-            val isSerializedExt = PlaybackPrefetchPolicy.isSerializedProvider(s.selectedVoice)
+            val isSerializedExt = isSerializedProvider
             var nextWarmStarted = false
             while (isActive && token == playToken && i < s.sentences.size) {
-                // Ngay khi chương hiện tại đã có tối thiểu 2 câu trong hàng đợi PCM,
-                // chủ động tải trước nội dung + audio chương kế tiếp (áp dụng cho mọi chương
-                // liên tục từ chương 1 cho đến khi người dùng dừng nghe).
-                if (!nextWarmStarted && pcmEngine.queued() >= minOf(pcmQueueDepth, 2)) {
+                val queuedNow = pcmEngine.queued()
+                // Với provider tuần tự (Android TTS / tiện ích tuần tự), chỉ warm chương kế
+                // khi hàng đệm PCM đã đầy hoàn toàn để không tranh mutex với câu đang đọc.
+                val shouldTriggerNextWarm = if (isSerializedExt) {
+                    PlaybackPrefetchPolicy.shouldWarmSerializedNext(
+                        voiceId = s.selectedVoice,
+                        queued = queuedNow,
+                        queueDepth = pcmQueueDepth,
+                        hasNext = !adjacentChapterUrl(1).isNullOrBlank(),
+                        alreadyStarted = nextWarmStarted,
+                    )
+                } else {
+                    !nextWarmStarted && queuedNow >= minOf(pcmQueueDepth, 2)
+                }
+                if (shouldTriggerNextWarm) {
                     val nextUrl = adjacentChapterUrl(1)
                     if (!nextUrl.isNullOrBlank()) {
                         nextWarmStarted = if (isSerializedExt) {
@@ -2355,13 +2376,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                if (pcmEngine.queued() >= pcmQueueDepth) {
+                if (queuedNow >= pcmQueueDepth) {
+                    // Hàng đệm PCM đã đầy (6 câu): với provider tuần tự, tận dụng thời gian rảnh
+                    // để nạp trước thêm vài câu vào pcmCache mà không cản feeder.
+                    if (isSerializedExt && serializedPrefetchJob?.isActive != true && i < s.sentences.size) {
+                        prefetchWindow(i, token, count = 3, staggerMs = 0L)
+                    }
                     // Queue da du am thanh; ngu lau hon de nhường CPU cho UI/
                     // RenderThread ma van du xa nguong underrun.
                     delay(80)
                     continue
                 }
-                prefetchWindow(i + 1, token, staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS)
+                if (!isSerializedExt) {
+                    prefetchWindow(i + 1, token, staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS)
+                }
                 val decodeEpoch = warmEpoch.get()
                 val decodeKey = synthKey(i)
                 val cachedPcm = pcmCache.get(decodeKey)
@@ -2498,6 +2526,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // song lai sau khi UI da bao dung.
         feedJob?.cancel()
         feedJob = null
+        serializedPrefetchJob?.cancel()
+        serializedPrefetchJob = null
         if (pcmActive) {
             pcmEngine.pause()
             pcmEngine.reset()
@@ -2575,9 +2605,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             (existing.bytes != null || existing.preloadedChunks.isNotEmpty())
         if (existing != null && (!preloadAudio || hasMatchingAudio)) return
 
-        // Với tiện ích TTS tuần tự, nếu đã có sẵn nội dung chữ thì giao phần audio cho warmSerializedNextAudio.
+        // Với provider TTS tuần tự (Android TTS / tiện ích tuần tự), chỉ giao warmSerializedNextAudio khi hàng đệm PCM đã đầy.
         if (existing != null && preloadAudio && PlaybackPrefetchPolicy.isSerializedProvider(voice)) {
-            if (s.isPlaying && pcmEngine.queued() >= minOf(pcmQueueDepth, 2)) {
+            if (s.isPlaying && pcmEngine.queued() >= pcmQueueDepth) {
                 warmSerializedNextAudio(url, playToken)
             }
             return

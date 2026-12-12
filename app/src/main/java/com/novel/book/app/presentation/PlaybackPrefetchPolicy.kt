@@ -4,8 +4,9 @@ import com.novel.book.app.engine.speech.ExtensionTtsProvider
 import com.novel.book.app.engine.speech.TtsManager
 
 /**
- * Chính sách prefetch thuần Kotlin, tối ưu cho tiện ích TTS (`exttts:*`)
- * dựa trên `NovelBookTtsPolicy` của từng tiện ích.
+ * Chính sách prefetch thuần Kotlin cho các nguồn giọng TTS (`exttts:*`, `android:*`, ngoại tuyến).
+ * Nhận diện đúng các provider chạy tuần tự (như Android TTS dùng chung 1 `synthesisMutex`
+ * hoặc tiện ích có `preloadParallel == false`) để tránh chồng lệnh gây nghẽn hàng đợi đọc.
  */
 internal object PlaybackPrefetchPolicy {
 
@@ -18,19 +19,27 @@ internal object PlaybackPrefetchPolicy {
     fun isExtensionVoice(voiceId: String): Boolean =
         voiceId.startsWith(ExtensionTtsProvider.PREFIX, ignoreCase = true)
 
+    fun isAndroidVoice(voiceId: String): Boolean =
+        voiceId.startsWith("android:", ignoreCase = true)
+
     fun isSerializedProvider(voiceId: String): Boolean =
-        isExtensionVoice(voiceId) &&
-            TtsManager.ttsPolicyForVoice(voiceId)?.preloadParallel == false
+        isAndroidVoice(voiceId) ||
+            (isExtensionVoice(voiceId) &&
+                TtsManager.ttsPolicyForVoice(voiceId)?.preloadParallel == false)
 
     /**
      * Độ sâu cửa sổ prefetch lúc vào chương: tôn trọng `preloadSize` của tiện ích,
-     * mặc định 4 cho tiện ích TTS và 3 cho giọng ngoại tuyến.
+     * mặc định 4 cho tiện ích TTS và Android TTS, 3 cho giọng ngoại tuyến khác.
      */
     fun parallelPrefetchCount(voiceId: String): Int =
         TtsManager.ttsPolicyForVoice(voiceId)?.preloadSize?.takeIf { it > 0 }
-            ?: if (isExtensionVoice(voiceId)) 4 else 3
+            ?: when {
+                isExtensionVoice(voiceId) -> 4
+                isAndroidVoice(voiceId) -> 4
+                else -> 3
+            }
 
-    /** Warm sẵn câu đầu chương kế cho tiện ích chạy tuần tự khi hàng đệm PCM đã ổn định. */
+    /** Warm sẵn câu đầu chương kế cho provider chạy tuần tự khi hàng đệm PCM đã ổn định. */
     fun shouldWarmSerializedNext(
         voiceId: String,
         queued: Int,

@@ -134,8 +134,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
                     }
                     if (!frequency.shouldCheck(elapsed)) return@launch
                 }
-                val checkOnOpen = automatic && frequency == UpdateFrequency.ON_OPEN
-                if (!force && !checkOnOpen &&
+                if (!force &&
                     SystemClock.elapsedRealtime() - lastSuccessCheckElapsedMs < CHECK_COOLDOWN_MS
                 ) return@launch
                 if (!automatic) status = ""
@@ -255,8 +254,12 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     }
 
     fun copyApkLink(available: AppUpdate) {
-        context.getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText("NovelBook APK", available.url))
+        val copied = context.getSystemService(ClipboardManager::class.java)
+            ?.let {
+                it.setPrimaryClip(ClipData.newPlainText("NovelBook APK", available.url))
+                true
+            } == true
+        status = if (copied) "Đã sao chép liên kết APK." else "Không thể sao chép liên kết APK."
     }
 
     fun openGitHub(url: String) {

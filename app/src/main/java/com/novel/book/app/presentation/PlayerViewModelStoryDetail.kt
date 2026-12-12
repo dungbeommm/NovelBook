@@ -167,7 +167,15 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
 fun PlayerViewModel.closeStoryDetail() {
     storyDetailJob?.cancel()
     storyDetailJob = null
-    updateUiState { it.copy(storyDetail = StoryDetailUiState()) }
+    updateUiState {
+        it.copy(
+            storyDetail = it.storyDetail.copy(
+                isOpen = false,
+                loading = false,
+                error = null,
+            )
+        )
+    }
 }
 
 fun PlayerViewModel.toggleDetailChapterOrder() {

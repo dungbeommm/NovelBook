@@ -2,6 +2,9 @@ package com.novel.book.app.engine.extensions
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -145,17 +148,57 @@ object NovelBookExtensionInstaller {
     suspend fun syncBuiltInRepos(context: Context): List<InstallOutcome.RepoSynced> {
         NovelBookExtensionStore.init(context)
         return installMutex.withLock {
-            val synced = mutableListOf<InstallOutcome.RepoSynced>()
-            for (spec in NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS) {
-                val result = runCatching {
-                    val bytes = downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {}
-                    check(looksLikeRepoJson(bytes))
-                    syncRepoFromBytes(spec.url, bytes)
-                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-                result.getOrNull()?.let(synced::add)
+            val fetched = coroutineScope {
+                NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.map { spec ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            val bytes = downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {}
+                            check(looksLikeRepoJson(bytes))
+                            spec.url to bytes
+                        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                            .getOrNull()
+                    }
+                }.awaitAll().filterNotNull()
             }
+            val synced = fetched.map { (url, bytes) -> syncRepoFromBytes(url, bytes) }
             check(synced.isNotEmpty()) { "Không tải được danh sách kho tiện ích mặc định." }
             if (synced.size == NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.size) {
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+            }
+            synced
+        }
+    }
+
+    /**
+     * Refreshes all subscribed repositories in parallel (and ensures all 4 built-in NovelBook
+     * catalogs are present when missing or still pointing to legacy `ext.json`).
+     */
+    suspend fun refreshAllRepos(context: Context): List<InstallOutcome.RepoSynced> {
+        NovelBookExtensionStore.init(context)
+        return installMutex.withLock {
+            val existingUrls = NovelBookExtensionStore.snapshot().repos
+                .map { it.url }
+                .filterNot { it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) }
+            val builtInUrls = NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.map { it.url }
+            val targetUrls = linkedSetOf<String>().apply {
+                addAll(builtInUrls)
+                addAll(existingUrls)
+            }.toList()
+            val fetched = coroutineScope {
+                targetUrls.map { rawUrl ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            val normalized = NovelBookUrlNormalizer.assertSafeExternalUrl(rawUrl, allowHttp = true)
+                            val bytes = downloadBytes(normalized, MAX_REPO_JSON_BYTES) {}
+                            check(looksLikeRepoJson(bytes))
+                            normalized to bytes
+                        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                            .getOrNull()
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            val synced = fetched.map { (url, bytes) -> syncRepoFromBytes(url, bytes) }
+            if (builtInUrls.all { b -> synced.any { it.repo.url.equals(b, ignoreCase = true) } }) {
                 NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
             }
             synced
@@ -291,6 +334,7 @@ object NovelBookExtensionInstaller {
                 locale = entry.optStr("locale"),
                 type = type.ifBlank { "novel" },
                 repoUrl = repoUrl,
+                updatedAt = parseOptionalTimestamp(entry),
             )
         }
 
@@ -787,13 +831,15 @@ object NovelBookExtensionInstaller {
             val desc = entry.optStr("description").trim()
                 .ifBlank { entry.optStr("website").trim() }
                 .ifBlank { entry.optStr("engine").trim() }
+            val rawIcon = entry.optStr("icon").trim()
+            val resolvedIcon = if (rawIcon.isBlank()) "" else resolveRelativeOrRawUrl(rawIcon, repoUrl).orEmpty()
             allItems += NovelBookRepoItem(
                 name = name,
                 author = entry.optStr("author").trim(),
                 path = resolvedPath,
                 version = entry.optIntVal("version", 1).coerceAtLeast(1),
                 source = websiteUrl,
-                icon = "",
+                icon = resolvedIcon,
                 description = desc,
                 locale = entry.optStr("locale").trim().ifBlank { "vi_VN" },
                 type = resolvedType,
@@ -801,6 +847,7 @@ object NovelBookExtensionInstaller {
                 mahoaMethod = method,
                 mahoaPadBits = padBits,
                 mahoaSha256 = sha256,
+                updatedAt = parseOptionalTimestamp(entry),
             )
         }
         val repo = NovelBookRepo(
@@ -936,3 +983,18 @@ internal fun JsonObject.optBoolVal(key: String, fallback: Boolean): Boolean {
 internal fun JsonObject.optObj(key: String): JsonObject? = this[key] as? JsonObject
 
 internal fun JsonObject.optArr(key: String): JsonArray? = this[key] as? JsonArray
+
+private fun parseOptionalTimestamp(entry: JsonObject): Long {
+    val keys = arrayOf("updated_at", "updatedAt", "modified_at", "modifiedAt", "timestamp", "created_at", "createdAt")
+    for (key in keys) {
+        val raw = entry.optStr(key).trim()
+        if (raw.isBlank()) continue
+        raw.toLongOrNull()?.let { numeric ->
+            if (numeric > 0L) return if (numeric < 10_000_000_000L) numeric * 1000L else numeric
+        }
+        runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()?.let { epoch ->
+            if (epoch > 0L) return epoch
+        }
+    }
+    return 0L
+}

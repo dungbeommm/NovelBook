@@ -109,6 +109,7 @@ data class NovelBookRepoItem(
     val mahoaMethod: String = "",
     val mahoaPadBits: Int = 0,
     val mahoaSha256: String = "",
+    val updatedAt: Long = 0L,
 )
 
 @Immutable

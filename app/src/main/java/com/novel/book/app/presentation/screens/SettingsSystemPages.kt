@@ -65,6 +65,7 @@ import com.novel.book.app.presentation.exportSelectiveBackupJson
 import com.novel.book.app.presentation.installNovelBookRepoItem
 import com.novel.book.app.presentation.refreshExtensionStatus
 import com.novel.book.app.presentation.refreshNovelBookRepo
+import com.novel.book.app.presentation.autoRefreshNovelBookRepos
 import com.novel.book.app.presentation.refreshStatsAndStorage
 import com.novel.book.app.presentation.restoreLocalBackup
 import com.novel.book.app.presentation.saveLocalBackup
@@ -804,7 +805,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val cs = MiuixTheme.colorScheme
 
-    LaunchedEffect(Unit) { vm.refreshExtensionStatus() }
+    LaunchedEffect(Unit) {
+        vm.refreshExtensionStatus()
+        vm.autoRefreshNovelBookRepos(force = true)
+    }
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
 

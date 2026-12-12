@@ -7,15 +7,20 @@ import org.junit.Test
 
 class PlaybackPrefetchPolicyTest {
     @Test
-    fun extensionVoicePrefetchesFourAheadByDefault() {
+    fun extensionAndAndroidVoicesPrefetchFourAheadByDefault() {
         assertTrue(PlaybackPrefetchPolicy.isExtensionVoice("exttts:demo_tts:vi_female"))
+        assertTrue(PlaybackPrefetchPolicy.isAndroidVoice("android:default"))
         assertEquals(4, PlaybackPrefetchPolicy.parallelPrefetchCount("exttts:demo_tts:vi_female"))
-        assertEquals(3, PlaybackPrefetchPolicy.parallelPrefetchCount("android:default"))
+        assertEquals(4, PlaybackPrefetchPolicy.parallelPrefetchCount("android:default"))
+        assertEquals(3, PlaybackPrefetchPolicy.parallelPrefetchCount("novelbook:default"))
     }
 
     @Test
-    fun serializedNextCheckRejectsNonSerializedVoices() {
-        assertFalse(PlaybackPrefetchPolicy.isSerializedProvider("android:default"))
-        assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext("android:default", 4, 4, true, false))
+    fun serializedNextCheckHandlesAndroidAndNonSerializedVoices() {
+        assertTrue(PlaybackPrefetchPolicy.isSerializedProvider("android:default"))
+        assertTrue(PlaybackPrefetchPolicy.shouldWarmSerializedNext("android:default", 6, 6, true, false))
+        assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext("android:default", 2, 6, true, false))
+        assertFalse(PlaybackPrefetchPolicy.isSerializedProvider("novelbook:default"))
+        assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext("novelbook:default", 4, 4, true, false))
     }
 }

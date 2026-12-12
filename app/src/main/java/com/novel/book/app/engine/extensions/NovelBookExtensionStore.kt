@@ -194,13 +194,30 @@ object NovelBookExtensionStore {
         synchronized(lock) {
             val dir = rootDir ?: return
             val snap = _state.value
+            val prevItems = snap.repoItems[repo.url].orEmpty()
+            val prevByPath = prevItems.associateBy { it.path }
+            val hadPrevious = prevItems.isNotEmpty()
+            val now = System.currentTimeMillis()
+            val mergedItems = items.map { incoming ->
+                val prev = prevByPath[incoming.path]
+                val effectiveUpdatedAt = when {
+                    incoming.updatedAt > 0L -> maxOf(incoming.updatedAt, prev?.updatedAt ?: 0L)
+                    prev == null -> if (hadPrevious) now else 0L
+                    incoming.version > prev.version ||
+                        (incoming.mahoaSha256.isNotBlank() && prev.mahoaSha256.isNotBlank() &&
+                            !incoming.mahoaSha256.equals(prev.mahoaSha256, ignoreCase = true)) -> now
+                    else -> prev.updatedAt
+                }
+                if (effectiveUpdatedAt == incoming.updatedAt) incoming
+                else incoming.copy(updatedAt = effectiveUpdatedAt)
+            }
             val repos = (snap.repos.filterNot { it.url == repo.url } + repo)
                 .sortedBy { it.name.lowercase() }
             saveReposLocked(dir, repos)
-            saveRepoItemsLocked(dir, repo.url, items)
+            saveRepoItemsLocked(dir, repo.url, mergedItems)
             _state.value = snap.copy(
                 repos = repos,
-                repoItems = snap.repoItems + (repo.url to items),
+                repoItems = snap.repoItems + (repo.url to mergedItems),
             )
         }
     }
