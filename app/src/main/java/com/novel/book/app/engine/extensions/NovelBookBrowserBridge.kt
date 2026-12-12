@@ -291,8 +291,9 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
 
     override fun html(timeoutMs: Long): String {
         val bounded = timeoutMs.coerceIn(500L, 15_000L)
-        if (pageFinishedLatch.count > 0) {
-            pageFinishedLatch.await(bounded, TimeUnit.MILLISECONDS)
+        val pendingLatch = activePageLoad?.latch
+        if (pendingLatch != null && pendingLatch.count > 0) {
+            pendingLatch.await(bounded, TimeUnit.MILLISECONDS)
             Thread.sleep(250)
         }
         return snapshotOuterHtml(bounded)
