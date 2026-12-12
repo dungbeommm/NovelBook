@@ -104,16 +104,6 @@ private fun AboutInformationPage(listState: LazyListState, versionSummary: Strin
                 SettingsSubHeader("Ghi công")
                 InformationCard {
                     ArrowPreference(
-                        title = "Dũng Béo",
-                        summary = "Phát triển và phát hành NovelBook",
-                        onClick = { uri.openUri("https://github.com/dungbeommm") },
-                    )
-                    ArrowPreference(
-                        title = "Kiệt",
-                        summary = "Đóng góp giao diện Miuix, trình phát, thư viện và thống kê",
-                        onClick = { uri.openUri("https://github.com/tuankietcom3130-lgtm/NovelBook") },
-                    )
-                    ArrowPreference(
                         title = "vBook",
                         summary = "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc",
                         onClick = { uri.openUri("https://github.com/Darkrai9x/vbook-settings") },
