@@ -199,7 +199,7 @@ class ReaderActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.ui.map { it.playback to it.keepScreenAwake }.distinctUntilChanged().collect { (meta, keepAwake) ->
-                    setKeepScreenOn(meta.isPlaying || meta.isBuffering || keepAwake)
+                    setKeepScreenOn(meta.isPlaying || keepAwake)
                 }
             }
         }

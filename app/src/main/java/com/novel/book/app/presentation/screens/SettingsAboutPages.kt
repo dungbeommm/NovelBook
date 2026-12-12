@@ -36,7 +36,6 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.AppLogo
-import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,20 +57,7 @@ internal fun SettingsAboutPage(listState: LazyListState) {
         @Suppress("DEPRECATION")
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
-    BgEffectBackground(
-        modifier = Modifier.fillMaxSize(),
-        dynamicBackground = true,
-        isFullSize = true,
-        alpha = {
-            if (listState.firstVisibleItemIndex > 0) 0f else {
-                val heroHeight = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "about_brand" }?.size
-                if (heroHeight == null || heroHeight <= 0) 1f
-                else 1f - (listState.firstVisibleItemScrollOffset.toFloat() / heroHeight).coerceIn(0f, 1f)
-            }
-        },
-    ) {
-        AboutInformationPage(listState, versionName)
-    }
+    AboutInformationPage(listState, versionName)
 }
 
 @Composable
@@ -111,27 +97,27 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
             }
         }
         item("about_source") {
-            AboutCard {
+            InformationCard {
                 ArrowPreference(
                     title = "Mã nguồn NovelBook",
-                    summary = "dungbeommm/NovelBook",
-                    onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
+                    summary = "tuankietcom3130-lgtm/NovelBook",
+                    onClick = { uri.openUri("https://github.com/tuankietcom3130-lgtm/NovelBook") },
                 )
             }
         }
         item("about_credits") {
             Column {
                 SettingsSubHeader("Ghi công")
-                AboutCard {
+                InformationCard {
                     ArrowPreference(
                         title = "NovelBook gốc",
                         summary = "dungbeommm",
                         onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
                     )
                     ArrowPreference(
-                        title = "NovelBook Extensions",
-                        summary = "Định dạng tiện ích mở rộng và danh mục giọng đọc",
-                        onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
+                        title = "vBook",
+                        summary = "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc",
+                        onClick = { uri.openUri("https://github.com/Darkrai9x/vbook-settings") },
                     )
                     ArrowPreference(
                         title = "Miuix",
@@ -154,7 +140,7 @@ private fun AboutInformationPage(listState: LazyListState, versionName: String) 
 }
 
 @Composable
-private fun AboutCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun InformationCard(content: @Composable ColumnScope.() -> Unit) {
     if (useMiuixGlass()) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),

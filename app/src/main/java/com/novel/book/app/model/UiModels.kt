@@ -213,6 +213,7 @@ data class ExtensionStatusSummary(
     val adBlockInstalled: Boolean = false,
     val adBlockVersion: String? = null,
     val adBlockRuleCount: Int = 0,
+    val dnsLabel: String = "Cloudflare · 1.1.1.1",
     val novelbookInstalledCount: Int = 0,
     val novelbookEnabledCount: Int = 0,
     val novelbookRepoCount: Int = 0,

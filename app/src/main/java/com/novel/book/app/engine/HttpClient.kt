@@ -1,5 +1,6 @@
 package com.novel.book.app.engine
 
+import com.novel.book.app.engine.network.AppDns
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -68,16 +69,13 @@ class HttpClient(
     private val client: OkHttpClient get() = sharedClient
 
     companion object {
-        private val basePoolClient: OkHttpClient by lazy {
-            OkHttpClient.Builder().build()
-        }
+        private val basePoolClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
 
-        /** Tra ve Builder chia se chung ConnectionPool & Dispatcher cho toan bo app. */
         fun baseClientBuilder(): OkHttpClient.Builder = basePoolClient.newBuilder()
 
         /** OkHttpClient dung chung cho toan bo app — chi khoi tao 1 lan (lazy, thread-safe). */
         val sharedClient: OkHttpClient by lazy {
-            baseClientBuilder()
+            AppDns.clientBuilder()
                 .connectTimeout(Config.REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                 .readTimeout(Config.REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                 .writeTimeout(Config.REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)

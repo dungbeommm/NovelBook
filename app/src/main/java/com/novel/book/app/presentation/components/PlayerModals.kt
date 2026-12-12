@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,7 +88,6 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openStoryDetail
-import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
@@ -103,9 +104,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
+import com.novel.book.app.presentation.useMiuixGlass
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -125,6 +130,31 @@ import com.novel.book.app.presentation.ReaderDialog
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
+
+private val LocalPlayerGlassCards = staticCompositionLocalOf { false }
+
+@Composable
+private fun PlayerSheetCard(
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    insideMargin: PaddingValues = PaddingValues(0.dp),
+    selected: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    if (LocalPlayerGlassCards.current) {
+        val cardColors = if (selected) GlassCardDefaults.colors(
+            color = colors.primaryContainer.copy(alpha = 0.75f),
+            contentColor = colors.onPrimaryContainer,
+        ) else GlassCardDefaults.colors()
+        GlassCard(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
+    } else {
+        val cardColors = if (selected) CardDefaults.defaultColors(
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ) else CardDefaults.defaultColors()
+        Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
+    }
+}
 
 /**
  * Player bottom sheet host handling `"chapters"`, `"speed"`, `"voice"`, `"sleep"`,
@@ -152,13 +182,17 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         insideMargin = DpSize(0.dp, 8.dp),
         defaultWindowInsetsPadding = false,
     ) {
-        when (sheet) {
-            "chapters" -> ChapterListSheetContent(vm, ui)
-            "speed", "audio" -> AudioSheetContent(vm, ui)
-            "voice" -> VoicePickerSheetContent(vm, ui)
-            "sleep" -> SleepTimerCardContent(vm, ui)
-            "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
-            else -> Unit
+        val glassCards = ui.isPlayerOpen && ui.activeStory?.isComic != true &&
+            ui.comicImages.isEmpty() && useMiuixGlass()
+        CompositionLocalProvider(LocalPlayerGlassCards provides glassCards) {
+            when (sheet) {
+                "chapters" -> ChapterListSheetContent(vm, ui)
+                "speed", "audio" -> AudioSheetContent(vm, ui)
+                "voice" -> VoicePickerSheetContent(vm, ui)
+                "sleep" -> SleepTimerCardContent(vm, ui)
+                "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
+                else -> Unit
+            }
         }
     }
 }
@@ -321,109 +355,119 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 )
             }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
-                    val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
-                    val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
-                    val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(nbControlShape(12.dp))
-                            .background(rowBg)
-                            .clickable { vm.setChapter(item.index) },
-                    ) {
-                        Row(
+            val glassCards = LocalPlayerGlassCards.current
+            val chapterRows: @Composable () -> Unit = {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp),
+                    contentPadding = PaddingValues(horizontal = if (glassCards) 4.dp else 16.dp, vertical = 4.dp),
+                ) {
+                    items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
+                        val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
+                        val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
+                        val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clip(nbControlShape(12.dp))
+                                .background(rowBg)
+                                .clickable { vm.setChapter(item.index) },
                         ) {
-                            if (!isComic || item.isCurrent) Box(
-                                modifier = Modifier.width(34.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (item.isCurrent) {
-                                    Icon(
-                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                } else {
-                                    Text(
-                                        text = item.index.toString(),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = displayTitle,
-                                style = MiuixTheme.textStyles.body1,
-                                fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                color = when {
-                                    item.isCurrent -> cs.onSurfaceContainer
-                                    isHeard -> cs.onSurfaceVariantSummary
-                                    else -> cs.onSurface
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                if (item.locked) {
-                                    Icon(
-                                        ReaderIcons.Lock,
-                                        contentDescription = "Chương có khoá",
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                                when {
-                                    item.isCurrent -> {
-                                        Text(
-                                            text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            fontWeight = FontWeight.Medium,
-                                            color = cs.primary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    item.status == ChapterListenStatus.IN_PROGRESS && item.progress > 0f -> {
-                                        Text(
-                                            text = "${(item.progress * 100).toInt()}%",
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = cs.primary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    item.status == ChapterListenStatus.COMPLETED -> {
+                                if (!isComic || item.isCurrent) Box(
+                                    modifier = Modifier.width(34.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (item.isCurrent) {
                                         Icon(
-                                            ReaderIcons.Ok,
-                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
-                                            tint = cs.primary.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(16.dp),
+                                            if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                            contentDescription = if (isComic) "Đang đọc" else "Đang phát",
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(18.dp),
                                         )
+                                    } else {
+                                        Text(
+                                            text = item.index.toString(),
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = displayTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = when {
+                                        item.isCurrent -> cs.onSurfaceContainer
+                                        isHeard -> cs.onSurfaceVariantSummary
+                                        else -> cs.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (item.locked) {
+                                        Icon(
+                                            ReaderIcons.Lock,
+                                            contentDescription = "Chương có khoá",
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                    when {
+                                        item.isCurrent -> {
+                                            Text(
+                                                text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                fontWeight = FontWeight.Medium,
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        item.status == ChapterListenStatus.IN_PROGRESS && item.progress > 0f -> {
+                                            Text(
+                                                text = "${(item.progress * 100).toInt()}%",
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                color = cs.primary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        item.status == ChapterListenStatus.COMPLETED -> {
+                                            Icon(
+                                                ReaderIcons.Ok,
+                                                contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
+                                                tint = cs.primary.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (!item.isCurrent) {
+                            if (!item.isCurrent) {
+                            }
                         }
                     }
                 }
+            }
+            if (glassCards) {
+                PlayerSheetCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    chapterRows()
+                }
+            } else {
+                chapterRows()
             }
         }
     }
@@ -485,7 +529,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
         )
     }
     PlayerSheetColumn {
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             SliderPreference(
                 title = "Âm lượng",
                 valueText = "${(ui.playerVolume * 100).roundToInt()}%",
@@ -499,11 +543,11 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
             val margin = PaddingValues(0.dp)
             if (wide && maxWidth >= 500.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Card(Modifier.weight(1f), insideMargin = margin) { speedControl() }
-                    Card(Modifier.weight(1f), insideMargin = margin) { pitchControl() }
+                    PlayerSheetCard(Modifier.weight(1f), insideMargin = margin) { speedControl() }
+                    PlayerSheetCard(Modifier.weight(1f), insideMargin = margin) { pitchControl() }
                 }
             } else {
-                Card(Modifier.fillMaxWidth(), insideMargin = margin) {
+                PlayerSheetCard(Modifier.fillMaxWidth(), insideMargin = margin) {
                     speedControl()
                     pitchControl()
                 }
@@ -629,7 +673,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
     if (groups.isEmpty()) {
         PlayerSheetColumn {
             Text(
-                "Chưa có giọng đọc. Hãy cài tiện ích TTS trong Tiện ích mở rộng hoặc bật Android TTS.",
+                "Chưa có giọng đọc. Bạn có thể bật giọng trong Quản lý giọng AI.",
                 style = MiuixTheme.textStyles.body1,
                 color = cs.onSurfaceVariantSummary,
                 modifier = Modifier.padding(12.dp),
@@ -640,7 +684,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
     val group = groups[selectedGroupIndex.coerceIn(groups.indices)]
     val controls: @Composable () -> Unit = {
-        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        PlayerSheetCard {
             ReaderDropdownPreference(
                 title = "Nguồn giọng",
                 summary = group.name,
@@ -658,15 +702,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     val voiceRow: @Composable (VoiceOption) -> Unit = { voice ->
         val selected = voice.id == ui.selectedVoice
-        val cardColors = if (selected) CardDefaults.defaultColors(
-            color = cs.primaryContainer,
-            contentColor = cs.onPrimaryContainer,
-        ) else CardDefaults.defaultColors()
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            insideMargin = PaddingValues(0.dp),
-            colors = cardColors,
-        ) {
+        PlayerSheetCard(selected = selected) {
             BasicComponent(
                 title = voice.label,
                 summary = voice.sub.takeIf { it.isNotBlank() },
@@ -720,7 +756,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
 private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Hiển thị")
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             val styles = PlayerSeekStyle.entries
             ReaderDropdownPreference(
                 title = "Ảnh bìa trình phát",
@@ -748,7 +784,7 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     }
     Column {
         SettingsSubHeader("Lời truyện")
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             val fonts = ReaderFontFamily.entries
             ReaderDropdownPreference(
                 title = "Phông chữ",
@@ -778,7 +814,7 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
 private fun PlaybackOptionsPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Phát truyện")
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             SwitchPreference(
                 title = "Tự động chuyển chương",
                 summary = "Phát chương tiếp theo khi hết chương hiện tại",
@@ -807,7 +843,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
 
     Column {
         SettingsSubHeader("Thư viện và ngoại tuyến")
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             ArrowPreference(
                 title = if (savedInLibrary) "Đã lưu trong thư viện" else "Lưu vào thư viện",
                 enabled = !savedInLibrary,
@@ -842,7 +878,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
 
     Column {
         SettingsSubHeader("Thông tin và liên kết")
-        SettingsPreferenceGroup {
+        PlayerSheetCard {
             story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
             chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
             ArrowPreference(
@@ -900,7 +936,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
     val presetsContent: @Composable () -> Unit = {
         Column {
             SettingsSubHeader("Thời điểm dừng nghe")
-            SettingsPreferenceGroup {
+            PlayerSheetCard {
                 ReaderDropdownPreference(
                     title = "Dừng phát sau",
                     items = presets,
@@ -1124,15 +1160,17 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                     if (message != null) {
                         Text(message, Modifier.padding(horizontal = 8.dp), color = cs.error, style = MiuixTheme.textStyles.body2)
                     }
-                    TextButton(
-                        text = "Mở truyện",
+                    Button(
                         onClick = ::submitLink,
                         enabled = validUrl,
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 48.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(
+                            disabledColor = cs.disabledSecondaryVariant,
+                            disabledContentColor = cs.disabledOnSecondaryVariant,
+                        ),
+                    ) {
+                        Text("Mở truyện", color = if (validUrl) cs.onPrimary else cs.disabledOnSecondaryVariant)
+                    }
                 }
             }
             TextButton(
@@ -1280,7 +1318,7 @@ private fun SheetSectionCard(
 ) {
     Column(Modifier.fillMaxWidth()) {
         SmallTitle(title, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
-        Card(
+        PlayerSheetCard(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(14.dp),
             content = content,

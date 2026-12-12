@@ -54,6 +54,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
+import com.novel.book.app.engine.network.AppDns
 import okhttp3.Request
 import org.json.JSONObject
 
@@ -178,7 +179,7 @@ object GoogleAuthCoordinator {
     private const val OAUTH_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 
     private val httpClient: OkHttpClient by lazy {
-        com.novel.book.app.engine.HttpClient.baseClientBuilder()
+        AppDns.clientBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .build()

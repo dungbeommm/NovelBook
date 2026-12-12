@@ -984,8 +984,11 @@ class NovelBookJsEngineTest {
                 """.trimIndent(),
                 "src/tts.js" to """
                     function execute(text, voice) {
-                        if (text !== "Xin chào" || voice !== "vi") return Response.error("wrong input");
-                        return Response.success("data:audio/wav;base64,$base64");
+                        if (voice !== "vi") return Response.error("wrong input");
+                        if (text === "Xin chào") return Response.success("data:audio/wav;base64,$base64");
+                        if (text === "Dữ liệu") return Response.success({audio: "$base64"});
+                        if (text === "Địa chỉ nội bộ") return Response.success({url: "https://127.0.0.1/audio"});
+                        return Response.error("wrong input");
                     }
                 """.trimIndent(),
             ),
@@ -996,6 +999,9 @@ class NovelBookJsEngineTest {
         assertEquals(voice, provider.voiceList.single()["voice_id"]?.jsonPrimitive?.content)
         assertEquals(120, provider.policyForVoice(voice)?.maxLength)
         assertArrayEquals(audio, provider.synthesize("Xin chào", voice, 1.0, 1.0))
+        assertArrayEquals(audio, provider.synthesize("Dữ liệu", voice, 1.0, 1.0))
+        assertNull(provider.synthesize("Địa chỉ nội bộ", voice, 1.0, 1.0))
+        assertTrue(provider.lastError.orEmpty().contains("nội bộ"))
 
         NovelBookExtensionStore.setEnabled(extension.id, false)
         assertTrue(provider.voiceList.isEmpty())

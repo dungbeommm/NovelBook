@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.novel.book.app.engine.UrlPolicy
 import java.net.Inet4Address
@@ -11,6 +12,14 @@ import java.net.URI
  * URL normalization and SSRF safety checks for NovelBook repos, extension archives, and runtime fetches.
  */
 object NovelBookUrlNormalizer {
+
+    internal fun externalDns(delegate: Dns): Dns = Dns { hostname ->
+        val addresses = delegate.lookup(hostname)
+        if (addresses.any(::isDisallowedAddress)) {
+            throw SecurityException("Tên miền trỏ về địa chỉ nội bộ: $hostname")
+        }
+        addresses
+    }
 
     private val GITHUB_BLOB_OR_RAW_RE = Regex(
         """^https?://github\.com/([^/]+)/([^/]+)/(?:blob|raw)/([^/]+)/(.+)$""",

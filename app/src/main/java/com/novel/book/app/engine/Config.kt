@@ -26,6 +26,10 @@ object Config {
     // Context ung dung (set luc khoi dong) — can cho NovelBook runtime và WebView trinh duyet.
     @Volatile var appContext: android.content.Context? = null
 
+    // TTS API keys (tuy chon — mac dinh rong => provider cloud khong bat).
+    var geminiApiKey: String = ""
+    var zaloApiKey: String = ""
+
     fun isReady(): Boolean = ::dataDir.isInitialized
 
     fun init(dataDir: File) {

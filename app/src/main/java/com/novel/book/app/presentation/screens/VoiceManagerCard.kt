@@ -116,7 +116,10 @@ fun VoiceManagerPage(
                 listOf(VoiceVariant(model.name, label, engine, model.language, model.gender, model.id, null, row))
             }
         }
-        modelVariants
+        val serviceVariants = voices.filterNot { it.id.startsWith("novelbook:") }.map {
+            VoiceVariant(it.label, it.provider, it.provider, it.language, it.gender, it.id, it, null)
+        }
+        (modelVariants + serviceVariants)
             .groupBy { voiceGroupKey(it.name) }
             .map { (key, variants) -> NamedVoiceGroup(key, variants.first().name, variants) }
             .sortedWith(compareBy(java.text.Collator.getInstance(Locale.forLanguageTag("vi"))) { it.name })
@@ -145,7 +148,11 @@ fun VoiceManagerPage(
     }
 
     val sections = visible.groupBy { group ->
-        if (group.variants.any { it.availability == Installed }) Installed else Downloadable
+        when {
+            group.variants.any { it.availability == Installed } -> Installed
+            group.variants.any { it.availability == Downloadable } -> Downloadable
+            else -> Services
+        }
     }
 
     val firstInstalledKey = sections[Installed]?.firstOrNull()?.key
@@ -211,7 +218,7 @@ fun VoiceManagerPage(
             }
         }
 
-        for (section in listOf(Installed, Downloadable)) {
+        for (section in listOf(Installed, Downloadable, Services)) {
             val named = sections[section].orEmpty()
             if (named.isEmpty()) continue
             val sectionHeader = if (section == Downloadable) "Có sẵn" else section
@@ -264,7 +271,7 @@ fun VoiceManagerPage(
                     VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
                     VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
                     VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable)) { availability = it }
+                    VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
                     SwitchPreference(
                         title = "Chỉ gói tải về có một giọng",
                         checked = singleVoiceDownloads,
