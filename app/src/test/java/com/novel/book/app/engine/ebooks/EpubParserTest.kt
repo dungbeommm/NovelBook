@@ -99,4 +99,150 @@ class EpubParserTest {
         assertEquals("Chương thứ hai.", EpubParser.chapter(id, 2)["content"]?.jsonPrimitive?.content)
         assertTrue(EpubParser.delete(id))
     }
+
+    @Test fun stripsCalibreHeaderAuthorPartDuplicateHeadingAndSkipsTocPage() {
+        val opf = """
+            <package xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <metadata><dc:title>Phàm Nhân Tu Tiên</dc:title><dc:creator>Vong Ngữ</dc:creator></metadata>
+              <manifest>
+                <item id="mucluc" href="Text/mucluc.html" media-type="application/xhtml+xml"/>
+                <item id="c1" href="Text/c1.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c2" href="Text/c2.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine><itemref idref="mucluc"/><itemref idref="c1"/><itemref idref="c2"/></spine>
+            </package>
+        """.trimIndent()
+        val mucluc = """
+            <html><head><title>Mục lục</title></head><body class="calibre">
+              <h4 class="calibre2">Mục lục</h4>
+              <div class="lv"><a href="../Text/c1.xhtml">Chương 3: Thất Huyền Môn</a></div>
+              <div class="lv"><a href="../Text/c2.xhtml">Chương 4: Luyện Cốt Nhai</a></div>
+            </body></html>
+        """.trimIndent()
+        val c1 = """
+            <html><head><title>Chương 3: Thất Huyền Môn</title></head><body class="calibre">
+              <div class="header">Phàm Nhân Tu Tiên</div>
+              <div class="author">Vong Ngữ</div>
+              <div class="author">SACHMOI.NET</div>
+              <div class="part">Quyển 1</div>
+              <h4 id="C2" class="calibre2">Chương 3: Thất Huyền Môn</h4>
+              <p class="calibre3">Không khí trong xe không được trong lành cho lắm.</p>
+              <p class="calibre3">Hàn Lập tinh ranh chui vào một góc.</p>
+            </body></html>
+        """.trimIndent()
+        val c2 = """
+            <html><head><title>Chương 4: Luyện Cốt Nhai</title></head><body>
+              <h1>Phàm Nhân Tu Tiên</h1>
+              <p>Tác giả: Vong Ngữ</p>
+              <p>Nguồn: sachmoi.net</p>
+              <p>Quyển 1</p>
+              <h3>Chương 4: Luyện Cốt Nhai</h3>
+              <p>Nhạc đường chủ đứng trước mọi người.</p>
+            </body></html>
+        """.trimIndent()
+        val book = File(directory, "pham-nhan.epub")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            val entries = mapOf(
+                "META-INF/container.xml" to """<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>""".toByteArray(),
+                "book.opf" to opf.toByteArray(),
+                "Text/mucluc.html" to mucluc.toByteArray(),
+                "Text/c1.xhtml" to c1.toByteArray(),
+                "Text/c2.xhtml" to c2.toByteArray(),
+            )
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val parsed = EpubParser.parse(book, "pham-nhan.epub", includeFirstContent = true)
+        val id = parsed.getValue("id").jsonPrimitive.content
+        assertEquals("2", parsed["totalChapters"]?.jsonPrimitive?.content)
+        assertEquals(
+            "Không khí trong xe không được trong lành cho lắm.\n\nHàn Lập tinh ranh chui vào một góc.",
+            parsed["firstContent"]?.jsonPrimitive?.content,
+        )
+        val ch1 = EpubParser.chapter(id, 0)
+        assertEquals("Chương 3: Thất Huyền Môn", ch1["title"]?.jsonPrimitive?.content)
+        assertEquals(
+            "Không khí trong xe không được trong lành cho lắm.\n\nHàn Lập tinh ranh chui vào một góc.",
+            ch1["content"]?.jsonPrimitive?.content,
+        )
+        val ch2 = EpubParser.chapter(id, 1)
+        assertEquals("Chương 4: Luyện Cốt Nhai", ch2["title"]?.jsonPrimitive?.content)
+        assertEquals("Nhạc đường chủ đứng trước mọi người.", ch2["content"]?.jsonPrimitive?.content)
+        assertTrue(EpubParser.delete(id))
+    }
+
+    @Test fun stripsRepeatingCrossChapterBoilerplateHiddenTextAndResolvesNcxTitles() {
+        val opf = """
+            <package xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <metadata><dc:title>Truyện Bất Kỳ</dc:title><dc:creator>Vô Danh</dc:creator></metadata>
+              <manifest>
+                <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="c1" href="part1.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c2" href="part2.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c3" href="part3.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c4" href="part4.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine toc="ncx">
+                <itemref idref="nav"/><itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/><itemref idref="c4"/>
+              </spine>
+            </package>
+        """.trimIndent()
+        val ncx = """
+            <ncx>
+              <navMap>
+                <navPoint id="n1"><navLabel><text>Chương 1: Khởi đầu</text></navLabel><content src="part1.xhtml"/></navPoint>
+                <navPoint id="n2"><navLabel><text>Chương 2: Lên đường</text></navLabel><content src="part2.xhtml"/></navPoint>
+                <navPoint id="n3"><navLabel><text>Chương 3: Gặp gỡ</text></navLabel><content src="part3.xhtml"/></navPoint>
+                <navPoint id="n4"><navLabel><text>Chương 4: Kết thúc</text></navLabel><content src="part4.xhtml"/></navPoint>
+              </navMap>
+            </ncx>
+        """.trimIndent()
+        val nav = """
+            <html><head><title>Contents</title></head><body>
+              <nav epub:type="toc"><ol>
+                <li><a href="part1.xhtml">Chương 1: Khởi đầu</a></li>
+                <li><a href="part2.xhtml">Chương 2: Lên đường</a></li>
+              </ol></nav>
+            </body></html>
+        """.trimIndent()
+        fun page(bodyLine: String) = """
+            <html><head><title>Truyện Bất Kỳ</title></head><body>
+              <p>Tủ Sách Lạ Kỳ</p>
+              <p>***</p>
+              <p><span style="display:none">Watermark ẩn</span>$bodyLine</p>
+              <p>…………o0o………..</p>
+              <p>Cảm ơn bạn đã ủng hộ nhóm dịch ABC</p>
+            </body></html>
+        """.trimIndent()
+        val book = File(directory, "universal.epub")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            val entries = mapOf(
+                "META-INF/container.xml" to """<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>""".toByteArray(),
+                "book.opf" to opf.toByteArray(),
+                "toc.ncx" to ncx.toByteArray(),
+                "nav.xhtml" to nav.toByteArray(),
+                "part1.xhtml" to page("Đoạn mở đầu chương một.").toByteArray(),
+                "part2.xhtml" to page("Đoạn mở đầu chương hai.").toByteArray(),
+                "part3.xhtml" to page("Đoạn mở đầu chương ba.").toByteArray(),
+                "part4.xhtml" to page("Đoạn mở đầu chương bốn.").toByteArray(),
+            )
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        val parsed = EpubParser.parse(book, "universal.epub", includeFirstContent = true)
+        val id = parsed.getValue("id").jsonPrimitive.content
+        assertEquals("4", parsed["totalChapters"]?.jsonPrimitive?.content)
+        assertEquals("Đoạn mở đầu chương một.", parsed["firstContent"]?.jsonPrimitive?.content)
+        val ch2 = EpubParser.chapter(id, 1)
+        assertEquals("Chương 2: Lên đường", ch2["title"]?.jsonPrimitive?.content)
+        assertEquals("Đoạn mở đầu chương hai.", ch2["content"]?.jsonPrimitive?.content)
+        assertTrue(EpubParser.delete(id))
+    }
 }
