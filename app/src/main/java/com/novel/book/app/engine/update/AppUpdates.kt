@@ -61,7 +61,7 @@ private const val TEST_ORIGIN = "http://127.0.0.1:8765"
 private const val APK_MIME = "application/vnd.android.package-archive"
 private const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
 private const val OUTPUT_BUFFER_BYTES = 256 * 1024
-private const val PROGRESS_INTERVAL_MS = 64L
+private const val PROGRESS_INTERVAL_MS = 500L
 
 internal class AppUpdateFeed(
     private val releaseUrl: String,
@@ -248,10 +248,11 @@ internal class AppUpdates(private val context: Context) {
 
     private fun apkFor(update: AppUpdate) = File(directory, "${update.versionCode}-${update.sha256}.apk")
 
-    suspend fun download(update: AppUpdate, onProgress: suspend (Float?) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun download(update: AppUpdate, onProgress: suspend (UpdateDownloadProgress) -> Unit): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
         val target = apkFor(update)
         if (target.isFile) {
+            onProgress(UpdateDownloadProgress(phase = "Đang kiểm tra APK…"))
             val digest = MessageDigest.getInstance("SHA-256")
             target.inputStream().use { input ->
                 val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
@@ -276,12 +277,13 @@ internal class AppUpdates(private val context: Context) {
             downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Không tải được APK (HTTP ${response.code}).")
                 val length = response.body.contentLength().takeIf { it > 0 } ?: update.size
-                var reported = -1
-                var lastReportAt = 0L
+                var total = 0L
+                var lastReportAt = SystemClock.elapsedRealtime()
+                val speed = DownloadSpeed()
+                speed.sample(0L, lastReportAt)
                 BufferedOutputStream(partial.outputStream(), OUTPUT_BUFFER_BYTES).use { output ->
                     response.body.byteStream().use { input ->
                         val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                        var total = 0L
                         while (true) {
                             ensureActive()
                             val count = input.read(buffer)
@@ -290,19 +292,16 @@ internal class AppUpdates(private val context: Context) {
                             if (total > 256 * 1024 * 1024L) throw IOException("APK vượt kích thước cho phép.")
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
-                            if (length != null) {
-                                val percent = (total * 100 / length).toInt().coerceIn(0, 100)
-                                val now = SystemClock.elapsedRealtime()
-                                if (percent != reported && (percent == 100 || now - lastReportAt >= PROGRESS_INTERVAL_MS)) {
-                                    reported = percent
-                                    lastReportAt = now
-                                    onProgress(percent / 100f)
-                                }
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastReportAt >= PROGRESS_INTERVAL_MS) {
+                                lastReportAt = now
+                                onProgress(UpdateDownloadProgress(total, length, speed.sample(total, now)))
                             }
                         }
                     }
                     output.flush()
                 }
+                onProgress(UpdateDownloadProgress(total, length, phase = "Đang kiểm tra APK…"))
             }
             if (digest.hex() != update.sha256) {
                 throw IOException("Tệp APK tải về không khớp mã SHA-256.")

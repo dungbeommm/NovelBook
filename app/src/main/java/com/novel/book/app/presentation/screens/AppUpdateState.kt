@@ -14,6 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.novel.book.app.engine.update.AppUpdate
 import com.novel.book.app.engine.update.AppUpdates
 import com.novel.book.app.engine.update.UpdateCheck
+import com.novel.book.app.engine.update.UpdateDownloadProgress
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,7 +78,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         private set
     var downloading by mutableStateOf(false)
         private set
-    var progress by mutableStateOf<Float?>(null)
+    var progress by mutableStateOf<UpdateDownloadProgress?>(null)
         private set
     var status by mutableStateOf("")
         private set
@@ -208,7 +209,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     fun downloadAndInstall(available: AppUpdate) {
         if (busy || !canInstallUpdates) return
         status = ""
-        progress = null
+        progress = UpdateDownloadProgress(totalBytes = available.size, phase = "Đang chuẩn bị tải…")
         downloading = true
         scope.launch {
             try {
@@ -228,6 +229,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
             } catch (error: Exception) {
                 status = message(error)
             } finally {
+                progress = null
                 ready = withContext(Dispatchers.IO) { updater.cachedApk(available) != null }
                 storedBytes = updater.storageSize()
                 downloading = false
