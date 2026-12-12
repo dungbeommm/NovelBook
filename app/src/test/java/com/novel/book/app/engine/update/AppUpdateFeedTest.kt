@@ -33,6 +33,22 @@ class AppUpdateFeedTest {
     }
 
     @Test
+    fun sendsIfNoneMatchAndReturnsNotModifiedOn304() = withFeed { server, feed ->
+        server.enqueue(MockResponse().setHeader("ETag", "\"v0.19-etag\"").setBody(releaseJson))
+        server.enqueue(MockResponse().setBody(metadataJson))
+        assertEquals(UpdateCheck.UpToDate, feed.check(installedCode = 114))
+        assertEquals("\"v0.19-etag\"", feed.lastEtag)
+        server.takeRequest()
+        server.takeRequest()
+
+        server.enqueue(MockResponse().setResponseCode(304).setHeader("ETag", "\"v0.19-etag\""))
+        assertEquals(UpdateCheck.NotModified, feed.check(installedCode = 114, cachedEtag = feed.lastEtag))
+        val secondReq = server.takeRequest()
+        assertEquals("\"v0.19-etag\"", secondReq.getHeader("If-None-Match"))
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
     fun handlesExistingPublicReleaseWithoutMetadata() = withFeed { server, feed ->
         server.enqueue(MockResponse().setBody("""{"tag_name":"v0.18","assets":[{"name":"NovelBook-v0.18.apk"}]}"""))
         assertEquals(UpdateCheck.MissingMetadata, feed.check(installedCode = 113))

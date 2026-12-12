@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,12 +31,16 @@ internal enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
     WEEKLY("Hằng tuần", 7 * 24 * 60 * 60 * 1000L),
 }
 
+private const val CHECK_COOLDOWN_MS = 60_000L
+
+@Stable
 internal class AppUpdateState(private val context: Context, private val scope: CoroutineScope) {
     private val updater = AppUpdates(context)
-    private val prefs = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+    private val prefs by lazy { context.getSharedPreferences("app_updates", Context.MODE_PRIVATE) }
     val versionName = updater.versionName
     val versionCode = updater.versionCode
     private val lastCheckKey = if (updater.githubPreview || updater.githubDebug) "last_check_$versionCode" else "last_check"
+    private val etagKey = "etag_$versionCode"
     val revision = updater.revision
     val channelName = when {
         updater.githubDebug -> "Debug trên GitHub"
@@ -44,9 +50,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     }
     val releasePage = updater.releasePage
 
-    var frequency by mutableStateOf(UpdateFrequency.entries.firstOrNull {
-        it.name == prefs.getString("frequency", null)
-    } ?: UpdateFrequency.DAILY)
+    var frequency by mutableStateOf(UpdateFrequency.DAILY)
         private set
     var update by mutableStateOf<AppUpdate?>(null)
         private set
@@ -70,11 +74,19 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         private set
     private var clearing by mutableStateOf(false)
     private var dismissedCode: Long? = null
+    private var lastSuccessCheckElapsedMs: Long = -CHECK_COOLDOWN_MS
+    private var inMemoryEtag: String? = null
 
     val busy: Boolean get() = checking || downloading || clearing
 
     init {
         scope.launch {
+            val savedFreq = withContext(Dispatchers.IO) {
+                UpdateFrequency.entries.firstOrNull {
+                    it.name == prefs.getString("frequency", null)
+                } ?: UpdateFrequency.DAILY
+            }
+            frequency = savedFreq
             updater.removeInstalledApks()
             storedBytes = updater.storageSize()
         }
@@ -82,40 +94,80 @@ internal class AppUpdateState(private val context: Context, private val scope: C
 
     fun changeFrequency(value: UpdateFrequency) {
         frequency = value
-        prefs.edit().putString("frequency", value.name).apply()
+        scope.launch(Dispatchers.IO) {
+            prefs.edit().putString("frequency", value.name).apply()
+        }
         if (value == UpdateFrequency.OFF) notice = null
         else check(automatic = true)
     }
 
-    fun check(automatic: Boolean = false) {
+    fun check(automatic: Boolean = false, force: Boolean = false) {
         if (busy) return
-        if (automatic) {
-            val interval = frequency.intervalMs ?: return
-            val elapsed = System.currentTimeMillis() - prefs.getLong(lastCheckKey, 0)
-            if (elapsed in 0 until interval) return
+        if (!force && SystemClock.elapsedRealtime() - lastSuccessCheckElapsedMs < CHECK_COOLDOWN_MS) {
+            return
         }
 
-        checking = true
-        if (!automatic) status = ""
         scope.launch {
+            if (automatic) {
+                val shouldRun = withContext(Dispatchers.IO) {
+                    val savedFreq = UpdateFrequency.entries.firstOrNull {
+                        it.name == prefs.getString("frequency", null)
+                    } ?: UpdateFrequency.DAILY
+                    val interval = savedFreq.intervalMs ?: return@withContext false
+                    val elapsed = System.currentTimeMillis() - prefs.getLong(lastCheckKey, 0)
+                    elapsed !in 0 until interval
+                }
+                if (!shouldRun) return@launch
+            }
+            if (busy) return@launch
+
+            checking = true
+            if (!automatic) status = ""
             try {
-                val result = updater.check()
-                prefs.edit().putLong(lastCheckKey, System.currentTimeMillis()).apply()
-                update = (result as? UpdateCheck.Available)?.update
-                ready = update?.let(updater::cachedApk) != null
-                resultSummary = when (result) {
-                    UpdateCheck.UpToDate -> "Bạn đang dùng phiên bản mới nhất"
-                    UpdateCheck.MissingMetadata -> "Chưa có bản phát hành hỗ trợ OTA"
-                    UpdateCheck.UnsupportedBuild -> "Bản debug cập nhật qua GitHub Actions"
-                    is UpdateCheck.Available -> "Có phiên bản ${result.update.tag}"
+                val cachedEtag = if (force) {
+                    null
+                } else {
+                    inMemoryEtag ?: withContext(Dispatchers.IO) { prefs.getString(etagKey, null) }
+                }
+                val result = updater.check(cachedEtag = cachedEtag)
+                val now = System.currentTimeMillis()
+                lastSuccessCheckElapsedMs = SystemClock.elapsedRealtime()
+                val newEtag = updater.lastEtag
+
+                val skippedVersion = withContext(Dispatchers.IO) {
+                    val editor = prefs.edit().putLong(lastCheckKey, now)
+                    when (result) {
+                        UpdateCheck.UpToDate -> if (newEtag != null) editor.putString(etagKey, newEtag)
+                        is UpdateCheck.Available -> editor.remove(etagKey)
+                        else -> Unit
+                    }
+                    editor.apply()
+                    prefs.getLong("skipped_version", 0)
                 }
 
-                val available = update
-                if (notice?.versionCode != available?.versionCode) notice = null
-                if (automatic && available != null && frequency != UpdateFrequency.OFF &&
-                    dismissedCode != available.versionCode && prefs.getLong("skipped_version", 0) != available.versionCode
-                ) {
-                    notice = available
+                if (result == UpdateCheck.NotModified) {
+                    if (update == null) {
+                        resultSummary = "Bạn đang dùng phiên bản mới nhất"
+                    }
+                } else {
+                    inMemoryEtag = newEtag
+                    update = (result as? UpdateCheck.Available)?.update
+                    ready = update?.let { withContext(Dispatchers.IO) { updater.cachedApk(it) != null } } == true
+                    resultSummary = when (result) {
+                        UpdateCheck.UpToDate -> "Bạn đang dùng phiên bản mới nhất"
+                        UpdateCheck.NotModified -> "Bạn đang dùng phiên bản mới nhất"
+                        UpdateCheck.MissingMetadata -> "Chưa có bản phát hành hỗ trợ OTA"
+                        UpdateCheck.UnsupportedBuild -> "Bản debug cập nhật qua GitHub Actions"
+                        is UpdateCheck.Available -> "Có phiên bản ${result.update.tag}"
+                    }
+
+                    val available = update
+                    if (notice?.versionCode != available?.versionCode) notice = null
+                    if (automatic && available != null && frequency != UpdateFrequency.OFF &&
+                        dismissedCode != available.versionCode && skippedVersion != available.versionCode
+                    ) {
+                        notice = available
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -133,7 +185,9 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     }
 
     fun skip(available: AppUpdate) {
-        prefs.edit().putLong("skipped_version", available.versionCode).apply()
+        scope.launch(Dispatchers.IO) {
+            prefs.edit().putLong("skipped_version", available.versionCode).apply()
+        }
         notice = null
         status = "Đã tắt nhắc cho phiên bản ${available.tag}."
     }
@@ -161,7 +215,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
             } catch (error: Exception) {
                 status = message(error)
             } finally {
-                ready = updater.cachedApk(available) != null
+                ready = withContext(Dispatchers.IO) { updater.cachedApk(available) != null }
                 storedBytes = updater.storageSize()
                 downloading = false
             }
@@ -179,7 +233,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
                 storageStatus = message(error)
             } finally {
                 storedBytes = updater.storageSize()
-                ready = update?.let(updater::cachedApk) != null
+                ready = update?.let { withContext(Dispatchers.IO) { updater.cachedApk(it) != null } } == true
                 clearing = false
             }
         }

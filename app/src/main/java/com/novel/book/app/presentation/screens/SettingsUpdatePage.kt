@@ -47,12 +47,16 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val PAGE_NOTES_LIMIT = 3
+private val RELEASE_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+private val MARKDOWN_LINK_REGEX = Regex("""\[([^\]]+)]\([^)]+\)""")
+private val MARKDOWN_BULLET_REGEX = Regex("""^[-*]\s+""")
 
 @Composable
 internal fun SettingsUpdatePage() {
     val state = LocalAppUpdateState.current
     val context = LocalContext.current
     val update = state.update
+    val frequencyLabels = remember { UpdateFrequency.entries.map { it.label } }
     LaunchedEffect(state) {
         if (state.update == null) state.check()
     }
@@ -67,7 +71,7 @@ internal fun SettingsUpdatePage() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (update != null) {
-            item(key = "available_version") {
+            item(key = "available_version", contentType = "update_available") {
                 var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
                 val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
                 Column {
@@ -91,7 +95,8 @@ internal fun SettingsUpdatePage() {
                         }
                         update.releaseUrl?.let { url ->
                             UpdatePreference(
-                                title = "Xem bản phát hành",
+                                title = "Trang cập nhật GitHub",
+                                summary = url,
                                 icon = ReaderIcons.OpenWithOtherApp,
                                 onClick = { state.openGitHub(url) },
                             )
@@ -100,18 +105,21 @@ internal fun SettingsUpdatePage() {
                 }
             }
         }
-        item(key = "update_settings") {
+        item(key = "update_settings", contentType = "update_settings") {
             Column {
                 SettingsSubHeader("Cập nhật")
                 SettingsPreferenceGroup {
-                    val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
-                    BasicComponent(
-                        title = "Phiên bản hiện tại",
-                        summary = listOfNotNull(
+                    val versionSummary = remember(state.versionName, state.versionCode, state.channelName, state.revision) {
+                        val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
+                        listOfNotNull(
                             "${state.versionName} (${state.versionCode})",
                             state.channelName,
                             build,
-                        ).joinToString(" · "),
+                        ).joinToString(" · ")
+                    }
+                    BasicComponent(
+                        title = "Phiên bản hiện tại",
+                        summary = versionSummary,
                     )
                     UpdatePreference(
                         title = "Kiểm tra cập nhật",
@@ -122,19 +130,20 @@ internal fun SettingsUpdatePage() {
                         },
                         icon = ReaderIcons.Refresh,
                         enabled = !state.busy,
-                        onClick = { state.check() },
+                        onClick = { state.check(force = true) },
                     )
-                    if (update == null) state.releasePage?.let { url ->
+                    if (update == null) {
                         UpdatePreference(
-                            title = "Mở trang phát hành",
+                            title = "Trang cập nhật GitHub",
+                            summary = state.releasePage,
                             icon = ReaderIcons.OpenWithOtherApp,
-                            onClick = { state.openGitHub(url) },
+                            onClick = { state.openGitHub(state.releasePage) },
                         )
                     }
                     ReaderDropdownPreference(
                         title = "Kiểm tra tự động",
                         summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
-                        items = UpdateFrequency.entries.map { it.label },
+                        items = frequencyLabels,
                         selectedIndex = state.frequency.ordinal,
                         onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
                     )
@@ -142,7 +151,7 @@ internal fun SettingsUpdatePage() {
             }
         }
         if (state.storedBytes > 0 || state.storageStatus.isNotBlank()) {
-            item(key = "update_storage") {
+            item(key = "update_storage", contentType = "update_storage") {
                 Column {
                     SettingsSubHeader("Bộ nhớ")
                     SettingsPreferenceGroup {
@@ -178,7 +187,7 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
                     state.copyApkLink(update)
                 }
                 update.releaseUrl?.let { url ->
-                    UpdateNoticeAction("Phát hành", "Mở bản phát hành", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
+                    UpdateNoticeAction("GitHub", "Mở trang GitHub", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
                         state.openGitHub(url)
                     }
                 }
@@ -237,28 +246,42 @@ private fun UpdatePreference(
 @Composable
 private fun UpdateReleaseDetails(update: AppUpdate) {
     val context = LocalContext.current
-    val date = update.publishedAt?.let { stamp ->
-        runCatching {
-            Instant.parse(stamp).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
-        }.getOrNull()
+    val detailsText = remember(update.versionCode, update.size, update.publishedAt) {
+        val date = update.publishedAt?.let { stamp ->
+            runCatching {
+                Instant.parse(stamp).atZone(ZoneId.systemDefault()).format(RELEASE_DATE_FORMATTER)
+            }.getOrNull()
+        }
+        listOfNotNull(
+            "Bản dựng ${update.versionCode}",
+            update.size?.let { Formatter.formatFileSize(context, it) },
+            date,
+        ).joinToString(" · ")
     }
-    val details = listOfNotNull(
-        "Bản dựng ${update.versionCode}",
-        update.size?.let { Formatter.formatFileSize(context, it) },
-        date,
-    )
-    Text(details.joinToString(" · "), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    Text(detailsText, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
 }
 
 @Composable
 private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
     if (update.notes.isBlank()) return
+    val parsedLines = remember(update.notes, lineLimit) {
+        update.notes.lineSequence()
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .take(lineLimit)
+            .map { line ->
+                val heading = line.startsWith("#")
+                val text = line.trimStart('#', ' ')
+                    .replace(MARKDOWN_LINK_REGEX, "$1")
+                    .replace("**", "")
+                    .replace(MARKDOWN_BULLET_REGEX, "• ")
+                heading to text
+            }
+            .toList()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Có gì mới", style = MiuixTheme.textStyles.title3)
-        update.notes.lineSequence().map(String::trim).filter(String::isNotBlank).take(lineLimit).forEach { line ->
-            val heading = line.startsWith("#")
-            val text = line.trimStart('#', ' ').replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
-                .replace("**", "").replace(Regex("""^[-*]\s+"""), "• ")
+        parsedLines.forEach { (heading, text) ->
             Text(
                 text,
                 style = if (heading) MiuixTheme.textStyles.title4 else MiuixTheme.textStyles.body2,

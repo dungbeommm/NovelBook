@@ -352,7 +352,7 @@ private fun HomeRecommendations(
                     contentPadding = PaddingValues(horizontal = ReaderPageGutter),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    items(shelf.books, key = { it.link }) { book ->
+                    items(shelf.books, key = { it.link }, contentType = { "home_recommendation_book" }) { book ->
                         val coverColor = CoverDefaults.colorForKey(book.link)
                         val seed = rememberCoverSeedColor(book.cover, MiuixTheme.colorScheme.surfaceContainerHigh)
                         Card(

@@ -48,6 +48,8 @@ object Cleaner {
         Regex("""\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|vn|info|biz|xyz|top|vip|cc|tv|me|io|co|site|online|store|club|pro|link|app|blog|news)\b(?:/[^\s]*)?""", RegexOption.IGNORE_CASE)
     )
     private val MULTISPACE = Regex("""[ \t]{2,}""")
+    private val MULTI_WHITESPACE = Regex("""\s+""")
+    private val EXCESS_BLANK_LINES = Regex("""\n{3,}""")
 
     /** Xoa link/URL bi chen trong text, giu lai phan chu con lai. */
     fun stripLinks(text: String): String {
@@ -58,7 +60,7 @@ object Cleaner {
 
     private fun normTitle(s: String?): String {
         var r = (s ?: "").lowercase().trim()
-        r = Regex("\\s+").replace(r, " ")
+        r = MULTI_WHITESPACE.replace(r, " ")
         return r.trim(' ', ':', '\u2013', '\u2014', '-', '.')
     }
 
@@ -170,7 +172,7 @@ object Cleaner {
         }
         var text = cleaned.joinToString("\n")
         text = removeHiddenDots(text)
-        text = Regex("\\n{3,}").replace(text, "\n\n")
+        text = EXCESS_BLANK_LINES.replace(text, "\n\n")
         return text.trim()
     }
 

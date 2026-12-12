@@ -6,9 +6,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -26,6 +29,7 @@ import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+@Immutable
 internal data class AppUpdate(
     val tag: String,
     val notes: String,
@@ -39,6 +43,7 @@ internal data class AppUpdate(
 
 internal sealed interface UpdateCheck {
     data object UpToDate : UpdateCheck
+    data object NotModified : UpdateCheck
     data object MissingMetadata : UpdateCheck
     data object UnsupportedBuild : UpdateCheck
     data class Available(val update: AppUpdate) : UpdateCheck
@@ -49,9 +54,14 @@ private const val REPOSITORY_URL = "https://github.com/$REPOSITORY"
 private const val GITHUB_PREVIEW_TAG = "v0.0-ota-github-6"
 private const val GITHUB_DEBUG_PACKAGE = "com.novel.book.app.debug"
 private val DEBUG_RELEASE_TAG = Regex("""v0\.0-debug-([0-9]+)""")
+private val RELEASE_TAG_PATTERN = Regex("v[0-9][A-Za-z0-9._-]*")
+private val SHA256_HEX_PATTERN = Regex("[a-f0-9]{64}")
 private const val GITHUB_PREVIEW_PACKAGE = "com.novel.book.app.otapreview"
 private const val TEST_ORIGIN = "http://127.0.0.1:8765"
 private const val APK_MIME = "application/vnd.android.package-archive"
+private const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
+private const val OUTPUT_BUFFER_BYTES = 256 * 1024
+private const val PROGRESS_INTERVAL_MS = 64L
 
 internal class AppUpdateFeed(
     private val releaseUrl: String,
@@ -60,9 +70,14 @@ internal class AppUpdateFeed(
     private val prereleaseTag: String? = null,
     private val debugChannel: Boolean = false,
 ) {
-    fun check(installedCode: Long): UpdateCheck {
+    @Volatile
+    var lastEtag: String? = null
+        private set
+
+    fun check(installedCode: Long, cachedEtag: String? = null): UpdateCheck {
+        val fetched = readJson(releaseUrl, etag = cachedEtag) ?: return UpdateCheck.NotModified
         val release = if (debugChannel) {
-            val candidates = readJson(releaseUrl) as? JsonArray
+            val candidates = fetched as? JsonArray
                 ?: throw IOException("Danh sách bản debug không hợp lệ.")
             candidates.mapNotNull { candidate ->
                 val item = candidate as? JsonObject ?: return@mapNotNull null
@@ -74,13 +89,13 @@ internal class AppUpdateFeed(
                 ) null else code to item
             }.maxByOrNull { it.first }?.second ?: return UpdateCheck.MissingMetadata
         } else {
-            readJson(releaseUrl) as? JsonObject ?: throw IOException("Thông tin cập nhật không hợp lệ.")
+            fetched as? JsonObject ?: throw IOException("Thông tin cập nhật không hợp lệ.")
         }
         val isPrerelease = release.text("prerelease") == "true"
         if (release.text("draft") == "true" || isPrerelease != (prereleaseTag != null || debugChannel)) {
             return UpdateCheck.UpToDate
         }
-        val tag = release.text("tag_name")?.takeIf { it.matches(Regex("v[0-9][A-Za-z0-9._-]*")) }
+        val tag = release.text("tag_name")?.takeIf { RELEASE_TAG_PATTERN.matches(it) }
             ?: throw IOException("Phiên bản phát hành không hợp lệ.")
         if (prereleaseTag != null && tag != prereleaseTag) return UpdateCheck.UpToDate
         val assets = releaseAssets(release)
@@ -97,7 +112,7 @@ internal class AppUpdateFeed(
 
         val apk = "NovelBook-$tag.apk"
         val sha256 = metadata.text("sha256")?.lowercase()
-            ?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+            ?.takeIf { SHA256_HEX_PATTERN.matches(it) }
         if (metadata.text("apk") != apk || apk !in assets || sha256 == null) {
             throw IOException("Thông tin APK cập nhật không hợp lệ.")
         }
@@ -110,7 +125,7 @@ internal class AppUpdateFeed(
                 sha256 = sha256,
                 size = (assets[apk]?.get("size") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 },
                 publishedAt = release.text("published_at"),
-                releaseUrl = if (assetBaseUrl.startsWith("$REPOSITORY_URL/")) "$REPOSITORY_URL/releases/tag/$tag" else null,
+                releaseUrl = if (assetBaseUrl.startsWith("$REPOSITORY_URL/")) REPOSITORY_URL else null,
             ),
         )
     }
@@ -123,10 +138,20 @@ internal class AppUpdateFeed(
             .mapNotNull { it as? JsonObject }
             .associateBy { it.text("name") }
 
-    private fun readJson(url: String): JsonElement {
-        val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        client.newCall(request).execute().use { response ->
+    private fun readJson(url: String, etag: String? = null): JsonElement? {
+        val builder = Request.Builder().url(url).header("Accept", "application/json")
+        if (!etag.isNullOrBlank()) {
+            builder.header("If-None-Match", etag)
+        }
+        client.newCall(builder.build()).execute().use { response ->
+            if (response.code == 304) {
+                response.header("ETag")?.takeIf { it.isNotBlank() }?.let { lastEtag = it }
+                return null
+            }
             if (!response.isSuccessful) throw IOException("Máy chủ cập nhật trả về lỗi HTTP ${response.code}.")
+            if (url == releaseUrl) {
+                lastEtag = response.header("ETag")?.takeIf { it.isNotBlank() }
+            }
             val source = response.body.source()
             val maxBytes = if (debugChannel && url == releaseUrl) 512 * 1024L else 256 * 1024L
             if (source.request(maxBytes + 1)) throw IOException("Thông tin cập nhật quá lớn.")
@@ -139,49 +164,66 @@ internal class AppUpdateFeed(
 
 internal class AppUpdates(private val context: Context) {
     private val packageManager = context.packageManager
-    private val installed = packageManager.getPackageInfo(context.packageName, signingFlags)
-    val versionName: String = installed.versionName.orEmpty()
-    val versionCode = PackageInfoCompat.getLongVersionCode(installed)
+    private val basicPackageInfo: PackageInfo = packageManager.getPackageInfo(context.packageName, 0)
+    private val installedWithSignatures: PackageInfo by lazy {
+        packageManager.getPackageInfo(context.packageName, signingFlags)
+    }
+    val versionName: String = basicPackageInfo.versionName.orEmpty()
+    val versionCode: Long = PackageInfoCompat.getLongVersionCode(basicPackageInfo)
     val revision: String = context.getString(com.novel.book.app.R.string.update_build_revision)
     val githubDebug = context.packageName == GITHUB_DEBUG_PACKAGE &&
         context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
-    val releasePage: String? = when (context.packageName) {
-        GITHUB_DEBUG_PACKAGE -> if (githubDebug) "$REPOSITORY_URL/releases" else null
-        "com.novel.book.app" -> "$REPOSITORY_URL/releases"
-        GITHUB_PREVIEW_PACKAGE -> "$REPOSITORY_URL/releases/tag/$GITHUB_PREVIEW_TAG"
-        else -> null
-    }
+    val releasePage: String = REPOSITORY_URL
     val githubPreview = context.packageName == GITHUB_PREVIEW_PACKAGE
     val testBuild: Boolean = context.packageName == "com.novel.book.app.ota.ui"
     private val directory = File(context.cacheDir, "app-updates")
-    private val client = com.novel.book.app.engine.HttpClient.baseClientBuilder()
-        .followSslRedirects(false)
-        .callTimeout(5, TimeUnit.MINUTES)
-        .build()
-    private val feed = when (context.packageName) {
-        GITHUB_DEBUG_PACKAGE -> if (githubDebug) AppUpdateFeed(
-            "https://api.github.com/repos/$REPOSITORY/releases?per_page=30",
-            "$REPOSITORY_URL/releases/download",
-            client,
-            debugChannel = true,
-        ) else null
-        "com.novel.book.app.ota.ui" -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, client)
-        GITHUB_PREVIEW_PACKAGE -> AppUpdateFeed(
-            "https://api.github.com/repos/$REPOSITORY/releases/tags/$GITHUB_PREVIEW_TAG",
-            "$REPOSITORY_URL/releases/download",
-            client,
-            prereleaseTag = GITHUB_PREVIEW_TAG,
-        )
-        "com.novel.book.app" -> AppUpdateFeed(
-            "https://api.github.com/repos/$REPOSITORY/releases/latest",
-            "https://github.com/$REPOSITORY/releases/download",
-            client,
-        )
-        else -> null
+
+    private val metaClient: OkHttpClient by lazy {
+        com.novel.book.app.engine.HttpClient.baseClientBuilder()
+            .followSslRedirects(false)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
     }
 
-    suspend fun check(): UpdateCheck = withContext(Dispatchers.IO) {
-        feed?.check(versionCode) ?: UpdateCheck.UnsupportedBuild
+    private val downloadClient: OkHttpClient by lazy {
+        com.novel.book.app.engine.HttpClient.baseClientBuilder()
+            .followSslRedirects(false)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.MINUTES)
+            .build()
+    }
+
+    private val feed: AppUpdateFeed? by lazy {
+        when (context.packageName) {
+            GITHUB_DEBUG_PACKAGE -> if (githubDebug) AppUpdateFeed(
+                "https://api.github.com/repos/$REPOSITORY/releases?per_page=30",
+                "$REPOSITORY_URL/releases/download",
+                metaClient,
+                debugChannel = true,
+            ) else null
+            "com.novel.book.app.ota.ui" -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
+            GITHUB_PREVIEW_PACKAGE -> AppUpdateFeed(
+                "https://api.github.com/repos/$REPOSITORY/releases/tags/$GITHUB_PREVIEW_TAG",
+                "$REPOSITORY_URL/releases/download",
+                metaClient,
+                prereleaseTag = GITHUB_PREVIEW_TAG,
+            )
+            "com.novel.book.app" -> AppUpdateFeed(
+                "https://api.github.com/repos/$REPOSITORY/releases/latest",
+                "https://github.com/$REPOSITORY/releases/download",
+                metaClient,
+            )
+            else -> null
+        }
+    }
+
+    val lastEtag: String? get() = feed?.lastEtag
+
+    suspend fun check(cachedEtag: String? = null): UpdateCheck = withContext(Dispatchers.IO) {
+        feed?.check(versionCode, cachedEtag = cachedEtag) ?: UpdateCheck.UnsupportedBuild
     }
 
     suspend fun removeInstalledApks() = withContext(Dispatchers.IO) {
@@ -208,7 +250,7 @@ internal class AppUpdates(private val context: Context) {
         if (target.isFile) {
             val digest = MessageDigest.getInstance("SHA-256")
             target.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
+                val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
                 while (true) {
                     ensureActive()
                     val count = input.read(buffer)
@@ -227,13 +269,14 @@ internal class AppUpdates(private val context: Context) {
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val request = Request.Builder().url(update.url).build()
-            client.newCall(request).execute().use { response ->
+            downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Không tải được APK (HTTP ${response.code}).")
                 val length = response.body.contentLength().takeIf { it > 0 } ?: update.size
                 var reported = -1
-                partial.outputStream().use { output ->
+                var lastReportAt = 0L
+                BufferedOutputStream(partial.outputStream(), OUTPUT_BUFFER_BYTES).use { output ->
                     response.body.byteStream().use { input ->
-                        val buffer = ByteArray(64 * 1024)
+                        val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
                         var total = 0L
                         while (true) {
                             ensureActive()
@@ -245,13 +288,16 @@ internal class AppUpdates(private val context: Context) {
                             output.write(buffer, 0, count)
                             if (length != null) {
                                 val percent = (total * 100 / length).toInt().coerceIn(0, 100)
-                                if (percent != reported) {
+                                val now = SystemClock.elapsedRealtime()
+                                if (percent != reported && (percent == 100 || now - lastReportAt >= PROGRESS_INTERVAL_MS)) {
                                     reported = percent
+                                    lastReportAt = now
                                     onProgress(percent / 100f)
                                 }
                             }
                         }
                     }
+                    output.flush()
                 }
             }
             if (digest.hex() != update.sha256) {
@@ -275,7 +321,7 @@ internal class AppUpdates(private val context: Context) {
             expectedCode <= versionCode
         ) throw IOException("APK không khớp ứng dụng hoặc phiên bản cập nhật.")
 
-        val releaseSigners = signers(installed)
+        val releaseSigners = signers(installedWithSignatures)
         if (releaseSigners.isEmpty() || releaseSigners != signers(candidate)) {
             throw IOException("Chữ ký APK không khớp ứng dụng đang cài.")
         }
@@ -321,7 +367,12 @@ private val cachedApkName = Regex("""([0-9]+)-[a-f0-9]{64}\.apk""")
 
 internal fun deleteInstalledUpdateApks(directory: File, installedCode: Long) {
     directory.listFiles().orEmpty().forEach { apk ->
+        if (!apk.isFile) return@forEach
+        if (apk.name.endsWith(".part.apk")) {
+            apk.delete()
+            return@forEach
+        }
         val downloadedCode = cachedApkName.matchEntire(apk.name)?.groupValues?.get(1)?.toLongOrNull()
-        if (downloadedCode != null && downloadedCode <= installedCode && apk.isFile) apk.delete()
+        if (downloadedCode != null && downloadedCode <= installedCode) apk.delete()
     }
 }

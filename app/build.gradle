@@ -57,9 +57,9 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 118
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 119
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.23" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.24" : "0.0-ota-${otaTestVersionCode}")
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
