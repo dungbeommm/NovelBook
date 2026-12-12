@@ -374,10 +374,12 @@ class GaplessAudioEngine(
 
             if (!running || released || gen != generation) continue
             writingIndex = item.index
-            var activeTrack: AudioTrack = ensureTrack(item, gen) ?: run {
+            val initialTrack = ensureTrack(item, gen)
+            if (initialTrack == null) {
                 writingIndex = -1
                 continue
             }
+            var activeTrack: AudioTrack = initialTrack
             val channels = item.channels.coerceIn(1, 2)
             val bytesPerFrame = 2 * channels
 
