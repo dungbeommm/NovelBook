@@ -57,6 +57,10 @@ class NovelBookLinkBridgeRoutingTest {
             // Bridge must match sites with no dedicated extension
             val bestWiki = NovelBookExtensionStore.findForUrl("https://wikicv.org/truyen/test/chuong-1")
             assertEquals("novelbook_link_bridge", bestWiki?.id)
+
+            // Bridge must also act as universal fallback for any unknown HTTP/HTTPS site not in regexp
+            val bestUnknown = NovelBookExtensionStore.findForUrl("https://new-novel-site.example/truyen/abc/chuong-1")
+            assertEquals("novelbook_link_bridge", bestUnknown?.id)
         } finally {
             dir.deleteRecursively()
         }

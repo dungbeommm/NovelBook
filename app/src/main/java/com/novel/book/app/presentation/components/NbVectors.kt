@@ -255,8 +255,18 @@ fun GoogleAvatar(
                 maxLines = 1,
             )
             if (photoUrl.isNotBlank()) {
+                val avatarCtx = androidx.compose.ui.platform.LocalContext.current
+                val avatarReq = remember(avatarCtx, photoUrl) {
+                    coil.request.ImageRequest.Builder(avatarCtx)
+                        .data(photoUrl)
+                        .size(256)
+                        .precision(coil.size.Precision.INEXACT)
+                        .allowHardware(true)
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
-                    model = photoUrl,
+                    model = avatarReq,
                     contentDescription = name.ifBlank { email },
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),

@@ -133,7 +133,26 @@ object NovelBookExtensionStore {
         for (ext in ranked) {
             ordered.putIfAbsent(ext.id, ext)
         }
+        // Fallback phổ quát: với mọi liên kết HTTP/HTTPS, luôn xếp tiện ích Link Bridge đang bật
+        // ở cuối danh sách ứng viên để nếu không có extension riêng cho web đó (hoặc extension riêng lỗi)
+        // app vẫn tự dùng Link Bridge lấy truyện thay vì báo thiếu extension.
+        val isHttpUrl = clean.startsWith("http://", ignoreCase = true) ||
+            clean.startsWith("https://", ignoreCase = true)
+        if (isHttpUrl) {
+            enabled.asSequence()
+                .filter { it.isMultiSiteBridge() }
+                .sortedByDescending { it.updatedAt }
+                .forEach { bridge -> ordered.putIfAbsent(bridge.id, bridge) }
+        }
         return ordered.values.toList()
+    }
+
+    /** Tìm tiện ích Link Bridge đang cài (ưu tiên bản đang bật). */
+    fun findLinkBridge(includeDisabled: Boolean = false): NovelBookExtension? {
+        val bridges = _state.value.installed
+            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+            .sortedWith(compareByDescending<NovelBookExtension> { it.enabled }.thenByDescending { it.updatedAt })
+        return if (includeDisabled) bridges.firstOrNull() else bridges.firstOrNull { it.enabled }
     }
 
     fun findForUrl(url: String, preferredExtensionId: String? = null): NovelBookExtension? =

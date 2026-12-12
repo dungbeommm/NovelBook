@@ -647,17 +647,66 @@ object ReadingEngine {
      * in the built-in browser. App never scrapes HTML or guesses chapter order: the matched
      * NovelBook extension handles `detail.js`, `toc.js`, and `chap.js` exclusively.
      */
+    private suspend fun ensureLinkBridgeFallbackInstalled(): com.novel.book.app.engine.extensions.NovelBookExtension? {
+        NovelBookExtensionStore.findLinkBridge(includeDisabled = false)?.let { return it }
+        val existingDisabled = NovelBookExtensionStore.findLinkBridge(includeDisabled = true)
+        if (existingDisabled != null) return existingDisabled
+        val ctx = Config.appContext ?: return null
+        return runCatching {
+            ctx.assets.open("extensions/novelbook_link_bridge_core.zip").use { stream ->
+                com.novel.book.app.engine.extensions.NovelBookExtensionInstaller.installFromZipStream(
+                    context = ctx,
+                    inputStream = stream,
+                    sourceLabel = "asset://extensions/novelbook_link_bridge_core.zip",
+                )
+            }
+            NovelBookExtensionStore.markLinkBridgeSeeded()
+            NovelBookExtensionStore.findLinkBridge(includeDisabled = true)
+        }.getOrNull()
+    }
+
     suspend fun resolveLinkForListen(
         url: String?,
         extensionId: String? = null,
     ): String {
         val safeUrl = url?.trim()?.takeIf { it.isNotBlank() }
             ?: throw ApiError(422, "Thiếu liên kết truyện")
-        val ext = NovelBookExtensionStore.findForUrl(safeUrl, extensionId)
-            ?: throw ApiError(
+        val initialCandidates = NovelBookExtensionStore.findCandidatesForUrl(safeUrl, extensionId)
+        val candidates = if (initialCandidates.any { it.isMultiSiteBridge() }) {
+            initialCandidates
+        } else {
+            val bridgeFallback = ensureLinkBridgeFallbackInstalled()
+            if (bridgeFallback != null && initialCandidates.none { it.id == bridgeFallback.id }) {
+                initialCandidates + bridgeFallback
+            } else {
+                initialCandidates
+            }
+        }
+        if (candidates.isEmpty()) {
+            throw ApiError(
                 400,
-                "Chưa có extension NovelBook nào hỗ trợ trang này. Hãy cài đặt hoặc bật extension phù hợp.",
+                "Chưa có tiện ích nào sẵn sàng để đọc liên kết này. Hãy bật NovelBook Link Bridge hoặc cài tiện ích cho trang web tương ứng.",
             )
+        }
+
+        var lastFailure: Exception? = null
+        for (ext in candidates) {
+            try {
+                return resolveLinkWithExtension(safeUrl, ext)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                lastFailure = e
+                // Nếu extension riêng của web lỗi, tự động thử tiếp ứng viên tiếp theo (Link Bridge).
+            }
+        }
+        throw lastFailure ?: ApiError(422, "Không thể lấy nội dung truyện từ liên kết này.")
+    }
+
+    private suspend fun resolveLinkWithExtension(
+        safeUrl: String,
+        ext: com.novel.book.app.engine.extensions.NovelBookExtension,
+    ): String {
         // PRIORITY 1: Autonomous extension with `script.open` (`open.js`) -> Extension has 100% control!
         val comicExtension = com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext.metadata.type)
         if (!ext.scripts.open.isNullOrBlank() && !comicExtension) {

@@ -75,7 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.novel.book.app.model.ComicImageScaleMode
 import com.novel.book.app.model.ComicPageImage
@@ -940,12 +940,24 @@ private fun ComicImagePage(
                     }
                 }
             }
-        } else SubcomposeAsyncImage(
-            model = request,
-            contentDescription = "Trang ${pageIndex + 1}/$totalPages",
-            contentScale = contentScale,
-            modifier = imageModifier,
-            loading = {
+        } else {
+            var loadState by remember(request) { mutableIntStateOf(0) } // 0=loading, 1=success, 2=error
+            AsyncImage(
+                model = request,
+                contentDescription = "Trang ${pageIndex + 1}/$totalPages",
+                contentScale = contentScale,
+                modifier = imageModifier,
+                onLoading = { loadState = 0 },
+                onSuccess = { loadState = 1 },
+                onError = {
+                    if (candidateIndex == requestedIndex && requestedIndex < image.fallbackUrls.size) {
+                        candidateIndex++
+                    } else {
+                        loadState = 2
+                    }
+                },
+            )
+            if (loadState == 0) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -964,13 +976,7 @@ private fun ComicImagePage(
                         )
                     }
                 }
-            },
-            onError = {
-                if (candidateIndex == requestedIndex && requestedIndex < image.fallbackUrls.size) {
-                    candidateIndex++
-                }
-            },
-            error = {
+            } else if (loadState == 2) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1000,13 +1006,16 @@ private fun ComicImagePage(
                             )
                             TextButton(
                                 text = "Thử lại",
-                                onClick = { retryNonce++ },
+                                onClick = {
+                                    loadState = 0
+                                    retryNonce++
+                                },
                             )
                         }
                     }
                 }
-            },
-        )
+            }
+        }
         if (dimOverlayAlpha > 0f) {
             Box(
                 modifier = Modifier

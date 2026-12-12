@@ -1197,16 +1197,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     return@launch
                 }
-                val backup = if (!isRequestedComic && browserChapter == null && allowSourceFallback && !accessCheckRequired &&
-                    failedStory?.sourceType == StorySourceType.ONLINE
-                )
-                    findBackupChapter(failedStory, targetChapter) else null
-                if (backup != null) {
+                val onlineFailedStory = failedStory?.takeIf {
+                    !isRequestedComic && browserChapter == null && allowSourceFallback &&
+                        !accessCheckRequired && it.sourceType == StorySourceType.ONLINE
+                }
+                val backup = onlineFailedStory?.let { findBackupChapter(it, targetChapter) }
+                if (backup != null && onlineFailedStory != null) {
                     val (mirrorStoryUrl, mirrorChapterUrl) = backup
-                    val switched = failedStory!!.copy(
+                    val switched = onlineFailedStory.copy(
                         storyUrl = mirrorStoryUrl,
                         source = StoryIds.sourceLabel(mirrorStoryUrl),
-                        mirrorUrls = (failedStory.mirrorUrls - mirrorStoryUrl) + listOfNotNull(failedStory.storyUrl),
+                        mirrorUrls = (onlineFailedStory.mirrorUrls - mirrorStoryUrl) + listOfNotNull(onlineFailedStory.storyUrl),
                     )
                     withContext(Dispatchers.Main) {
                         if (loadToken != playToken) return@withContext
@@ -3887,12 +3888,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 smartStore.deleteStories(removedIds + story.id)
                 com.novel.book.app.engine.sources.BrowserHistoryManager.deleteStoryUrls(urls +
                     removedIds.filter { it.startsWith("http") }.map(StoryIds::normalizeUrl))
+                // Chỉ xóa cache ảnh bìa của đúng truyện bị xóa, không shutdown ImageLoader
+                // hay xóa sạch 200MB cache ảnh bìa/icon tiện ích của toàn ứng dụng.
                 val images = coil.Coil.imageLoader(getApplication())
-                // Cancel in-flight covers before eviction so they cannot refill the deleted cache.
-                images.shutdown()
-                images.memoryCache?.clear()
-                images.diskCache?.clear()
-                coil.Coil.setImageLoader(images.newBuilder().build())
+                val coverToEvict = story.coverUrl?.trim().orEmpty()
+                if (coverToEvict.isNotEmpty()) {
+                    val coverKeys = listOf(coverToEvict, "cover_$coverToEvict")
+                    images.memoryCache?.let { mem ->
+                        for (k in coverKeys) {
+                            runCatching { mem.remove(coil.memory.MemoryCache.Key(k)) }
+                        }
+                    }
+                    images.diskCache?.let { disk ->
+                        for (k in coverKeys) {
+                            runCatching { disk.remove(k) }
+                        }
+                    }
+                }
                 removedIds
             }
             com.novel.book.app.engine.sources.BrowserSession.clearStoryData(urls +

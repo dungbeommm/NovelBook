@@ -702,8 +702,18 @@ private fun SettingsProfileHeroCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (profile.photoUrl.isNotBlank()) {
+                        val avatarCtx = LocalContext.current
+                        val avatarReq = remember(avatarCtx, profile.photoUrl) {
+                            coil.request.ImageRequest.Builder(avatarCtx)
+                                .data(profile.photoUrl)
+                                .size(192)
+                                .precision(coil.size.Precision.INEXACT)
+                                .allowHardware(true)
+                                .crossfade(false)
+                                .build()
+                        }
                         AsyncImage(
-                            model = profile.photoUrl,
+                            model = avatarReq,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -774,8 +784,17 @@ private fun ProfileEditPopup(
                 contentAlignment = Alignment.Center,
             ) {
                 if (photoDraft.isNotBlank()) {
+                    val draftReq = remember(context, photoDraft) {
+                        coil.request.ImageRequest.Builder(context)
+                            .data(photoDraft)
+                            .size(320)
+                            .precision(coil.size.Precision.INEXACT)
+                            .allowHardware(true)
+                            .crossfade(false)
+                            .build()
+                    }
                     AsyncImage(
-                        model = photoDraft,
+                        model = draftReq,
                         contentDescription = "Ảnh đại diện",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

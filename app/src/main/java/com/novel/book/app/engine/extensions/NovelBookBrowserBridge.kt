@@ -68,8 +68,11 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
     @Volatile private var userAgent: String? = null
     @Volatile private var closed = false
     @Volatile private var lastUrl: String = ""
+    private class PendingPageLoad(val token: Long, val latch: CountDownLatch)
+
+    private val pageLoadSeq = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var webView: WebView? = null
-    @Volatile private var pageFinishedLatch = CountDownLatch(1)
+    @Volatile private var activePageLoad: PendingPageLoad? = null
 
     private class VariableJsBridge(private val store: ConcurrentHashMap<String, String>) {
         @JavascriptInterface
@@ -174,7 +177,10 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
                         installVariableBridge(view)
                         if (!url.isNullOrBlank()) lastUrl = url
                         runCatching { CookieManager.getInstance().flush() }
-                        pageFinishedLatch.countDown()
+                        val pending = activePageLoad
+                        if (pending != null && pending.token == pageLoadSeq.get()) {
+                            pending.latch.countDown()
+                        }
                     }
                 }
                 web.onResume()
@@ -233,20 +239,22 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
 
     override fun launch(url: String, timeoutMs: Long): String {
         val safeUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(url, allowHttp = true)
-        val latch = CountDownLatch(1)
-        pageFinishedLatch = latch
         val web = ensureWebView()
+        val latch = CountDownLatch(1)
         val boundedTimeout = timeoutMs.coerceIn(1_500L, 25_000L)
         val startedAt = System.currentTimeMillis()
         main.post {
             if (!closed) {
+                activePageLoad = PendingPageLoad(pageLoadSeq.incrementAndGet(), latch)
                 web.onResume()
                 web.resumeTimers()
                 web.loadUrl(safeUrl, mapOf("Accept-Language" to ReadingPreferences.acceptLanguageHeader()))
+            } else {
+                latch.countDown()
             }
         }
         latch.await(boundedTimeout, TimeUnit.MILLISECONDS)
-        Thread.sleep(350)
+        Thread.sleep(150)
         val remaining = (boundedTimeout - (System.currentTimeMillis() - startedAt)).coerceAtLeast(1_200L)
         waitForDeferredHydration(remainingBudgetMs = minOf(remaining, 7_500L))
         runCatching { CookieManager.getInstance().flush() }
@@ -255,10 +263,10 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
 
     override fun launchAsync(url: String) {
         val safeUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(url, allowHttp = true)
-        pageFinishedLatch = CountDownLatch(1)
         val web = ensureWebView()
         main.post {
             if (!closed) {
+                activePageLoad = PendingPageLoad(pageLoadSeq.incrementAndGet(), CountDownLatch(1))
                 web.onResume()
                 web.resumeTimers()
                 web.loadUrl(safeUrl, mapOf("Accept-Language" to ReadingPreferences.acceptLanguageHeader()))
@@ -268,12 +276,14 @@ private class AndroidWebViewExtensionSession : ExtensionBrowserSession {
 
     override fun loadHtml(baseUrl: String, html: String) {
         val safeBase = NovelBookUrlNormalizer.assertSafeExternalUrl(baseUrl, allowHttp = true)
-        val latch = CountDownLatch(1)
-        pageFinishedLatch = latch
         val web = ensureWebView()
+        val latch = CountDownLatch(1)
         main.post {
             if (!closed) {
+                activePageLoad = PendingPageLoad(pageLoadSeq.incrementAndGet(), latch)
                 web.loadDataWithBaseURL(safeBase, html, "text/html", "UTF-8", null)
+            } else {
+                latch.countDown()
             }
         }
         latch.await(5, TimeUnit.SECONDS)
