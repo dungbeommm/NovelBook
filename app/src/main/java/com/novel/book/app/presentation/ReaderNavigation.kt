@@ -1,7 +1,8 @@
 package com.novel.book.app.presentation
 
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
-import com.novel.book.app.presentation.components.wallpaperSurfaceColor
+import com.novel.book.app.presentation.components.ProvideWallpaperForPage
+import com.novel.book.app.presentation.components.WallpaperPage
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -541,11 +542,13 @@ private fun ReaderTabs(
         ) { index ->
             val tab = readerTabs[index]
             pageState.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
-                    Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
-                    Tab.SEARCH -> Unit
+                ProvideWallpaperForPage(WallpaperPage.valueOf(tab.name)) {
+                    when (tab) {
+                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
+                        Tab.LIBRARY -> LibraryScreen(vm, ui)
+                        Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
+                        Tab.SEARCH -> Unit
+                    }
                 }
             }
         }
@@ -561,10 +564,12 @@ private fun ReaderTabs(
                         clip = true
                     }
                     .then(searchPreview)
-                    .background(wallpaperSurfaceColor(MiuixTheme.colorScheme.surface)),
+                    .background(MiuixTheme.colorScheme.surface),
             ) {
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
-                    SearchScreen(vm, ui, onBack = vm::goBack)
+                    ProvideWallpaperForPage(WallpaperPage.SEARCH) {
+                        SearchScreen(vm, ui, onBack = vm::goBack)
+                    }
                 }
             }
         }

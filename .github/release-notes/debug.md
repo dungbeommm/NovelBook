@@ -1,5 +1,5 @@
-## Hình nền màn hình chính
-- Chọn ảnh trong Cài đặt → Giao diện → Hình nền màn hình chính.
-- Ảnh nền dùng chung cho Trang chủ, Thư viện, Tìm kiếm và Cài đặt.
-- Có công tắc hiện ảnh, nút xóa ảnh nội bộ và bốn thanh chỉnh độ mờ, độ tối, độ mờ nền thẻ và độ đục của thẻ.
-- Các ô dùng chung ảnh nền đã xử lý. Ảnh bìa, chữ và biểu tượng vẫn hiển thị sắc nét.
+## Hình nền và hiệu ứng kính
+- Chọn ảnh riêng cho Trang chủ, Thư viện, Tìm kiếm hoặc Cài đặt. Ảnh của bản trước được giữ cho Trang chủ.
+- Nút Chọn ảnh nền dùng trình chọn ảnh Android.
+- Mỗi trang có lớp ảnh riêng để TopGlass ghi nhận ảnh nền cùng nội dung trang.
+- Thẻ và popup trong trang lấy mẫu ảnh từ lớp riêng. Navbar kính, mini player, hộp thoại và bottom sheet lấy mẫu phần giao diện đang hiển thị.

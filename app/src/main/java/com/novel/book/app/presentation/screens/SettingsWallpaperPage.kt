@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
-import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.components.LocalWallpaperPages
+import com.novel.book.app.presentation.components.WallpaperPage
 import com.novel.book.app.presentation.components.WallpaperCard
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -31,13 +34,15 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 internal fun SettingsWallpaperPage() {
-    val wallpaper = LocalReaderWallpaper.current?.state ?: return
+    val pages = LocalWallpaperPages.current ?: return
+    val page = pages.previewPage
+    val wallpaper = pages[page]
     val options = wallpaper.options
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             importing = true
             error = null
@@ -65,11 +70,21 @@ internal fun SettingsWallpaperPage() {
     ) {
         item {
             WallpaperCard(Modifier.fillMaxWidth()) {
+                ReaderDropdownPreference(
+                    title = "Áp dụng cho",
+                    items = WallpaperPage.entries.map { it.label },
+                    selectedIndex = page.ordinal,
+                    enabled = !importing,
+                    onSelectedIndexChange = { index ->
+                        pages.previewPage = WallpaperPage.entries[index]
+                        error = null
+                    },
+                )
                 ArrowPreference(
                     title = "Chọn ảnh nền",
                     summary = if (importing) "Đang chuẩn bị ảnh…" else null,
                     enabled = !importing,
-                    onClick = { picker.launch(arrayOf("image/*")) },
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 )
                 SwitchPreference(
                     title = "Hiện ảnh nền",

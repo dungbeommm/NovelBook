@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
@@ -105,7 +106,7 @@ internal fun GlassReaderDropdownPreference(
         items = items,
         selectedIndex = selectedIndex,
         onSelectedIndexChange = onSelectedIndexChange,
-        backdrop = LocalOverlayBackdrop.current,
+        backdrop = LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current,
         modifier = modifier,
         enabled = enabled,
         showValue = showValue,

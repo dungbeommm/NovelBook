@@ -1,8 +1,16 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import androidx.compose.runtime.CompositionLocalProvider
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,7 +41,15 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val scene = Modifier.background(wallpaperSurfaceColor(MiuixTheme.colorScheme.surface))
-    content(if (scrollFeedback) scene.scrollEndHaptic() else scene)
+    val page = if (scrollFeedback) scene.scrollEndHaptic() else scene
+    val wallpaper = LocalReaderWallpaper.current
+    if (wallpaper?.background != null) {
+        val capture = if (wallpaper.useShader) rememberLayerBackdrop() else null
+        Box(Modifier.fillMaxSize()) {
+            ReaderWallpaperLayer(if (capture == null) Modifier else Modifier.layerBackdrop(capture))
+            CompositionLocalProvider(LocalPageWallpaperBackdrop provides capture) { content(page) }
+        }
+    } else content(page)
 }
 
 @Composable

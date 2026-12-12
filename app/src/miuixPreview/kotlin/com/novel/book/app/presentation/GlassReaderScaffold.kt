@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation
 
-import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -109,7 +108,6 @@ internal fun GlassReaderScaffold(
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .background(colors.surface),
                 ) {
-                    ReaderWallpaperLayer()
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp
