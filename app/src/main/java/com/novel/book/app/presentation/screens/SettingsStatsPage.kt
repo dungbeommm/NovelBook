@@ -44,7 +44,6 @@ import com.novel.book.app.presentation.ListeningTimeTracker
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
-import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import java.time.DayOfWeek
@@ -90,7 +89,7 @@ internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMe
         description = "Chọn chỉ số thống kê",
         show = open,
         onShowChange = { open = it },
-        triggerIcon = ReaderIcons.Tune,
+        triggerIcon = ReaderIcons.DigitalStatistics,
         actions = ListeningMetric.entries.map { option ->
             ReaderMenuAction(title = option.label, selected = option == metric) {
                 onChange(option)
@@ -99,7 +98,7 @@ internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMe
     )
 }
 
-private enum class ListeningPeriod(val label: String) {
+internal enum class ListeningPeriod(val label: String) {
     DAY("Ngày"), WEEK("Tuần"), MONTH("Tháng");
 
     fun start(date: LocalDate): LocalDate = when (this) {
@@ -116,12 +115,44 @@ private enum class ListeningPeriod(val label: String) {
 }
 
 @Composable
+internal fun StatsFilterMenu(
+    comic: Boolean,
+    period: ListeningPeriod,
+    onCategoryChange: (StoryCategory) -> Unit,
+    onPeriodChange: (ListeningPeriod) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val category = if (comic) StoryCategory.COMICS else StoryCategory.TEXT
+    ReaderOverflowMenu(
+        description = "Lọc thống kê · ${category.label} · ${period.label}",
+        show = open,
+        onShowChange = { open = it },
+        triggerIcon = ReaderIcons.Tune,
+        actions = listOf(
+            ReaderMenuAction(StoryCategory.TEXT.label, selected = !comic) {
+                onCategoryChange(StoryCategory.TEXT)
+            },
+            ReaderMenuAction(StoryCategory.COMICS.label, selected = comic) {
+                onCategoryChange(StoryCategory.COMICS)
+            },
+            ReaderMenuAction(
+                title = "Kỳ thống kê",
+                summary = period.label,
+                children = ListeningPeriod.entries.map { option ->
+                    ReaderMenuAction(option.label, selected = option == period) { onPeriodChange(option) }
+                },
+            ),
+        ),
+    )
+}
+
+@Composable
 internal fun SettingsStatsPage(
     ui: UiState,
     tracker: ListeningTimeTracker,
     metric: ListeningMetric,
-    category: StoryCategory,
-    onCategoryChange: (StoryCategory) -> Unit,
+    comic: Boolean,
+    period: ListeningPeriod,
 ) {
     val revision by tracker.revision.collectAsState()
     val comicIds = remember(ui.historyItems, ui.libraryItems, ui.activeStory) {
@@ -136,9 +167,9 @@ internal fun SettingsStatsPage(
             chapterActivity(Store.getAllChapterHistory(), comicIds)
         }
     }
-    val chapters = remember(chapterHistory, category) {
+    val chapters = remember(chapterHistory, comic) {
         chapterHistory?.asSequence()
-            ?.filter { category == StoryCategory.ALL || it.isComic == (category == StoryCategory.COMICS) }
+            ?.filter { it.isComic == comic }
             ?.map { ListeningRecord(it.storyId, it.timeMs, 1L) }
             ?.toList()
     }
@@ -151,9 +182,7 @@ internal fun SettingsStatsPage(
         }
     }
     val records = if (metric == ListeningMetric.TIME) time else chapters
-    var periodIndex by rememberSaveable { mutableIntStateOf(0) }
-    var offset by rememberSaveable { mutableIntStateOf(0) }
-    val period = ListeningPeriod.entries[periodIndex]
+    var offset by rememberSaveable(period) { mutableIntStateOf(0) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val start = period.shift(period.start(today), offset.toLong())
@@ -219,23 +248,6 @@ internal fun SettingsStatsPage(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item("category") {
-            ReaderFilterTabs(
-                tabs = StoryCategory.entries.map { it.label },
-                selectedTabIndex = category.ordinal,
-                onTabSelected = { onCategoryChange(StoryCategory.entries[it]) },
-            )
-        }
-        item("periods") {
-            ReaderFilterTabs(
-                tabs = ListeningPeriod.entries.map { it.label },
-                selectedTabIndex = periodIndex,
-                onTabSelected = {
-                    periodIndex = it
-                    offset = 0
-                },
-            )
-        }
         item("chart") {
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -282,9 +294,8 @@ internal fun SettingsStatsPage(
                     Text(
                         when {
                             metric == ListeningMetric.TIME -> "Thời gian phát truyện chữ được ghi trên thiết bị này."
-                            category == StoryCategory.COMICS -> "Tính theo lần đọc gần nhất được lưu của mỗi chương."
-                            category == StoryCategory.TEXT -> "Tính theo lần nghe gần nhất được lưu của mỗi chương."
-                            else -> "Tính theo lần đọc hoặc nghe gần nhất được lưu của mỗi chương."
+                            comic -> "Tính theo lần đọc gần nhất được lưu của mỗi chương."
+                            else -> "Tính theo lần nghe gần nhất được lưu của mỗi chương."
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = cs.onSurfaceVariantSummary,
