@@ -54,6 +54,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -117,20 +118,29 @@ private enum class ListeningPeriod(val label: String) {
 @Composable
 internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metric: ListeningMetric) {
     val revision by tracker.revision.collectAsState()
-    val chapters by produceState<List<ListeningRecord>?>(null, ui.historyItems) {
+    val comicIds = remember(ui.historyItems, ui.libraryItems, ui.activeStory) {
+        (ui.historyItems.asSequence() + ui.libraryItems.asSequence() + sequenceOf(ui.activeStory))
+            .filterNotNull()
+            .filter { it.isComic }
+            .map { it.id }
+            .toSet()
+    }
+    val chapters by produceState<List<ListeningRecord>?>(null, ui.historyItems, comicIds) {
         value = withContext(Dispatchers.IO) {
-            Store.getAllChapterHistory().flatMap { (storyId, chapters) ->
+            Store.getAllChapterHistory().filterKeys { it !in comicIds }.flatMap { (storyId, chapters) ->
                 chapters.mapNotNull { chapter ->
+                    if ((chapter["isComic"] as? JsonPrimitive)?.booleanOrNull == true) return@mapNotNull null
                     (chapter["lastListenedAt"] as? JsonPrimitive)?.longOrNull
                         ?.takeIf { it > 0 }?.let { ListeningRecord(storyId, it, 1L) }
                 }
             }
         }
     }
-    val time by produceState<List<ListeningRecord>?>(null, revision, metric) {
+    val time by produceState<List<ListeningRecord>?>(null, revision, metric, comicIds) {
         if (metric == ListeningMetric.TIME) {
             value = withContext(Dispatchers.IO) {
-                tracker.read().map { ListeningRecord(it.storyId, it.hourStartMs, it.durationMs) }
+                tracker.read().filterNot { it.storyId in comicIds }
+                    .map { ListeningRecord(it.storyId, it.hourStartMs, it.durationMs) }
             }
         }
     }

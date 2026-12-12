@@ -5,35 +5,53 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,17 +62,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.ReadingEngine
+import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
 import com.novel.book.app.model.ColorMode
@@ -62,51 +102,66 @@ import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.DEFAULT_SEED
 import com.novel.book.app.model.MIUIX_MONET
 import com.novel.book.app.model.UiStyle
+import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchField
-import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
+import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.ReaderTheme
 import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
-import com.novel.book.app.presentation.ReaderAnchoredPopup
 
-/** Browser MD3/Monet, bố cục gọn theo mẫu Via và dùng chung WebView tải truyện ngầm. */
+/** The reader's resolved Miuix palette, including dynamic, cover art and AMOLED colors. */
+internal object BrowserReaderPalette {
+    var colors by mutableStateOf<Colors?>(null)
+}
+
+/** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
     private var currentUrl by mutableStateOf("")
+    private var homeQuery by mutableStateOf("")
+    private var homeCategory by mutableIntStateOf(0)
     private var currentTitle by mutableStateOf("")
     private var loadProgress by mutableIntStateOf(0)
     private var canGoBackState by mutableStateOf(false)
     private var canGoForwardState by mutableStateOf(false)
+    private var controlsHidden by mutableStateOf(false)
+    private var browserUnavailable by mutableStateOf(false)
+    private var requestedUrl = BrowserOpenPolicy.HOME
     private var webContainer: FrameLayout? = null
     private var listenJob: Job? = null
     private var preparingChapter by mutableStateOf(false)
@@ -118,10 +173,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var amoledDark by mutableStateOf(false)
     private var appearance by mutableStateOf(MiuixAppearance())
     private var appBlur by mutableStateOf(16)
+    private var smoothAnimations by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        val transparent = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(transparent, transparent))
         super.onCreate(savedInstanceState)
+        window.applyReaderEdgeToEdge()
 
         val isFreshLaunch = savedInstanceState == null
         val explicitUrl = intent?.getStringExtra(EXTRA_URL)
@@ -130,11 +188,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             loadedSettings?.let { settings ->
                 uiTheme = settings.uiTheme
                 colorMode = settings.colorMode
-                seedColor = hex(MIUIX_MONET[settings.monetSeed] ?: settings.accentColor)
+                seedColor = if (settings.colorMode == ColorMode.COVER_ART && intent.hasExtra(EXTRA_COVER_SEED)) {
+                    Color(intent.getIntExtra(EXTRA_COVER_SEED, 0))
+                } else hex(MIUIX_MONET[settings.monetSeed] ?: DEFAULT_ACCENT)
                 uiStyle = settings.uiStyle
                 amoledDark = settings.amoledDark
                 appearance = settings.miuixAppearance
                 appBlur = settings.appBlur
+                smoothAnimations = settings.smoothAnimations
                 BrowserSession.applyBrowserPreferences(
                     allowJs = settings.browserAllowJs,
                     allowCookies = settings.browserAllowCookies,
@@ -158,7 +219,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         runCatching { com.novel.book.app.engine.Store.getHistory().firstOrNull() }.getOrNull()
                     } else null
                     fun value(key: String) = (latest?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    com.novel.book.app.engine.BrowserOpenPolicy.resolve(
+                    BrowserOpenPolicy.resolve(
                         explicit = explicitUrl,
                         chapterUrl = value("chapterUrl"),
                         storyUrl = value("storyUrl"),
@@ -181,27 +242,33 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 UiTheme.LIGHT -> false
                 UiTheme.SYSTEM -> systemDark
             }
-            LaunchedEffect(isDarkTheme, amoledDark) {
+            LaunchedEffect(isDarkTheme) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDarkTheme
                 controller.isAppearanceLightNavigationBars = !isDarkTheme
-                val bgColor = when {
-                    isDarkTheme && amoledDark -> android.graphics.Color.BLACK
-                    isDarkTheme -> android.graphics.Color.parseColor("#121216")
-                    else -> android.graphics.Color.parseColor("#FAF9FF")
-                }
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor))
+
             }
             ReaderTheme(
                 uiTheme = uiTheme,
                 colorMode = colorMode,
                 seedColor = seedColor,
+                followActiveCover = colorMode == ColorMode.COVER_ART,
+                coverImageUrl = intent.getStringExtra(EXTRA_COVER_URL),
+                smoothAnimations = smoothAnimations,
                 uiStyle = uiStyle,
                 amoledDark = amoledDark,
                 appearance = appearance,
                 appBlurDp = appBlur,
             ) {
-                ReaderOverlayHost(blurEnabled = appBlur > 0) { BrowserScreen() }
+                val colors = BrowserReaderPalette.colors ?: MiuixTheme.colorScheme
+                MiuixTheme(colors = colors) {
+                    val surface = MiuixTheme.colorScheme.surface
+                    LaunchedEffect(surface) {
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
+                    }
+                    // WebView renders directly to the window, outside Compose backdrop recording.
+                    ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
+                }
             }
         }
     }
@@ -217,155 +284,174 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
-    private fun BrowserScreen() {
+    private fun BrowserScreen(dark: Boolean) {
         val cs = MiuixTheme.colorScheme
+        val density = LocalDensity.current
+        val statusInset = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
+        val webPalette = mapOf(
+            "--bg" to cs.surface.toCss(),
+            "--surface-lowest" to cs.surfaceContainer.toCss(),
+            "--surface-low" to cs.surfaceContainerHigh.toCss(),
+            "--surface-high" to cs.surfaceContainerHigh.toCss(),
+            "--primary" to cs.primary.toCss(),
+            "--primary-container" to cs.primaryContainer.toCss(),
+            "--on-primary-container" to cs.onPrimaryContainer.toCss(),
+            "--secondary-container" to cs.secondaryContainer.toCss(),
+            "--on-secondary-container" to cs.onSecondaryContainer.toCss(),
+            "--on-surface" to cs.onSurface.toCss(),
+            "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
+            "--outline-variant" to cs.dividerLine.toCss(),
+            "--top-inset" to "${statusInset}px",
+        )
+        val pageBackground = cs.surface.toArgb()
+        LaunchedEffect(webPalette, dark, pageBackground) {
+            BrowserSession.applyHomePalette(webPalette, dark, pageBackground)
+        }
         val haptics = rememberHaptics()
         val history by BrowserHistoryManager.items.collectAsState()
-        var addressDraft by remember { mutableStateOf(currentUrl) }
-        var addressFocused by remember { mutableStateOf(false) }
         var menuOpen by remember { mutableStateOf(false) }
         var historyOpen by remember { mutableStateOf(false) }
         var findOpen by remember { mutableStateOf(false) }
         var findQuery by remember { mutableStateOf("") }
         var desktopMode by remember { mutableStateOf(isDesktopPage()) }
 
-        LaunchedEffect(currentUrl, addressFocused) {
-            if (!addressFocused && currentUrl.isNotBlank() && currentUrl != "about:blank") {
-                addressDraft = currentUrl
+        var addressFocused by remember { mutableStateOf(false) }
+        var editPopupAddress by remember { mutableStateOf(false) }
+        var popupKeyboardOpened by remember { mutableStateOf(false) }
+        val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val blurDock = useMiuixGlass() && appBlur > 0
+        val overlayOpen = menuOpen || historyOpen || findOpen
+        val requestFocus = remember { FocusRequester() }
+        LaunchedEffect(editPopupAddress, keyboardVisible) {
+            if (!editPopupAddress) {
+                popupKeyboardOpened = false
+            } else if (keyboardVisible) {
+                popupKeyboardOpened = true
+            } else if (popupKeyboardOpened) {
+                editPopupAddress = false
+                addressFocused = false
             }
         }
 
-        Surface(
-            Modifier.fillMaxSize(),
-            color = cs.background,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                Surface(
-                    color = cs.surface,
-                    shadowElevation = 0.dp,
-                ) {
-                    Column(Modifier.statusBarsPadding().displayCutoutPadding()) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ReaderGlassHeaderButton(onClick = {
-                                haptics.tap()
-                                openBrowserHome()
-                            }) {
-                                Icon(ReaderIcons.HomeScreen, "Trang chủ", Modifier.size(22.dp))
-                            }
-
-                            ReaderSearchField(
-                                query = addressDraft,
-                                onQueryChange = { addressDraft = it },
-                                label = "Tìm kiếm hoặc nhập địa chỉ",
-                                modifier = Modifier.weight(1f),
-                                inputModifier = Modifier.onFocusChanged { addressFocused = it.isFocused },
-                                clearOnCancel = false,
-                                onSearch = { openUrl(it.trim()) },
-                            )
-
-                            BrowserMenu(
-                                expanded = menuOpen,
-                                onDismiss = { menuOpen = false },
-                                canGoBack = canGoBackState,
-                                canGoForward = canGoForwardState,
-                                desktopMode = desktopMode,
-                                onHistory = {
-                                    menuOpen = false
-                                    historyOpen = true
-                                },
-                                onFindInPage = {
-                                    menuOpen = false
-                                    findOpen = true
-                                },
-                                onDesktopMode = { enabled ->
-                                    menuOpen = false
-                                    desktopMode = enabled
-                                    setDesktopPage(enabled)
-                                },
-                                onCloseBrowser = {
-                                    menuOpen = false
-                                    finish()
-                                },
-                                anchor = {
-                                    ReaderGlassHeaderButton(onClick = {
-                                        haptics.tap()
-                                        menuOpen = true
-                                    }) {
-                                        Icon(ReaderIcons.More, "Menu trình duyệt", Modifier.size(22.dp))
-                                    }
-                                },
-                            )
-                        }
-                        if (loadProgress in 0..99) {
-                            LinearProgressIndicator(
-                                progress = { loadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                                colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                    foregroundColor = cs.primary,
-                                    backgroundColor = Color.Transparent,
-                                ),
-                            )
-                        } else {
-                            Spacer(Modifier.height(2.dp))
-                        }
-                    }
-                }
-
-                Box(Modifier.weight(1f).fillMaxWidth().background(cs.surface)) {
+        Surface(Modifier.fillMaxSize(), color = cs.surface) {
+            Column(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .imePadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(cs.background)) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { context ->
-                            FrameLayout(context).also { frame ->
+                            BrowserFrame(context) { hidden -> controlsHidden = hidden }.also { frame ->
                                 webContainer = frame
                                 attachBrowser(frame)
                             }
                         },
                     )
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            detachBrowser()
-                            webContainer = null
+                    if (browserUnavailable) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text("Không mở được WebView", style = MiuixTheme.textStyles.title3)
+                            TextButton(
+                                text = "Thử lại",
+                                onClick = {
+                                    browserUnavailable = false
+                                    webContainer?.let(::attachBrowser)
+                                    openUrl(requestedUrl)
+                                },
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            )
                         }
                     }
-
-                    // Giữ hành động nghe tách khỏi thanh điều hướng, giống một FAB
-                    // thực thụ và không làm các nút browser bị phình to.
-                    FloatingActionButton(
-                        onClick = {
-                            haptics.snap()
-                            listenCurrentChapter()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(14.dp)
-                            .size(48.dp),
-                        shape = CircleShape,
-                        containerColor = cs.primaryContainer,
-                    ) {
-                        CompositionLocalProvider(LocalContentColor provides cs.onPrimaryContainer) {
-                        if (preparingChapter) {
-                            CircularProgressIndicator(
-                                Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else BrowserIcon(
-                            ReaderIcons.SoundWave,
-                            "Nghe chương này",
-                            cs.onPrimaryContainer,
-                            22,
+                    BrowserPageLoading(
+                        loading = loadProgress in 1..99 && !browserUnavailable,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    val dockVisible = (!controlsHidden || addressFocused) && (!keyboardVisible || addressFocused)
+                    if (blurDock && !editPopupAddress) {
+                        if (!overlayOpen) {
+                            // A separate window keeps the dock out of the source used by PixelCopy.
+                            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth()) {
+                                Spacer(Modifier.height(1.dp))
+                                val touchFlags = if (dockVisible) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
+                                Popup(
+                                    alignment = Alignment.BottomCenter,
+                                    properties = PopupProperties(
+                                        flags = LayoutParams.FLAG_NOT_FOCUSABLE or
+                                            LayoutParams.FLAG_LAYOUT_NO_LIMITS or touchFlags,
+                                        dismissOnBackPress = false,
+                                        dismissOnClickOutside = false,
+                                    ),
+                                ) {
+                                    MiuixTheme(colors = cs) {
+                                        BrowserDock(
+                                            visible = dockVisible,
+                                            keyboardVisible = false,
+                                            modifier = Modifier,
+                                            captureBackdrop = true,
+                                            onMenu = { menuOpen = true },
+                                            address = { addressModifier ->
+                                                BrowserAddressPreview(addressModifier) { editPopupAddress = true }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        BrowserDock(
+                            visible = dockVisible || editPopupAddress,
+                            keyboardVisible = keyboardVisible || editPopupAddress,
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                            onMenu = { menuOpen = true },
+                            address = { addressModifier ->
+                                BrowserAddressField(
+                                    modifier = addressModifier,
+                                    inputModifier = if (editPopupAddress) Modifier.focusRequester(requestFocus) else Modifier,
+                                    onFocusChanged = { focused ->
+                                        val wasFocused = addressFocused
+                                        addressFocused = focused
+                                        if (focused) controlsHidden = false
+                                        if (wasFocused && !focused) editPopupAddress = false
+                                    },
+                                )
+                                if (editPopupAddress) LaunchedEffect(requestFocus) { requestFocus.requestFocus() }
+                            },
                         )
                     }
+                }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        detachBrowser()
+                        webContainer = null
                     }
                 }
-
             }
         }
+
+        BrowserMenu(
+            show = menuOpen,
+            onDismiss = { menuOpen = false },
+            desktopMode = desktopMode,
+            onHistory = {
+                menuOpen = false
+                historyOpen = true
+            },
+            onFindInPage = {
+                menuOpen = false
+                findOpen = true
+            },
+            onDesktopMode = { enabled ->
+                menuOpen = false
+                desktopMode = enabled
+                setDesktopPage(enabled)
+            },
+        )
 
         if (historyOpen) {
             HistorySheet(
@@ -405,82 +491,291 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
+    private fun BrowserPageLoading(loading: Boolean, modifier: Modifier = Modifier) {
+        var visible by remember { mutableStateOf(false) }
+        LaunchedEffect(loading) {
+            if (loading) {
+                delay(180)
+                visible = true
+            } else {
+                visible = false
+            }
+        }
+        if (loading && visible) {
+            Surface(
+                modifier = modifier.size(52.dp).semantics { contentDescription = "Đang tải trang" },
+                color = MiuixTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BrowserDock(
+        visible: Boolean,
+        keyboardVisible: Boolean,
+        modifier: Modifier,
+        captureBackdrop: Boolean = false,
+        onMenu: () -> Unit,
+        address: @Composable (Modifier) -> Unit,
+    ) {
+        val cs = MiuixTheme.colorScheme
+        val progress = remember { Animatable(if (visible) 1f else 0f) }
+        LaunchedEffect(visible, smoothAnimations) {
+            val target = if (visible) 1f else 0f
+            if (smoothAnimations) {
+                val duration = (320f * abs(target - progress.value)).roundToInt()
+                progress.animateTo(target, tween(duration, easing = LinearEasing))
+            } else {
+                progress.snapTo(target)
+            }
+        }
+        // Keep the glass popup measured while hidden so Android keeps its window at the dock anchor.
+        if (!captureBackdrop && !visible && progress.value == 0f) return
+
+        val corner = 28.dp
+        val circle = 44.dp
+        // Drive both the outline and opacity from the same reversible fraction.
+        fun morphFraction() = FastOutSlowInEasing.transform(progress.value)
+
+        val translucent = useMiuixGlass() && appBlur > 0
+        val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
+        val shellLayout = Modifier.layout { measurable, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val size = dockMorphSize(width, height, circle.roundToPx(), morphFraction())
+            val placeable = measurable.measure(Constraints.fixed(size.width, size.height))
+            layout(width, height) {
+                placeable.place((width - size.width) / 2, (height - size.height) / 2)
+            }
+        }
+
+        Box(
+            modifier.widthIn(max = 440.dp).fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { if (!visible) hideFromAccessibility() }
+                .graphicsLayer { alpha = morphFraction() },
+        ) {
+            val shell = Modifier.matchParentSize().then(shellLayout)
+            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                backdrop.SampleWindow(window, visible)
+                Box(
+                    shell.browserBackdropBounds(backdrop).glassPanel(
+                        backdrop = backdrop,
+                        shape = GlassShape(corner),
+                        material = GlassNavigationBarDefaults.material(),
+                        stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
+                        shading = false,
+                    ),
+                )
+            } else {
+                Surface(
+                    modifier = shell,
+                    shape = RoundedCornerShape(corner),
+                    color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
+                    shadowElevation = 4.dp,
+                ) {}
+            }
+
+            // Keep the address and buttons at their normal size while the shell changes shape.
+            Column(
+                Modifier.fillMaxWidth()
+                    .drawWithContent {
+                        val morph = morphFraction()
+                        if (morph > 0.62f) {
+                            val bounds = dockMorphSize(
+                                size.width.roundToInt(), size.height.roundToInt(), circle.roundToPx(), morph,
+                            )
+                            val left = (size.width - bounds.width) / 2f
+                            val top = (size.height - bounds.height) / 2f
+                            val radius = minOf(corner.toPx(), bounds.width / 2f, bounds.height / 2f)
+                            val outline = Path().apply {
+                                addRoundRect(RoundRect(
+                                    Rect(left, top, left + bounds.width, top + bounds.height),
+                                    CornerRadius(radius),
+                                ))
+                            }
+                            clipPath(outline) { this@drawWithContent.drawContent() }
+                        }
+                    }
+                    .graphicsLayer { alpha = ((morphFraction() - 0.62f) / 0.38f).coerceIn(0f, 1f) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                address(Modifier.fillMaxWidth())
+                if (!keyboardVisible) BrowserToolbar(onMenu = onMenu)
+            }
+        }
+    }
+
+    private fun dockMorphSize(width: Int, height: Int, circle: Int, morph: Float): IntSize {
+        val diameter = minOf(width, height, circle)
+        return IntSize(
+            (diameter + (width - diameter) * morph).roundToInt(),
+            (diameter + (height - diameter) * morph).roundToInt(),
+        )
+    }
+
+    @Composable
+    private fun BrowserAddressPreview(modifier: Modifier, onClick: () -> Unit) {
+        val colors = MiuixTheme.colorScheme
+        val home = currentUrl == BrowserOpenPolicy.HOME
+        val address = if (home) homeQuery else currentUrl.takeUnless { it == "about:blank" }.orEmpty()
+        val placeholder = if (home) "Tìm nguồn hoặc nhập địa chỉ" else "Nhập địa chỉ hoặc tìm kiếm"
+        Row(
+            modifier.height(44.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.surfaceContainerHigh.copy(alpha = 0.78f))
+                .clickable(onClickLabel = "Sửa địa chỉ hoặc tìm kiếm", onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(ReaderIcons.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+            Text(
+                address.ifBlank { placeholder },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (address.isBlank()) colors.onSurfaceContainerHigh else colors.onSurface,
+            )
+        }
+    }
+
+    @Composable
+    private fun BrowserAddressField(
+        modifier: Modifier = Modifier,
+        inputModifier: Modifier = Modifier,
+        onFocusChanged: (Boolean) -> Unit,
+    ) {
+        val home = currentUrl == BrowserOpenPolicy.HOME
+        val address = currentUrl.takeUnless { it == "about:blank" || home }.orEmpty()
+        var draft by remember(address) { mutableStateOf(address) }
+        ReaderSearchField(
+            query = if (home) homeQuery else draft,
+            onQueryChange = { query ->
+                if (home) {
+                    homeQuery = query
+                    applyHomeFilter()
+                } else {
+                    draft = query
+                }
+            },
+            label = if (home) "Tìm nguồn hoặc nhập địa chỉ" else "Nhập địa chỉ hoặc tìm kiếm",
+            modifier = modifier,
+            inputModifier = inputModifier.onFocusChanged {
+                onFocusChanged(it.isFocused)
+                if (!it.isFocused) draft = address
+            },
+            clearOnCancel = false,
+            onSearch = { value -> value.trim().takeIf(String::isNotEmpty)?.let(::openUrl) },
+        )
+    }
+
+    @Composable
+    private fun BrowserToolbar(onMenu: () -> Unit) {
+        val cs = MiuixTheme.colorScheme
+        val canListen = remember(currentUrl) { UrlPolicy.isHttpOrHttpsAllowed(currentUrl) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BrowserIconButton(ReaderIcons.ChevronBackward, "Lùi trang", canGoBackState) { goBackPage() }
+            BrowserIconButton(ReaderIcons.ChevronForward, "Tiến trang", canGoForwardState) { goForwardPage() }
+            BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ trình duyệt", true) { openBrowserHome() }
+            BrowserIconButton(ReaderIcons.Refresh, "Tải lại trang", currentUrl.isNotBlank()) { reloadPage() }
+            if (preparingChapter) {
+                Box(
+                    Modifier.size(44.dp).semantics { contentDescription = "Đang tải chương" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+            } else {
+                BrowserIconButton(
+                    ReaderIcons.Earphones,
+                    "Nghe chương này",
+                    canListen && !browserUnavailable,
+                    tint = cs.primary,
+                    action = ::listenCurrentChapter,
+                )
+            }
+            BrowserIconButton(ReaderIcons.More, "Menu trình duyệt", true, action = onMenu)
+        }
+    }
+
+    @Composable
     private fun BrowserMenu(
-        expanded: Boolean,
+        show: Boolean,
         onDismiss: () -> Unit,
-        canGoBack: Boolean,
-        canGoForward: Boolean,
         desktopMode: Boolean,
         onHistory: () -> Unit,
         onFindInPage: () -> Unit,
         onDesktopMode: (Boolean) -> Unit,
-        onCloseBrowser: () -> Unit,
-        anchor: @Composable () -> Unit,
     ) {
-        val cs = MiuixTheme.colorScheme
-        ReaderAnchoredPopup(
-            show = expanded,
-            onDismissRequest = onDismiss,
-            minWidth = 288.dp,
-            maxHeight = 432.dp,
-            dimBehind = true,
-            anchor = anchor,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
+        val content: @Composable () -> Unit = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BrowserIconButton(ReaderIcons.Back, "Quay lại", canGoBack) {
-                    onDismiss()
-                    goBackPage()
+                if (currentUrl == BrowserOpenPolicy.HOME) {
+                    SettingsPreferenceGroup {
+                        ReaderDropdownPreference(
+                            title = "Danh mục nguồn",
+                            items = BrowserHomeCategories,
+                            selectedIndex = homeCategory,
+                            onSelectedIndexChange = { index ->
+                                homeCategory = index
+                                applyHomeFilter()
+                                onDismiss()
+                            },
+                        )
+
+                    }
                 }
-                BrowserIconButton(ReaderIcons.Forward, "Tiến tới", canGoForward) {
-                    onDismiss()
-                    goForwardPage()
+                SettingsPreferenceGroup {
+                    BrowserMenuItem(ReaderIcons.Search, "Tìm trong trang", onFindInPage)
+                    BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
+                    BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
+                        onDismiss()
+                        copyUrl()
+                    }
+                    BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
+                        onDismiss()
+                        shareUrl()
+                    }
                 }
-                BrowserIconButton(ReaderIcons.Refresh, "Tải lại", true) {
-                    onDismiss()
-                    reloadPage()
+                SettingsPreferenceGroup {
+                    SwitchPreference(
+                        title = "Trang web cho máy tính",
+                        checked = desktopMode,
+                        onCheckedChange = onDesktopMode,
+                        startAction = { Icon(ReaderIcons.Computer, null) },
+                    )
+                    BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
+                        onDismiss()
+                        openExternal()
+                    }
                 }
-                BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ", true) {
-                    onDismiss()
-                    openBrowserHome()
-                }
             }
-            BrowserMenuItem(ReaderIcons.SoundWave, "Nghe chương này") {
-                onDismiss()
-                listenCurrentChapter()
-            }
-            BrowserMenuItem(ReaderIcons.ViewInDocumentViewer, "Tìm trong trang", onFindInPage)
-            BrowserMenuItem(ReaderIcons.Recent, "Lịch sử", onHistory)
-            BrowserMenuItem(ReaderIcons.Copy, "Sao chép liên kết") {
-                onDismiss()
-                copyUrl()
-            }
-            BrowserMenuItem(ReaderIcons.Share, "Chia sẻ") {
-                onDismiss()
-                shareUrl()
-            }
-            SwitchPreference(
-                title = "Trang web cho máy tính",
-                checked = desktopMode,
-                onCheckedChange = onDesktopMode,
-                startAction = { Icon(ReaderIcons.Computer, null) },
-            )
-            BrowserMenuItem(ReaderIcons.OpenWithOtherApp, "Mở bằng trình duyệt khác") {
-                onDismiss()
-                openExternal()
-            }
-            BasicComponent(
-                title = "Đóng trình duyệt",
-                onClick = onCloseBrowser,
-                titleColor = BasicComponentDefaults.titleColor(cs.error),
-                startAction = {
-                    Icon(ReaderIcons.Close1, null, tint = cs.error)
-                },
+            TextButton(
+                text = "Về NovelBook",
+                onClick = { finish() },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
+        ReaderBottomSheet(
+            show = show,
+            title = "Trình duyệt",
+            insideMargin = DpSize(16.dp, 12.dp),
+            onDismissRequest = onDismiss,
+            content = content,
+        )
     }
 
     @Composable
@@ -669,7 +964,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         description: String,
         enabled: Boolean,
         size: Int = 44,
-        iconSize: Int = 23,
+        iconSize: Int = 22,
+        tint: Color = MiuixTheme.colorScheme.onSurface,
         action: () -> Unit,
     ) {
         val cs = MiuixTheme.colorScheme
@@ -687,7 +983,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             BrowserIcon(
                 icon,
                 description,
-                if (enabled) cs.onSurface else cs.onSurface.copy(alpha = .28f),
+                if (enabled) tint else cs.onSurface.copy(alpha = .28f),
                 iconSize,
             )
         }
@@ -705,7 +1001,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private fun listenCurrentChapter() {
         val url = browserUrl()
-        if (!com.novel.book.app.engine.UrlPolicy.isHttpOrHttpsAllowed(url)) {
+        if (!UrlPolicy.isHttpOrHttpsAllowed(url)) {
             Toast.makeText(this, "Hãy mở một trang truyện hoặc trang chương hợp lệ trước", Toast.LENGTH_SHORT).show()
             return
         }
@@ -755,14 +1051,37 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     private fun openUrl(url: String) {
+        requestedUrl = url
+        controlsHidden = false
         navigatePage(url)
     }
 
     override fun onUserNavigation(url: String): Boolean = false
 
-    override fun onUrlChanged(url: String) { currentUrl = url }
+    override fun onUrlChanged(url: String) {
+        if (currentUrl != url) {
+            controlsHidden = false
+            homeQuery = ""
+            homeCategory = 0
+        }
+        currentUrl = url
+        if (url.isNotBlank()) browserUnavailable = false
+    }
+
+    override fun onBrowserUnavailable() {
+        browserUnavailable = true
+        controlsHidden = false
+    }
     override fun onTitleChanged(title: String) { currentTitle = title }
-    override fun onProgressChanged(progress: Int) { loadProgress = progress }
+    override fun onProgressChanged(progress: Int) {
+        loadProgress = progress
+        if (progress == 100 && currentUrl == BrowserOpenPolicy.HOME) applyHomeFilter()
+    }
+    private fun applyHomeFilter() {
+        val category = if (homeCategory == 0) null else BrowserHomeCategories.getOrNull(homeCategory)
+        BrowserSession.filterHomeSources(homeQuery, category)
+    }
+
     override fun onNavigationChanged(canGoBack: Boolean, canGoForward: Boolean) {
         canGoBackState = canGoBack
         canGoForwardState = canGoForward
@@ -775,7 +1094,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     protected open fun detachBrowser() = BrowserSession.detach(this)
     protected open fun browserUrl() = BrowserSession.currentUrl()
     protected open fun navigatePage(input: String) { BrowserSession.navigate(input) }
-    protected open fun openBrowserHome() { BrowserSession.home() }
+    protected open fun openBrowserHome() {
+        requestedUrl = BrowserOpenPolicy.HOME
+        homeQuery = ""
+        homeCategory = 0
+        controlsHidden = false
+        applyHomeFilter()
+        BrowserSession.home()
+    }
     protected open fun goBackPage() = BrowserSession.goBack()
     protected open fun goForwardPage() { BrowserSession.goForward() }
     protected open fun reloadPage() { BrowserSession.reload() }
@@ -796,8 +1122,63 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         return chapter
     }
 
+    private fun Color.toCss(): String = "#" + (toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')
+
     companion object {
         /** URL tùy chọn để mở ngay khi khởi động trình duyệt. */
         const val EXTRA_URL = "browser_open_url"
+        private const val EXTRA_COVER_URL = "browser_cover_url"
+        private const val EXTRA_COVER_SEED = "browser_cover_seed"
+
+        internal fun createIntent(context: Context, url: String, vm: PlayerViewModel): Intent {
+            val story = vm.ui.value.activeStory?.takeIf { it.id != placeholderStory.id }
+            return Intent(context, SourceBrowserActivity::class.java)
+                .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_COVER_URL, story?.coverUrl)
+                .putExtra(EXTRA_COVER_SEED, vm.currentSeedColor().toArgb())
+        }
+
+        private val BrowserHomeCategories = listOf(
+            "Tất cả", "Phổ biến", "Dịch & Convert", "Light Novel", "Sáng tác & Sách", "Ngôn tình & Đam mỹ",
+        )
+    }
+}
+
+/** Observes drags without intercepting WebView touch events, links, or pinch zoom. */
+private class BrowserFrame(
+    context: Context,
+    private val onControlsHiddenChange: (Boolean) -> Unit,
+) : FrameLayout(context) {
+    private val threshold = ViewConfiguration.get(context).scaledTouchSlop * 2
+    private var tracking = false
+    private var startX = 0f
+    private var startY = 0f
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = true
+                startX = event.x
+                startY = event.y
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+            }
+            MotionEvent.ACTION_MOVE -> if (tracking) {
+                val dx = event.x - startX
+                val dy = event.y - startY
+                if (abs(dx) > threshold && abs(dx) > abs(dy)) {
+                    tracking = false
+                } else if (abs(dy) > threshold) {
+                    val web = getChildAt(0)
+                    if (dy > 0f || web?.canScrollVertically(1) == true || web?.canScrollVertically(-1) == true) {
+                        onControlsHiddenChange(dy < 0f)
+                    }
+                    startX = event.x
+                    startY = event.y
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 }

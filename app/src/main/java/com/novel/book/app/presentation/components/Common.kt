@@ -19,7 +19,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
+import android.util.Base64
+import top.yukonga.miuix.kmp.basic.Icon
+import java.io.File
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -29,11 +31,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
+import com.novel.book.app.engine.Covers
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.motion.UiPerformancePolicy
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.theme.hex
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -54,6 +56,20 @@ internal fun fastCoverCacheKey(identity: String): String {
         hash *= 1099511628211L
     }
     return "cover:${hash.toULong().toString(16)}"
+}
+
+internal fun ImageRequest.Builder.coverHeaders(url: String, referer: String?) = apply {
+    if (url.startsWith("http://", ignoreCase = true) ||
+        url.startsWith("https://", ignoreCase = true)
+    ) {
+        addHeader(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/122.0.0.0 Mobile Safari/537.36",
+        )
+        referer?.let { addHeader("Referer", it) }
+    }
 }
 
 fun coverBrush(colorHex: String): Brush {
@@ -79,39 +95,18 @@ fun CoverArt(
     // Optional shape override (e.g. a playful tucked-corner silhouette for hero art).
     shape: Shape = RoundedCornerShape(corner),
     progress: Float? = null,
-    refererUrl: String? = null,
+    bookUrl: String? = null,
 ) {
     val context = LocalContext.current
-    val normalizedImageUrl = remember(imageUrl) {
-        val raw = imageUrl?.trim().orEmpty()
-        when {
-            raw.isEmpty() -> null
-            raw.startsWith("//") -> "https:$raw".replace(" ", "%20")
-            else -> raw.replace(" ", "%20")
-        }
-    }
-    val resolvedReferer = remember(refererUrl, normalizedImageUrl) {
-        val candidate = refererUrl?.trim()?.takeIf {
-            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-        } ?: normalizedImageUrl?.takeIf {
-            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-        }
-        candidate?.let { src ->
-            runCatching {
-                val uri = java.net.URI(src)
-                val scheme = uri.scheme?.takeIf { it.isNotBlank() } ?: "https"
-                val host = uri.host?.takeIf { it.isNotBlank() } ?: return@runCatching null
-                "$scheme://$host/"
-            }.getOrNull()
-        }
-    }
+
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
     // Some sources reuse one URL for different novels (or return cover images
     // personalized by request headers). Include the story identity so a recycled
     // search row cannot display another story's cached artwork.
-    val coverCacheKey = remember(fallbackKey, normalizedImageUrl, sizeHintPx) {
-        normalizedImageUrl?.let { url ->
-            val identity = "${fallbackKey.ifBlank { url }}|$url|$sizeHintPx"
+    val coverReferer = remember(imageUrl, bookUrl) { imageUrl?.let { Covers.coverReferer(it, bookUrl) } }
+    val coverCacheKey = remember(fallbackKey, imageUrl, coverReferer, sizeHintPx) {
+        imageUrl?.let { url ->
+            val identity = "${fallbackKey.ifBlank { url }}|$url|${coverReferer.orEmpty()}|$sizeHintPx"
             fastCoverCacheKey(identity)
         }
     }
@@ -121,26 +116,25 @@ fun CoverArt(
             1f to Color(0x99000000),
         )
     }
-    val imageRequest = remember(context, normalizedImageUrl, resolvedReferer, sizeHintPx, coverCacheKey) {
-        normalizedImageUrl?.let { url ->
+    val decodedDataBytes = remember(imageUrl) {
+        val raw = imageUrl?.trim().orEmpty()
+        if (raw.startsWith("data:image/", ignoreCase = true)) {
+            val comma = raw.indexOf(',')
+            if (comma in 1 until raw.length - 1 && raw.substring(0, comma).contains(";base64", ignoreCase = true)) {
+                runCatching { Base64.decode(raw.substring(comma + 1), Base64.DEFAULT) }.getOrNull()
+            } else null
+        } else null
+    }
+    val imageRequest = remember(context, imageUrl, decodedDataBytes, coverReferer, sizeHintPx, coverCacheKey) {
+        imageUrl?.trim()?.takeIf { it.isNotBlank() }?.let { url ->
+            val modelData: Any = when {
+                decodedDataBytes != null -> decodedDataBytes
+                url.startsWith("/") -> File(url)
+                else -> url
+            }
             ImageRequest.Builder(context)
-                .data(url)
-                .apply {
-                    if (url.startsWith("http://", ignoreCase = true) ||
-                        url.startsWith("https://", ignoreCase = true)
-                    ) {
-                        addHeader(
-                            "User-Agent",
-                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) " +
-                                "AppleWebKit/537.36 (KHTML, like Gecko) " +
-                                "Chrome/126.0.0.0 Mobile Safari/537.36"
-                        )
-                        addHeader("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                        if (!resolvedReferer.isNullOrBlank()) {
-                            addHeader("Referer", resolvedReferer)
-                        }
-                    }
-                }
+                .data(modelData)
+                .coverHeaders(url, coverReferer)
                 .apply {
                     coverCacheKey?.let { key ->
                         memoryCacheKey(key)
@@ -170,14 +164,17 @@ fun CoverArt(
     ) {
         if (imageRequest == null) {
             if (label == null) {
-                Icon(
-                    imageVector = ReaderIcons.Book,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.55f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(28.dp),
-                )
+                Box(
+                    Modifier.matchParentSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ReaderIcons.Read,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.28f),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         } else {
             AsyncImage(
@@ -251,9 +248,9 @@ fun CoverArt(
         label = label,
         sizeHintPx = sizeHintPx,
         fallbackKey = story.id,
+        bookUrl = story.storyUrl ?: story.chapterUrl,
         shape = shape,
         progress = if (showProgressBar && story.progress > 0f) story.progress else null,
-        refererUrl = story.storyUrl?.takeIf { it.isNotBlank() } ?: story.chapterUrl,
     )
 }
 

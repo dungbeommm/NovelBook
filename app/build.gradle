@@ -6,6 +6,15 @@ plugins {
 
 def miuixVersion = "0.9.5-rc05"
 
+def otaTestVersionCode = providers.gradleProperty("otaTestVersionCode").map { it.toInteger() }.orNull
+
+def debugOtaVersionCode = providers.gradleProperty("debugOtaVersionCode").map { it.toInteger() }.orNull
+def debugStorePath = providers.environmentVariable("NOVELBOOK_DEBUG_KEYSTORE_PATH").orNull
+if (debugOtaVersionCode != null && (debugOtaVersionCode < 1_000_000 || debugStorePath == null ||
+    otaTestVersionCode != null)) {
+    throw new GradleException("Debug OTA requires a version code of at least 1000000 and its fixed debug keystore")
+}
+
 android {
     namespace = "com.novel.book.app"
     compileSdk {
@@ -38,13 +47,22 @@ android {
         ? ("com.googleusercontent.apps." + googleOAuthClientId.replace(".apps.googleusercontent.com", ""))
         : null
 
+    def otaGithubVersionCode = providers.gradleProperty("otaGithubVersionCode").map { it.toInteger() }.orNull
+    if (otaGithubVersionCode != null && otaGithubVersionCode <= 0) {
+        throw new GradleException("otaGithubVersionCode must be positive")
+    }
+
     defaultConfig {
         // Duy trì định danh cài đặt để hỗ trợ cập nhật từ 1.007 với cùng chữ ký.
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 113
-        versionName = "0.18"
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 117
+        versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
+            (otaTestVersionCode == null ? "0.22" : "0.0-ota-${otaTestVersionCode}")
+        resValue "bool", "debug_ota_enabled", "false"
+        resValue "string", "update_build_revision",
+            providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
         resValue "string", "adblock_extension_download_url",
             providers.gradleProperty("adblockExtensionUrl").getOrElse(
                 "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/extensions/adblock/AdBlockExtension.json"
@@ -55,7 +73,10 @@ android {
                 .getOrElse("")
         resValue "string", "google_oauth_client_id", googleOAuthClientId
         resValue "string", "google_oauth_redirect_scheme", googleOAuthRedirectScheme ?: applicationId
-        manifestPlaceholders = [googleOAuthRedirectScheme: googleOAuthRedirectScheme ?: applicationId]
+        manifestPlaceholders = [
+            googleOAuthRedirectScheme: googleOAuthRedirectScheme ?: applicationId,
+            novelBookAppLabel: "@string/app_name",
+        ]
         vectorDrawables { useSupportLibrary = true }
         // Chi giu tieng Viet + Anh: bot vai tram file resource -> tra cuu
         // resource nhanh hon va APK nhe hon.
@@ -67,7 +88,6 @@ android {
     }
 
     signingConfigs {
-        def debugStorePath = providers.environmentVariable("NOVELBOOK_DEBUG_KEYSTORE_PATH").orNull
         if (debugStorePath) {
             debug {
                 storeFile = file(debugStorePath)
@@ -88,7 +108,11 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = otaTestVersionCode == null ? ".debug" : ".ota.ui"
+            if (debugOtaVersionCode != null) {
+                versionNameSuffix = "-debug.${debugOtaVersionCode - 1_000_000}"
+                resValue "bool", "debug_ota_enabled", "true"
+            }
             if (googleOAuthRedirectScheme == null) {
                 def debugScheme = defaultConfig.applicationId + applicationIdSuffix
                 resValue "string", "google_oauth_redirect_scheme", debugScheme
@@ -96,6 +120,13 @@ android {
             }
         }
         release {
+            if (otaGithubVersionCode != null) {
+                applicationIdSuffix = ".otapreview"
+                manifestPlaceholders = [
+                    googleOAuthRedirectScheme: "${defaultConfig.applicationId}.otapreview",
+                    novelBookAppLabel: "NovelBook OTA GitHub",
+                ]
+            }
             debuggable = false
             minifyEnabled = optimizeRelease
             shrinkResources = optimizeRelease
@@ -150,7 +181,6 @@ dependencies {
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.0.15"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
-    implementation "com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0"
     implementation "com.google.android.gms:play-services-cronet:18.1.0"
     // ---- Giao diện Jetpack Compose ----
     def composeBom = platform("androidx.compose:compose-bom:2026.05.01")
@@ -198,6 +228,14 @@ dependencies {
     debugImplementation "androidx.compose.ui:ui-tooling"
 }
 
+if (debugOtaVersionCode != null) {
+    androidComponents {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.outputs.each { output -> output.versionCode.set(debugOtaVersionCode) }
+        }
+    }
+}
+
 configurations.configureEach { cfg ->
     if (cfg.name.endsWith("UnitTestCompileClasspath") || cfg.name.endsWith("UnitTestRuntimeClasspath")) {
         cfg.exclude(group: "io.github.dokar3", module: "quickjs-kt-android")
@@ -212,31 +250,5 @@ if (tasks.findByName("prepareKotlinBuildScriptModel") == null) {
         description = "Compatibility no-op for IDE Gradle model import"
     }
 }
-
-// Keep the three protocol/concurrency regression programs in tests-java part of
-// the normal verification lifecycle instead of leaving them as manual scripts.
-def standaloneJavaOutput = layout.buildDirectory.dir("classes/standaloneJavaTest")
-tasks.register("compileStandaloneJavaTests", JavaCompile) {
-    source = fileTree(rootProject.file("tests-java")) { include "**/*.java" }
-    destinationDirectory = standaloneJavaOutput
-    classpath = files()
-    options.release = 17
-    options.encoding = "UTF-8"
-}
-def standalonePrograms = ["CapcutNormalizerTest", "CapcutParallelModelTest", "CapcutProtocolTest"]
-def standaloneRunTasks = standalonePrograms.collect { testClass ->
-    tasks.register("run${testClass}", JavaExec) {
-        group = "verification"
-        dependsOn "compileStandaloneJavaTests"
-        classpath = files(standaloneJavaOutput)
-        mainClass = testClass
-    }
-}
-tasks.register("standaloneJavaTests") {
-    group = "verification"
-    description = "Runs standalone CapCut protocol and concurrency regression tests."
-    dependsOn standaloneRunTasks
-}
-tasks.named("check").configure { dependsOn "standaloneJavaTests" }
 
 // Voice runtime (.so + engine-1..4.jar) is embedded directly in app/src/main/jniLibs & assets.

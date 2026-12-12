@@ -32,8 +32,8 @@ internal object NovelBookDexProfileResolver {
     private val KNOWN_ENGINE_NAMES = setOf("PIPER", "VIFAST", "VIENEU", "VIENEU_NANO", "SUPERTONIC", "KORVA")
     private val REQUIRED_GENDER_NAMES = setOf("MALE", "FEMALE", "MULTI")
 
-    private val PROFILE_VBOOK_134 = DexProfile(
-        label = "vBook 1.3.4",
+    private val PROFILE_NOVELBOOK_134 = DexProfile(
+        label = "NovelBook 1.3.4",
         engineEnum = "yp",
         genderEnum = "bn",
         metadataClass = "hn",
@@ -59,7 +59,7 @@ internal object NovelBookDexProfileResolver {
     )
 
     fun resolve(loader: ClassLoader, dexArchives: List<File>): DexProfile {
-        if (isProfileCompatible(loader, PROFILE_VBOOK_134)) return PROFILE_VBOOK_134
+        if (isProfileCompatible(loader, PROFILE_NOVELBOOK_134)) return PROFILE_NOVELBOOK_134
         return discoverProfile(loader, dexArchives)
     }
 
@@ -193,7 +193,7 @@ internal object NovelBookDexProfileResolver {
         exact3.firstOrNull { it.name == "c" }?.let { return it }
         exact3.firstOrNull()?.let { return it }
 
-        // Flexible match for newer vBook versions (e.g. swapped params or extra optional/Context arg)
+        // Flexible match for newer NovelBook versions (e.g. swapped params or extra optional/Context arg)
         val flexible = methods.filter { m ->
             val p = m.parameterTypes
             p.size in 3..5 &&
@@ -243,7 +243,7 @@ internal object NovelBookDexProfileResolver {
         exact7.firstOrNull { it.name == "d" }?.let { return it }
         exact7.firstOrNull()?.let { return it }
 
-        // Flexible match for newer vBook versions (5..10 params: String text, Int speaker, Double/Float speed, ..., Continuation)
+        // Flexible match for newer NovelBook versions (5..10 params: String text, Int speaker, Double/Float speed, ..., Continuation)
         val flexible = methods.filter { m ->
             val p = m.parameterTypes
             p.size in 5..10 &&

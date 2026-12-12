@@ -20,13 +20,7 @@ val CHAP_TITLES = listOf(
 
 fun chapTitle(n: Int): String = CHAP_TITLES[((maxOf(1, n) - 1) % CHAP_TITLES.size)]
 
-val VOICE_GROUPS = listOf(
-    VoiceGroup(
-        "Android TTS", listOf(
-            VoiceOption("android:default", "Android TTS · Mặc định thiết bị", "Ngoại tuyến · Thiết bị"),
-        )
-    ),
-)
+val VOICE_GROUPS: List<VoiceGroup> = emptyList()
 
 val SUGGESTIONS: List<Suggestion> = emptyList()
 

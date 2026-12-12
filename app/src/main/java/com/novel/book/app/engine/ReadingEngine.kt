@@ -233,7 +233,9 @@ object ReadingEngine {
                         ?: cachedToc.chapters.getOrNull(idx + 1)?.url
                     val prevUrl = chapter.prevUrl?.takeIf { it.isNotBlank() }
                         ?: cachedToc.chapters.getOrNull(idx - 1)?.url
-                    val chTitle = chapter.title.ifBlank { cachedToc.chapters[idx].title }
+                    val tocTitle = cachedToc.chapters[idx].title
+                    val chTitle = if (chapter.isComic) tocTitle.ifBlank { chapter.title }
+                    else chapter.title.ifBlank { tocTitle }
                     val storyTitle = chapter.storyTitle.ifBlank { meta.title }
                     return@synchronized Triple(
                         chapter.copy(
@@ -518,7 +520,7 @@ object ReadingEngine {
                 ?: if (extensionId.isNullOrBlank()) (chapterCache[safeUrl] ?: chapterCache[chKey]) else null
         }
         if (memHit != null) {
-            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit)
+            val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, memHit, extensionId)
             val (storyUrl, indexPair) = storyInfo
             return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)
         }
@@ -604,7 +606,12 @@ object ReadingEngine {
         // and chapter index are resolved immediately even right after app restart (matching NovelBook TTS).
         val effectiveExtId = extensionId?.trim()?.takeIf { it.isNotBlank() }
             ?: (adapterForToc as? com.novel.book.app.engine.extensions.NovelBookSiteAdapter)?.extension?.id
-        ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        if (rawChapter.isComic) {
+            // ComicReader publishes the pages immediately and its view model loads the TOC afterwards.
+            hydrateTocFromStoreKey(safeUrl)
+        } else {
+            ensureTocForChapterPlayback(safeUrl, adapterForToc, effectiveExtId)
+        }
         val (enriched, meta, storyInfo) = enrichFromCaches(safeUrl, rawChapter, effectiveExtId)
         val (storyUrl, indexPair) = storyInfo
         return formatChapterJson(safeUrl, enriched, meta, storyUrl, indexPair.first, indexPair.second)
@@ -652,7 +659,8 @@ object ReadingEngine {
                 "Chưa có extension NovelBook nào hỗ trợ trang này. Hãy cài đặt hoặc bật extension phù hợp.",
             )
         // PRIORITY 1: Autonomous extension with `script.open` (`open.js`) -> Extension has 100% control!
-        if (!ext.scripts.open.isNullOrBlank()) {
+        val comicExtension = com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext.metadata.type)
+        if (!ext.scripts.open.isNullOrBlank() && !comicExtension) {
             val opened = NovelBookJsEngine.open(ext, safeUrl)
             val cleanedContent = Cleaner.cleanExtractedText(
                 if (opened.content.contains('<')) Cleaner.cleanChapterContent(opened.content) else Cleaner.cleanChapterText(opened.content),
@@ -737,6 +745,15 @@ object ReadingEngine {
         return buildJsonObject {
             put("title", chapTitle)
             put("content", chapJson.optStr("content"))
+            put(
+                "is_comic",
+                comicExtension || (chapJson["is_comic"] as? JsonPrimitive)?.booleanOrNull == true ||
+                    (chapJson["comic_pages"] as? JsonArray).orEmpty().isNotEmpty() ||
+                    (chapJson["images"] as? JsonArray).orEmpty().isNotEmpty(),
+            )
+            listOf("images", "comic_pages").forEach { key ->
+                chapJson[key]?.let { put(key, it) }
+            }
             put("story_title", storyTitle)
             put("author", meta.author.ifBlank { chapJson.optStr("author") })
             put("next_url", nextUrl)
@@ -809,7 +826,8 @@ object ReadingEngine {
             put("content", content)
             put("is_comic", isComic)
             if (chapter.images.isNotEmpty()) {
-                put("images", JsonArray(chapter.images.map(::JsonPrimitive)))
+                put("images", JsonArray(chapter.images.map { JsonPrimitive(it.url) }))
+                put("comic_pages", JsonArray(chapter.images.map { json.encodeToJsonElement(com.novel.book.app.model.ComicPageImage.serializer(), it) }))
             }
             put("story_title", storyTitle)
             put("author", meta.author)
@@ -1258,11 +1276,12 @@ object ReadingEngine {
     fun ttsStatus(): String {
         val st = TtsManager.statusMap()
         return buildJsonObject {
-            put("android_available", (st["android_available"] as? Boolean) ?: true)
-            put("exttts_available", (st["exttts_available"] as? Boolean) ?: false)
-            put("cloud_providers", JsonArray(TtsManager.cloudProviderKeys().map { JsonPrimitive(it) }))
+            put("android_available", true)
+            put("novelbook_available", st["novelbook_available"] as? Boolean ?: false)
+            put("exttts_available", st["exttts_available"] as? Boolean ?: false)
+            put("cloud_providers", JsonArray(emptyList()))
             put("total_voices", (st["total_voices"] as? Int) ?: 0)
-            put("default_voice", TtsManager.DEFAULT_VOICE)
+            put("default_voice", TtsManager.preferredDefaultVoice())
         }.toString()
     }
 
@@ -1321,9 +1340,9 @@ object ReadingEngine {
 
         val cacheKey = "$voiceId|${"%.2f".format(java.util.Locale.US, speed)}|${"%.2f".format(java.util.Locale.US, pitch)}|$text"
         val cacheable = true
-        var audio: ByteArray? = if (cacheable) ttsCacheGet(cacheKey) else null
+        var audio: ByteArray? = ttsCacheGet(cacheKey)
         if (audio == null) {
-            val maxAttempts = 2
+            val maxAttempts = 3
             for (attempt in 0 until maxAttempts) {
                 audio = try {
                     TtsManager.synthesize(text, voiceId, speed, pitch)

@@ -6,5 +6,7 @@ internal data class ReaderMenuAction(
     val title: String,
     val icon: ImageVector? = null,
     val selected: Boolean = false,
-    val onClick: () -> Unit,
+    val summary: String? = null,
+    val children: List<ReaderMenuAction> = emptyList(),
+    val onClick: () -> Unit = {},
 )

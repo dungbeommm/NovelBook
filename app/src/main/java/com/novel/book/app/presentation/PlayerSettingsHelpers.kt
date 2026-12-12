@@ -22,7 +22,6 @@ import com.novel.book.app.engine.auth.GoogleSignInOutcome
 import com.novel.book.app.engine.auth.GoogleAuthCoordinator
 import java.util.concurrent.atomic.AtomicLong
 import com.novel.book.app.engine.catalog.AdBlockExtensionInstaller
-import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.sources.BrowserSession
@@ -32,6 +31,8 @@ import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
 import com.novel.book.app.model.ExtensionStatusSummary
 import com.novel.book.app.model.GoogleProfile
+import com.novel.book.app.model.DynamicFlowColorMode
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
@@ -82,6 +83,16 @@ fun PlayerViewModel.setKeepScreenAwake(enabled: Boolean) {
 
 fun PlayerViewModel.setPlayerLayoutStyle(style: PlayerLayoutStyle) {
     updateUiState { it.copy(playerLayoutStyle = style) }
+    persist()
+}
+
+fun PlayerViewModel.setDynamicFlowColorMode(mode: DynamicFlowColorMode) {
+    updateUiState { it.copy(dynamicFlowColorMode = mode) }
+    persist()
+}
+
+fun PlayerViewModel.setPlayerBackdropStyle(style: PlayerBackdropStyle) {
+    updateUiState { it.copy(playerBackdropStyle = style) }
     persist()
 }
 
@@ -443,6 +454,8 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("amoledDark", st.amoledDark)
                 .put("playerLayoutStyle", st.playerLayoutStyle.id)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
+                .put("playerBackdropStyle", st.playerBackdropStyle.id)
+                .put("dynamicFlowColorMode", st.dynamicFlowColorMode.id)
                 .put("voiceProfile", st.voiceProfileEnabled)
                 .put("contentLanguage", st.contentLanguage)
                 .put("contentExtractionMode", st.contentExtractionMode),
@@ -637,17 +650,14 @@ fun PlayerViewModel.showVoiceActionStatus(message: String) {
     updateUiState { it.copy(voiceActionStatus = message) }
 }
 
-fun PlayerViewModel.selectDnsPreset(preset: AppDns.Provider) {
-    AppDns.select(appCtx(), preset)
-    refreshExtensionStatus()
-}
-
 fun PlayerViewModel.refreshExtensionStatus() {
     launchIo {
         val ctx = appCtx()
         com.novel.book.app.engine.extensions.NovelBookExtensionStore.init(ctx)
-        com.novel.book.app.engine.speech.TtsManager.invalidateExtensionVoices()
-        refreshVoiceCatalog()
+        launchIo {
+            com.novel.book.app.engine.speech.TtsManager.refreshExtensionVoices()
+            refreshVoiceCatalog()
+        }
         val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
         val adblock = AdBlockExtensionInstaller.installedInfo(ctx)
         updateUiState {
@@ -656,7 +666,6 @@ fun PlayerViewModel.refreshExtensionStatus() {
                     adBlockInstalled = adblock != null,
                     adBlockVersion = adblock?.version,
                     adBlockRuleCount = adblock?.ruleCount ?: AdBlockManager.state.value.ruleCount,
-                    dnsLabel = AppDns.provider.value.label,
                     novelbookInstalledCount = novelbookSnap.installed.size,
                     novelbookEnabledCount = novelbookSnap.installed.count { ext -> ext.enabled },
                     novelbookRepoCount = novelbookSnap.repos.size,
@@ -766,6 +775,8 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             keepScreenAwake = false,
             playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
+            playerBackdropStyle = PlayerBackdropStyle.BLURRED,
+            dynamicFlowColorMode = DynamicFlowColorMode.DARK,
             pitch = 1.0f,
             karaokeFontSize = 24,
             readerFontFamily = ReaderFontFamily.SYSTEM,

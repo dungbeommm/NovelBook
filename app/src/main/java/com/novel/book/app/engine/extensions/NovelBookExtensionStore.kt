@@ -102,7 +102,7 @@ object NovelBookExtensionStore {
      */
     fun findCandidatesForUrl(url: String, preferredExtensionId: String? = null): List<NovelBookExtension> {
         val snap = _state.value
-        val enabled = snap.installed.filter { it.enabled }
+        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
         val clean = url.trim()
         val ordered = LinkedHashMap<String, NovelBookExtension>()
         val preferred = preferredExtensionId?.trim()?.takeIf { it.isNotBlank() }
@@ -316,7 +316,7 @@ object NovelBookExtensionStore {
             parse = { text -> json.decodeFromString<List<NovelBookExtension>>(text) },
         ).filter { ext ->
             File(ext.installDirPath).isDirectory &&
-                NovelBookExtensionPolicy.isTextNovelType(ext.metadata.type) &&
+                NovelBookExtensionPolicy.isSupportedType(ext.metadata.type) &&
                 !ext.metadata.encrypt
         }.map { ext -> hydrateConfigMetadataFromManifest(ext) }
         val repos = SafeJsonFiles.readOrRecover(
@@ -343,7 +343,8 @@ object NovelBookExtensionStore {
     }
 
     private fun hydrateConfigMetadataFromManifest(ext: NovelBookExtension): NovelBookExtension {
-        if (!ext.scripts.config.isNullOrBlank() && !ext.scripts.action.isNullOrBlank()) return ext
+        val isTts = NovelBookExtensionPolicy.isTtsType(ext.metadata.type)
+        if (!isTts && !ext.scripts.config.isNullOrBlank() && !ext.scripts.action.isNullOrBlank()) return ext
         val root = File(ext.installDirPath)
         val manifestFile = File(root, "plugin.json")
         if (!manifestFile.isFile) return ext
@@ -365,12 +366,22 @@ object NovelBookExtensionStore {
                 manifest.optObj("config") ?: manifest.optObj("setting") ?: manifest.optObj("settings"),
             )
         }
-        if (configScript == ext.scripts.config && actionScript == ext.scripts.action && refreshedFields == ext.configFields) {
+        val refreshedTtsPolicy = if (isTts) {
+            NovelBookExtensionInstaller.parseTtsPolicy(manifest.optObj("config"))
+        } else {
+            ext.ttsPolicy
+        }
+        if (configScript == ext.scripts.config &&
+            actionScript == ext.scripts.action &&
+            refreshedFields == ext.configFields &&
+            refreshedTtsPolicy == ext.ttsPolicy
+        ) {
             return ext
         }
         return ext.copy(
             scripts = ext.scripts.copy(config = configScript, action = actionScript),
             configFields = refreshedFields,
+            ttsPolicy = refreshedTtsPolicy,
         )
     }
 

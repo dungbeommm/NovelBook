@@ -7,14 +7,15 @@ import org.junit.Test
 
 class PlaybackPrefetchPolicyTest {
     @Test
-    fun allProvidersPrefetchInParallel() {
-        assertEquals(4, PlaybackPrefetchPolicy.parallelPrefetchCount("exttts:demo:vi"))
-        assertEquals(4, PlaybackPrefetchPolicy.parallelPrefetchCount("android:default"))
+    fun extensionVoicePrefetchesFourAheadByDefault() {
+        assertTrue(PlaybackPrefetchPolicy.isExtensionVoice("exttts:demo_tts:vi_female"))
+        assertEquals(4, PlaybackPrefetchPolicy.parallelPrefetchCount("exttts:demo_tts:vi_female"))
+        assertEquals(3, PlaybackPrefetchPolicy.parallelPrefetchCount("android:default"))
     }
 
     @Test
-    fun serializedNextWarmIsDisabled() {
-        val voice = "exttts:demo:vi"
-        assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext(voice, 4, 4, true, false))
+    fun serializedNextCheckRejectsNonSerializedVoices() {
+        assertFalse(PlaybackPrefetchPolicy.isSerializedProvider("android:default"))
+        assertFalse(PlaybackPrefetchPolicy.shouldWarmSerializedNext("android:default", 4, 4, true, false))
     }
 }

@@ -103,6 +103,38 @@ enum class PlayerSeekStyle(
     }
 }
 
+enum class PlayerBackdropStyle(
+    val id: String,
+    val label: String,
+    val description: String,
+) {
+    BLURRED("blurred", "Nền mờ", "Ảnh bìa được làm mờ"),
+    DYNAMIC_FLOW("dynamic_flow", "Nền động (Dynamic Flow)", "Màu ảnh bìa chuyển động khi đang phát");
+
+    companion object {
+        fun fromId(raw: String?): PlayerBackdropStyle =
+            entries.firstOrNull { it.id == raw } ?: BLURRED
+    }
+}
+
+enum class DynamicFlowColorMode(val id: String, val label: String) {
+    SYSTEM("system", "Theo hệ thống"),
+    LIGHT("light", "Sáng"),
+    DARK("dark", "Tối"),
+    ADAPTIVE("adaptive", "Thích ứng theo ảnh bìa");
+
+    fun isDark(systemDark: Boolean, appDark: Boolean, artworkDark: Boolean?): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+        ADAPTIVE -> artworkDark ?: appDark
+    }
+
+    companion object {
+        fun fromId(raw: String?): DynamicFlowColorMode = entries.firstOrNull { it.id == raw } ?: DARK
+    }
+}
+
 enum class ReaderFontFamily(
     val id: String,
     val label: String,
@@ -181,7 +213,6 @@ data class ExtensionStatusSummary(
     val adBlockInstalled: Boolean = false,
     val adBlockVersion: String? = null,
     val adBlockRuleCount: Int = 0,
-    val dnsLabel: String = "Cloudflare · 1.1.1.1",
     val novelbookInstalledCount: Int = 0,
     val novelbookEnabledCount: Int = 0,
     val novelbookRepoCount: Int = 0,

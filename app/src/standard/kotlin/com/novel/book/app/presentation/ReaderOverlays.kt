@@ -1,5 +1,11 @@
 package com.novel.book.app.presentation
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.novel.book.app.applyReaderEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -17,6 +23,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -33,22 +40,29 @@ import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.getRoundedCorner
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
 
 @Composable
-internal fun ReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+internal fun ReaderOverlayHost(
+    blurEnabled: Boolean = true,
+    overlayTheme: @Composable (@Composable () -> Unit) -> Unit = { content -> content() },
+    content: @Composable () -> Unit,
+) {
     if (useMiuixGlass()) {
-        GlassReaderOverlayHost(blurEnabled, content)
+        GlassReaderOverlayHost(blurEnabled, overlayTheme, content)
         return
     }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        popupHost = { overlayTheme { MiuixPopupHost() } },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         content()
@@ -136,6 +150,7 @@ internal fun ReaderDialog(
         largeScreen = largeScreen,
         cornerRadius = corner,
     ) {
+        ReaderDialogSystemBars()
         CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
     }
 }
@@ -149,6 +164,7 @@ internal fun ReaderBottomSheet(
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     if (useMiuixGlass()) {
@@ -160,13 +176,14 @@ internal fun ReaderBottomSheet(
             insideMargin,
             defaultWindowInsetsPadding,
             sheetMaxWidth,
+            modifier,
             content,
         )
         return
     }
     WindowBottomSheet(
         show = show,
-        modifier = Modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
+        modifier = modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,
@@ -175,7 +192,19 @@ internal fun ReaderBottomSheet(
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         sheetMaxWidth = sheetMaxWidth,
     ) {
+        ReaderDialogSystemBars()
         CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+    }
+}
+
+@Composable
+private fun ReaderDialogSystemBars() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val orientation = LocalConfiguration.current.orientation
+    val light = MiuixTheme.colorScheme.surface.luminance() > 0.5f
+    LaunchedEffect(window, orientation, light) {
+        window.applyReaderEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = light
     }
 }
 
@@ -204,6 +233,7 @@ internal fun ReaderAnchoredPopup(
             maxHeight = maxHeight,
             minWidth = minWidth,
         ) {
+            ReaderDialogSystemBars()
             Column(
                 Modifier.widthIn(min = minWidth, max = maxOf(minWidth, 288.dp))
                     .width(IntrinsicSize.Max)

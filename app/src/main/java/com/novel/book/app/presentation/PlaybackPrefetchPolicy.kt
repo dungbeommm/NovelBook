@@ -1,34 +1,36 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.engine.speech.ExtensionTtsProvider
+import com.novel.book.app.engine.speech.TtsManager
+
 /**
- * Quyết định prefetch thuần Kotlin, tách khỏi Android để kiểm thử hồi quy.
- *
- * Trước đây CapCut bị tuần tự hóa hoàn toàn vì provider chỉ cho một task tại
- * một thời điểm. Provider giờ cho phép MAX_CONCURRENT_TASKS=3 task song song
- * (semaphore) kèm throttle submit toàn cục, nên mọi provider đều được prefetch
- * song song; CapCut chỉ khác ở độ sâu cửa sổ và vẫn warm câu đầu chương kế.
+ * Chính sách prefetch thuần Kotlin, tối ưu cho tiện ích TTS (`exttts:*`)
+ * dựa trên `NovelBookTtsPolicy` của từng tiện ích.
  */
 internal object PlaybackPrefetchPolicy {
 
     /**
      * Stagger giữa các prefetch: câu đang phát (feeder gọi synth trực tiếp)
-     * giành lane trước, prefetch không tạo backlog chắn đầu như lỗi trước đây.
+     * giành lane trước, prefetch không tạo backlog chắn đầu.
      */
-    const val PREFETCH_STAGGER_MS = 150L
+    const val PREFETCH_STAGGER_MS = 120L
 
-    fun isSerializedProvider(voiceId: String): Boolean {
-        val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
-        return policy != null && !policy.preloadParallel
-    }
+    fun isExtensionVoice(voiceId: String): Boolean =
+        voiceId.startsWith(ExtensionTtsProvider.PREFIX, ignoreCase = true)
 
-    fun isParallelPrefetch(voiceId: String): Boolean = !isSerializedProvider(voiceId)
+    fun isSerializedProvider(voiceId: String): Boolean =
+        isExtensionVoice(voiceId) &&
+            TtsManager.ttsPolicyForVoice(voiceId)?.preloadParallel == false
 
-    fun parallelPrefetchCount(voiceId: String): Int {
-        val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
-        return policy?.preloadSize?.takeIf { it > 0 }?.coerceIn(1, 10) ?: 4
-    }
+    /**
+     * Độ sâu cửa sổ prefetch lúc vào chương: tôn trọng `preloadSize` của tiện ích,
+     * mặc định 4 cho tiện ích TTS và 3 cho giọng ngoại tuyến.
+     */
+    fun parallelPrefetchCount(voiceId: String): Int =
+        TtsManager.ttsPolicyForVoice(voiceId)?.preloadSize?.takeIf { it > 0 }
+            ?: if (isExtensionVoice(voiceId)) 4 else 3
 
-    /** Warm câu đầu chương kế vẫn chỉ áp dụng cho CapCut (provider cloud chậm nhất). */
+    /** Warm sẵn câu đầu chương kế cho tiện ích chạy tuần tự khi hàng đệm PCM đã ổn định. */
     fun shouldWarmSerializedNext(
         voiceId: String,
         queued: Int,

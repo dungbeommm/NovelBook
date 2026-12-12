@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 
 internal val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 internal val LocalRootPageMenus =
@@ -51,7 +52,11 @@ private class ReaderPopupAnchor {
 
 @Composable
 @RequiresApi(33)
-internal fun GlassReaderOverlayHost(blurEnabled: Boolean = true, content: @Composable () -> Unit) {
+internal fun GlassReaderOverlayHost(
+    blurEnabled: Boolean,
+    overlayTheme: @Composable (@Composable () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
+) {
     val surfaceColor = MiuixTheme.colorScheme.surface
     val backdrop = if (blurEnabled && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surfaceColor)
@@ -65,6 +70,7 @@ internal fun GlassReaderOverlayHost(blurEnabled: Boolean = true, content: @Compo
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            popupHost = { overlayTheme { MiuixPopupHost() } },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -72,7 +78,10 @@ internal fun GlassReaderOverlayHost(blurEnabled: Boolean = true, content: @Compo
                     Modifier.fillMaxSize().then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
                         .background(surfaceColor),
                 ) { content() }
-                menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
+                val menuScope = this
+                overlayTheme {
+                    menus.forEach { (anchor, menu) -> key(anchor) { menu(menuScope) } }
+                }
             }
         }
     }
@@ -134,10 +143,12 @@ internal fun GlassReaderBottomSheet(
     insideMargin: DpSize = BottomSheetDefaults.insideMargin,
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     GlassBottomSheet(
         show = show,
+        modifier = modifier,
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,

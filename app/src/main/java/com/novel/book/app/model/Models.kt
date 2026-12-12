@@ -1,6 +1,7 @@
 package com.novel.book.app.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 enum class StorySourceType { ONLINE, EPUB }
 
@@ -33,6 +34,26 @@ data class Story(
     val mirrorUrls: List<String> = emptyList(),
     val extensionId: String? = null,
     val isComic: Boolean = false,
+)
+
+internal enum class StoryCategory(val label: String) {
+    ALL("Tất cả"),
+    TEXT("Truyện chữ"),
+    COMICS("Truyện tranh");
+
+    fun includes(story: Story): Boolean = when (this) {
+        ALL -> true
+        TEXT -> !story.isComic
+        COMICS -> story.isComic
+    }
+}
+
+@Immutable
+@Serializable
+data class ComicPageImage(
+    val url: String,
+    val fallbackUrls: List<String> = emptyList(),
+    val referrerPolicy: String? = null,
 )
 
 enum class ComicReadingMode(val id: String, val label: String) {

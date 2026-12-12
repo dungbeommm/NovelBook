@@ -26,7 +26,8 @@ object NovelBookMahoaCodec {
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/moduleext.json"
 
     const val EXT_CATALOG_URL = TRUYEN_CHU_CATALOG_URL
-    const val TTS_CATALOG_URL = ENGINE_TTS_CATALOG_URL
+    const val TTS_CATALOG_URL =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/tts.json"
     const val MANIFEST_URL =
         "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/manifest.json"
     const val BUCKET_RESOLVE_PREFIX =

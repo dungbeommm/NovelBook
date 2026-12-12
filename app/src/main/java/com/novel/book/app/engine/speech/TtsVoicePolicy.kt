@@ -1,6 +1,6 @@
 package com.novel.book.app.engine.speech
 
-/** Voice-key validation and migration for the supported speech providers. */
+/** Voice-key validation and migration for extension and offline speech providers. */
 object TtsVoicePolicy {
     const val DEFAULT_VOICE = "android:default"
 

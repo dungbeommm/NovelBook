@@ -69,7 +69,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -151,17 +150,15 @@ private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
 }
 
 @Composable
-internal fun rememberPlayerBackdrop(story: Story): Brush {
+internal fun rememberPlayerBackdropColors(story: Story): List<Color> {
     val colors = MiuixTheme.colorScheme
     val dark = LocalUiStyleConfig.current.isDark
     val seed = rememberCoverSeedColor(story.coverUrl, colors.primary)
     return remember(colors.surface, colors.primaryContainer, seed, dark) {
-        Brush.verticalGradient(
-            listOf(
-                lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
-                lerp(colors.surface, colors.primaryContainer, if (dark) 0.20f else 0.16f),
-                colors.surface,
-            ),
+        listOf(
+            lerp(colors.surface, seed, if (dark) 0.24f else 0.22f),
+            lerp(colors.surface, colors.primaryContainer, if (dark) 0.20f else 0.16f),
+            colors.surface,
         )
     }
 }
@@ -485,6 +482,7 @@ private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier
         Text(
             story.title,
             style = MiuixTheme.textStyles.title3,
+            color = MiuixTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -536,10 +534,10 @@ private fun ImmersivePlayerControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerLoopButton(ui.loop, vm::toggleLoop)
-        PlayerAction(ReaderIcons.SpeedConversion, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
+        PlayerAction(ReaderIcons.TimeLapse, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
+        PlayerAction(ReaderIcons.Audio, "Âm thanh và tốc độ", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
-        PlayerAction(ReaderIcons.Sleep, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
     }
@@ -581,7 +579,7 @@ private fun PlayerAction(
             icon,
             description,
             tint = if (active) colors.primary else colors.onSurface.copy(alpha = 0.72f),
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier.size(28.dp),
         )
     }
 }
@@ -967,7 +965,7 @@ private fun PlayerLoopButton(loop: Boolean, onClick: () -> Unit) {
         MiuixIcon(
             painterResource(if (loop) R.drawable.melox_player_repeat_one else R.drawable.melox_player_repeat_all),
             if (loop) "Tắt lặp chương" else "Lặp chương",
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier.size(28.dp),
             tint = if (loop) colors.primary else colors.onSurface.copy(alpha = 0.72f),
         )
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -44,6 +47,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
@@ -165,37 +169,71 @@ internal fun GlassReaderOverflowMenu(
     onShowChange: (Boolean) -> Unit,
     actions: List<ReaderMenuAction>,
     triggerIcon: ImageVector = ReaderIcons.More,
+    inlineTrigger: Boolean = false,
+    triggerSize: Dp? = null,
 ) {
     val anchor = rememberGlassPopupAnchor()
     val rootMenus = LocalRootPageMenus.current
     val menus = rootMenus ?: LocalPageMenus.current
     val backdrop = if (rootMenus == null) LocalHeaderBackdrop.current else LocalOverlayBackdrop.current
-    val icon: @Composable () -> Unit = { Icon(triggerIcon, description) }
-    GlassIconButton(
-        onClick = { onShowChange(!show) },
-        modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
-    ) {
+    val icon: @Composable () -> Unit = {
+        if (inlineTrigger) {
+            Row { DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
+        } else {
+            Icon(triggerIcon, description, modifier = if (triggerSize != null) Modifier.size(16.dp) else Modifier)
+        }
+    }
+    val buttonSize = triggerSize ?: GlassTopAppBarDefaults.ButtonSize
+    val buttonModifier = Modifier.glassPopupAnchor(
+        anchor,
+        cornerRadius = buttonSize / 2,
+        floating = !inlineTrigger,
+    )
+    val buttonIcon: @Composable () -> Unit = {
         Box(Modifier.glassPopupAnchorContent(anchor)) { icon() }
     }
+    if (inlineTrigger) {
+        Box(modifier = buttonModifier) { buttonIcon() }
+    } else {
+        GlassIconButton(
+            onClick = { onShowChange(!show) },
+            modifier = buttonModifier,
+            size = buttonSize,
+            content = buttonIcon,
+        )
+    }
     val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
-        GlassTransformPopup(
-            show = show,
-            onDismissRequest = { onShowChange(false) },
-            anchor = anchor,
-            anchorContent = icon,
-            backdrop = backdrop,
-            sizing = GlassPopupSizing(maxHeight = 240.dp),
-        ) {
-            actions.forEach { action ->
-                GlassPopupItem(
-                    text = action.title,
-                    icon = action.icon,
-                    selected = action.selected,
-                    onClick = {
-                        onShowChange(false)
-                        action.onClick()
-                    },
-                )
+        if (actions.any { it.children.isNotEmpty() }) {
+            GlassIconDropdownMenu(
+                show = show,
+                onDismissRequest = { onShowChange(false) },
+                anchor = anchor,
+                anchorContent = icon,
+                entries = listOf(DropdownEntry(actions.map { it.toDropdownItem {} })),
+                backdrop = backdrop,
+                sizing = GlassPopupSizing(maxHeight = 340.dp),
+                collapseOnSelection = true,
+            )
+        } else {
+            GlassTransformPopup(
+                show = show,
+                onDismissRequest = { onShowChange(false) },
+                anchor = anchor,
+                anchorContent = icon,
+                backdrop = backdrop,
+                sizing = GlassPopupSizing(maxHeight = 240.dp),
+            ) {
+                actions.forEach { action ->
+                    GlassPopupItem(
+                        text = action.title,
+                        icon = action.icon,
+                        selected = action.selected,
+                        onClick = {
+                            onShowChange(false)
+                            action.onClick()
+                        },
+                    )
+                }
             }
         }
     }

@@ -40,17 +40,17 @@ class DecodedPcm(
  */
 object PcmDecoder {
 
-    /** Nguong bien do coi la "im lang" (tren thang 16-bit, ~-33dBFS). */
-    private const val SILENCE_THRESHOLD = 700
+    /** Nguong bien do coi la "im lang" (tren thang 16-bit, ~-40dBFS) de khong cat phu am cuoi nhe. */
+    private const val SILENCE_THRESHOLD = 320
 
-    /** Khong bao gio cat qua nhieu hon muc nay o moi dau - tranh an vao tieng noi. */
-    private const val MAX_TRIM_MS = 260
+    /** Cat sach khoang lang dem dai (400-600ms) cua TTS nhung van co tran an toan. */
+    private const val MAX_TRIM_MS = 650
 
-    /** Giu lai mot chut lang de phu am dau/cuoi khong bi cham. */
-    private const val TRIM_MARGIN_MS = 6
+    /** Giu lai khoang tho tu nhien o dau/cuoi cau de chuyen cau khong bi don dap/cut chu. */
+    private const val TRIM_MARGIN_MS = 35
 
-    /** Ramp tuyen tinh chong tieng "tach" tai diem noi. */
-    private const val FADE_MS = 3
+    /** Ramp muot chong tieng "tach/pop" tai diem noi giua hai cau. */
+    private const val FADE_MS = 6
 
     /**
      * @param tailSilenceMs khoang nghi CHU DONG chen vao cuoi moi doan. Sau khi

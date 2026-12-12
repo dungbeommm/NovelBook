@@ -220,7 +220,7 @@ fun PlayerViewModel.playFromStoryDetail() {
     val detail = cur.storyDetail
     val story = detail.story ?: return
     val active = cur.activeStory
-    val playerHasChapter = cur.sentences.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
+    val playerHasChapter = cur.sentences.isNotEmpty() || cur.comicImages.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
     if (active != null && isSameStory(active, story) && playerHasChapter) {
         closeStoryDetail()
         openPlayer(active)
@@ -313,9 +313,12 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     storyDetailJob?.cancel()
     storyDetailJob = null
+    if (cur.comicImages.isNotEmpty()) forceSaveProgress()
     updateUiState { st ->
         st.copy(
             activeStory = story,
+            comicImages = emptyList(),
+            comicPageIndex = 0,
             isPlayerOpen = true,
             hiddenMiniPlayerStoryId = null,
             sheet = null,
@@ -328,7 +331,7 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     loadChapterFromExternal(
         url = chapterUrl,
-        autoPlay = true,
+        autoPlay = !story.isComic,
         baseStory = story,
         resumeSentence = resumeSentence,
         chapterNumberHint = chapterIndex,
@@ -598,7 +601,8 @@ private fun PlayerViewModel.parseTocChaptersFromJson(
         }.getOrDefault(ChapterListenStatus.UNPLAYED)
         val isCurrent = (curKey.isNotBlank() && chKey == curKey) ||
             (curNorm.isNotBlank() && chNorm == curNorm) ||
-            (curUrl.isNullOrBlank() && idx == story.currentChapter && story.lastListenedAt > 0L)
+            (curUrl.isNullOrBlank() && idx == story.currentChapter &&
+                (story.lastListenedAt > 0L || (story.isComic && story.sentenceCount > 0)))
         out += ChapterUiModel(
             index = idx,
             title = ch.optString("title").ifBlank { "Chương $idx" },

@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.catalog
 
+import okhttp3.OkHttpClient
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
@@ -14,7 +15,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import com.novel.book.app.R
-import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserSession
 import kotlin.coroutines.coroutineContext
@@ -30,7 +30,7 @@ object AdBlockExtensionInstaller {
         "browser_ad_guard.js",
     )
     private val installLock = Mutex()
-    private val client = AppDns.clientBuilder()
+    private val client = com.novel.book.app.engine.HttpClient.baseClientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)

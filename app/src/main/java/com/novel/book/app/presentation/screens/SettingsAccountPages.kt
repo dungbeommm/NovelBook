@@ -1,5 +1,4 @@
 package com.novel.book.app.presentation.screens
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -359,8 +358,7 @@ internal fun SettingsAccountPage(
                                 text = "Mở trình duyệt",
                                 onClick = {
                                     context.startActivity(
-                                        Intent(context, SourceBrowserActivity::class.java)
-                                            .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+                                        SourceBrowserActivity.createIntent(context, vm.browserUrl(), vm),
                                     )
                                 },
                                 modifier = Modifier.weight(1f),

@@ -84,7 +84,7 @@ private val AVAILABLE_TTS_SOURCES = listOf(
     ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", ReaderIcons.Mic),
     ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", ReaderIcons.Mic),
     ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", ReaderIcons.Mic),
-    ReaderSourceDescriptor("exttts", "Extension TTS", "online", "Extension", "Giọng đọc trực tuyến từ tiện ích mở rộng", ReaderIcons.HtmlViewer),
+    ReaderSourceDescriptor("exttts", "Tiện ích TTS", "extension", "Tiện ích", "Giọng đọc từ tiện ích mở rộng", ReaderIcons.HtmlViewer),
 )
 
 @Composable
@@ -103,7 +103,6 @@ internal fun SettingsReaderVoicePage(
         AVAILABLE_TTS_SOURCES.count { it.key !in ui.disabledTtsSources }
     }
     val showAiLocal = listOf("piper", "vifast", "vieneu", "vieneu_nano", "supertonic", "korva").any { it !in ui.disabledTtsSources }
-    val showApiConfig = false
 
     val previewFontFamily = when (ui.readerFontFamily) {
         ReaderFontFamily.SYSTEM -> FontFamily.Default
@@ -200,18 +199,11 @@ internal fun SettingsReaderVoicePage(
                             onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
                         )
                     }
-                    if (showApiConfig) {
-                        val providers = buildList {
-                            if ("gemini" !in ui.disabledTtsSources) add("Gemini TTS")
-                            if ("zalo" !in ui.disabledTtsSources) add("Zalo AI TTS")
-                        }.joinToString(" · ")
-                        val connected = ui.geminiKeyOk || ui.zaloKeyOk
-                        ArrowPreference(
-                            title = "Giọng API",
-                            summary = if (connected) providers else "$providers · Chưa cấu hình",
-                            onClick = { onNavigate(SettingsRoute.VOICE_API) },
-                        )
-                    }
+                    ArrowPreference(
+                        title = "Giọng tiện ích & nghe thử",
+                        summary = "Tìm kiếm, nghe thử giọng tiện ích và hệ thống",
+                        onClick = { onNavigate(SettingsRoute.VOICE_API) },
+                    )
                 }
             }
         }
@@ -233,8 +225,8 @@ internal fun SettingsReaderVoicePage(
     if (sourcesSheetOpen) {
         val groups = remember {
             listOf(
+                "extension" to "Tiện ích mở rộng",
                 "local" to "Ngoại tuyến",
-                "online" to "Trực tuyến (Extension)",
             )
         }
         val allEnabled = enabledSourceCount == AVAILABLE_TTS_SOURCES.size
@@ -268,7 +260,7 @@ internal fun SettingsReaderVoicePage(
                         onClick = {
                             if (allEnabled) {
                                 AVAILABLE_TTS_SOURCES.forEach { src ->
-                                    if (src.key != "android" && src.key != "exttts" && src.key !in ui.disabledTtsSources) {
+                                    if (src.key != "exttts" && src.key != "android" && src.key !in ui.disabledTtsSources) {
                                         vm.toggleTtsSource(src.key, false)
                                     }
                                 }
@@ -332,9 +324,6 @@ private fun ReaderSettingIcon(icon: ImageVector) {
 
 @Composable
 internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
-    var geminiVisible by remember { mutableStateOf(false) }
-    var zaloVisible by remember { mutableStateOf(false) }
-
     var query by rememberSaveable { mutableStateOf("") }
     val voiceGroups = remember(ui.voiceGroups) {
         ui.voiceGroups
@@ -394,8 +383,6 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
                 }
             }
         }
-
-
 
         if (visibleGroups.isEmpty()) {
             item("api_no_voices") {
@@ -470,102 +457,6 @@ private fun ApiVoicePreviewButton(label: String, onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
             tint = colors.onSecondaryContainer,
         )
-    }
-}
-
-@Composable
-private fun ApiCredentialRow(
-    title: String,
-    connected: Boolean,
-    value: String,
-    visible: Boolean,
-    checking: Boolean,
-    status: String?,
-    onToggleVisible: () -> Unit,
-    onValueChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ReaderSettingIcon(ReaderIcons.Key)
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (connected) "Đã kết nối" else "Chưa kết nối",
-                style = MiuixTheme.textStyles.footnote2,
-                color = if (connected) cs.primary else cs.onSurfaceVariantSummary,
-            )
-            if (value.isNotBlank() && !checking) {
-                TextButton(
-                    text = "Xoá",
-                    onClick = onClear,
-                    modifier = Modifier.height(26.dp),
-                    insideMargin = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.textButtonColors(textColor = cs.onSurfaceVariantSummary),
-                    textStyle = MiuixTheme.textStyles.footnote2,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = MiuixTheme.textStyles.body2,
-                insideMargin = DpSize(12.dp, 10.dp),
-                enabled = !checking,
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(onClick = onToggleVisible, modifier = Modifier.size(44.dp)) {
-                        Icon(
-                            if (visible) ReaderIcons.Hide else ReaderIcons.Show,
-                            if (visible) "Ẩn khoá API" else "Hiện khoá API",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                },
-                label = "Khoá API",
-                useLabelAsPlaceholder = true,
-            )
-            Button(
-                onClick = onSave,
-                enabled = !checking && value.isNotBlank(),
-                modifier = Modifier.heightIn(min = 44.dp),
-                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) {
-                Text(if (checking) "…" else "Lưu", style = MiuixTheme.textStyles.body2, maxLines = 1)
-            }
-        }
-        if (!status.isNullOrBlank()) {
-            Text(
-                text = status,
-                style = MiuixTheme.textStyles.body2,
-                color = if (connected) cs.primary else cs.error,
-            )
-        }
     }
 }
 

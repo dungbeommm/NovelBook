@@ -121,6 +121,7 @@ internal object SettingsRoute {
     const val BACKUP = "backup"
     const val BROWSER = "browser"
     const val EXTENSIONS = "extensions"
+    const val UPDATE = "update"
     const val ABOUT = "about"
     const val FEEDBACK = "feedback"
 }
@@ -178,7 +179,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.BROWSER,
                 "Trình duyệt & kết nối",
-                "Chặn quảng cáo, DNS, WARP",
+                "Chặn quảng cáo, quyền riêng tư",
             ),
             SettingsCategory(
                 SettingsRoute.EXTENSIONS,
@@ -190,6 +191,11 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
     SettingsCategoryGroup(
         title = "Thông tin",
         items = listOf(
+            SettingsCategory(
+                SettingsRoute.UPDATE,
+                "Cập nhật ứng dụng",
+                "Kiểm tra và cài đặt phiên bản mới",
+            ),
             SettingsCategory(
                 SettingsRoute.ABOUT,
                 "Giới thiệu",
@@ -210,7 +216,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến"),
-    SettingsCategory(SettingsRoute.VOICE_API, "Giọng đọc khác", "Nghe thử giọng thiết bị và Extension TTS"),
+    SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc"),
 )
 
@@ -220,6 +226,7 @@ private val settingsSearchKeywords = mapOf(
     SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
     SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",
+    SettingsRoute.UPDATE to "ota apk phiên bản nâng cấp",
 )
 
 private fun parentRoute(route: String?): String? = when (route) {
@@ -242,13 +249,14 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
-    SettingsRoute.VOICE_API -> "Giọng API"
+    SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
     SettingsRoute.STATS -> "Thống kê nghe truyện"
     SettingsRoute.STORAGE -> "Lưu trữ"
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
+    SettingsRoute.UPDATE -> "Cập nhật ứng dụng"
     SettingsRoute.ABOUT -> "Giới thiệu"
     SettingsRoute.FEEDBACK -> "Báo lỗi & góp ý"
     else -> "Cài đặt"
@@ -389,11 +397,11 @@ internal fun SettingsScreen(
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
-                containerColor = if (aboutListState != null) aboutPageTopColor() else cs.surface,
+                containerColor = cs.surface,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE ||
-                    route == SettingsRoute.VOICE_API || route == SettingsRoute.STATS,
+                    route == SettingsRoute.VOICE_API || route == SettingsRoute.STATS || route == SettingsRoute.UPDATE,
                 actions = {
                     if (route == null) {
                         ReaderGlassHeaderButton(
@@ -468,6 +476,7 @@ internal fun SettingsScreen(
                         navigateTo(SettingsRoute.ACCOUNT)
                     })
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
+                    SettingsRoute.UPDATE -> SettingsUpdatePage()
                     SettingsRoute.ABOUT -> SettingsAboutPage(checkNotNull(aboutListState))
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                     else -> Unit
@@ -604,6 +613,7 @@ private fun SettingsRootPage(
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
+    val updateTag = LocalAppUpdateState.current.update?.tag
     LazyColumn(
         state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
@@ -629,7 +639,9 @@ private fun SettingsRootPage(
                         group.items.forEach { category ->
                             ArrowPreference(
                                 title = category.title,
-                                summary = category.subtitle,
+                                summary = if (category.id == SettingsRoute.UPDATE && updateTag != null) {
+                                    "Có phiên bản $updateTag"
+                                } else category.subtitle,
                                 onClick = { onNavigate(category.id) },
                             )
                         }

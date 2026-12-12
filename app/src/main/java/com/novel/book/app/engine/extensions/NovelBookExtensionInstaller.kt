@@ -1,5 +1,6 @@
 package com.novel.book.app.engine.extensions
 
+import okhttp3.OkHttpClient
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -17,7 +18,6 @@ import kotlinx.serialization.json.jsonObject
 import okhttp3.Dns
 import okhttp3.Request
 import com.novel.book.app.engine.HttpClient
-import com.novel.book.app.engine.network.AppDns
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -58,7 +58,7 @@ object NovelBookExtensionInstaller {
     }
 
     private val httpClient by lazy {
-        AppDns.clientBuilder()
+        com.novel.book.app.engine.HttpClient.baseClientBuilder()
             .dns(safeExternalDns)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -156,15 +156,19 @@ object NovelBookExtensionInstaller {
     suspend fun syncBuiltInRepos(context: Context): List<InstallOutcome.RepoSynced> {
         NovelBookExtensionStore.init(context)
         return installMutex.withLock {
-            NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
             val synced = mutableListOf<InstallOutcome.RepoSynced>()
             for (spec in NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS) {
-                val bytes = runCatching { downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {} }.getOrNull() ?: continue
-                if (looksLikeRepoJson(bytes)) {
-                    synced += syncRepoFromBytes(spec.url, bytes)
-                }
+                val result = runCatching {
+                    val bytes = downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {}
+                    check(looksLikeRepoJson(bytes))
+                    syncRepoFromBytes(spec.url, bytes)
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                result.getOrNull()?.let(synced::add)
             }
             check(synced.isNotEmpty()) { "Không tải được danh sách kho tiện ích mặc định." }
+            if (synced.size == NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.size) {
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+            }
             synced
         }
     }
@@ -180,15 +184,15 @@ object NovelBookExtensionInstaller {
         }
     }
 
-    /** Downloads and installs a specific text-novel extension from a repo catalog item. */
+    /** Downloads and installs a specific supported extension from a repo catalog item. */
     suspend fun installRepoItem(
         context: Context,
         item: NovelBookRepoItem,
         onProgress: (Int) -> Unit = {},
     ): NovelBookExtension {
         NovelBookExtensionStore.init(context)
-        check(NovelBookExtensionPolicy.isTextNovelType(item.type)) {
-            "Extension \"${item.name}\" (${item.type}) không phải truyện chữ."
+        check(NovelBookExtensionPolicy.isSupportedType(item.type)) {
+            "Extension \"${item.name}\" (${item.type}) chưa được NovelBook hỗ trợ."
         }
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(item.path, allowHttp = true)
         val isMahoa = item.mahoaMethod.equals("bytes", ignoreCase = true) ||
@@ -256,7 +260,7 @@ object NovelBookExtensionInstaller {
         for (idx in dataArr.indices) {
             val entry = dataArr[idx] as? JsonObject ?: continue
             val type = entry.optStr("type").trim()
-            if (!NovelBookExtensionPolicy.isTextNovelType(type)) {
+            if (!NovelBookExtensionPolicy.isSupportedType(type)) {
                 skipped++
                 continue
             }
@@ -317,8 +321,8 @@ object NovelBookExtensionInstaller {
             val manifestText = manifestFile.readText(Charsets.UTF_8).removePrefix("\uFEFF")
             val manifestJson = jsonParser.parseToJsonElement(manifestText).jsonObject
             val manifestMeta = parseMetadata(manifestJson, repoItemFallback)
-            check(NovelBookExtensionPolicy.isTextNovelType(manifestMeta.type)) {
-                "Extension loại \"${manifestMeta.type}\" không phải truyện chữ (NovelBook chỉ hỗ trợ truyện chữ)."
+            check(NovelBookExtensionPolicy.isSupportedType(manifestMeta.type)) {
+                "Extension loại \"${manifestMeta.type}\" chưa được NovelBook hỗ trợ."
             }
             val meta = decryptScriptsIfNeeded(contentRoot, manifestMeta)
 
@@ -329,7 +333,9 @@ object NovelBookExtensionInstaller {
                     ?: manifestJson["setting"]
                     ?: manifestJson["settings"],
             )
-            val ttsPolicy = parseTtsPolicy(manifestJson.optObj("config"))
+            val ttsPolicy = if (NovelBookExtensionPolicy.isTtsType(meta.type)) {
+                parseTtsPolicy(manifestJson.optObj("config"))
+            } else NovelBookTtsPolicy()
 
             val extId = deriveExtensionId(meta, sourceZipUrl)
             val finalDir = File(installedRoot, extId)
@@ -437,12 +443,14 @@ object NovelBookExtensionInstaller {
     }
 
     private fun locatePluginRoot(stagingDir: File): File {
-        if (File(stagingDir, "plugin.json").isFile) return stagingDir
-        val subDirs = stagingDir.listFiles()?.filter { it.isDirectory && it.name != "__MACOSX" }.orEmpty()
-        if (subDirs.size == 1 && File(subDirs.first(), "plugin.json").isFile) {
-            return subDirs.first()
+        var current = stagingDir
+        repeat(4) {
+            if (File(current, "plugin.json").isFile) return current
+            val subDirs = current.listFiles()?.filter { it.isDirectory && it.name != "__MACOSX" }.orEmpty()
+            if (subDirs.size != 1) return current
+            current = subDirs.first()
         }
-        return stagingDir
+        return current
     }
 
     private fun parseMetadata(manifest: JsonObject, fallback: NovelBookRepoItem?): NovelBookManifestMetadata {

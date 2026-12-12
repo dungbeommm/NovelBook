@@ -583,7 +583,7 @@ object NovelBookTtsRuntime {
 
     private fun nativeLastError(loader: ClassLoader, modelType: String): String? {
         val classNames = when (modelType) {
-            "piper" -> listOf("com.reader.piper.PiperTtsNative", "com.vbook.piper.PiperTtsNative")
+            "piper" -> listOf("com.reader.piper.PiperTtsNative")
             "vieneu_nano" -> listOf(
                 "com.reader.vieneunano.VieNeuNanoNative",
                 "com.reader.vieneu_nano.VieNeuNanoNative",
@@ -806,7 +806,6 @@ object NovelBookTtsRuntime {
                 name.startsWith("kotlin.coroutines.") ||
                 name == "kotlin.Result\$Failure" ||
                 name.startsWith("com.reader.") ||
-                name.startsWith("com.vbook.") ||
                 name == "org.jetbrains.compose.resources.AndroidContextProvider"
 
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
@@ -924,8 +923,7 @@ object NovelBookTtsRuntime {
                 if (!engine.accepts(format)) continue
                 val size = item.optLong("size_bytes")
                 if (size !in 1..(512L * 1024 * 1024)) continue
-                if (!downloadUrl.startsWith("https://github.com/Darkrai9x/vbook-settings/releases/download/ai-tts/") &&
-                    !downloadUrl.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/") &&
+                if (!downloadUrl.startsWith("https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/") &&
                     !downloadUrl.startsWith(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUCKET_RESOLVE_PREFIX)
                 ) continue
                 if (!checksum.matches(reSha256Hex)) continue

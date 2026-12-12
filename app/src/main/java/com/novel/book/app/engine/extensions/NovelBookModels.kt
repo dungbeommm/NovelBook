@@ -1,5 +1,7 @@
 package com.novel.book.app.engine.extensions
 
+import com.novel.book.app.model.ComicPageImage
+
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -22,8 +24,11 @@ object NovelBookExtensionPolicy {
     ) + COMIC_TYPES + TTS_TYPES
 
     /** Returns true for extension types supported by NovelBook (text novels, comics, TTS, and addons). */
-    fun isTextNovelType(type: String?): Boolean =
+    fun isSupportedType(type: String?): Boolean =
         type.orEmpty().trim().lowercase() in ALLOWED_TYPES
+
+    fun isTextNovelType(type: String?): Boolean =
+        isSupportedType(type) && !isComicType(type) && !isTtsType(type)
 
     /** Returns true when the extension type declares comic / manga image chapters. */
     fun isComicType(type: String?): Boolean =
@@ -203,6 +208,17 @@ data class NovelBookExtension(
         return if ("://" in raw) raw else "https://${raw.trimStart('/')}"
     }
 
+    internal fun gocComicOrigin(configOverrides: Map<String, String>): String? {
+        if (metadata.source.substringAfter("://").substringBefore('/').removePrefix("www.") !in
+            setOf("goctruyentranhvui6.com", "goctruyentranhvui17.com")
+        ) return null
+        val configured = (configOverrides["DOMAIN"] ?: configOverrides["CONFIG_URL"]).orEmpty()
+            .trim().removePrefix("https://").removePrefix("http://").substringBefore('/').removePrefix("www.")
+        val publicHost = configured.takeIf { it.matches(Regex("goctruyentranhvui[0-9]+[.]com")) }
+            ?: "goctruyentranhvui31.com"
+        return "https://$publicHost"
+    }
+
     /** Normalized host without leading `www.` for matching and UI display. */
     fun effectiveDomain(configOverrides: Map<String, String> = emptyMap()): String =
         runCatching {
@@ -365,7 +381,7 @@ data class NovelBookTocSnapshot(
 data class NovelBookChapterResult(
     val content: String,
     val title: String = "",
-    val images: List<String> = emptyList(),
+    val images: List<ComicPageImage> = emptyList(),
     val isComic: Boolean = false,
 )
 

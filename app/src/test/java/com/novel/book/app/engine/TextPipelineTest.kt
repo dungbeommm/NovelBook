@@ -60,14 +60,6 @@ class TextPipelineTest {
     }
 
     @Test
-    fun capcutPipelineCleansInvisibleCharactersAndLineBreaks() {
-        assertEquals(
-            "Xin chào, thế giới.",
-            TextPipeline.normalizeForTts("Xin\u200B chào\nthế giới.", "exttts:demo:vi_female_huong")
-        )
-    }
-
-    @Test
     fun cleanExtractedTextRemovesSpamLinksAndHiddenDots() {
         val result = TextPipeline.cleanExtracted(
             "Nội dung ch.ư.ơ.ng thật\nchương tiếp\nXem https://example.com ngay"

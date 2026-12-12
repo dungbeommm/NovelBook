@@ -1,5 +1,7 @@
 package com.novel.book.app.engine.sources
 
+import com.novel.book.app.model.ComicPageImage
+
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookSiteAdapter
 import com.novel.book.app.engine.extensions.NovelBookTab
@@ -13,7 +15,7 @@ data class ChapterData(
     val nextUrl: String? = null,
     val prevUrl: String? = null,
     val storyTitle: String = "",
-    val images: List<String> = emptyList(),
+    val images: List<ComicPageImage> = emptyList(),
     val isComic: Boolean = false,
 )
 

@@ -1,6 +1,7 @@
 package com.novel.book.app.engine.speech
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -8,139 +9,220 @@ import android.speech.tts.Voice
 import com.novel.book.app.engine.Config
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.Locale
 
 /**
- * System TextToSpeech provider. Availability depends on the installed Android engine.
- * synthesizeToFile -> WAV bytes. voice_id dang "android:{voiceName}" hoac "android:default".
+ * System TextToSpeech provider ưu tiên bind trực tiếp `com.google.android.tts`
+ * (Speech Services by Google) để lấy đầy đủ bộ giọng tiếng Việt nhanh nhất,
+ * tự fallback về bộ đọc mặc định của thiết bị nếu máy không cài Google TTS.
  */
 class AndroidTtsProvider(private val context: Context) : TtsProvider {
 
-    private var tts: TextToSpeech? = null
+    companion object {
+        const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
+    }
+
+    private val appContext = context.applicationContext
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var activeEnginePackage: String = ""
     private val ready = CompletableDeferred<Boolean>()
     private val synthesisMutex = Mutex()
     @Volatile var lastError: String? = null
         private set
+    @Volatile var onVoicesUpdated: (() -> Unit)? = null
     @Volatile private var voicesCache: List<JsonObject> = listOf(
-        TtsUtil.voice("android:default", "Android 1", "NEUTRAL", "Thiết bị", "vi-VN", "Android TTS", "android", false)
+        TtsUtil.voice("android:default", "Android Mặc định", "NEUTRAL", "Thiết bị", "vi-VN", "Android TTS", "android", false)
     )
 
     init {
+        initEngine()
+    }
+
+    private fun isGoogleTtsInstalled(): Boolean {
+        val pm = appContext.packageManager
         try {
-            tts = TextToSpeech(context.applicationContext) { status ->
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(GOOGLE_TTS_PACKAGE, 0)
+            return true
+        } catch (_: Exception) {}
+        return try {
+            val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+            @Suppress("DEPRECATION")
+            pm.queryIntentServices(intent, 0).any {
+                it.serviceInfo?.packageName.equals(GOOGLE_TTS_PACKAGE, ignoreCase = true)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun initEngine() {
+        val preferGoogle = isGoogleTtsInstalled()
+        if (preferGoogle) {
+            bindEngine(GOOGLE_TTS_PACKAGE, fallbackToDefault = true)
+        } else {
+            bindEngine(null, fallbackToDefault = false)
+        }
+    }
+
+    private fun bindEngine(enginePkg: String?, fallbackToDefault: Boolean) {
+        try {
+            val instanceRef = java.util.concurrent.atomic.AtomicReference<TextToSpeech?>(null)
+            val initPending = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun finishInit(engine: TextToSpeech) {
+                activeEnginePackage = enginePkg ?: runCatching { engine.defaultEngine.orEmpty() }.getOrDefault("")
+                try { engine.language = Locale("vi", "VN") } catch (_: Exception) {}
+                refreshVoicesInternal(engine)
+                if (!ready.isCompleted) ready.complete(true)
+            }
+            val listener = TextToSpeech.OnInitListener { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    try { tts?.language = Locale("vi", "VN") } catch (_: Exception) {}
-                    refreshVoices()
-                    if (!ready.isCompleted) ready.complete(true)
+                    val engine = instanceRef.get() ?: tts
+                    if (engine != null) {
+                        finishInit(engine)
+                    } else {
+                        // onInit gọi đồng bộ trước khi constructor trả về -> xử lý ngay sau khi gán instanceRef.
+                        initPending.set(true)
+                    }
+                } else if (fallbackToDefault && enginePkg != null) {
+                    runCatching { instanceRef.get()?.shutdown() }
+                    bindEngine(null, fallbackToDefault = false)
                 } else {
                     if (!ready.isCompleted) ready.complete(false)
                 }
             }
+            val created = if (enginePkg != null) {
+                TextToSpeech(appContext, listener, enginePkg)
+            } else {
+                TextToSpeech(appContext, listener)
+            }
+            instanceRef.set(created)
+            tts = created
+            if (initPending.getAndSet(false)) {
+                finishInit(created)
+            }
         } catch (_: Exception) {
-            if (!ready.isCompleted) ready.complete(false)
+            if (fallbackToDefault && enginePkg != null) {
+                bindEngine(null, fallbackToDefault = false)
+            } else if (!ready.isCompleted) {
+                ready.complete(false)
+            }
         }
     }
 
-    private fun resolveEngineLabel(engine: TextToSpeech): String {
-        val pkg = runCatching { engine.defaultEngine.orEmpty() }.getOrDefault("")
-        val installedLabel = runCatching {
-            engine.engines.firstOrNull { it.name == pkg }?.label?.trim()
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-        return when {
-            pkg.equals("com.google.android.tts", ignoreCase = true) -> "Google TTS"
-            pkg.equals("com.samsung.smt", ignoreCase = true) -> "Samsung TTS"
-            !installedLabel.isNullOrBlank() -> installedLabel
-            else -> "Android TTS"
+    /**
+     * Đợi bộ đọc sẵn sàng và quét nhanh đến khi `com.google.android.tts` trả về
+     * đầy đủ danh sách giọng (Google TTS thường nạp bảng giọng bất đồng bộ sau `onInit`).
+     */
+    suspend fun awaitAndRefreshVoices(timeoutMs: Long = 3_000L): Int {
+        val ok = withTimeoutOrNull(timeoutMs) { ready.await() } ?: false
+        if (!ok) return voicesCache.size
+        var count = refreshVoicesInternal()
+        if (count <= 1) {
+            val pollDeadline = System.currentTimeMillis() + 1_200L
+            while (System.currentTimeMillis() < pollDeadline) {
+                delay(120L)
+                count = refreshVoicesInternal()
+                if (count > 1) break
+            }
         }
+        return count
     }
 
-    private fun isLocalVoice(voice: Voice): Boolean {
-        val netRequired = runCatching { voice.isNetworkConnectionRequired }.getOrDefault(false)
-        if (netRequired) return false
-        val features = runCatching { voice.features ?: emptySet() }.getOrDefault(emptySet())
-        if (features.any { it.contains("network", ignoreCase = true) }) return false
-        return !voice.name.contains("-network", ignoreCase = true)
-    }
-
-    private fun refreshVoices() {
+    private fun refreshVoicesInternal(engineOverride: TextToSpeech? = null): Int {
         try {
-            val engine = tts ?: return
+            val engine = engineOverride ?: tts ?: return voicesCache.size
+            val pkg = activeEnginePackage.ifBlank {
+                runCatching { engine.defaultEngine.orEmpty() }.getOrDefault("")
+            }.lowercase()
+            val engineName = when {
+                pkg == GOOGLE_TTS_PACKAGE -> "Google"
+                pkg.contains("samsung") -> "Samsung"
+                else -> "Android"
+            }
             val out = ArrayList<JsonObject>()
-            val engineLabel = resolveEngineLabel(engine)
             out.add(
                 TtsUtil.voice(
-                    voiceId = "android:default",
-                    name = "$engineLabel · Mặc định",
-                    gender = "NEUTRAL",
-                    tier = "Thiết bị",
-                    language = "vi-VN",
-                    provider = "Android TTS",
-                    icon = "android",
-                    needsApiKey = false,
+                    "android:default",
+                    "$engineName Mặc định",
+                    "NEUTRAL",
+                    "Thiết bị",
+                    "vi-VN",
+                    "Android TTS",
+                    "android",
+                    false,
                 ),
             )
-            val allVoices: Set<Voice> = runCatching { engine.voices ?: emptySet() }.getOrDefault(emptySet())
-            val sysLang = Locale.getDefault().language
-            val localVoices = allVoices
-                .filter { voice ->
-                    if (!isLocalVoice(voice)) return@filter false
-                    val lang = runCatching { voice.locale.language }.getOrDefault("")
-                    lang.equals("vi", true) || lang.equals("vie", true) ||
-                        lang.equals("en", true) || lang.equals(sysLang, true)
-                }
+            val allVoices: Set<Voice> = try { engine.voices ?: emptySet() } catch (_: Exception) { emptySet() }
+            val vietnamese = allVoices.filter { voice ->
+                val lang = runCatching { voice.locale.language }.getOrDefault("")
+                val tag = runCatching { voice.locale.toLanguageTag() }.getOrDefault("")
+                val name = voice.name
+                lang.equals("vi", true) ||
+                    lang.equals("vie", true) ||
+                    tag.startsWith("vi", true) ||
+                    name.startsWith("vi-", true) ||
+                    name.startsWith("vi_", true)
+            }
+            val candidates = vietnamese
                 .sortedWith(
                     compareBy<Voice>(
-                        {
-                            val lang = runCatching { it.locale.language }.getOrDefault("")
-                            if (lang.equals("vi", true) || lang.equals("vie", true)) 0 else 1
-                        },
-                        { runCatching { it.locale.toLanguageTag() }.getOrDefault("") },
-                        { it.name },
+                        { runCatching { it.isNetworkConnectionRequired }.getOrDefault(false) },
+                        { it.name.lowercase() },
                     ),
                 )
-            localVoices.forEachIndexed { index, voice ->
-                val locale = runCatching { voice.locale }.getOrNull()
-                val langTag = locale?.toLanguageTag()?.ifBlank { "vi-VN" } ?: "vi-VN"
-                val langDisplay = locale?.getDisplayLanguage(Locale("vi", "VN"))
-                    ?.replaceFirstChar { it.uppercase() }
-                    ?.ifBlank { langTag }
-                    ?: langTag
-                val shortCode = voice.name
-                    .substringAfterLast('#')
-                    .substringAfterLast('-')
-                    .removeSuffix("_local")
-                    .ifBlank { "${index + 1}" }
-                val gender = when {
-                    voice.name.contains("female", true) || shortCode.endsWith("f", true) -> "FEMALE"
-                    voice.name.contains("male", true) || shortCode.endsWith("m", true) -> "MALE"
-                    else -> "NEUTRAL"
+            candidates.forEachIndexed { index, voice ->
+                val network = runCatching { voice.isNetworkConnectionRequired }.getOrDefault(false)
+                val shortCode = formatVoiceCode(voice.name)
+                val langTag = runCatching { voice.locale.toLanguageTag() }.getOrDefault("vi-VN").ifBlank { "vi-VN" }
+                val label = if (shortCode.isNotBlank()) {
+                    "$engineName ${index + 1} ($shortCode)"
+                } else {
+                    "$engineName ${index + 1}"
                 }
                 out.add(
                     TtsUtil.voice(
-                        voiceId = "android:${voice.name}",
-                        name = "$engineLabel · $langDisplay ($shortCode)",
-                        gender = gender,
-                        tier = "Thiết bị",
-                        language = langTag,
-                        provider = "Android TTS",
-                        icon = "android",
-                        needsApiKey = false,
+                        "android:${voice.name}",
+                        label,
+                        "NEUTRAL",
+                        if (network) "Online" else "Thiết bị",
+                        langTag,
+                        "Android TTS",
+                        "android",
+                        false,
                     ),
                 )
             }
+            val changed = out.size != voicesCache.size || out != voicesCache
             voicesCache = out
-        } catch (_: Exception) {}
+            if (changed) onVoicesUpdated?.invoke()
+            return out.size
+        } catch (_: Exception) {
+            return voicesCache.size
+        }
+    }
+
+    private fun formatVoiceCode(rawName: String): String {
+        val cleaned = rawName.trim()
+            .removePrefix("vi-vn-x-")
+            .removePrefix("vi-VN-x-")
+            .removePrefix("vi-vn-")
+            .removePrefix("vi-VN-")
+            .removeSuffix("-local")
+            .removeSuffix("-network")
+        return cleaned.take(18)
     }
 
     override val voiceList: List<JsonObject>
         get() {
             if (ready.isCompleted && voicesCache.size <= 1) {
-                refreshVoices()
+                refreshVoicesInternal()
             }
             return voicesCache
         }
@@ -165,7 +247,13 @@ class AndroidTtsProvider(private val context: Context) : TtsProvider {
         try {
             if (targetVoice.isNotBlank() && targetVoice != "default") {
                 val match = engine.voices?.firstOrNull { it.name == targetVoice }
-                if (match != null) engine.voice = match
+                if (match != null) {
+                    engine.voice = match
+                } else {
+                    engine.language = Locale("vi", "VN")
+                }
+            } else {
+                engine.language = Locale("vi", "VN")
             }
             engine.setSpeechRate(TtsUtil.clampSpeed(speed).toFloat())
             engine.setPitch(TtsUtil.clampPitch(pitch).toFloat())

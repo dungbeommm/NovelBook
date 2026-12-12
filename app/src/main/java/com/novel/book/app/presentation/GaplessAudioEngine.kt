@@ -41,11 +41,14 @@ class GaplessAudioEngine(
         val pcm: ByteArray,
         val sampleRate: Int,
         val channels: Int,
+        val tailSilenceMs: Int,
     )
 
     private companion object {
-        /** Buffer track. Lon = chong underrun tot; nho = highlight cau bam sat hon. */
-        const val BUFFER_MS = 400
+        /** Buffer track. Lon = chong underrun tot o toc do cao; highlight van bam sat nho pendingMs(). */
+        const val BUFFER_MS = 600
+        /** Khoang im lang moi dau phien (AudioTrack cold-start / sau flush) tranh nuot cau dau chuong. */
+        const val LEADING_WARMUP_MS = 120
         const val MIN_SPEED = 0.5f
         const val MAX_SPEED = 3.0f
     }
@@ -53,6 +56,7 @@ class GaplessAudioEngine(
     private val main = Handler(Looper.getMainLooper())
     private val queue = LinkedBlockingQueue<Item>()
     private val trackLock = Any()
+    private val silenceBuf = ByteArray(4096)
 
     @Volatile private var track: AudioTrack? = null
     private var trackSampleRate = 0
@@ -91,11 +95,19 @@ class GaplessAudioEngine(
 
     // ---------------- API cho ViewModel ----------------
 
-    fun submit(index: Int, decoded: DecodedPcm) {
+    fun submit(index: Int, decoded: DecodedPcm, tailSilenceMs: Int = 0) {
         if (released) return
         if (decoded.pcm.isEmpty()) return
         val safeChannels = decoded.channels.coerceIn(1, 2)
-        queue.offer(Item(index, decoded.pcm, decoded.sampleRate, safeChannels))
+        queue.offer(
+            Item(
+                index = index,
+                pcm = decoded.pcm,
+                sampleRate = decoded.sampleRate,
+                channels = safeChannels,
+                tailSilenceMs = tailSilenceMs.coerceAtLeast(0),
+            )
+        )
     }
 
     fun queued(): Int = queue.size
@@ -166,7 +178,11 @@ class GaplessAudioEngine(
             }
             framesWritten = 0L
             headAccum = 0L
-            lastHeadRaw = 0
+            // pause()+flush() on Android AudioTrack does not always reset playbackHeadPosition to 0.
+            // Resyncing lastHeadRaw prevents framesPending() from collapsing to 0 on chapter 2+.
+            lastHeadRaw = if (t != null) {
+                try { t.playbackHeadPosition } catch (_: Exception) { 0 }
+            } else 0
         }
     }
 
@@ -358,18 +374,55 @@ class GaplessAudioEngine(
 
             if (!running || released || gen != generation) continue
             writingIndex = item.index
-            val t = ensureTrack(item, gen)
-            if (t == null) {
+            var activeTrack = ensureTrack(item, gen)
+            if (activeTrack == null) {
                 writingIndex = -1
                 continue
             }
             val channels = item.channels.coerceIn(1, 2)
             val bytesPerFrame = 2 * channels
 
-            // So frame dang cho phat TRUOC khi ghi doan nay = do tre giua luc ghi
-            // va luc nguoi nghe thuc su nghe thay doan nay bat dau.
-            val leadFrames = framesPending(t)
+            // Moi khi AudioTrack moi tao hoac vua reset (framesWritten == 0), ghi 120ms
+            // im lang moi truoc cau dau de Audio HAL / Bluetooth mo hoan toan, khong cat mat
+            // am tiet dau hoac nuot tron cau tieu de ngan cua chuong moi.
+            val needsWarmup = synchronized(trackLock) {
+                !released && running && gen == generation && track === activeTrack && framesWritten == 0L
+            }
+            if (needsWarmup) {
+                val warmupFrames = (item.sampleRate.toLong() * LEADING_WARMUP_MS / 1000L).coerceAtLeast(1L)
+                var warmupBytes = warmupFrames * bytesPerFrame
+                while (warmupBytes > 0L && running && !released && gen == generation) {
+                    if (paused) {
+                        try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    val toWrite = minOf(warmupBytes, silenceBuf.size.toLong()).toInt()
+                    val aligned = toWrite - (toWrite % bytesPerFrame)
+                    if (aligned <= 0) break
+                    val w = synchronized(trackLock) {
+                        if (released || !running || gen != generation || track !== activeTrack) {
+                            Int.MIN_VALUE
+                        } else {
+                            val n = try {
+                                activeTrack.write(silenceBuf, 0, aligned, AudioTrack.WRITE_NON_BLOCKING)
+                            } catch (_: Exception) {
+                                -1
+                            }
+                            if (n > 0) framesWritten += n / bytesPerFrame
+                            n
+                        }
+                    }
+                    if (w == Int.MIN_VALUE || w < 0) break
+                    if (w == 0) {
+                        try { Thread.sleep(8) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    warmupBytes -= w
+                }
+            }
+
             var announced = false
+            var recoveredDeadTrack = false
             var offset = 0
 
             while (offset < item.pcm.size && running && !released && gen == generation) {
@@ -378,11 +431,11 @@ class GaplessAudioEngine(
                     continue
                 }
                 val written = synchronized(trackLock) {
-                    if (released || !running || gen != generation || track !== t) {
+                    if (released || !running || gen != generation || track !== activeTrack) {
                         Int.MIN_VALUE
                     } else {
                         val n = try {
-                            t.write(
+                            activeTrack.write(
                                 item.pcm, offset, item.pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING
                             )
                         } catch (_: Exception) {
@@ -395,6 +448,27 @@ class GaplessAudioEngine(
                     }
                 }
                 if (written == Int.MIN_VALUE) break
+                if (written == AudioTrack.ERROR_DEAD_OBJECT && !recoveredDeadTrack &&
+                    running && !released && gen == generation
+                ) {
+                    recoveredDeadTrack = true
+                    synchronized(trackLock) {
+                        if (track === activeTrack) {
+                            try { activeTrack.pause() } catch (_: Exception) {}
+                            try { activeTrack.flush() } catch (_: Exception) {}
+                            try { activeTrack.release() } catch (_: Exception) {}
+                            track = null
+                            framesWritten = 0L
+                            headAccum = 0L
+                            lastHeadRaw = 0
+                        }
+                    }
+                    val rebuilt = ensureTrack(item, gen)
+                    if (rebuilt != null) {
+                        activeTrack = rebuilt
+                        continue
+                    }
+                }
                 if (written < 0) {
                     if (!released && running && gen == generation) {
                         main.post {
@@ -414,7 +488,52 @@ class GaplessAudioEngine(
 
                 if (!announced) {
                     announced = true
-                    scheduleStarted(item.index, gen, pendingMs(leadFrames, item.sampleRate))
+                    // Tinh do tre thuc te TAI THOI DIEM ghi byte dau tien cua cau moi
+                    // (tru di so frame vua ghi) de highlight/su kien chuyen cau khop chinh xac
+                    // ngay ca khi buffer truoc do day va writer phai cho vai chuc ms.
+                    val firstFrames = (written / bytesPerFrame).toLong()
+                    val actualLead = (framesPending(activeTrack) - firstFrames).coerceAtLeast(0L)
+                    scheduleStarted(item.index, gen, pendingMs(actualLead, item.sampleRate))
+                }
+            }
+
+            // Ghi khoang nghi sau cau co bu toc do (wall-clock), giup khoang nghi giua
+            // cac cau KHONG bi co ngan / don dap khi nghe o toc do 1.25x - 3.0x.
+            if (running && !released && gen == generation && offset >= item.pcm.size && item.tailSilenceMs > 0) {
+                val effectiveSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED).toDouble()
+                val totalSilenceFrames = ((item.sampleRate.toDouble() * item.tailSilenceMs / 1000.0) * effectiveSpeed)
+                    .toLong()
+                    .coerceAtLeast(0L)
+                var silenceBytesRemaining = totalSilenceFrames * bytesPerFrame
+                while (silenceBytesRemaining > 0L && running && !released && gen == generation) {
+                    if (paused) {
+                        try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    val toWrite = minOf(silenceBytesRemaining, silenceBuf.size.toLong()).toInt()
+                    val aligned = toWrite - (toWrite % bytesPerFrame)
+                    if (aligned <= 0) break
+                    val written = synchronized(trackLock) {
+                        if (released || !running || gen != generation || track !== activeTrack) {
+                            Int.MIN_VALUE
+                        } else {
+                            val n = try {
+                                activeTrack.write(silenceBuf, 0, aligned, AudioTrack.WRITE_NON_BLOCKING)
+                            } catch (_: Exception) {
+                                -1
+                            }
+                            if (n > 0) {
+                                framesWritten += n / bytesPerFrame
+                            }
+                            n
+                        }
+                    }
+                    if (written == Int.MIN_VALUE || written < 0) break
+                    if (written == 0) {
+                        try { Thread.sleep(8) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    silenceBytesRemaining -= written
                 }
             }
 
@@ -423,7 +542,7 @@ class GaplessAudioEngine(
                 writingIndex = -1
             }
             if (running && !released && gen == generation && offset >= item.pcm.size && queue.isEmpty()) {
-                scheduleDrainCheck(item.index, gen, pendingMs(framesPending(t), item.sampleRate))
+                scheduleDrainCheck(item.index, gen, pendingMs(framesPending(activeTrack), item.sampleRate))
             } else if (writingIndex == item.index) {
                 writingIndex = -1
             }
@@ -456,6 +575,9 @@ class GaplessAudioEngine(
 
     private fun scheduleDrainCheck(index: Int, gen: Int, delayMs: Long) {
         main.postDelayed(object : Runnable {
+            private var lastRemFrames = Long.MAX_VALUE
+            private var stallChecks = 0
+
             override fun run() {
                 if (released || gen != generation) return
                 if (paused) {
@@ -468,6 +590,23 @@ class GaplessAudioEngine(
                 // cũ không được báo drained giữa lúc đoạn mới đang nằm trong AudioTrack.
                 if (lastWrittenIndex != index || (writingIndex >= 0 && writingIndex != index)) {
                     return
+                }
+                // Xac minh AudioTrack da phat het frame that su truoc khi bao drained
+                // (tranh nhay buffering som hoac cat duoi cau cuoi khi doi toc do).
+                val currentTrack = track
+                val remFrames = if (currentTrack != null) framesPending(currentTrack) else 0L
+                if (remFrames > 0L) {
+                    if (remFrames >= lastRemFrames) {
+                        stallChecks++
+                    } else {
+                        stallChecks = 0
+                    }
+                    lastRemFrames = remFrames
+                    if (stallChecks < 8) {
+                        val extraDelay = pendingMs(remFrames, trackSampleRate).coerceIn(30L, 400L)
+                        main.postDelayed(this, extraDelay)
+                        return
+                    }
                 }
                 onDrained(index)
             }

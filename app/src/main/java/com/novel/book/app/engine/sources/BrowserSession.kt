@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -20,10 +21,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
+import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.ReadingPreferences
 import java.io.ByteArrayInputStream
@@ -43,6 +46,7 @@ object BrowserSession {
         fun onTitleChanged(title: String) {}
         fun onProgressChanged(progress: Int) {}
         fun onNavigationChanged(canGoBack: Boolean, canGoForward: Boolean) {}
+        fun onBrowserUnavailable() {}
     }
 
     const val HOME_URL = "file:///android_asset/browser_home.html"
@@ -74,6 +78,8 @@ object BrowserSession {
     private var navigationGeneration = 0L
     private var navigationUrl: String? = null
     private var loadingMainFrame = false
+    private var homePaletteScript: String? = null
+    private var pageBackgroundColor: Int? = null
 
     class ChapterSnapshot internal constructor(
         val url: String,
@@ -85,10 +91,13 @@ object BrowserSession {
     private fun getOrCreate(): WebView {
         webView?.let { return it }
         check(Looper.myLooper() == Looper.getMainLooper()) { "WebView phải được tạo trên main thread" }
-        val app = Config.appContext ?: error("appContext null")
+        val app = checkNotNull(Config.appContext ?: NovelBookApplication.appContext) {
+            "Chưa có application context cho WebView"
+        }
         val wrapper = MutableContextWrapper(app)
         contextWrapper = wrapper
         return WebView(wrapper).also { web ->
+            pageBackgroundColor?.let(web::setBackgroundColor)
             with(web.settings) {
                 javaScriptEnabled = allowJs
                 domStorageEnabled = true
@@ -140,6 +149,10 @@ object BrowserSession {
                     }
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    if (url == HOME_URL) homePaletteScript?.let(::runHomeScript)
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (url == web.url) loadingMainFrame = false
                     if (clearHistoryAfterBlank) {
@@ -163,6 +176,7 @@ object BrowserSession {
                             try { view?.evaluateJavascript(cosmetic, null) } catch (_: Exception) {}
                         }
                     }
+                    if (url == HOME_URL) homePaletteScript?.let(::runHomeScript)
                     if (visible && !url.isNullOrBlank()) {
                         BrowserHistoryManager.record(
                             context = Config.appContext,
@@ -230,15 +244,18 @@ object BrowserSession {
 
     fun attach(activity: Activity, container: ViewGroup, newObserver: Observer) {
         main.post {
-            val web = getOrCreate()
+            if (activity.isFinishing || activity.isDestroyed) return@post
+            val web = createForBrowser(newObserver) ?: return@post
             visible = true
             attachedActivity = WeakReference(activity)
             observer = WeakReference(newObserver)
             contextWrapper?.baseContext = activity
-            (web.parent as? ViewGroup)?.removeView(web)
-            container.addView(web, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-            ))
+            if (web.parent !== container) {
+                (web.parent as? ViewGroup)?.removeView(web)
+                container.addView(web, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+            }
             web.settings.loadsImagesAutomatically = true
             web.settings.blockNetworkImage = false
             web.resumeTimers()
@@ -263,14 +280,42 @@ object BrowserSession {
         }
     }
 
+    private fun createForBrowser(target: Observer?): WebView? = try {
+        getOrCreate()
+    } catch (error: RuntimeException) {
+        Log.e("BrowserSession", "Không khởi tạo được WebView", error)
+        target?.onBrowserUnavailable()
+        null
+    }
+
     fun navigate(input: String) = main.post {
-        val web = getOrCreate()
+        val web = createForBrowser(observer.get()) ?: return@post
         web.settings.loadsImagesAutomatically = true
         web.settings.blockNetworkImage = false
         web.loadUrl(normalizeInput(input), mapOf("Accept-Language" to ReadingPreferences.acceptLanguageHeader()))
     }
 
     fun home() = navigate(HOME_URL)
+
+    fun filterHomeSources(query: String, category: String?) {
+        runHomeScript("window.filterBrowserSources?.(${JsonPrimitive(query)}, ${JsonPrimitive(category ?: "all")})")
+    }
+
+    fun applyHomePalette(colors: Map<String, String>, dark: Boolean, backgroundColor: Int) {
+        pageBackgroundColor = backgroundColor
+        webView?.setBackgroundColor(backgroundColor)
+        val palette = JsonObject(colors.mapValues { JsonPrimitive(it.value) })
+        val script = "window.applyBrowserHomePalette?.($palette, $dark)"
+        homePaletteScript = script
+        runHomeScript(script)
+    }
+
+    private fun runHomeScript(script: String) {
+        val web = webView ?: return
+        if (web.url != HOME_URL) return
+        web.evaluateJavascript("if (location.href === ${JsonPrimitive(HOME_URL)}) $script;", null)
+    }
+
     fun reload() = main.post { webView?.reload() }
 
     suspend fun clearStoryData(urls: Set<String>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {

@@ -36,9 +36,20 @@ class TtsSmoothPolicyTest {
 
     @Test
     fun usesNaturalPauseByPunctuation() {
-        assertEquals(24, SpeechAudioPolicy.tailSilenceMs("Kết thúc."))
-        assertEquals(10, SpeechAudioPolicy.tailSilenceMs("Tiếp theo,"))
-        assertEquals(0, SpeechAudioPolicy.tailSilenceMs("không dấu"))
+        assertEquals(250, SpeechAudioPolicy.tailSilenceMs("Tiếp theo,"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Chú thích —"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Tách ý;"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Giải thích:"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Kết thúc."))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Thật sao?"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Đi thôi!"))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("Ngập ngừng..."))
+        assertEquals(450, SpeechAudioPolicy.tailSilenceMs("không dấu"))
+        assertEquals(600, SpeechAudioPolicy.tailSilenceMs("Hết đoạn.", isParagraphEnd = true))
+
+        val content = "Câu một. Câu hai.\nĐoạn mới."
+        val chunks = splitIntoChunks(content)
+        assertEquals(setOf(1), SpeechAudioPolicy.paragraphEndIndices(content, chunks))
     }
 
     @Test fun prefetchFirstChunkMatchesPlaybackForShortAndLongChapters() {

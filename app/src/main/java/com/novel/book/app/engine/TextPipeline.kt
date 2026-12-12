@@ -13,8 +13,8 @@ object TextPipeline {
         if (ReadingPreferences.shouldNormalizeVietnamese(input)) VietNormalizer.normalize(input)
         else input.trim()
 
-    /** Chuẩn hóa văn bản theo cài đặt ngôn ngữ hiện tại. */
-    fun normalizeForTts(input: String, @Suppress("UNUSED_PARAMETER") voiceId: String?): String =
+    /** Chuẩn hóa văn bản trước khi gửi cho tiện ích hoặc mô hình đọc. */
+    fun normalizeForTts(input: String, voiceId: String?): String =
         if (!ReadingPreferences.shouldNormalizeVietnamese(input)) {
             input.trim()
         } else {

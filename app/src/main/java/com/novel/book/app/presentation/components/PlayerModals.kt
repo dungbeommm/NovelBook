@@ -5,7 +5,6 @@ package com.novel.book.app.presentation.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,6 +69,8 @@ import com.novel.book.app.model.ChapterFilter
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.PASTE_STEPS
+import com.novel.book.app.model.DynamicFlowColorMode
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
@@ -77,6 +78,9 @@ import com.novel.book.app.model.StoryIds
 import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.VoiceOption
 import com.novel.book.app.model.chapTitle
+import com.novel.book.app.presentation.comicChapterLanguage
+import com.novel.book.app.presentation.comicChapterLabel
+import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useReaderWideLayout
@@ -86,6 +90,8 @@ import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.screens.SettingsSubHeader
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import com.novel.book.app.presentation.setPitch
+import com.novel.book.app.presentation.setDynamicFlowColorMode
+import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.nbControlShape
@@ -179,10 +185,32 @@ private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+internal fun ComicChapterLanguagePicker(languages: List<String>, activeLanguage: String?, onSelect: (String?) -> Unit) {
+    if (languages.isEmpty()) return
+    val options = languages.map { code ->
+        when (code) {
+            "VI", "VN" -> "Tiếng Việt ($code)"
+            "EN" -> "Tiếng Anh"
+            "JP", "JA" -> "Tiếng Nhật ($code)"
+            "KO", "KR" -> "Tiếng Hàn ($code)"
+            "ZH", "CN" -> "Tiếng Trung ($code)"
+            else -> code
+        }
+    }
+    ReaderDropdownPreference(
+        title = "Ngôn ngữ chương",
+        items = listOf("Tất cả") + options,
+        selectedIndex = activeLanguage?.let(languages::indexOf)?.plus(1) ?: 0,
+        onSelectedIndexChange = { onSelect(languages.getOrNull(it - 1)) },
+    )
+}
+
+@Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
+    val isComic = ui.activeStory?.isComic == true
     var searchQuery by remember { mutableStateOf("") }
-    val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber) {
+    val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber, isComic) {
         if (ui.chapterItems.isNotEmpty() || ui.chapterFilter != ChapterFilter.ALL) {
             vm.filteredChapterItems()
         } else {
@@ -190,12 +218,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 ui.tocTitles.mapIndexed { i, t ->
                     ChapterUiModel(
                         index = i + 1,
-                        title = t.ifBlank { chapTitle(i + 1) },
+                        title = t.ifBlank { if (isComic) "Chương" else chapTitle(i + 1) },
                         url = ui.tocUrls.getOrNull(i) ?: "",
                         chapterId = StoryIds.chapterId(ui.tocUrls.getOrNull(i), i + 1),
                         isCurrent = i + 1 == ui.chapterNumber,
                     )
                 }
+            } else if (isComic) {
+                emptyList()
             } else {
                 val start = (ui.chapterNumber - 3).coerceAtLeast(1)
                 (start until start + 8).map { n ->
@@ -210,22 +240,29 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             }
         }
     }
-    val items = remember(allItems, searchQuery) {
+    val chapterLanguages = remember(allItems, isComic) {
+        if (isComic) allItems.mapNotNull { item ->
+            comicChapterLanguage(item.title)?.let { item.index to it }
+        }.toMap() else emptyMap()
+    }
+    val languages = remember(chapterLanguages) { chapterLanguages.values.distinct().sorted() }
+    val currentLanguage = if (isComic) comicChapterLanguage(ui.comicChapterLabel) else null
+    var selectedLanguage by remember(ui.activeStory?.id, ui.activeStory?.chapterUrl, currentLanguage) {
+        mutableStateOf(currentLanguage)
+    }
+    val activeLanguage = selectedLanguage?.takeIf { it in languages }
+    val items = remember(allItems, searchQuery, isComic, activeLanguage, chapterLanguages) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) {
-            allItems
-        } else {
-            allItems.filter { item ->
-                item.title.lowercase().contains(q) ||
-                    "chương ${item.index}".contains(q) ||
-                    item.index.toString().contains(q)
-            }
+        allItems.filter { item ->
+            (activeLanguage == null || chapterLanguages[item.index] == activeLanguage) &&
+                (if (isComic) comicChapterMatchesQuery(item.title, q)
+                else q.isEmpty() || item.title.lowercase().contains(q) || "chương ${item.index}".contains(q))
         }
     }
     val listState = rememberLazyListState()
     val currentIdx = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
 
-    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery) {
+    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery, activeLanguage) {
         if (items.isNotEmpty()) {
             listState.scrollToItem(if (searchQuery.isBlank()) currentIdx else 0)
         }
@@ -240,7 +277,9 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             label = "Tên hoặc số chương",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        val labels = listOf("Tất cả", "Đang nghe", "Đã nghe")
+        ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
+        val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
+        else listOf("Tất cả", "Đang nghe", "Đã nghe")
         if (sidePane) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -274,7 +313,9 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "Không tìm thấy chương phù hợp",
+                    if (isComic && allItems.isEmpty() && ui.chapterFilter == ChapterFilter.ALL) {
+                        "Chưa có danh sách chương"
+                    } else "Không tìm thấy chương phù hợp",
                     style = MiuixTheme.textStyles.body1,
                     color = cs.onSurfaceVariantSummary,
                 )
@@ -304,14 +345,14 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 .padding(horizontal = 12.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(
+                            if (!isComic || item.isCurrent) Box(
                                 modifier = Modifier.width(34.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        ReaderIcons.Play,
-                                        contentDescription = "Đang phát",
+                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -371,7 +412,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
                                             ReaderIcons.Ok,
-                                            contentDescription = "Đã nghe",
+                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -588,7 +629,7 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
     if (groups.isEmpty()) {
         PlayerSheetColumn {
             Text(
-                "Chưa có giọng đọc. Bạn có thể bật giọng trong Quản lý giọng AI.",
+                "Chưa có giọng đọc. Hãy cài tiện ích TTS trong Tiện ích mở rộng hoặc bật Android TTS.",
                 style = MiuixTheme.textStyles.body1,
                 color = cs.onSurfaceVariantSummary,
                 modifier = Modifier.padding(12.dp),
@@ -612,12 +653,6 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                 title = "Nhớ giọng theo truyện",
                 checked = ui.voiceProfileEnabled,
                 onCheckedChange = { vm.toggleVoiceProfile() },
-            )
-            SwitchPreference(
-                title = "Ngắt nghỉ tự nhiên",
-                summary = "Nghỉ nhịp theo dấu câu giống người đọc",
-                checked = ui.naturalSentencePause,
-                onCheckedChange = { vm.toggleNaturalSentencePause() },
             )
         }
     }
@@ -693,6 +728,22 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
                 selectedIndex = ui.playerSeekStyle.ordinal,
                 onSelectedIndexChange = { vm.setPlayerSeekStyle(styles[it]) },
             )
+            val backgrounds = PlayerBackdropStyle.entries
+            ReaderDropdownPreference(
+                title = "Nền trình phát",
+                items = backgrounds.map { it.label },
+                selectedIndex = ui.playerBackdropStyle.ordinal,
+                onSelectedIndexChange = { vm.setPlayerBackdropStyle(backgrounds[it]) },
+            )
+            if (ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+                val modes = DynamicFlowColorMode.entries
+                ReaderDropdownPreference(
+                    title = "Màu nền động",
+                    items = modes.map { it.label },
+                    selectedIndex = ui.dynamicFlowColorMode.ordinal,
+                    onSelectedIndexChange = { vm.setDynamicFlowColorMode(modes[it]) },
+                )
+            }
         }
     }
     Column {
@@ -792,8 +843,8 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Thông tin và liên kết")
         SettingsPreferenceGroup {
-            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url) }
-            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url) }
+            story.storyUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("URL nguồn", url, vm) }
+            chapterUrl?.takeIf { it.isNotBlank() }?.let { url -> PlayerLinkInfoRow("Liên kết chương đang nghe", url, vm) }
             ArrowPreference(
                 title = "Xem thông tin truyện",
                 onClick = {
@@ -806,7 +857,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlayerLinkInfoRow(label: String, url: String) {
+private fun PlayerLinkInfoRow(label: String, url: String, vm: PlayerViewModel) {
     val context = LocalContext.current
     BasicComponent(
         title = label,
@@ -822,8 +873,7 @@ private fun PlayerLinkInfoRow(label: String, url: String) {
             if (url.startsWith("http")) {
                 IconButton(onClick = {
                     context.startActivity(
-                        Intent(context, SourceBrowserActivity::class.java)
-                            .putExtra(SourceBrowserActivity.EXTRA_URL, url),
+                        SourceBrowserActivity.createIntent(context, url, vm),
                     )
                 }) {
                     Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", modifier = Modifier.size(18.dp))
@@ -997,7 +1047,10 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    result.story.author.ifBlank { result.source },
+                                    listOf(
+                                        if (result.story.isComic) "Truyện tranh" else "Truyện chữ",
+                                        result.story.author.ifBlank { result.source },
+                                    ).filter(String::isNotBlank).joinToString(" · "),
                                     style = MiuixTheme.textStyles.body2,
                                     color = cs.onSurfaceVariantSummary,
                                     maxLines = 2,
@@ -1007,11 +1060,8 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         }
                     }
                     TextButton(
-                        text = "Nghe ngay",
-                        onClick = {
-                            vm.closePaste()
-                            vm.openPlayer(result.story)
-                        },
+                        text = if (result.story.isComic) "Đọc ngay" else "Nghe ngay",
+                        onClick = vm::openPastedStory,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )

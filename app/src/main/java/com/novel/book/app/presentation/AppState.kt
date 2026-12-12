@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.model.ComicPageImage
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
@@ -111,14 +113,6 @@ data class UiState(
     val monetSeed: String = DEFAULT_SEED,
     val accentColor: String = DEFAULT_ACCENT,
     val selectedVoice: String = com.novel.book.app.engine.speech.TtsVoicePolicy.DEFAULT_VOICE,
-    val geminiApiKey: String = "",
-    val geminiKeyChecking: Boolean = false,
-    val geminiKeyOk: Boolean = false,
-    val geminiKeyStatus: String? = null,
-    val zaloApiKey: String = "",
-    val zaloKeyChecking: Boolean = false,
-    val zaloKeyOk: Boolean = false,
-    val zaloKeyStatus: String? = null,
     val voiceActionStatus: String? = null,
     val autoNextChapter: Boolean = true,
     val karaokeFontSize: Int = 24,
@@ -206,6 +200,8 @@ data class UiState(
     val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
     val playerLayoutStyle: com.novel.book.app.model.PlayerLayoutStyle = com.novel.book.app.model.PlayerLayoutStyle.FULL,
+    val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
+    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
     val readerFontFamily: com.novel.book.app.model.ReaderFontFamily = com.novel.book.app.model.ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
@@ -233,7 +229,7 @@ data class UiState(
     val storyDetail: StoryDetailUiState = StoryDetailUiState(),
     val pendingSettingsRoute: String? = null,
     val standaloneSettingsRoute: String? = null,
-    val comicImages: List<String> = emptyList(),
+    val comicImages: List<ComicPageImage> = emptyList(),
     val comicPageIndex: Int = 0,
     val comicReadingMode: com.novel.book.app.model.ComicReadingMode = com.novel.book.app.model.ComicReadingMode.WEBTOON,
     val comicScaleMode: com.novel.book.app.model.ComicImageScaleMode = com.novel.book.app.model.ComicImageScaleMode.FIT_WIDTH,
@@ -245,8 +241,25 @@ data class UiState(
     val comicBrightness: Float = -1f,
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
-    val naturalSentencePause: Boolean = false,
 )
+
+internal val UiState.comicChapterLabel: String
+    get() {
+        val activeIndex = if (isBuffering) -1 else comicChapterIndex(tocUrls, activeStory?.chapterUrl)
+        return tocTitles.getOrNull(activeIndex).orEmpty().trim()
+            .ifBlank { chapterTitle.trim() }
+            .ifBlank { "Chương" }
+    }
+
+internal fun UiState.canNavigateComicChapter(direction: Int): Boolean {
+    val story = activeStory ?: return false
+    val index = comicChapterIndex(tocUrls, story.chapterUrl)
+    if (index >= 0 && tocTitles.size == tocUrls.size) {
+        return comicNeighborIndex(tocTitles, index, direction) != null
+    }
+    return if (direction > 0) !story.nextUrl.isNullOrBlank() || story.totalChapters > 1
+        else !story.prevUrl.isNullOrBlank() || chapterNumber > 1
+}
 
 @Composable
 fun <T> StateFlow<T>.collectAsStateSafe(): State<T> = collectAsStateWithLifecycle()

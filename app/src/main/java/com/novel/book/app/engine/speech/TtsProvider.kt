@@ -1,6 +1,5 @@
 package com.novel.book.app.engine.speech
 
-import com.novel.book.app.engine.network.AppDns
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +17,7 @@ interface TtsProvider {
 
 /** Tien ich dung chung cho TTS. */
 object TtsUtil {
-    val http: OkHttpClient = AppDns.clientBuilder()
+    val http: OkHttpClient = com.novel.book.app.engine.HttpClient.baseClientBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

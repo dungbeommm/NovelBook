@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,8 +41,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.BrowserOpenPolicy
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderOverflowMenu
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.collapseHeaderOnScroll
 import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.components.CoverDefaults
@@ -96,8 +100,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val openBrowser = {
         keyboard?.hide()
         context.startActivity(
-            Intent(context, SourceBrowserActivity::class.java)
-                .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+            SourceBrowserActivity.createIntent(context, BrowserOpenPolicy.HOME, vm),
         )
     }
     val openExtensions = {
@@ -107,6 +110,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val query = ui.searchQuery
     val isLink = vm.isLinkQuery(query)
     val isBrowsing = query.isBlank()
+    val isComicSource = remember(ui.selectedWebSearchSource, ui.novelbook.installed) {
+        NovelBookExtensionPolicy.isComicType(
+            NovelBookExtensionStore.findBySearchKey(ui.selectedWebSearchSource)?.metadata?.type,
+        )
+    }
     val explore = ui.searchExplore
     val hits = if (isBrowsing) {
         explore.items.takeIf { explore.sourceKey == ui.selectedWebSearchSource }.orEmpty()
@@ -177,7 +185,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
                         }
                         ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
-                            Icon(ReaderIcons.HtmlViewer, "Mở trình duyệt", Modifier.size(22.dp))
+                            Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(25.dp))
                         }
                         ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
                             Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))
@@ -206,7 +214,13 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
             },
         ) { padding ->
             LazyVerticalGrid(
-                columns = if (wide && !isLink) GridCells.Adaptive(265.dp) else GridCells.Fixed(1),
+                columns = when {
+                    isLink -> GridCells.Fixed(1)
+                    isComicSource && wide -> GridCells.Adaptive(155.dp)
+                    isComicSource -> GridCells.Fixed(2)
+                    wide -> GridCells.Adaptive(265.dp)
+                    else -> GridCells.Fixed(1)
+                },
                 modifier = Modifier.fillMaxSize().then(backdropModifier),
                 contentPadding = PaddingValues(
                     start = ReaderPageGutter,
@@ -240,7 +254,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     if (!isBrowsing) {
                         item(key = "results_status", span = { GridItemSpan(maxLineSpan) }) {
                             BasicComponent(
-                                title = "Kết quả tìm kiếm",
+                                title = if (isComicSource) "Kết quả truyện tranh" else "Kết quả tìm kiếm",
                                 summary = when {
                                     isLoading -> "Đang tìm trên ${ui.webSitesSearched} nguồn"
                                     else -> "${hits.size} kết quả · ${hits.count { it.exact }} đúng tên"
@@ -290,13 +304,22 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     }
 
                     itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
-                        SearchResultRow(
-                            hit = hit,
-                            opening = ui.webOpeningUrl == hit.url,
-                            onOpen = { vm.openStoryDetailFromSearch(hit) },
-                            onPlay = { vm.playFirstChapter(hit) },
-                            onOpenLink = { vm.analyzeFromSearch(hit.url) },
-                        )
+                        if (isComicSource) {
+                            ComicSearchResultCard(
+                                hit = hit,
+                                opening = ui.webOpeningUrl == hit.url,
+                                onOpen = { vm.openStoryDetailFromSearch(hit) },
+                                onRead = { vm.playFirstChapter(hit) },
+                            )
+                        } else {
+                            SearchResultRow(
+                                hit = hit,
+                                opening = ui.webOpeningUrl == hit.url,
+                                onOpen = { vm.openStoryDetailFromSearch(hit) },
+                                onPlay = { vm.playFirstChapter(hit) },
+                                onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                            )
+                        }
                     }
                     if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
                         item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
@@ -320,11 +343,6 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
 private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean, wide: Boolean) {
     val sources = ui.webSearchSources.distinct()
     if (sources.isEmpty()) return
-    val labels = remember(sources, ui.novelbook.installed) {
-        sources.map { source ->
-            NovelBookExtensionStore.findBySearchKey(source)?.metadata?.name ?: source.removePrefix("www.")
-        }
-    }
     val explore = ui.searchExplore
     val showGroups = explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
     val tabs = if (explore.showGenres) {
@@ -335,12 +353,12 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val source: @Composable (Modifier) -> Unit = { modifier ->
-            ReaderDropdownPreference(
-                title = "Nguồn truyện",
+            SearchSourcePreference(
+                sources = sources,
+                ui = ui,
+                onSelect = vm::selectWebSearchSource,
+                onOpenExtensions = vm::openExtensionsSettings,
                 modifier = modifier,
-                items = labels,
-                selectedIndex = sources.indexOf(ui.selectedWebSearchSource),
-                onSelectedIndexChange = { index -> sources.getOrNull(index)?.let(vm::selectWebSearchSource) },
             )
         }
         val category: @Composable (Modifier) -> Unit = { modifier ->
@@ -398,6 +416,120 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 }
 
+private data class SearchSource(val key: String, val label: String, val comic: Boolean)
+
+@Composable
+private fun SearchSourcePreference(
+    sources: List<String>,
+    ui: UiState,
+    onSelect: (String) -> Unit,
+    onOpenExtensions: () -> Unit,
+    modifier: Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    val options = remember(sources, ui.novelbook.installed) {
+        sources.map { key ->
+            val metadata = NovelBookExtensionStore.findBySearchKey(key)?.metadata
+            SearchSource(
+                key = key,
+                label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
+                comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
+            )
+        }
+    }
+    val selected = options.firstOrNull { it.key == ui.selectedWebSearchSource }
+    val groups = listOf(false, true).map { comic ->
+        ReaderMenuAction(
+            title = if (comic) "Truyện tranh" else "Truyện chữ",
+            summary = selected?.takeIf { it.comic == comic }?.label,
+            children = options.filter { it.comic == comic }.map { source ->
+                ReaderMenuAction(title = source.label, selected = source == selected) { onSelect(source.key) }
+            }.ifEmpty {
+                listOf(ReaderMenuAction("Thêm nguồn trong Tiện ích", onClick = onOpenExtensions))
+            },
+        )
+    }
+    BasicComponent(
+        title = "Nguồn truyện",
+        modifier = modifier,
+        onClick = { open = true },
+        onClickLabel = "Chọn nguồn truyện",
+        endActions = {
+            selected?.let { source ->
+                Text(
+                    source.label,
+                    modifier = Modifier.padding(end = 8.dp).align(Alignment.CenterVertically).weight(1f, fill = false),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ReaderOverflowMenu(
+                description = "Chọn nguồn truyện",
+                show = open,
+                onShowChange = { open = it },
+                actions = groups,
+                inlineTrigger = true,
+            )
+        },
+    )
+}
+
+@Composable
+private fun ComicSearchResultCard(
+    hit: WebSearchHit,
+    opening: Boolean,
+    onOpen: () -> Unit,
+    onRead: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 16.dp,
+        insideMargin = PaddingValues(0.dp),
+        onClick = onOpen,
+    ) {
+        CoverArt(
+            colorHex = CoverDefaults.colorForKey(hit.url),
+            imageUrl = hit.coverUrl,
+            bookUrl = hit.url,
+            modifier = Modifier.fillMaxWidth().aspectRatio(0.76f),
+            corner = 0.dp,
+            sizeHintPx = 320,
+            fallbackKey = hit.url,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    hit.title,
+                    style = MiuixTheme.textStyles.body1,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    hit.source.removePrefix("www."),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SearchActionButton(
+                icon = ReaderIcons.Book,
+                description = "Đọc chương đầu",
+                onClick = onRead,
+                loading = opening,
+                tint = MiuixTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SearchResultRow(
     hit: WebSearchHit,
@@ -420,6 +552,7 @@ private fun SearchResultRow(
                 CoverArt(
                     colorHex = CoverDefaults.colorForKey(hit.url),
                     imageUrl = hit.coverUrl,
+                    bookUrl = hit.url,
                     modifier = Modifier.width(48.dp).height(66.dp),
                     corner = 8.dp,
                     sizeHintPx = 160,

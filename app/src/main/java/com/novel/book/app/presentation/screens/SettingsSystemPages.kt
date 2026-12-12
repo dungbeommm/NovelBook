@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
-import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -68,7 +67,6 @@ import com.novel.book.app.presentation.refreshNovelBookRepo
 import com.novel.book.app.presentation.refreshStatsAndStorage
 import com.novel.book.app.presentation.restoreLocalBackup
 import com.novel.book.app.presentation.saveLocalBackup
-import com.novel.book.app.presentation.selectDnsPreset
 import com.novel.book.app.presentation.setBackupRetention
 import com.novel.book.app.presentation.setBrowserAdBlockEnabled
 import com.novel.book.app.presentation.setBrowserDesktopMode
@@ -480,7 +478,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val adBlock by AdBlockManager.state.collectAsStateSafe()
-    val dnsProvider by AppDns.provider.collectAsStateSafe()
 
     var activeSheet by remember { mutableStateOf<String?>(null) }
     var privacyMsg by remember { mutableStateOf<String?>(null) }
@@ -514,8 +511,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 },
                 onClick = {
                     context.startActivity(
-                        Intent(context, SourceBrowserActivity::class.java)
-                            .putExtra(SourceBrowserActivity.EXTRA_URL, vm.browserUrl()),
+                        SourceBrowserActivity.createIntent(context, vm.browserUrl(), vm),
                     )
                 },
             )
@@ -609,21 +605,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
             }
         }
 
-        // Kết nối & DNS
-        item("br_connectivity") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Kết nối & DNS")
-                SettingsPreferenceGroup {
-                    SettingsGroupedTile(
-                        title = "DNS tích hợp (Private DNS)",
-                        subtitle = dnsProvider.label,
-                        shape = RectangleShape,
-                        trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },
-                        onClick = { activeSheet = "dns" },
-                    )
-                }
-            }
-        }
     }
 
     if (activeSheet != null) {
@@ -637,7 +618,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 "filters" -> "Bộ lọc quảng cáo"
                 "permissions" -> "Quyền trang web"
                 "clear_privacy" -> "Xoá dữ liệu duyệt web"
-                "dns" -> "DNS tích hợp"
                 else -> null
             },
         ) {
@@ -765,30 +745,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Text("Xoá dữ liệu đã chọn")
-                        }
-                    }
-                    "dns" -> {
-                        SettingsPreferenceGroup {
-                            AppDns.Provider.entries.forEachIndexed { idx, provider ->
-                                SettingsRadioTile(
-                                    title = provider.label,
-                                    selected = dnsProvider == provider,
-                                    shape = RectangleShape,
-                                    onClick = {
-                                        vm.selectDnsPreset(provider)
-                                        activeSheet = null
-                                    },
-                                )
-                            }
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            TextButton(
-                                text = "Mở cài đặt DNS riêng tư Android",
-                                onClick = {
-                                    activeSheet = null
-                                    runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
-                                },
-                            )
                         }
                     }
                 }

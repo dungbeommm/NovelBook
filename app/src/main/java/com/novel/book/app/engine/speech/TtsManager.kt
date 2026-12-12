@@ -3,16 +3,15 @@ package com.novel.book.app.engine.speech
 import android.content.Context
 import android.util.Log
 import com.novel.book.app.engine.ApiError
+import com.novel.book.app.engine.extensions.NovelBookTtsPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Manages TTS providers:
- * - `android`: local device TextToSpeech engine
- * - `novelbook`: local offline AI models
- * - `exttts`: online TTS solely via installed `type = "tts"` extensions
+ * Quan ly cac provider TTS: Extension TTS (tien ich), NovelBook AI (ngoai tuyen) va Android TTS.
+ * Voice key dang "provider:voice_id".
  */
 object TtsManager {
 
@@ -20,8 +19,9 @@ object TtsManager {
 
     private lateinit var android: AndroidTtsProvider
     private lateinit var novelbook: NovelBookTtsProvider
-    private lateinit var exttts: ExtensionTtsProvider
+    private val extensions = ExtensionTtsProvider()
 
+    /** Nguon giong bi tat trong Cai dat (key provider, chu thuong). */
     @Volatile var disabledProviders: Set<String> = emptySet()
         private set
 
@@ -35,6 +35,7 @@ object TtsManager {
     @Volatile private var initialized = false
     @Volatile private var appContext: Context? = null
 
+    /** Thong diep loi gan nhat — UI doc de hien thi cu the. */
     @Volatile var lastError: String? = null
         private set
 
@@ -45,9 +46,10 @@ object TtsManager {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            android = AndroidTtsProvider(context)
+            android = AndroidTtsProvider(context).also {
+                it.onVoicesUpdated = onAndroidVoicesChangedListener
+            }
             novelbook = NovelBookTtsProvider()
-            exttts = ExtensionTtsProvider()
             NovelBookTtsRuntime.initialize(context.applicationContext)
             initialized = true
         }
@@ -63,25 +65,28 @@ object TtsManager {
         }
     }
 
-    fun invalidateExtensionVoices(extensionId: String? = null) {
-        if (initialized) {
-            exttts.invalidate(extensionId)
-        }
+    @Volatile private var onAndroidVoicesChangedListener: (() -> Unit)? = null
+
+    fun setOnAndroidVoicesChanged(listener: (() -> Unit)?) {
+        onAndroidVoicesChangedListener = listener
+        if (initialized) android.onVoicesUpdated = listener
     }
 
-    fun ttsPolicyForVoice(voiceKey: String?): com.novel.book.app.engine.extensions.NovelBookTtsPolicy? {
-        if (voiceKey.isNullOrBlank()) return null
-        if (!voiceKey.startsWith(ExtensionTtsProvider.PREFIX, ignoreCase = true)) return null
-        return if (initialized) exttts.policyForVoice(voiceKey) else {
-            val normalized = voiceKey.substring(ExtensionTtsProvider.PREFIX.length)
-            val sep = normalized.indexOf(':')
-            if (sep <= 0) null else com.novel.book.app.engine.extensions.NovelBookExtensionStore
-                .findById(normalized.substring(0, sep))?.ttsPolicy
-        }
+    suspend fun refreshAndroidVoices(timeoutMs: Long = 3_000L): Int {
+        ensureInitialized()
+        if (!initialized) return 0
+        return android.awaitAndRefreshVoices(timeoutMs)
     }
 
-    fun reloadCloudProviders() {
-        invalidateExtensionVoices()
+    suspend fun refreshExtensionVoices() = extensions.refreshVoices()
+
+    fun ttsPolicyForVoice(voiceKey: String?): NovelBookTtsPolicy? = extensions.policyForVoice(voiceKey)
+
+    fun preferredDefaultVoice(): String {
+        if (!isProviderDisabled("exttts")) {
+            extensions.defaultVoiceId()?.let { return it }
+        }
+        return DEFAULT_VOICE
     }
 
     fun clearLastError() { lastError = null }
@@ -99,13 +104,12 @@ object TtsManager {
         return when (provider) {
             "android" -> android to voiceId
             "novelbook" -> novelbook to voiceId
-            "exttts" -> exttts to voiceId
+            "exttts" -> extensions to key
             else -> null to voiceId
         }
     }
 
     suspend fun synthesize(text: String, voiceKey: String?, speed: Double = 1.0, pitch: Double = 1.0): ByteArray? {
-        clearLastError()
         ensureInitialized()
         if (!initialized) {
             noteError("TTS chưa khởi tạo được — hãy thử lại sau")
@@ -128,6 +132,11 @@ object TtsManager {
         val (provider, voiceId) = providerFor(key)
         if (provider == null) {
             noteError("Không nhận diện được giọng: $key")
+            val fallbackExt = if (!isProviderDisabled("exttts")) extensions.defaultVoiceId() else null
+            if (fallbackExt != null) {
+                extensions.synthesize(text, fallbackExt, speed, pitch)?.let { return it }
+            }
+            if (!isProviderDisabled("android")) return android.synthesize(text, "default", speed, pitch)
             return null
         }
         return try {
@@ -141,6 +150,7 @@ object TtsManager {
                 noteError(detail ?: "Giọng ${key.substringBefore(':')} không tạo được âm thanh")
                 null
             } else {
+                clearLastError()
                 audio
             }
         } catch (cancelled: CancellationException) {
@@ -168,9 +178,9 @@ object TtsManager {
                 if (seen.add(id)) out.add(v)
             }
         }
-        add(exttts.voiceList)
-        add(android.voiceList)
+        add(extensions.voiceList)
         add(novelbook.voiceList)
+        add(android.voiceList)
         return out
     }
 
@@ -190,10 +200,10 @@ object TtsManager {
         return mapOf(
             "android_available" to true,
             "novelbook_available" to novelbook.isConfigured(),
-            "exttts_available" to exttts.isConfigured(),
+            "exttts_available" to extensions.isConfigured(),
             "cloud_providers" to emptyList<String>(),
             "total_voices" to getAllVoices().size,
-            "default_voice" to DEFAULT_VOICE,
+            "default_voice" to preferredDefaultVoice(),
             "last_error" to (lastError ?: ""),
         )
     }
@@ -201,11 +211,12 @@ object TtsManager {
     fun providerInfo(): List<ProviderInfo> {
         ensureInitialized()
         if (!initialized) return emptyList()
-        val list = ArrayList<ProviderInfo>()
-        list.add(ProviderInfo("android", "Android TTS (Thiết bị)", true, true, android.voiceList.size))
-        list.add(ProviderInfo("novelbook", "NovelBook AI (ngoại tuyến)", novelbook.isConfigured(), true, novelbook.voiceList.size))
-        list.add(ProviderInfo("exttts", "Extension TTS (trực tuyến)", exttts.isConfigured(), true, exttts.voiceList.size))
-        return list
+        val extensionVoices = extensions.voiceList
+        return listOf(
+            ProviderInfo("exttts", "Tiện ích TTS", extensions.isConfigured(), true, extensionVoices.size),
+            ProviderInfo("novelbook", "NovelBook AI (ngoại tuyến)", novelbook.isConfigured(), true, novelbook.voiceList.size),
+            ProviderInfo("android", "Android TTS", true, true, android.voiceList.size),
+        )
     }
 
     data class ProviderInfo(val key: String, val name: String, val configured: Boolean, val free: Boolean, val voices: Int)

@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +65,12 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.closeStoryDetail
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ComicChapterLanguagePicker
+import com.novel.book.app.presentation.comicChapterLanguage
+import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -134,18 +137,25 @@ fun StoryDetailScreen(
         }
     }
 
+    var selectedLanguage by rememberSaveable(story.id) { mutableStateOf<String?>(null) }
+    val languages = remember(detail.chapters, story.isComic) {
+        if (story.isComic) detail.chapters.mapNotNull { comicChapterLanguage(it.title) }.distinct().sorted()
+        else emptyList()
+    }
+    val chapterLanguage = selectedLanguage?.takeIf { it in languages }
     val displayedChapters = remember(
         detail.chapters,
+        chapterLanguage,
         detail.reverseChapters,
         detail.chapterSearchQuery,
     ) {
         val base = if (detail.reverseChapters) detail.chapters.asReversed() else detail.chapters
         val q = detail.chapterSearchQuery.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter { ch ->
-            ch.title.lowercase().contains(q) ||
-                "chương ${ch.index}".contains(q) ||
-                ch.index.toString().contains(q)
+        base.filter { ch ->
+            (chapterLanguage == null || comicChapterLanguage(ch.title) == chapterLanguage) &&
+                (if (story.isComic) comicChapterMatchesQuery(ch.title, q)
+                else q.isEmpty() || ch.title.lowercase().contains(q) ||
+                    "chương ${ch.index}".contains(q) || ch.index.toString().contains(q))
         }
     }
 
@@ -159,24 +169,25 @@ fun StoryDetailScreen(
     fun openInBrowser(url: String) {
         if (url.isBlank()) return
         context.startActivity(
-            Intent(context, SourceBrowserActivity::class.java)
-                .putExtra(SourceBrowserActivity.EXTRA_URL, url),
+            SourceBrowserActivity.createIntent(context, url, vm),
         )
     }
 
     val hasListeningProgress = story.lastListenedAt > 0L ||
         story.progress > 0f ||
         story.sentenceIndex > 0 ||
+        (story.isComic && story.sentenceCount > 0) ||
         story.currentChapter > 1 ||
         !story.chapterUrl.isNullOrBlank()
     val isActiveStory = ui.activeStory?.let { vm.isSameStory(it, story) } == true
+    val isComic = story.isComic || (isActiveStory && ui.activeStory?.isComic == true)
     val activeChapterNum = if (isActiveStory) ui.chapterNumber else story.currentChapter
     val playerHasChapter = ui.sentences.isNotEmpty() || ui.comicImages.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
     val playLabel = when {
-        story.isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
-        story.isComic && hasListeningProgress -> "Đọc tiếp"
-        story.isComic -> "Đọc từ đầu"
+        isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
+        isComic && hasListeningProgress -> "Đọc tiếp"
+        isComic -> "Đọc từ đầu"
         isActiveStory && playerHasChapter -> "Mở trình phát"
         hasListeningProgress -> "Nghe tiếp"
         else -> "Nghe từ đầu"
@@ -200,7 +211,7 @@ fun StoryDetailScreen(
         else -> story.source.orEmpty()
     }
     val storyMetadata = listOfNotNull(
-        if (story.isComic) "Truyện tranh" else null,
+        if (isComic) "Truyện tranh" else null,
         totalCount.takeIf { it > 0 }?.let { "$it chương" },
         statusText,
         sourceChipText.takeIf { it.isNotBlank() },
@@ -343,7 +354,12 @@ fun StoryDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Đang nghe chương $activeChapterNum",
+                                        text = if (isComic) {
+                                            val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
+                                            "Đang đọc · ${title.ifBlank { "Chương $activeChapterNum" }}"
+                                        } else "Đang nghe chương $activeChapterNum",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = cs.onSurfaceSecondary,
                                         modifier = Modifier.weight(1f),
@@ -367,7 +383,7 @@ fun StoryDetailScreen(
                         ) {
                             DetailAction(
                                 label = playLabel,
-                                icon = ReaderIcons.Play,
+                                icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
                                 modifier = Modifier.weight(1.4f),
                                 showIcon = !twoPanes,
                                 emphasized = true,
@@ -500,7 +516,7 @@ fun StoryDetailScreen(
                                             }
                                             if (detail.readingChapterUrl.isNotBlank()) {
                                                 DetailLinkRow(
-                                                    label = "Liên kết chương đang nghe",
+                                                    label = if (isComic) "Liên kết chương đang đọc" else "Liên kết chương đang nghe",
                                                     url = detail.readingChapterUrl,
                                                     onCopy = { copyUrlToClipboard(detail.readingChapterUrl, "liên kết chương") },
                                                     onOpen = if (detail.readingChapterUrl.startsWith("http")) {
@@ -531,7 +547,7 @@ fun StoryDetailScreen(
                                         Text(
                                             text = when {
                                                 detail.loadingChapters && detail.chapters.isEmpty() -> "Đang lấy danh sách chương…"
-                                                detail.chapterSearchQuery.isNotBlank() -> "${displayedChapters.size} / ${detail.chapters.size} chương"
+                                                detail.chapterSearchQuery.isNotBlank() || chapterLanguage != null -> "${displayedChapters.size} / ${detail.chapters.size} chương"
                                                 else -> "${detail.chapters.size} chương"
                                             },
                                             style = MiuixTheme.textStyles.body2,
@@ -547,6 +563,7 @@ fun StoryDetailScreen(
                                             },
                                         )
                                     }
+                                    ComicChapterLanguagePicker(languages, chapterLanguage) { selectedLanguage = it }
                                     if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
                                         Spacer(Modifier.height(8.dp))
                                         ReaderSearchField(
@@ -608,12 +625,17 @@ fun StoryDetailScreen(
                                         val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
                                         DetailChapterRow(
                                             chapter = item,
+                                            isComic = isComic,
                                             playing = isActiveChapter && ui.isPlaying,
                                             buffering = isActiveChapter && ui.isBuffering,
                                             smooth = smooth,
                                             onClick = {
                                                 haptics.tap()
-                                                if (isActiveChapter && !item.locked) vm.togglePlay() else vm.playDetailChapter(item)
+                                                when {
+                                                    isActiveChapter && !item.locked && isComic -> vm.playFromStoryDetail()
+                                                    isActiveChapter && !item.locked -> vm.togglePlay()
+                                                    else -> vm.playDetailChapter(item)
+                                                }
                                             },
                                         )
                                     }
@@ -831,6 +853,7 @@ private fun DetailLinkRow(
 @Composable
 private fun DetailChapterRow(
     chapter: ChapterUiModel,
+    isComic: Boolean,
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
@@ -843,10 +866,12 @@ private fun DetailChapterRow(
         cs.surfaceContainer
     }
     val status = when {
+        chapter.isCurrent && isComic -> "Đang đọc"
         chapter.isCurrent -> "Đang nghe"
+        chapter.status == ChapterListenStatus.COMPLETED && isComic -> "Đã đọc"
         chapter.status == ChapterListenStatus.COMPLETED -> "Đã nghe"
         chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f ->
-            "Nghe ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
+            "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
     DetailCard(colors = CardDefaults.defaultColors(color = color)) {
@@ -855,6 +880,8 @@ private fun DetailChapterRow(
             endActions = {
                 if (chapter.locked) {
                     Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
+                } else if (isComic) {
+                    Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
                 } else {
                     ReaderPlayPauseIcon(
                         playing = playing,
@@ -866,7 +893,11 @@ private fun DetailChapterRow(
                 }
             },
             role = Role.Button,
-            onClickLabel = if (playing) "Tạm dừng chương ${chapter.index}" else "Nghe chương ${chapter.index}",
+            onClickLabel = when {
+                isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
+                playing -> "Tạm dừng chương ${chapter.index}"
+                else -> "Nghe chương ${chapter.index}"
+            },
             onClick = onClick,
         ) {
             Text(
