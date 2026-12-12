@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
@@ -92,7 +94,7 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
+internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecommendationContent) {
     val library = remember(ui.libraryItems, ui.activeStory) {
         ui.libraryItems.filterNot { it.id == placeholderStory.id }.distinctBy { it.id }.map { story ->
             ui.activeStory?.takeIf { it.id == story.id } ?: story
@@ -121,31 +123,9 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
             if (link != null && link != dismissedLink) dismissedLink = null
         }
     }
-    val sources = remember(ui.novelbook.installed, ui.selectedWebSearchSource) {
-        ui.novelbook.installed.filter {
-            it.enabled && (!it.scripts.home.isNullOrBlank() || !it.scripts.genre.isNullOrBlank())
-        }.sortedByDescending { NovelBookExtensionStore.searchKeyFor(it) == ui.selectedWebSearchSource }
-    }
-    val audioSources = remember(sources) {
-        sources.filter { NovelBookExtensionPolicy.isTextNovelType(it.metadata.type) }
-    }
-    val comicSources = remember(sources) {
-        sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
-    }
-    val context = LocalContext.current
-    val settings = remember(context) { SettingsStore(context.applicationContext) }
-    val scope = rememberCoroutineScope()
-    val sourceChoices = remember(settings) { settings.homeRecommendationSources }
-    val preference by sourceChoices.collectAsState(initial = null)
-    val audioId = preference?.audioId
-    val comicId = preference?.comicId
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
-    var retryAudio by remember { mutableStateOf(0) }
-    var retryComics by remember { mutableStateOf(0) }
-    val activeAudioSources = if (preference == null) emptyList() else audioSources.filter { audioId == null || it.id == audioId }
-    val activeComicSources = if (preference == null) emptyList() else comicSources.filter { comicId == null || it.id == comicId }
-    val audio = rememberHomeRecommendations(activeAudioSources, ui.novelbook.configValues, retryAudio)
-    val comics = rememberHomeRecommendations(activeComicSources, ui.novelbook.configValues, retryComics)
+    val audio = suggestions.audio
+    val comics = suggestions.comics
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
@@ -193,24 +173,24 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
                 item(key = "audio_recommendations") {
                     HomeRecommendations(
                         title = "Đề xuất truyện audio",
-                        hasSource = activeAudioSources.isNotEmpty(),
-                        unavailableSelection = audioId != null && activeAudioSources.isEmpty(),
+                        hasSource = audio.hasSource,
+                        unavailableSelection = audio.unavailableSelection,
                         onSettings = { showRecommendationSettings = true },
-                        recommendations = audio,
+                        recommendations = audio.state,
                         onBrowseSources = vm::openExtensionsSettings,
-                        onRetry = { retryAudio++ },
+                        onRetry = audio.retry,
                         onOpen = vm::openStoryDetailFromExplore,
                     )
                 }
                 item(key = "comic_recommendations") {
                     HomeRecommendations(
                         title = "Đề xuất truyện tranh",
-                        hasSource = activeComicSources.isNotEmpty(),
-                        unavailableSelection = comicId != null && activeComicSources.isEmpty(),
+                        hasSource = comics.hasSource,
+                        unavailableSelection = comics.unavailableSelection,
                         onSettings = { showRecommendationSettings = true },
-                        recommendations = comics,
+                        recommendations = comics.state,
                         onBrowseSources = vm::openExtensionsSettings,
-                        onRetry = { retryComics++ },
+                        onRetry = comics.retry,
                         onOpen = vm::openStoryDetailFromExplore,
                     )
                 }
@@ -255,11 +235,11 @@ fun HomeScreen(vm: PlayerViewModel, ui: UiState) {
         insideMargin = DpSize(16.dp, 8.dp),
     ) {
         Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            RecommendationSourcePreference("Truyện audio", audioSources, audioId, preference != null) { id ->
-                scope.launch { settings.saveHomeRecommendationSource(comic = false, sourceId = id) }
+            RecommendationSourcePreference("Truyện audio", audio.sources, audio.selectedId, suggestions.loaded) { id ->
+                suggestions.selectSource(false, id)
             }
-            RecommendationSourcePreference("Truyện tranh", comicSources, comicId, preference != null) { id ->
-                scope.launch { settings.saveHomeRecommendationSource(comic = true, sourceId = id) }
+            RecommendationSourcePreference("Truyện tranh", comics.sources, comics.selectedId, suggestions.loaded) { id ->
+                suggestions.selectSource(true, id)
             }
         }
     }
@@ -288,26 +268,99 @@ private fun RecommendationSourcePreference(
     )
 }
 
-private data class HomeRecommendationShelf(
+internal data class HomeRecommendationShelf(
     val source: NovelBookExtension,
     val books: List<NovelBookBookItem>,
 )
 
-private data class HomeRecommendationsState(
+internal data class HomeRecommendationsState(
     val loading: Boolean = false,
     val shelf: HomeRecommendationShelf? = null,
 )
+
+internal data class HomeRecommendationFeed(
+    val sources: List<NovelBookExtension>,
+    val selectedId: String?,
+    val hasSource: Boolean,
+    val state: HomeRecommendationsState,
+    val retry: () -> Unit,
+) {
+    val unavailableSelection: Boolean get() = selectedId != null && !hasSource
+}
+
+internal data class HomeRecommendationContent(
+    val audio: HomeRecommendationFeed,
+    val comics: HomeRecommendationFeed,
+    val loaded: Boolean,
+    val selectSource: (Boolean, String?) -> Unit,
+)
+
+@Composable
+internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationContent {
+    val context = LocalContext.current
+    val settings = remember(context) { SettingsStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    val sourceChoices = remember(settings) { settings.homeRecommendationSources }
+    val preferences by sourceChoices.collectAsState(initial = null)
+    var foreground by remember { mutableIntStateOf(0) }
+    LifecycleStartEffect(Unit) {
+        foreground++
+        onStopOrDispose {}
+    }
+    // Keep the default source order stable throughout a foreground session.
+    val preferredSource = remember(foreground) { ui.selectedWebSearchSource }
+    val sources = remember(ui.novelbook.installed, preferredSource) {
+        ui.novelbook.installed.filter {
+            it.enabled && (!it.scripts.home.isNullOrBlank() || !it.scripts.genre.isNullOrBlank())
+        }.sortedByDescending { NovelBookExtensionStore.searchKeyFor(it) == preferredSource }
+    }
+    val audioSources = remember(sources) {
+        sources.filter { NovelBookExtensionPolicy.isTextNovelType(it.metadata.type) }
+    }
+    val comicSources = remember(sources) {
+        sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
+    }
+    val loaded = preferences != null
+    return HomeRecommendationContent(
+        audio = rememberRecommendationFeed(audioSources, preferences?.audioId, loaded, ui.novelbook.configValues, foreground),
+        comics = rememberRecommendationFeed(comicSources, preferences?.comicId, loaded, ui.novelbook.configValues, foreground),
+        loaded = loaded,
+        selectSource = { comic, id -> scope.launch { settings.saveHomeRecommendationSource(comic, id) } },
+    )
+}
+
+@Composable
+private fun rememberRecommendationFeed(
+    sources: List<NovelBookExtension>,
+    selectedId: String?,
+    loaded: Boolean,
+    sourceConfig: Map<String, Map<String, String>>,
+    foreground: Int,
+): HomeRecommendationFeed {
+    val activeSources = remember(sources, selectedId, loaded) {
+        if (loaded) sources.filter { selectedId == null || it.id == selectedId }.take(2) else emptyList()
+    }
+    val activeConfig = remember(activeSources, sourceConfig) {
+        sourceConfig.filterKeys { id -> activeSources.any { it.id == id } }
+    }
+    var retry by remember { mutableIntStateOf(0) }
+    val state = rememberHomeRecommendations(activeSources, activeConfig, foreground, retry)
+    return HomeRecommendationFeed(sources, selectedId, activeSources.isNotEmpty(), state) { retry++ }
+}
 
 @Composable
 private fun rememberHomeRecommendations(
     sources: List<NovelBookExtension>,
     sourceConfig: Map<String, Map<String, String>>,
+    foreground: Int,
     retry: Int,
 ): HomeRecommendationsState {
-    val state by produceState(HomeRecommendationsState(), sources, sourceConfig, retry) {
-        value = HomeRecommendationsState(loading = sources.isNotEmpty())
+    val state by produceState(HomeRecommendationsState(), sources, sourceConfig, foreground, retry) {
+        if (foreground == 0) return@produceState
+        val existing = value.shelf?.takeIf { shelf -> sources.any { it.id == shelf.source.id } }
+        value = HomeRecommendationsState(loading = sources.isNotEmpty(), shelf = existing)
         val shelf = withContext(Dispatchers.IO) {
-            for (source in sources.take(2)) {
+            for (source in sources) {
                 val books = try {
                     withTimeoutOrNull(12_000L) {
                         val tabs = NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }
@@ -326,7 +379,7 @@ private fun rememberHomeRecommendations(
             }
             null
         }
-        value = HomeRecommendationsState(shelf = shelf)
+        value = HomeRecommendationsState(shelf = shelf ?: existing)
     }
     return state
 }

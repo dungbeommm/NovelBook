@@ -95,6 +95,7 @@ import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
 import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
+import com.novel.book.app.presentation.screens.rememberHomeRecommendationContent
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
 import com.novel.book.app.presentation.screens.ComicReaderScreen
@@ -463,6 +464,7 @@ private fun ReaderTabs(
     searchPreview: Modifier,
 ) {
     val pageState = rememberSaveableStateHolder()
+    val homeRecommendations = rememberHomeRecommendationContent(ui)
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -531,7 +533,7 @@ private fun ReaderTabs(
             val tab = readerTabs[index]
             pageState.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui)
+                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
                     Tab.LIBRARY -> LibraryScreen(vm, ui)
                     Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
                     Tab.SEARCH -> Unit
