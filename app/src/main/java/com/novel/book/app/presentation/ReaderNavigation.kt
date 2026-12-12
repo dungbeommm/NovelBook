@@ -185,17 +185,22 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         } else appDark
         ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
     } else if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
-    val overlayFlowDark = flowDark.takeIf { ui.isPlayerOpen && ui.standaloneSettingsRoute == null }
-    val barsDark = overlayFlowDark ?: appDark
+    val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
+    val playerSheetDark = when {
+        !fullPlayerVisible -> null
+        audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
+        else -> flowDark
+    }
+    val barsDark = flowDark.takeIf { fullPlayerVisible } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
     ReaderOverlayHost(
         blurEnabled = ui.appBlur > 0,
-        overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, overlayFlowDark, content) },
+        overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, playerSheetDark, content) },
     ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark)
+            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
             if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                 ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
             ) {
@@ -212,6 +217,7 @@ private fun ReaderNavigationContent(
     settingsRoute: MutableState<String?>,
     artwork: Bitmap?,
     flowDark: Boolean?,
+    playerSheetDark: Boolean?,
 ) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
@@ -439,7 +445,7 @@ private fun ReaderNavigationContent(
     when {
         ui.sheet == RECENT_LISTENING_SHEET -> RecentListeningSheet(vm, ui)
         ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> {
-            PlayerFlowTheme(ui.colorMode, flowDark.takeIf { ui.isPlayerOpen }) {
+            PlayerFlowTheme(ui.colorMode, playerSheetDark) {
                 PlayerSheetModal(vm, ui)
             }
         }

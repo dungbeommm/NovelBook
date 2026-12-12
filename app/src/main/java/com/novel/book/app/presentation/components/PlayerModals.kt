@@ -353,119 +353,107 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 )
             }
         } else {
-            val glassCards = LocalPlayerGlassCards.current
-            val chapterRows: @Composable () -> Unit = {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp),
-                    contentPadding = PaddingValues(horizontal = if (glassCards) 4.dp else 16.dp, vertical = 4.dp),
-                ) {
-                    items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
-                        val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
-                        val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
-                        val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
-                        Column(
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
+                    val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
+                    val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
+                    val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(nbControlShape(12.dp))
+                            .background(rowBg)
+                            .clickable { vm.setChapter(item.index) },
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(nbControlShape(12.dp))
-                                .background(rowBg)
-                                .clickable { vm.setChapter(item.index) },
+                                .padding(horizontal = 12.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            if (!isComic || item.isCurrent) Box(
+                                modifier = Modifier.width(34.dp),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                if (!isComic || item.isCurrent) Box(
-                                    modifier = Modifier.width(34.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (item.isCurrent) {
-                                        Icon(
-                                            if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                            contentDescription = if (isComic) "Đang đọc" else "Đang phát",
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    } else {
+                                if (item.isCurrent) {
+                                    Icon(
+                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else {
+                                    Text(
+                                        text = item.index.toString(),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = displayTitle,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    item.isCurrent -> cs.onSurfaceContainer
+                                    isHeard -> cs.onSurfaceVariantSummary
+                                    else -> cs.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (item.locked) {
+                                    Icon(
+                                        ReaderIcons.Lock,
+                                        contentDescription = "Chương có khoá",
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                                when {
+                                    item.isCurrent -> {
                                         Text(
-                                            text = item.index.toString(),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                                            text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            fontWeight = FontWeight.Medium,
+                                            color = cs.primary,
                                             maxLines = 1,
                                         )
                                     }
-                                }
-                                Text(
-                                    text = displayTitle,
-                                    style = MiuixTheme.textStyles.body1,
-                                    fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = when {
-                                        item.isCurrent -> cs.onSurfaceContainer
-                                        isHeard -> cs.onSurfaceVariantSummary
-                                        else -> cs.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    if (item.locked) {
-                                        Icon(
-                                            ReaderIcons.Lock,
-                                            contentDescription = "Chương có khoá",
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(15.dp),
+                                    item.status == ChapterListenStatus.IN_PROGRESS && item.progress > 0f -> {
+                                        Text(
+                                            text = "${(item.progress * 100).toInt()}%",
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = cs.primary,
+                                            maxLines = 1,
                                         )
                                     }
-                                    when {
-                                        item.isCurrent -> {
-                                            Text(
-                                                text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                fontWeight = FontWeight.Medium,
-                                                color = cs.primary,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                        item.status == ChapterListenStatus.IN_PROGRESS && item.progress > 0f -> {
-                                            Text(
-                                                text = "${(item.progress * 100).toInt()}%",
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = cs.primary,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                        item.status == ChapterListenStatus.COMPLETED -> {
-                                            Icon(
-                                                ReaderIcons.Ok,
-                                                contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
-                                                tint = cs.primary.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
+                                    item.status == ChapterListenStatus.COMPLETED -> {
+                                        Icon(
+                                            ReaderIcons.Ok,
+                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
+                                            tint = cs.primary.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                     }
                                 }
-                            }
-                            if (!item.isCurrent) {
                             }
                         }
                     }
                 }
-            }
-            if (glassCards) {
-                PlayerSheetCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    chapterRows()
-                }
-            } else {
-                chapterRows()
             }
         }
     }
