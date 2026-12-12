@@ -152,7 +152,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
                 "Trình đọc & giọng AI",
-                "Phông chữ, giọng đọc và phát âm",
+                "Cỡ chữ lời truyện, giọng đọc và phát âm",
             ),
             SettingsCategory(
                 SettingsRoute.STATS,
@@ -226,7 +226,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 
 private val settingsSearchKeywords = mapOf(
     SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
-    SettingsRoute.READER_VOICE to "karaoke tts phông chữ tốc độ đọc giọng nói",
+    SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
     SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
     SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",

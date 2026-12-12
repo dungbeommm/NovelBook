@@ -203,7 +203,6 @@ data class UiState(
     val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,
-    val readerFontFamily: com.novel.book.app.model.ReaderFontFamily = com.novel.book.app.model.ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
     val googleProfile: com.novel.book.app.model.GoogleProfile = com.novel.book.app.model.GoogleProfile(),
     val autoGoogleSignIn: Boolean = true,

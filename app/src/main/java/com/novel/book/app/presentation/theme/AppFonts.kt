@@ -18,7 +18,6 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.novel.book.app.R
-import com.novel.book.app.model.ReaderFontFamily
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
@@ -173,10 +172,3 @@ internal fun AppFontStore.collectFontSettings(): State<AppFontSettings> =
 @Composable
 internal fun rememberAppFontFamily(): FontFamily? =
     rememberAppFontStore().selectedFamily.collectAsState(initial = null).value
-
-internal val ReaderFontFamily.overrideFamily: FontFamily?
-    get() = when (this) {
-        ReaderFontFamily.SYSTEM -> null
-        ReaderFontFamily.SERIF -> FontFamily.Serif
-        ReaderFontFamily.SANS -> FontFamily.SansSerif
-    }

@@ -38,7 +38,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.DpSize
@@ -193,53 +198,75 @@ internal fun ReaderSearchField(
         expanded = false
         focusManager.clearFocus(force = true)
     }
+    val iconStart = 12.dp
+    val iconSize = 20.dp
+    val iconEnd = 8.dp
+    val textMargin = 12.dp
     SearchBar(
         modifier = modifier,
         insideMargin = DpSize.Zero,
         expanded = expanded,
         onExpandedChange = { if (it) expanded = true else collapse() },
         inputField = {
-            TextField(
-                value = input,
-                onValueChange = ::updateInput,
-                modifier = Modifier.fillMaxWidth()
-                    .then(inputModifier)
-                    .onFocusChanged { expanded = it.isFocused }
-                    .then(if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier),
-                singleLine = true,
-                cornerRadius = 24.dp,
-                insideMargin = DpSize(12.dp, 10.dp),
-                label = label,
-                useLabelAsPlaceholder = true,
-                colors = TextFieldDefaults.textFieldColors(
-                    backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
-                    labelColor = colors.onSurfaceContainerHigh,
-                ),
-                leadingIcon = {
-                    Box(
-                        modifier = Modifier.height(44.dp).padding(start = 12.dp, end = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ReaderIcons.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
-                    }
-                },
-                trailingIcon = if (input.text.isNotEmpty()) {
-                    {
-                        IconButton(
-                            onClick = { updateInput(TextFieldValue()) },
-                            modifier = Modifier.padding(end = 4.dp),
+            Box(Modifier.fillMaxWidth()) {
+                TextField(
+                    value = input,
+                    onValueChange = ::updateInput,
+                    modifier = Modifier.fillMaxWidth()
+                        .then(inputModifier)
+                        .semantics { contentDescription = label }
+                        .onFocusChanged { expanded = it.isFocused }
+                        .then(if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier),
+                    singleLine = true,
+                    cornerRadius = 24.dp,
+                    insideMargin = DpSize(textMargin, 10.dp),
+                    colors = TextFieldDefaults.textFieldColors(
+                        backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
+                    ),
+                    leadingIcon = {
+                        Box(
+                            modifier = Modifier.height(44.dp).padding(start = iconStart, end = iconEnd),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+                            Icon(ReaderIcons.Search, null, Modifier.size(iconSize), tint = colors.onSurfaceContainerHigh)
                         }
+                    },
+                    trailingIcon = if (input.text.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { updateInput(TextFieldValue()) },
+                                modifier = Modifier.padding(end = 4.dp),
+                            ) {
+                                Icon(ReaderIcons.Close1, "Xóa nội dung tìm kiếm", Modifier.size(20.dp), tint = colors.onSurfaceContainerHigh)
+                            }
+                        }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        val value = input.text
+                        collapse()
+                        onSearch(value)
+                    }),
+                )
+                if (input.text.isEmpty()) {
+                    // The Miuix label wraps independently of singleLine. Keep the hint out of measurement.
+                    Box(
+                        modifier = Modifier.matchParentSize().padding(start = iconStart + iconSize + iconEnd, end = textMargin),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.clearAndSetSemantics {},
+                            style = MiuixTheme.textStyles.main,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurfaceContainerHigh,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                } else null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    val value = input.text
-                    collapse()
-                    onSearch(value)
-                }),
-            )
+                }
+            }
         },
         outsideEndAction = {
             Text(

@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.presentation.theme.overrideFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalPlayerReveal
@@ -587,7 +586,6 @@ private fun KaraokeLyricsList(
 ) {
     val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
-    val fontFamily = ui.readerFontFamily.overrideFamily ?: MiuixTheme.textStyles.main.fontFamily
     val lines = ui.sentences.ifEmpty {
         when {
             ui.isBuffering -> listOf("Đang tải lời truyện…")
@@ -668,7 +666,6 @@ private fun KaraokeLyricsList(
                                 )
                                 .padding(horizontal = 12.dp, vertical = 12.dp)
                                 .graphicsLayer { alpha = lineAlpha },
-                            fontFamily = fontFamily,
                             fontSize = fontSizeSp,
                             lineHeight = lineHeightSp,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,

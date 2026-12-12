@@ -135,21 +135,6 @@ enum class DynamicFlowColorMode(val id: String, val label: String) {
     }
 }
 
-enum class ReaderFontFamily(
-    val id: String,
-    val label: String,
-) {
-    SYSTEM("system", "Theo ứng dụng"),
-    SERIF("serif", "Serif"),
-    SANS("sans", "Sans"),
-    ;
-
-    companion object {
-        fun fromId(raw: String?): ReaderFontFamily =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: SYSTEM
-    }
-}
-
 @Immutable
 data class GoogleProfile(
     val signedIn: Boolean = false,

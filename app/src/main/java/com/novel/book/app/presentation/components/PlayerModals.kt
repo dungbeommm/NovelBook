@@ -74,7 +74,6 @@ import com.novel.book.app.model.PASTE_STEPS
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.StoryIds
 import com.novel.book.app.model.StorySourceType
@@ -94,7 +93,6 @@ import com.novel.book.app.presentation.setPitch
 import com.novel.book.app.presentation.setDynamicFlowColorMode
 import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
-import com.novel.book.app.presentation.setReaderFontFamily
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
 import kotlin.math.abs
@@ -785,13 +783,6 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Lời truyện")
         PlayerSheetCard {
-            val fonts = ReaderFontFamily.entries
-            ReaderDropdownPreference(
-                title = "Phông chữ",
-                items = fonts.map { it.label },
-                selectedIndex = ui.readerFontFamily.ordinal,
-                onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
-            )
             SliderPreference(
                 title = "Cỡ chữ",
                 valueText = "${ui.karaokeFontSize} sp",

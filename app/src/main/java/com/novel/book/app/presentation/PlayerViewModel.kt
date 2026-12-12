@@ -334,7 +334,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
                 dynamicFlowColorMode = p.dynamicFlowColorMode,
-                readerFontFamily = p.readerFontFamily,
                 karaokeAutoScroll = p.karaokeAutoScroll,
                 googleProfile = decodeGoogleProfile(p.googleProfileJson),
                 autoGoogleSignIn = p.autoGoogleSignIn,
