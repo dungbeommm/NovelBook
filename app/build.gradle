@@ -181,6 +181,7 @@ dependencies {
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.0.15"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
+    implementation "com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0"
     implementation "com.google.android.gms:play-services-cronet:18.1.0"
     // ---- Giao diện Jetpack Compose ----
     def composeBom = platform("androidx.compose:compose-bom:2026.05.01")
@@ -250,5 +251,31 @@ if (tasks.findByName("prepareKotlinBuildScriptModel") == null) {
         description = "Compatibility no-op for IDE Gradle model import"
     }
 }
+
+// Keep the three protocol/concurrency regression programs in tests-java part of
+// the normal verification lifecycle instead of leaving them as manual scripts.
+def standaloneJavaOutput = layout.buildDirectory.dir("classes/standaloneJavaTest")
+tasks.register("compileStandaloneJavaTests", JavaCompile) {
+    source = fileTree(rootProject.file("tests-java")) { include "**/*.java" }
+    destinationDirectory = standaloneJavaOutput
+    classpath = files()
+    options.release = 17
+    options.encoding = "UTF-8"
+}
+def standalonePrograms = ["CapcutNormalizerTest", "CapcutParallelModelTest", "CapcutProtocolTest"]
+def standaloneRunTasks = standalonePrograms.collect { testClass ->
+    tasks.register("run${testClass}", JavaExec) {
+        group = "verification"
+        dependsOn "compileStandaloneJavaTests"
+        classpath = files(standaloneJavaOutput)
+        mainClass = testClass
+    }
+}
+tasks.register("standaloneJavaTests") {
+    group = "verification"
+    description = "Runs standalone CapCut protocol and concurrency regression tests."
+    dependsOn standaloneRunTasks
+}
+tasks.named("check").configure { dependsOn "standaloneJavaTests" }
 
 // Voice runtime (.so + engine-1..4.jar) is embedded directly in app/src/main/jniLibs & assets.

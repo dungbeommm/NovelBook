@@ -1,7 +1,7 @@
 package com.novel.book.app
 
+import com.novel.book.app.engine.network.AppDns
 
-import okhttp3.OkHttpClient
 import android.app.Application
 import android.app.ActivityManager
 import android.content.Context
@@ -34,38 +34,22 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         appContext = applicationContext
         AppLogger.init(applicationContext)
+        AppDns.init(applicationContext)
         thread(isDaemon = true, name = "reader-core-init") { initCore() }
     }
 
     override fun newImageLoader(): ImageLoader {
-        val baseClient = try {
+        val ok = try {
             HttpClient.sharedClient.newBuilder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS)
+                .build()
         } catch (_: Exception) {
-            com.novel.book.app.engine.HttpClient.baseClientBuilder()
+            AppDns.clientBuilder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS)
+                .build()
         }
-        val ok = baseClient
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val reqUrl = req.url.toString()
-                val builder = req.newBuilder()
-                if (req.header("Accept").isNullOrBlank()) {
-                    builder.header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                }
-                if (req.header("Cookie").isNullOrBlank()) {
-                    val webCookie = runCatching {
-                        android.webkit.CookieManager.getInstance().getCookie(reqUrl)
-                    }.getOrNull()?.trim().orEmpty()
-                    if (webCookie.isNotBlank()) {
-                        builder.header("Cookie", webCookie)
-                    }
-                }
-                chain.proceed(builder.build())
-            }
-            .build()
         val isLowRamDevice = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)
             ?.isLowRamDevice == true
         val memoryCachePercent = if (isLowRamDevice) 0.08 else 0.16

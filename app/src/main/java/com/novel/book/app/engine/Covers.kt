@@ -14,13 +14,10 @@ object Covers {
 
     /** Preserve the extension's image policy across search, library storage and reloads. */
     fun resolveExtensionCover(rawUrl: String, baseUrl: String, policy: String): String {
-        val raw = rawUrl.trim().replace(" ", "%20")
-        if (raw.startsWith("data:image/", ignoreCase = true)) return rawUrl.trim()
+        val raw = rawUrl.trim()
+        if (raw.startsWith("data:image/", ignoreCase = true)) return raw
         if (raw.isBlank()) return ""
-        val normalizedRaw = if (raw.startsWith("//")) "https:$raw" else raw
-        val resolved = baseUrl.toHttpUrlOrNull()?.resolve(raw)
-            ?: normalizedRaw.toHttpUrlOrNull()
-            ?: return ""
+        val resolved = baseUrl.toHttpUrlOrNull()?.resolve(raw) ?: raw.toHttpUrlOrNull() ?: return ""
         if (resolved.username.isNotEmpty() || resolved.password.isNotEmpty()) return ""
         val explicitPolicy = policy.trim().lowercase()
         if (explicitPolicy != "origin" && explicitPolicy != "no-referrer") return resolved.toString()

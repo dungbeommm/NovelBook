@@ -11,7 +11,7 @@ class InstalledUpdateApkCleanupTest {
     @get:Rule val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun retainsDownloadedUpdatesUntilTheInstalledVersionReachesThem() {
+    fun removesPartialApksAndRetainsNewerCompletedUpdates() {
         val directory = temporaryFolder.newFolder("app-updates")
         val old = File(directory, "116-${"a".repeat(64)}.apk").apply { writeText("old") }
         val pending = File(directory, "117-${"b".repeat(64)}.apk").apply { writeText("pending") }
@@ -20,10 +20,9 @@ class InstalledUpdateApkCleanupTest {
         deleteInstalledUpdateApks(directory, installedCode = 116)
         assertFalse(old.exists())
         assertTrue(pending.exists())
-        assertTrue(partial.exists())
+        assertFalse(partial.exists())
 
         deleteInstalledUpdateApks(directory, installedCode = 117)
         assertFalse(pending.exists())
-        assertTrue(partial.exists())
     }
 }

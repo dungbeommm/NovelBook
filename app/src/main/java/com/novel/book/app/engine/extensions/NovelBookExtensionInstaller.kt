@@ -1,6 +1,5 @@
 package com.novel.book.app.engine.extensions
 
-import okhttp3.OkHttpClient
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -15,9 +14,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import okhttp3.Dns
 import okhttp3.Request
 import com.novel.book.app.engine.HttpClient
+import com.novel.book.app.engine.network.AppDns
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -46,20 +45,10 @@ object NovelBookExtensionInstaller {
 
     private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
     private val installMutex = Mutex()
-    private val safeExternalDns: Dns by lazy {
-        val delegate = HttpClient.sharedClient.dns
-        Dns { hostname ->
-            val addresses = delegate.lookup(hostname)
-            if (addresses.any { NovelBookUrlNormalizer.isDisallowedAddress(it) }) {
-                throw SecurityException("Tên miền trỏ về địa chỉ nội bộ: $hostname")
-            }
-            addresses
-        }
-    }
 
     private val httpClient by lazy {
-        com.novel.book.app.engine.HttpClient.baseClientBuilder()
-            .dns(safeExternalDns)
+        AppDns.clientBuilder()
+            .dns(NovelBookUrlNormalizer.externalDns(HttpClient.sharedClient.dns))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(45, TimeUnit.SECONDS)
@@ -443,14 +432,12 @@ object NovelBookExtensionInstaller {
     }
 
     private fun locatePluginRoot(stagingDir: File): File {
-        var current = stagingDir
-        repeat(4) {
-            if (File(current, "plugin.json").isFile) return current
-            val subDirs = current.listFiles()?.filter { it.isDirectory && it.name != "__MACOSX" }.orEmpty()
-            if (subDirs.size != 1) return current
-            current = subDirs.first()
+        if (File(stagingDir, "plugin.json").isFile) return stagingDir
+        val subDirs = stagingDir.listFiles()?.filter { it.isDirectory && it.name != "__MACOSX" }.orEmpty()
+        if (subDirs.size == 1 && File(subDirs.first(), "plugin.json").isFile) {
+            return subDirs.first()
         }
-        return current
+        return stagingDir
     }
 
     private fun parseMetadata(manifest: JsonObject, fallback: NovelBookRepoItem?): NovelBookManifestMetadata {

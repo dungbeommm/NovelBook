@@ -70,13 +70,53 @@ internal fun SettingsUpdatePage() {
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item(key = "update_settings", contentType = "update_settings") {
+            Column {
+                SettingsSubHeader("Cập nhật")
+                InformationCard {
+                    BasicComponent(
+                        title = "Phiên bản hiện tại",
+                        summary = state.versionSummary,
+                    )
+                    UpdatePreference(
+                        title = "Kiểm tra cập nhật",
+                        summary = if (state.checking) {
+                            "Đang kiểm tra…"
+                        } else {
+                            state.resultSummary.takeUnless { update != null && it == "Có phiên bản ${update.tag}" }
+                        },
+                        icon = ReaderIcons.Refresh,
+                        enabled = !state.busy,
+                        onClick = { state.check(force = true) },
+                    )
+                    if (update == null) {
+                        UpdatePreference(
+                            title = "Mở trang phát hành",
+                            icon = ReaderIcons.OpenWithOtherApp,
+                            onClick = { state.openGitHub(state.releasePage) },
+                        )
+                    }
+                    ReaderDropdownPreference(
+                        title = "Kiểm tra tự động",
+                        summary = when (state.frequency) {
+                            UpdateFrequency.OFF -> "Chỉ kiểm tra khi bấm Kiểm tra cập nhật"
+                            UpdateFrequency.ON_OPEN -> "Kiểm tra khi mở hoặc quay lại ứng dụng"
+                            else -> "Kiểm tra khi mở ứng dụng nếu đã đến kỳ"
+                        },
+                        items = frequencyLabels,
+                        selectedIndex = state.frequency.ordinal,
+                        onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
+                    )
+                }
+            }
+        }
         if (update != null) {
             item(key = "available_version", contentType = "update_available") {
                 var fullNotes by rememberSaveable(update.versionCode) { mutableStateOf(false) }
                 val noteLines = remember(update.notes) { update.notes.lines().count { it.isNotBlank() } }
                 Column {
                     SettingsSubHeader("Phiên bản mới")
-                    SettingsPreferenceGroup {
+                    InformationCard {
                         Column(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -93,10 +133,9 @@ internal fun SettingsUpdatePage() {
                                 onClick = { fullNotes = !fullNotes },
                             )
                         }
-                        update.releaseUrl?.let { url ->
+                        update.releaseUrl?.takeIf { state.canInstallUpdates }?.let { url ->
                             UpdatePreference(
-                                title = "Trang cập nhật GitHub",
-                                summary = url,
+                                title = "Xem bản phát hành",
                                 icon = ReaderIcons.OpenWithOtherApp,
                                 onClick = { state.openGitHub(url) },
                             )
@@ -105,67 +144,20 @@ internal fun SettingsUpdatePage() {
                 }
             }
         }
-        item(key = "update_settings", contentType = "update_settings") {
+        item(key = "update_storage", contentType = "update_storage") {
             Column {
-                SettingsSubHeader("Cập nhật")
-                SettingsPreferenceGroup {
-                    val versionSummary = remember(state.versionName, state.versionCode, state.channelName, state.revision) {
-                        val build = state.revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" }
-                        listOfNotNull(
-                            "${state.versionName} (${state.versionCode})",
-                            state.channelName,
-                            build,
-                        ).joinToString(" · ")
-                    }
-                    BasicComponent(
-                        title = "Phiên bản hiện tại",
-                        summary = versionSummary,
-                    )
+                SettingsSubHeader("Bộ nhớ")
+                InformationCard {
+                    val hasApks = state.storedBytes > 0
                     UpdatePreference(
-                        title = "Kiểm tra cập nhật",
-                        summary = if (state.checking) {
-                            "Đang kiểm tra…"
-                        } else {
-                            state.resultSummary.takeUnless { update != null && it == "Có phiên bản ${update.tag}" }
-                        },
-                        icon = ReaderIcons.Refresh,
-                        enabled = !state.busy,
-                        onClick = { state.check(force = true) },
+                        title = "Xóa gói cập nhật đã tải",
+                        summary = if (hasApks) Formatter.formatFileSize(context, state.storedBytes)
+                            else "Chưa có gói cập nhật đã tải",
+                        icon = ReaderIcons.Delete,
+                        enabled = hasApks && !state.busy,
+                        onClick = state::clearStorage,
                     )
-                    if (update == null) {
-                        UpdatePreference(
-                            title = "Trang cập nhật GitHub",
-                            summary = state.releasePage,
-                            icon = ReaderIcons.OpenWithOtherApp,
-                            onClick = { state.openGitHub(state.releasePage) },
-                        )
-                    }
-                    ReaderDropdownPreference(
-                        title = "Kiểm tra tự động",
-                        summary = "Kiểm tra khi mở hoặc quay lại ứng dụng",
-                        items = frequencyLabels,
-                        selectedIndex = state.frequency.ordinal,
-                        onSelectedIndexChange = { state.changeFrequency(UpdateFrequency.entries[it]) },
-                    )
-                }
-            }
-        }
-        if (state.storedBytes > 0 || state.storageStatus.isNotBlank()) {
-            item(key = "update_storage", contentType = "update_storage") {
-                Column {
-                    SettingsSubHeader("Bộ nhớ")
-                    SettingsPreferenceGroup {
-                        if (state.storedBytes > 0) {
-                            UpdatePreference(
-                                title = "Xóa gói cập nhật đã tải",
-                                summary = Formatter.formatFileSize(context, state.storedBytes),
-                                icon = ReaderIcons.Delete,
-                                enabled = !state.busy,
-                                onClick = state::clearStorage,
-                            )
-                        }
-                        if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
-                    }
+                    if (state.storageStatus.isNotBlank()) BasicComponent(summary = state.storageStatus)
                 }
             }
         }
@@ -186,15 +178,18 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
                 UpdateNoticeAction("Link", "Sao chép link APK", ReaderIcons.Link, Modifier.weight(1f)) {
                     state.copyApkLink(update)
                 }
-                update.releaseUrl?.let { url ->
-                    UpdateNoticeAction("GitHub", "Mở trang GitHub", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
+                update.releaseUrl?.takeIf { state.canInstallUpdates }?.let { url ->
+                    UpdateNoticeAction("Phát hành", "Mở bản phát hành", ReaderIcons.OpenWithOtherApp, Modifier.weight(1f)) {
                         state.openGitHub(url)
                     }
                 }
-                UpdateNoticeAction("Bỏ qua", "Bỏ qua bản này", ReaderIcons.Hide, Modifier.weight(1f)) {
+                UpdateNoticeAction(
+                    "Bỏ qua", "Bỏ qua bản này", ReaderIcons.Hide, Modifier.weight(1f),
+                    enabled = !state.busy,
+                ) {
                     state.skip(update)
                 }
-                UpdateNoticeAction("Để sau", "Để sau", ReaderIcons.Close1, Modifier.weight(1f), state::dismissNotice)
+                UpdateNoticeAction("Để sau", "Để sau", ReaderIcons.Close1, Modifier.weight(1f), onClick = state::dismissNotice)
             }
         }
     }
@@ -206,9 +201,12 @@ private fun UpdateNoticeAction(
     description: String,
     icon: ImageVector,
     modifier: Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSecondaryVariant
     IconButton(
+        enabled = enabled,
         onClick = onClick,
         modifier = modifier.semantics { contentDescription = description },
         cornerRadius = 14.dp,
@@ -220,8 +218,8 @@ private fun UpdateNoticeAction(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, null, Modifier.size(22.dp))
-            Text(label, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
+            Icon(icon, null, Modifier.size(22.dp), tint = color)
+            Text(label, color = color, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
         }
     }
 }
@@ -294,30 +292,50 @@ private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
 
 @Composable
 private fun UpdateDownloadButton(state: AppUpdateState, update: AppUpdate) {
+    if (!state.canInstallUpdates) {
+        UpdatePreference(
+            title = "Mở bản phát hành",
+            summary = "Bản Debug chỉ kiểm tra bản phát hành chính thức",
+            icon = ReaderIcons.OpenWithOtherApp,
+            onClick = { state.openGitHub(update.releaseUrl ?: state.releasePage) },
+        )
+        return
+    }
+    val context = LocalContext.current
+    val colors = MiuixTheme.colorScheme
+    val enabled = !state.busy
+    val progress = state.progress
+    val actionColor = if (enabled) colors.onPrimary else colors.disabledOnSecondaryVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val progress = state.progress
-        if (state.downloading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress)
+        if (state.downloading && progress != null) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress.fraction)
+            val downloaded = Formatter.formatFileSize(context, progress.bytes)
+            val total = progress.totalBytes?.let { Formatter.formatFileSize(context, it) }
+            val size = if (total != null) "$downloaded / $total" else "Đã tải $downloaded"
+            val speed = progress.bytesPerSecond?.let { "${Formatter.formatFileSize(context, it)}/s" }
+            Text(
+                listOfNotNull(size, speed, progress.phase).joinToString(" · "),
+                color = colors.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.footnote1,
+            )
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 28.dp,
-            enabled = !state.busy,
-            colors = ButtonDefaults.buttonColorsPrimary(),
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColorsPrimary(
+                disabledColor = colors.disabledSecondaryVariant,
+                disabledContentColor = colors.disabledOnSecondaryVariant,
+            ),
             onClick = { state.downloadAndInstall(update) },
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!state.downloading) Icon(ReaderIcons.Download, null)
-                Text(when {
-                    state.downloading && progress == null -> "Đang kiểm tra gói cập nhật…"
-                    state.downloading -> "Đang tải ${((progress ?: 0f) * 100).toInt()}%"
-                    state.ready -> "Cài đặt"
-                    else -> "Tải và cài đặt"
-                })
+                Icon(ReaderIcons.Download, null, tint = actionColor)
+                Text(if (state.ready) "Cài đặt" else "Tải và cài đặt", color = actionColor)
             }
         }
         if (state.status.isNotBlank()) {
-            Text(state.status, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(state.status, color = colors.onSurfaceVariantSummary)
         }
     }
 }

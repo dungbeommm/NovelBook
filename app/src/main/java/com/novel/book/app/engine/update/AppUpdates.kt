@@ -61,7 +61,7 @@ private const val TEST_ORIGIN = "http://127.0.0.1:8765"
 private const val APK_MIME = "application/vnd.android.package-archive"
 private const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
 private const val OUTPUT_BUFFER_BYTES = 256 * 1024
-private const val PROGRESS_INTERVAL_MS = 64L
+private const val PROGRESS_INTERVAL_MS = 500L
 
 internal class AppUpdateFeed(
     private val releaseUrl: String,
@@ -171,9 +171,10 @@ internal class AppUpdates(private val context: Context) {
     val versionName: String = basicPackageInfo.versionName.orEmpty()
     val versionCode: Long = PackageInfoCompat.getLongVersionCode(basicPackageInfo)
     val revision: String = context.getString(com.novel.book.app.R.string.update_build_revision)
-    val githubDebug = context.packageName == GITHUB_DEBUG_PACKAGE &&
-        context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
-    val releasePage: String = REPOSITORY_URL
+    val debugPackage = context.packageName == GITHUB_DEBUG_PACKAGE
+    val githubDebug = debugPackage && context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
+    val canInstallUpdates = !debugPackage || githubDebug
+    val releasePage: String = "$REPOSITORY_URL/releases"
     val githubPreview = context.packageName == GITHUB_PREVIEW_PACKAGE
     val testBuild: Boolean = context.packageName == "com.novel.book.app.ota.ui"
     private val directory = File(context.cacheDir, "app-updates")
@@ -197,23 +198,23 @@ internal class AppUpdates(private val context: Context) {
     }
 
     private val feed: AppUpdateFeed? by lazy {
-        when (context.packageName) {
-            GITHUB_DEBUG_PACKAGE -> if (githubDebug) AppUpdateFeed(
+        when {
+            githubDebug -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases?per_page=30",
                 "$REPOSITORY_URL/releases/download",
                 metaClient,
                 debugChannel = true,
-            ) else null
-            "com.novel.book.app.ota.ui" -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
-            GITHUB_PREVIEW_PACKAGE -> AppUpdateFeed(
+            )
+            testBuild -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
+            githubPreview -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases/tags/$GITHUB_PREVIEW_TAG",
                 "$REPOSITORY_URL/releases/download",
                 metaClient,
                 prereleaseTag = GITHUB_PREVIEW_TAG,
             )
-            "com.novel.book.app" -> AppUpdateFeed(
+            context.packageName == "com.novel.book.app" || debugPackage -> AppUpdateFeed(
                 "https://api.github.com/repos/$REPOSITORY/releases/latest",
-                "https://github.com/$REPOSITORY/releases/download",
+                "$REPOSITORY_URL/releases/download",
                 metaClient,
             )
             else -> null
@@ -231,11 +232,14 @@ internal class AppUpdates(private val context: Context) {
     }
 
     suspend fun storageSize(): Long = withContext(Dispatchers.IO) {
-        directory.listFiles().orEmpty().filter { it.extension == "apk" && !it.name.endsWith(".part.apk") }.sumOf { it.length() }
+        directory.listFiles().orEmpty().filter { it.isFile && it.extension == "apk" }.sumOf { it.length() }
     }
 
     suspend fun clearStorage() = withContext(Dispatchers.IO) {
-        if (directory.listFiles().orEmpty().any { it.isFile && !it.delete() }) {
+        val remainingApks = directory.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "apk" }
+            .filterNot { it.delete() }
+        if (remainingApks.isNotEmpty()) {
             throw IOException("Không thể xóa hết các tệp cập nhật.")
         }
     }
@@ -244,10 +248,11 @@ internal class AppUpdates(private val context: Context) {
 
     private fun apkFor(update: AppUpdate) = File(directory, "${update.versionCode}-${update.sha256}.apk")
 
-    suspend fun download(update: AppUpdate, onProgress: suspend (Float?) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun download(update: AppUpdate, onProgress: suspend (UpdateDownloadProgress) -> Unit): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
         val target = apkFor(update)
         if (target.isFile) {
+            onProgress(UpdateDownloadProgress(phase = "Đang kiểm tra APK…"))
             val digest = MessageDigest.getInstance("SHA-256")
             target.inputStream().use { input ->
                 val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
@@ -272,12 +277,13 @@ internal class AppUpdates(private val context: Context) {
             downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Không tải được APK (HTTP ${response.code}).")
                 val length = response.body.contentLength().takeIf { it > 0 } ?: update.size
-                var reported = -1
-                var lastReportAt = 0L
+                var total = 0L
+                var lastReportAt = SystemClock.elapsedRealtime()
+                val speed = DownloadSpeed()
+                speed.sample(0L, lastReportAt)
                 BufferedOutputStream(partial.outputStream(), OUTPUT_BUFFER_BYTES).use { output ->
                     response.body.byteStream().use { input ->
                         val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                        var total = 0L
                         while (true) {
                             ensureActive()
                             val count = input.read(buffer)
@@ -286,19 +292,16 @@ internal class AppUpdates(private val context: Context) {
                             if (total > 256 * 1024 * 1024L) throw IOException("APK vượt kích thước cho phép.")
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
-                            if (length != null) {
-                                val percent = (total * 100 / length).toInt().coerceIn(0, 100)
-                                val now = SystemClock.elapsedRealtime()
-                                if (percent != reported && (percent == 100 || now - lastReportAt >= PROGRESS_INTERVAL_MS)) {
-                                    reported = percent
-                                    lastReportAt = now
-                                    onProgress(percent / 100f)
-                                }
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastReportAt >= PROGRESS_INTERVAL_MS) {
+                                lastReportAt = now
+                                onProgress(UpdateDownloadProgress(total, length, speed.sample(total, now)))
                             }
                         }
                     }
                     output.flush()
                 }
+                onProgress(UpdateDownloadProgress(total, length, phase = "Đang kiểm tra APK…"))
             }
             if (digest.hex() != update.sha256) {
                 throw IOException("Tệp APK tải về không khớp mã SHA-256.")

@@ -14,10 +14,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.novel.book.app.engine.update.AppUpdate
 import com.novel.book.app.engine.update.AppUpdates
 import com.novel.book.app.engine.update.UpdateCheck
+import com.novel.book.app.engine.update.UpdateDownloadProgress
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -27,8 +29,11 @@ internal val LocalAppUpdateState = staticCompositionLocalOf<AppUpdateState> {
 
 internal enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
     OFF("Tắt", null),
+    ON_OPEN("Mỗi lần mở ứng dụng", 0L),
     DAILY("Hằng ngày", 24 * 60 * 60 * 1000L),
-    WEEKLY("Hằng tuần", 7 * 24 * 60 * 60 * 1000L),
+    WEEKLY("Hằng tuần", 7 * 24 * 60 * 60 * 1000L);
+
+    fun shouldCheck(elapsedMs: Long): Boolean = intervalMs?.let { elapsedMs !in 0 until it } == true
 }
 
 private const val CHECK_COOLDOWN_MS = 60_000L
@@ -43,14 +48,27 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     private val etagKey = "etag_$versionCode"
     val revision = updater.revision
     val channelName = when {
-        updater.githubDebug -> "Debug trên GitHub"
+        updater.githubDebug -> "Debug OTA"
+        updater.debugPackage -> "Debug"
         updater.testBuild -> "Thử nghiệm OTA nội bộ"
         updater.githubPreview -> "Thử nghiệm OTA trên GitHub"
         else -> "Ổn định"
     }
     val releasePage = updater.releasePage
+    val canInstallUpdates = updater.canInstallUpdates
+    val versionSummary = listOfNotNull(
+        "$versionName ($versionCode)",
+        channelName,
+        revision.take(8).takeIf { it.isNotBlank() }?.let { "Commit $it" },
+    ).joinToString(" · ")
 
-    var frequency by mutableStateOf(UpdateFrequency.DAILY)
+    private val defaultFrequency = if (updater.debugPackage) UpdateFrequency.ON_OPEN else UpdateFrequency.DAILY
+    private val savedFrequency = scope.async(Dispatchers.IO) {
+        val name = prefs.getString("frequency", null)
+        UpdateFrequency.entries.firstOrNull { it.name == name } ?: defaultFrequency
+    }
+    private var frequencyLoaded = false
+    var frequency by mutableStateOf(defaultFrequency)
         private set
     var update by mutableStateOf<AppUpdate?>(null)
         private set
@@ -60,7 +78,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         private set
     var downloading by mutableStateOf(false)
         private set
-    var progress by mutableStateOf<Float?>(null)
+    var progress by mutableStateOf<UpdateDownloadProgress?>(null)
         private set
     var status by mutableStateOf("")
         private set
@@ -81,49 +99,46 @@ internal class AppUpdateState(private val context: Context, private val scope: C
 
     init {
         scope.launch {
-            val savedFreq = withContext(Dispatchers.IO) {
-                UpdateFrequency.entries.firstOrNull {
-                    it.name == prefs.getString("frequency", null)
-                } ?: UpdateFrequency.DAILY
-            }
-            frequency = savedFreq
+            loadFrequency()
             updater.removeInstalledApks()
             storedBytes = updater.storageSize()
         }
     }
 
-    fun changeFrequency(value: UpdateFrequency) {
-        frequency = value
-        scope.launch(Dispatchers.IO) {
-            prefs.edit().putString("frequency", value.name).apply()
+    private suspend fun loadFrequency() {
+        if (frequencyLoaded) return
+        val saved = savedFrequency.await()
+        if (!frequencyLoaded) {
+            frequency = saved
+            frequencyLoaded = true
         }
+    }
+
+    fun changeFrequency(value: UpdateFrequency) {
+        frequencyLoaded = true
+        frequency = value
+        prefs.edit().putString("frequency", value.name).apply()
         if (value == UpdateFrequency.OFF) notice = null
         else check(automatic = true)
     }
 
     fun check(automatic: Boolean = false, force: Boolean = false) {
         if (busy) return
-        if (!force && SystemClock.elapsedRealtime() - lastSuccessCheckElapsedMs < CHECK_COOLDOWN_MS) {
-            return
-        }
-
+        checking = true
         scope.launch {
-            if (automatic) {
-                val shouldRun = withContext(Dispatchers.IO) {
-                    val savedFreq = UpdateFrequency.entries.firstOrNull {
-                        it.name == prefs.getString("frequency", null)
-                    } ?: UpdateFrequency.DAILY
-                    val interval = savedFreq.intervalMs ?: return@withContext false
-                    val elapsed = System.currentTimeMillis() - prefs.getLong(lastCheckKey, 0)
-                    elapsed !in 0 until interval
-                }
-                if (!shouldRun) return@launch
-            }
-            if (busy) return@launch
-
-            checking = true
-            if (!automatic) status = ""
             try {
+                if (automatic) {
+                    loadFrequency()
+                    val elapsed = withContext(Dispatchers.IO) {
+                        System.currentTimeMillis() - prefs.getLong(lastCheckKey, 0)
+                    }
+                    if (!frequency.shouldCheck(elapsed)) return@launch
+                }
+                val checkOnOpen = automatic && frequency == UpdateFrequency.ON_OPEN
+                if (!force && !checkOnOpen &&
+                    SystemClock.elapsedRealtime() - lastSuccessCheckElapsedMs < CHECK_COOLDOWN_MS
+                ) return@launch
+                if (!automatic) status = ""
                 val cachedEtag = if (force) {
                     null
                 } else {
@@ -157,17 +172,16 @@ internal class AppUpdateState(private val context: Context, private val scope: C
                         UpdateCheck.UpToDate -> "Bạn đang dùng phiên bản mới nhất"
                         UpdateCheck.NotModified -> "Bạn đang dùng phiên bản mới nhất"
                         UpdateCheck.MissingMetadata -> "Chưa có bản phát hành hỗ trợ OTA"
-                        UpdateCheck.UnsupportedBuild -> "Bản debug cập nhật qua GitHub Actions"
+                        UpdateCheck.UnsupportedBuild -> "Bản này chưa hỗ trợ kiểm tra cập nhật"
                         is UpdateCheck.Available -> "Có phiên bản ${result.update.tag}"
                     }
-
-                    val available = update
-                    if (notice?.versionCode != available?.versionCode) notice = null
-                    if (automatic && available != null && frequency != UpdateFrequency.OFF &&
-                        dismissedCode != available.versionCode && skippedVersion != available.versionCode
-                    ) {
-                        notice = available
-                    }
+                }
+                val available = update
+                if (notice?.versionCode != available?.versionCode) notice = null
+                if (automatic && available != null && frequency != UpdateFrequency.OFF &&
+                    dismissedCode != available.versionCode && skippedVersion != available.versionCode
+                ) {
+                    notice = available
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -193,9 +207,9 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     }
 
     fun downloadAndInstall(available: AppUpdate) {
-        if (busy) return
+        if (busy || !canInstallUpdates) return
         status = ""
-        progress = null
+        progress = UpdateDownloadProgress(totalBytes = available.size, phase = "Đang chuẩn bị tải…")
         downloading = true
         scope.launch {
             try {
@@ -215,6 +229,7 @@ internal class AppUpdateState(private val context: Context, private val scope: C
             } catch (error: Exception) {
                 status = message(error)
             } finally {
+                progress = null
                 ready = withContext(Dispatchers.IO) { updater.cachedApk(available) != null }
                 storedBytes = updater.storageSize()
                 downloading = false

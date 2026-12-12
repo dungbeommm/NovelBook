@@ -1,14 +1,29 @@
 package com.novel.book.app.engine.update
 
+import com.novel.book.app.presentation.screens.UpdateFrequency
 import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateFeedTest {
+    @Test
+    fun automaticFrequencyChecksEveryLaunchOrWaitsForTheSelectedInterval() {
+        val day = 24 * 60 * 60 * 1_000L
+        assertTrue(UpdateFrequency.ON_OPEN.shouldCheck(0))
+        assertTrue(UpdateFrequency.ON_OPEN.shouldCheck(1))
+        assertFalse(UpdateFrequency.OFF.shouldCheck(7 * day))
+        assertFalse(UpdateFrequency.DAILY.shouldCheck(day - 1))
+        assertTrue(UpdateFrequency.DAILY.shouldCheck(day))
+        assertFalse(UpdateFrequency.WEEKLY.shouldCheck(7 * day - 1))
+        assertTrue(UpdateFrequency.WEEKLY.shouldCheck(7 * day))
+    }
+
     @Test
     fun selectsTheNewerApkFromTheExpectedReleasePath() = withFeed { server, feed ->
         server.enqueue(MockResponse().setBody(releaseJson))

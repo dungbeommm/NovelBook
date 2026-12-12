@@ -102,7 +102,19 @@ jobs:
           path: debug-ota/update/*.apk
           if-no-files-found: error
 
+      - name: Verify the upstream release configuration on the fork
+        if: ${{ github.repository != 'dungbeommm/NovelBook' }}
+        run: |
+          set -euo pipefail
+          ./gradlew standaloneJavaTests :app:assembleRelease --stacktrace
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          apk="$(find app/build/outputs/apk/release -name 'app-release*.apk' -print -quit)"
+          test -f "$apk"
+          "$tools/aapt" dump badging "$apk" |
+            grep -F "package: name='com.novel.book.app' versionCode='120' versionName='0.25'"
+
       - name: Publish the debug prerelease
+        if: ${{ github.repository == 'dungbeommm/NovelBook' }}
         uses: softprops/action-gh-release@v2
         with:
           name: NovelBook Debug · Build ${{ github.run_number }}

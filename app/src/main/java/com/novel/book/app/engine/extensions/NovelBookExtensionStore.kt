@@ -343,8 +343,7 @@ object NovelBookExtensionStore {
     }
 
     private fun hydrateConfigMetadataFromManifest(ext: NovelBookExtension): NovelBookExtension {
-        val isTts = NovelBookExtensionPolicy.isTtsType(ext.metadata.type)
-        if (!isTts && !ext.scripts.config.isNullOrBlank() && !ext.scripts.action.isNullOrBlank()) return ext
+        if (!ext.scripts.config.isNullOrBlank() && !ext.scripts.action.isNullOrBlank()) return ext
         val root = File(ext.installDirPath)
         val manifestFile = File(root, "plugin.json")
         if (!manifestFile.isFile) return ext
@@ -366,22 +365,12 @@ object NovelBookExtensionStore {
                 manifest.optObj("config") ?: manifest.optObj("setting") ?: manifest.optObj("settings"),
             )
         }
-        val refreshedTtsPolicy = if (isTts) {
-            NovelBookExtensionInstaller.parseTtsPolicy(manifest.optObj("config"))
-        } else {
-            ext.ttsPolicy
-        }
-        if (configScript == ext.scripts.config &&
-            actionScript == ext.scripts.action &&
-            refreshedFields == ext.configFields &&
-            refreshedTtsPolicy == ext.ttsPolicy
-        ) {
+        if (configScript == ext.scripts.config && actionScript == ext.scripts.action && refreshedFields == ext.configFields) {
             return ext
         }
         return ext.copy(
             scripts = ext.scripts.copy(config = configScript, action = actionScript),
             configFields = refreshedFields,
-            ttsPolicy = refreshedTtsPolicy,
         )
     }
 
