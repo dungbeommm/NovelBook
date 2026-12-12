@@ -44,6 +44,7 @@ import com.novel.book.app.presentation.ListeningTimeTracker
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import java.time.DayOfWeek
@@ -98,7 +99,7 @@ internal fun ListeningMetricMenu(metric: ListeningMetric, onChange: (ListeningMe
     )
 }
 
-internal enum class ListeningPeriod(val label: String) {
+private enum class ListeningPeriod(val label: String) {
     DAY("Ngày"), WEEK("Tuần"), MONTH("Tháng");
 
     fun start(date: LocalDate): LocalDate = when (this) {
@@ -117,14 +118,12 @@ internal enum class ListeningPeriod(val label: String) {
 @Composable
 internal fun StatsFilterMenu(
     comic: Boolean,
-    period: ListeningPeriod,
     onCategoryChange: (StoryCategory) -> Unit,
-    onPeriodChange: (ListeningPeriod) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val category = if (comic) StoryCategory.COMICS else StoryCategory.TEXT
     ReaderOverflowMenu(
-        description = "Lọc thống kê · ${category.label} · ${period.label}",
+        description = "Loại truyện thống kê · ${category.label}",
         show = open,
         onShowChange = { open = it },
         triggerIcon = ReaderIcons.Tune,
@@ -135,13 +134,6 @@ internal fun StatsFilterMenu(
             ReaderMenuAction(StoryCategory.COMICS.label, selected = comic) {
                 onCategoryChange(StoryCategory.COMICS)
             },
-            ReaderMenuAction(
-                title = "Kỳ thống kê",
-                summary = period.label,
-                children = ListeningPeriod.entries.map { option ->
-                    ReaderMenuAction(option.label, selected = option == period) { onPeriodChange(option) }
-                },
-            ),
         ),
     )
 }
@@ -152,7 +144,6 @@ internal fun SettingsStatsPage(
     tracker: ListeningTimeTracker,
     metric: ListeningMetric,
     comic: Boolean,
-    period: ListeningPeriod,
 ) {
     val revision by tracker.revision.collectAsState()
     val comicIds = remember(ui.historyItems, ui.libraryItems, ui.activeStory) {
@@ -182,6 +173,7 @@ internal fun SettingsStatsPage(
         }
     }
     val records = if (metric == ListeningMetric.TIME) time else chapters
+    var period by rememberSaveable { mutableStateOf(ListeningPeriod.DAY) }
     var offset by rememberSaveable(period) { mutableIntStateOf(0) }
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -248,6 +240,16 @@ internal fun SettingsStatsPage(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item("periods") {
+            ReaderFilterTabs(
+                tabs = ListeningPeriod.entries.map { it.label },
+                selectedTabIndex = period.ordinal,
+                onTabSelected = {
+                    period = ListeningPeriod.entries[it]
+                    offset = 0
+                },
+            )
+        }
         item("chart") {
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

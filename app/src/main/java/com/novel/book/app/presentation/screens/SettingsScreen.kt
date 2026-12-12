@@ -398,7 +398,6 @@ internal fun SettingsScreen(
             val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
-            var statsPeriod by rememberSaveable { mutableStateOf(ListeningPeriod.DAY) }
             val comicStats = statsCategory == StoryCategory.COMICS
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
@@ -436,9 +435,7 @@ internal fun SettingsScreen(
                         if (!comicStats) ListeningMetricMenu(listeningMetric) { listeningMetric = it }
                         StatsFilterMenu(
                             comic = comicStats,
-                            period = statsPeriod,
                             onCategoryChange = { statsCategory = it },
-                            onPeriodChange = { statsPeriod = it },
                         )
                     }
                 },
@@ -485,7 +482,6 @@ internal fun SettingsScreen(
                         tracker = vm.listeningTime,
                         metric = if (comicStats) ListeningMetric.CHAPTERS else listeningMetric,
                         comic = comicStats,
-                        period = statsPeriod,
                     )
                     SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
                         navigateTo(SettingsRoute.VOICE_MODELS)
