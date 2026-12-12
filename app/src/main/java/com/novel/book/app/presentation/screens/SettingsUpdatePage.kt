@@ -171,7 +171,7 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             UpdateReleaseDetails(update)
             Column(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState())) {
-                UpdateNotes(update)
+                UpdateNotes(update, lineLimit = Int.MAX_VALUE)
             }
             UpdateDownloadButton(state, update)
             Row(Modifier.fillMaxWidth()) {
@@ -260,7 +260,7 @@ private fun UpdateReleaseDetails(update: AppUpdate) {
 }
 
 @Composable
-private fun UpdateNotes(update: AppUpdate, lineLimit: Int = 12) {
+private fun UpdateNotes(update: AppUpdate, lineLimit: Int) {
     if (update.notes.isBlank()) return
     val parsedLines = remember(update.notes, lineLimit) {
         update.notes.lineSequence()

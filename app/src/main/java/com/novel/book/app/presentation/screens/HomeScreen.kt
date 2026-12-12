@@ -53,6 +53,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
+import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -74,10 +75,13 @@ import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
+import org.json.JSONArray
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -241,9 +245,11 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
             RecommendationSourcePreference("Truyện audio", audio.sources, audio.selectedId, suggestions.loaded) { id ->
                 suggestions.selectSource(false, id)
             }
+            RecommendationCategoryPreference("Danh mục truyện audio", audio, suggestions.selectCategory)
             RecommendationSourcePreference("Truyện tranh", comics.sources, comics.selectedId, suggestions.loaded) { id ->
                 suggestions.selectSource(true, id)
             }
+            RecommendationCategoryPreference("Danh mục truyện tranh", comics, suggestions.selectCategory)
         }
     }
 }
@@ -271,9 +277,53 @@ private fun RecommendationSourcePreference(
     )
 }
 
+private fun NovelBookTab.recommendationKey(): String =
+    JSONArray().put(script).put(input).put(title).toString()
+
+private suspend fun recommendationCategories(source: NovelBookExtension): List<NovelBookTab> = coroutineScope {
+    val home = async { loadRecommendationTabs { NovelBookJsEngine.home(source) } }
+    val genres = async { loadRecommendationTabs { NovelBookJsEngine.genre(source) } }
+    (home.await() + genres.await()).distinctBy { it.recommendationKey() }
+}
+
+private suspend fun loadRecommendationTabs(load: suspend () -> List<NovelBookTab>): List<NovelBookTab> =
+    try {
+        withTimeoutOrNull(12_000L) { load() }.orEmpty()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+@Composable
+private fun RecommendationCategoryPreference(
+    title: String,
+    feed: HomeRecommendationFeed,
+    onSelect: (String, String?) -> Unit,
+) {
+    val source = feed.sources.firstOrNull { it.id == feed.selectedId } ?: return
+    val categories by produceState<List<NovelBookTab>?>(null, source, feed.sourceConfig[source.id]) {
+        value = null
+        value = withContext(Dispatchers.IO) { recommendationCategories(source) }
+    }
+    val tabs = categories
+    if (tabs.isNullOrEmpty()) {
+        BasicComponent(title = title, summary = if (tabs == null) "Đang tải danh mục…" else "Nguồn chưa có danh mục khả dụng")
+        return
+    }
+    val selectedIndex = tabs.indexOfFirst { it.recommendationKey() == feed.categoryId } + 1
+    ReaderDropdownPreference(
+        title = title,
+        items = listOf("Mặc định của nguồn") + tabs.map { it.title },
+        selectedIndex = selectedIndex,
+        onSelectedIndexChange = { index -> onSelect(source.id, tabs.getOrNull(index - 1)?.recommendationKey()) },
+    )
+}
+
 internal data class HomeRecommendationShelf(
     val source: NovelBookExtension,
     val books: List<NovelBookBookItem>,
+    val categoryId: String?,
 )
 
 internal data class HomeRecommendationsState(
@@ -285,6 +335,8 @@ internal data class HomeRecommendationFeed(
     val sources: List<NovelBookExtension>,
     val selectedId: String?,
     val hasSource: Boolean,
+    val categoryId: String?,
+    val sourceConfig: Map<String, Map<String, String>>,
     val state: HomeRecommendationsState,
     val retry: () -> Unit,
 ) {
@@ -296,6 +348,7 @@ internal data class HomeRecommendationContent(
     val comics: HomeRecommendationFeed,
     val loaded: Boolean,
     val selectSource: (Boolean, String?) -> Unit,
+    val selectCategory: (String, String?) -> Unit,
 )
 
 @Composable
@@ -324,11 +377,16 @@ internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationC
         sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
     }
     val loaded = preferences != null
+    val categories = preferences?.categoryBySource.orEmpty()
+    val config = ui.novelbook.configValues
+    val audioId = preferences?.audioId
+    val comicId = preferences?.comicId
     return HomeRecommendationContent(
-        audio = rememberRecommendationFeed(audioSources, preferences?.audioId, loaded, ui.novelbook.configValues, foreground),
-        comics = rememberRecommendationFeed(comicSources, preferences?.comicId, loaded, ui.novelbook.configValues, foreground),
+        audio = rememberRecommendationFeed(audioSources, audioId, audioId?.let(categories::get), loaded, config, foreground),
+        comics = rememberRecommendationFeed(comicSources, comicId, comicId?.let(categories::get), loaded, config, foreground),
         loaded = loaded,
         selectSource = { comic, id -> scope.launch { settings.saveHomeRecommendationSource(comic, id) } },
+        selectCategory = { sourceId, category -> scope.launch { settings.saveHomeRecommendationCategory(sourceId, category) } },
     )
 }
 
@@ -336,6 +394,7 @@ internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationC
 private fun rememberRecommendationFeed(
     sources: List<NovelBookExtension>,
     selectedId: String?,
+    categoryId: String?,
     loaded: Boolean,
     sourceConfig: Map<String, Map<String, String>>,
     foreground: Int,
@@ -347,27 +406,33 @@ private fun rememberRecommendationFeed(
         sourceConfig.filterKeys { id -> activeSources.any { it.id == id } }
     }
     var retry by remember { mutableIntStateOf(0) }
-    val state = rememberHomeRecommendations(activeSources, activeConfig, foreground, retry)
-    return HomeRecommendationFeed(sources, selectedId, activeSources.isNotEmpty(), state) { retry++ }
+    val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry)
+    return HomeRecommendationFeed(sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state) { retry++ }
 }
 
 @Composable
 private fun rememberHomeRecommendations(
     sources: List<NovelBookExtension>,
     sourceConfig: Map<String, Map<String, String>>,
+    categoryId: String?,
     foreground: Int,
     retry: Int,
 ): HomeRecommendationsState {
-    val state by produceState(HomeRecommendationsState(), sources, sourceConfig, foreground, retry) {
+    val state by produceState(HomeRecommendationsState(), sources, sourceConfig, categoryId, foreground, retry) {
         if (foreground == 0) return@produceState
-        val existing = value.shelf?.takeIf { shelf -> sources.any { it.id == shelf.source.id } }
+        val existing = value.shelf?.takeIf { shelf -> shelf.categoryId == categoryId && sources.any { it.id == shelf.source.id } }
         value = HomeRecommendationsState(loading = sources.isNotEmpty(), shelf = existing)
         val shelf = withContext(Dispatchers.IO) {
             for (source in sources) {
                 val books = try {
                     withTimeoutOrNull(12_000L) {
-                        val tabs = NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }
-                        val tab = tabs.firstOrNull() ?: return@withTimeoutOrNull emptyList()
+                        val tabs = if (categoryId == null) {
+                            NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }
+                        } else {
+                            recommendationCategories(source)
+                        }
+                        val tab = tabs.firstOrNull { it.recommendationKey() == categoryId }
+                            ?: tabs.firstOrNull() ?: return@withTimeoutOrNull emptyList()
                         NovelBookJsEngine.browseTab(source, tab.script, tab.input, "").items
                             .filter { it.link.isNotBlank() && it.name.isNotBlank() }
                             .distinctBy { it.link }
@@ -378,7 +443,7 @@ private fun rememberHomeRecommendations(
                 } catch (_: Exception) {
                     emptyList()
                 }
-                if (books.isNotEmpty()) return@withContext HomeRecommendationShelf(source, books)
+                if (books.isNotEmpty()) return@withContext HomeRecommendationShelf(source, books, categoryId)
             }
             null
         }

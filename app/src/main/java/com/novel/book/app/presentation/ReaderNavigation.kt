@@ -183,7 +183,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
             rememberSystemNightMode()
         } else appDark
         ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
-    } else null
+    } else if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
     val overlayFlowDark = flowDark.takeIf { ui.isPlayerOpen && ui.standaloneSettingsRoute == null }
     val barsDark = overlayFlowDark ?: appDark
     LaunchedEffect(barsDark) {

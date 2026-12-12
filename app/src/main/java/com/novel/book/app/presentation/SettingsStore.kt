@@ -103,9 +103,12 @@ internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorM
     else -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.SYSTEM_WALLPAPER
 }
 
+private const val HOME_CATEGORY_KEY_PREFIX = "homeRecommendationCategory."
+
 internal data class HomeRecommendationSources(
     val audioId: String? = null,
     val comicId: String? = null,
+    val categoryBySource: Map<String, String> = emptyMap(),
 )
 
 class SettingsStore(private val context: Context) {
@@ -175,9 +178,21 @@ class SettingsStore(private val context: Context) {
         val comicImageSpacingDp = intPreferencesKey("comicImageSpacingDp")
     }
 
-    internal val homeRecommendationSources get() = context.dataStore.data.map {
-        HomeRecommendationSources(it[Keys.homeAudioSource], it[Keys.homeComicSource])
+    internal val homeRecommendationSources get() = context.dataStore.data.map { preferences ->
+        val categories = preferences.asMap().mapNotNull { (key, category) ->
+            if (key.name.startsWith(HOME_CATEGORY_KEY_PREFIX) && category is String) {
+                key.name.removePrefix(HOME_CATEGORY_KEY_PREFIX) to category
+            } else null
+        }.toMap()
+        HomeRecommendationSources(preferences[Keys.homeAudioSource], preferences[Keys.homeComicSource], categories)
     }.distinctUntilChanged()
+
+    internal suspend fun saveHomeRecommendationCategory(sourceId: String, category: String?) {
+        val key = stringPreferencesKey(HOME_CATEGORY_KEY_PREFIX + sourceId)
+        context.dataStore.edit { preferences ->
+            if (category == null) preferences.remove(key) else preferences[key] = category
+        }
+    }
 
     internal suspend fun saveHomeRecommendationSource(comic: Boolean, sourceId: String?) {
         val key = if (comic) Keys.homeComicSource else Keys.homeAudioSource
