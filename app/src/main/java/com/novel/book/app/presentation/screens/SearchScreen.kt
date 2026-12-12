@@ -294,7 +294,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                     if (!isLoading && hits.isEmpty()) {
-                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "empty", contentType = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             when {
                                 ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
                                     "Chưa có nguồn truyện",
@@ -314,7 +314,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
 
-                    itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
+                    itemsIndexed(
+                        hits,
+                        key = { index, hit -> "${hit.url}:$index" },
+                        contentType = { _, _ -> if (isComicSource) "comic_hit" else "novel_hit" },
+                    ) { _, hit ->
                         if (isComicSource) {
                             ComicSearchResultCard(
                                 hit = hit,
@@ -333,7 +337,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                     if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
-                        item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "load_more", contentType = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             TextButton(
                                 text = if (loadingMore) "Đang tải…" else "Tải thêm",
                                 enabled = !loadingMore,
@@ -431,24 +435,16 @@ private data class SearchSource(
     val key: String,
     val label: String,
     val comic: Boolean,
-    val localIconFile: java.io.File? = null,
-    val iconUrl: String = "",
+    val iconRequest: coil.request.ImageRequest? = null,
 )
 
 @Composable
 private fun SearchSourceMenuIcon(
-    localIconFile: java.io.File?,
-    iconUrl: String,
+    request: coil.request.ImageRequest?,
     label: String,
     modifier: Modifier,
 ) {
-    val context = LocalContext.current
-    val resolvedUrl = remember(iconUrl) { normalizeIconUrl(iconUrl) }
-    val model: Any? = localIconFile ?: resolvedUrl
-    var loadFailed by remember(model) { mutableStateOf(false) }
-    val request = remember(context, model) {
-        model?.let { buildExtensionIconRequest(context, it) }
-    }
+    var loadFailed by remember(request) { mutableStateOf(false) }
     if (request != null && !loadFailed) {
         AsyncImage(
             model = request,
@@ -472,7 +468,7 @@ private fun SearchSourcePreference(
 ) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    val options = remember(sources, ui.novelbook.installed, ui.novelbook.repoItems) {
+    val options = remember(context, sources, ui.novelbook.installed, ui.novelbook.repoItems) {
         val allRepoItems = ui.novelbook.repoItems.values.asSequence().flatten().toList()
         sources.map { key ->
             val ext = NovelBookExtensionStore.findBySearchKey(key)
@@ -482,12 +478,13 @@ private fun SearchSourcePreference(
             } else {
                 ""
             }
+            val iconUrl = ext?.iconUrl?.ifBlank { fallbackIcon }.orEmpty()
+            val model: Any? = ext?.localIconFileFast() ?: normalizeIconUrl(iconUrl)
             SearchSource(
                 key = key,
                 label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
                 comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
-                localIconFile = ext?.localIconFileFast(),
-                iconUrl = ext?.iconUrl?.ifBlank { fallbackIcon }.orEmpty(),
+                iconRequest = model?.let { buildExtensionIconRequest(context, it) },
             )
         }
     }
@@ -496,34 +493,37 @@ private fun SearchSourcePreference(
         withContext(Dispatchers.IO) {
             val loader = Coil.imageLoader(context)
             for (source in options) {
-                val model: Any = source.localIconFile ?: normalizeIconUrl(source.iconUrl) ?: continue
-                loader.enqueue(buildExtensionIconRequest(context, model))
+                val request = source.iconRequest ?: continue
+                loader.enqueue(request)
             }
         }
     }
-    val selected = options.firstOrNull { it.key == ui.selectedWebSearchSource }
-    val groups = listOf(false, true).map { comic ->
-        ReaderMenuAction(
-            title = if (comic) "Truyện tranh" else "Truyện chữ",
-            icon = ReaderIcons.Book,
-            summary = selected?.takeIf { it.comic == comic }?.label,
-            children = options.filter { it.comic == comic }.map { source ->
-                ReaderMenuAction(
-                    title = source.label,
-                    customIcon = { iconModifier ->
-                        SearchSourceMenuIcon(
-                            localIconFile = source.localIconFile,
-                            iconUrl = source.iconUrl,
-                            label = source.label,
-                            modifier = iconModifier,
-                        )
-                    },
-                    selected = source == selected,
-                ) { onSelect(source.key) }
-            }.ifEmpty {
-                listOf(ReaderMenuAction("Thêm nguồn trong Tiện ích", icon = ReaderIcons.ThirdPartyAppsData, onClick = onOpenExtensions))
-            },
-        )
+    val selected = remember(options, ui.selectedWebSearchSource) {
+        options.firstOrNull { it.key == ui.selectedWebSearchSource }
+    }
+    val groups = remember(options, selected, onSelect, onOpenExtensions) {
+        listOf(false, true).map { comic ->
+            ReaderMenuAction(
+                title = if (comic) "Truyện tranh" else "Truyện chữ",
+                icon = ReaderIcons.Book,
+                summary = selected?.takeIf { it.comic == comic }?.label,
+                children = options.filter { it.comic == comic }.map { source ->
+                    ReaderMenuAction(
+                        title = source.label,
+                        customIcon = { iconModifier ->
+                            SearchSourceMenuIcon(
+                                request = source.iconRequest,
+                                label = source.label,
+                                modifier = iconModifier,
+                            )
+                        },
+                        selected = source == selected,
+                    ) { onSelect(source.key) }
+                }.ifEmpty {
+                    listOf(ReaderMenuAction("Thêm nguồn trong Tiện ích", icon = ReaderIcons.ThirdPartyAppsData, onClick = onOpenExtensions))
+                },
+            )
+        }
     }
     BasicComponent(
         title = "Nguồn truyện",

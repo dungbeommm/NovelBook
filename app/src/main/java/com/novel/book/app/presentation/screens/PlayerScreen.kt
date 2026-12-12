@@ -92,6 +92,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -253,24 +256,12 @@ private fun PlayerPlaybackStatus(ui: UiState) {
         ui.isPlaying -> "Đang phát"
         else -> "Đang tạm dừng"
     }
-    AnimatedContent(
-        targetState = status,
+    Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
-        transitionSpec = {
-            if (ui.smoothAnimations) {
-                (scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(180)) +
-                    fadeIn(tween(180))) togetherWith
-                    (scaleOut(targetScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(140)) +
-                        fadeOut(tween(140)))
-            } else {
-                EnterTransition.None togetherWith ExitTransition.None
-            }
-        },
-        label = "playbackStatus",
-    ) { label ->
+    ) {
         Text(
-            label,
+            status,
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             style = MiuixTheme.textStyles.title4,
@@ -638,11 +629,7 @@ private fun KaraokeLyricsList(
                 2 -> 0.64f
                 else -> 0.56f
             }
-            val lineAlpha by animateFloatAsState(
-                targetValue = targetAlpha,
-                animationSpec = Motion.effectsFloat(smooth),
-                label = "karaokeLineAlpha",
-            )
+            val lineAlpha = targetAlpha
 
             Box(Modifier.fillMaxWidth()) {
                 ReaderAnchoredPopup(
@@ -714,21 +701,24 @@ private fun rememberVinylRotationAngle(
     cycleDurationMs: Int = 12_000,
 ): State<Float> {
     val rotation = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying, cycleDurationMs) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(isPlaying, cycleDurationMs, lifecycle) {
         if (!isPlaying) {
             rotation.stop()
             return@LaunchedEffect
         }
-        while (isActive) {
-            val current = rotation.value % 360f
-            rotation.snapTo(current)
-            val remaining = ((360f - current) / 360f).coerceIn(0.01f, 1f)
-            val durationMs = (cycleDurationMs * remaining).roundToInt().coerceAtLeast(32)
-            rotation.animateTo(
-                targetValue = 360f,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            rotation.snapTo(0f)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                val current = rotation.value % 360f
+                rotation.snapTo(current)
+                val remaining = ((360f - current) / 360f).coerceIn(0.01f, 1f)
+                val durationMs = (cycleDurationMs * remaining).roundToInt().coerceAtLeast(32)
+                rotation.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
+                )
+                rotation.snapTo(0f)
+            }
         }
     }
     return rotation.asState()

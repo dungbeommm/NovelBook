@@ -403,10 +403,14 @@ internal fun SettingsScreen(
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
             val comicStats = statsCategory == StoryCategory.COMICS
+            val showColorfulBg = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE
+            val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
+                (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
                 containerColor = cs.surface,
-                colorfulBackground = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE,
+                colorfulBackground = showColorfulBg,
+                animateBackground = showColorfulBg && ui.smoothAnimations && settingsVisible,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
                 expandable = route == null || route == SettingsRoute.APPEARANCE ||
@@ -533,6 +537,7 @@ internal fun SettingsPageFrame(
     expandable: Boolean = onBack == null,
     containerColor: Color = MiuixTheme.colorScheme.surface,
     colorfulBackground: Boolean = false,
+    animateBackground: Boolean = colorfulBackground,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -569,7 +574,7 @@ internal fun SettingsPageFrame(
                 if (colorfulBackground) {
                     BgEffectBackground(
                         modifier = Modifier.matchParentSize(),
-                        dynamicBackground = true,
+                        dynamicBackground = animateBackground,
                         isFullSize = true,
                     ) {}
                 }

@@ -170,7 +170,7 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item(key = "audio_recommendations") {
+                item(key = "audio_recommendations", contentType = "recommendations") {
                     HomeRecommendations(
                         title = "Đề xuất truyện audio",
                         hasSource = audio.hasSource,
@@ -182,7 +182,7 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
                         onOpen = vm::openStoryDetailFromExplore,
                     )
                 }
-                item(key = "comic_recommendations") {
+                item(key = "comic_recommendations", contentType = "recommendations") {
                     HomeRecommendations(
                         title = "Đề xuất truyện tranh",
                         hasSource = comics.hasSource,
@@ -195,10 +195,13 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
                     )
                 }
                 if (resumeStories.isNotEmpty()) {
-                    item(key = "resume") {
+                    item(key = "resume", contentType = "resume_section") {
+                        val resumeTabs = remember {
+                            StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
+                        }
                         HomeSection("Đọc và nghe tiếp") {
                             ReaderFilterTabs(
-                                tabs = StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label },
+                                tabs = resumeTabs,
                                 selectedTabIndex = resumeCategory.ordinal,
                                 onTabSelected = { resumeCategory = StoryCategory.entries[it] },
                                 modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)

@@ -563,7 +563,7 @@ internal fun SettingsPronunciationPage(
         }
 
         if (ui.pronunciationRules.isEmpty()) {
-            item("pron_empty") {
+            item("pron_empty", contentType = "pron_empty") {
                 SettingsPreferenceGroup {
                     BasicComponent(
                         title = "Chưa có quy tắc phát âm",
@@ -572,7 +572,11 @@ internal fun SettingsPronunciationPage(
             }
         } else {
             val rules = ui.pronunciationRules
-            itemsIndexed(rules, key = { _, r -> r.id }) { idx, rule ->
+            itemsIndexed(
+                rules,
+                key = { _, r -> r.id },
+                contentType = { _, _ -> "pronunciation_rule" },
+            ) { idx, rule ->
                 val shape = nbGroupedTileShape(idx, rules.size, innerCorner = 0.dp)
                 Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
                     Column {

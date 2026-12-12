@@ -648,6 +648,7 @@ private fun WebtoonViewport(
             itemsIndexed(
                 items = images,
                 key = { index, image -> "$index:${image.url}" },
+                contentType = { _, _ -> "comic_page" },
             ) { index, image ->
                 ComicImagePage(
                     image = image,
@@ -661,7 +662,7 @@ private fun WebtoonViewport(
                 )
             }
 
-            item(key = ChapterEndItemKey) {
+            item(key = ChapterEndItemKey, contentType = "chapter_end") {
                 ComicChapterEndCard(
                     story = story,
                     chapterTitle = ui.comicChapterLabel,
@@ -882,7 +883,7 @@ private fun ComicImagePage(
                 }
                 setParameter("retry_nonce", "${reloadAllNonce}_$retryNonce", memoryCacheKey = null)
             }
-            .crossfade(180)
+            .crossfade(false)
             .build()
     }
 

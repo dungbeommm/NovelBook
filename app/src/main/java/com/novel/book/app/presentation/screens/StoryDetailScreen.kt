@@ -48,12 +48,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.R
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.model.ChapterListenStatus
@@ -608,13 +610,7 @@ fun StoryDetailScreen(
                                     contentType = { _, _ -> "detail_chapter" },
                                 ) { idx, item ->
                                     val prevSection = displayedChapters.getOrNull(idx - 1)?.section.orEmpty()
-                                    Column(
-                                        Modifier.animateItem(
-                                            fadeInSpec = Motion.effectsFloat(smooth),
-                                            fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                            placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                        ),
-                                    ) {
+                                    Column {
                                         if (item.section.isNotBlank() && item.section != prevSection) {
                                             SmallTitle(
                                                 text = item.section,
@@ -768,7 +764,7 @@ private fun DetailExpandableText(
             maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { canExpand = it.hasVisualOverflow || it.lineCount > collapsedLines },
-            modifier = Modifier.fillMaxWidth().animateContentSize(Motion.spatialSize(smooth)),
+            modifier = Modifier.fillMaxWidth(),
         )
         if (canExpand || expanded) {
             DetailAction(
@@ -882,13 +878,20 @@ private fun DetailChapterRow(
                     Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
                 } else if (isComic) {
                     Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
-                } else {
+                } else if (chapter.isCurrent || playing || buffering) {
                     ReaderPlayPauseIcon(
                         playing = playing,
                         buffering = buffering,
                         smooth = smooth,
                         iconSize = 20.dp,
                         tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.melox_player_play),
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariantActions,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             },

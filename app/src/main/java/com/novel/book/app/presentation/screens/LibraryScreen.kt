@@ -160,8 +160,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         )
                     },
                     bottomContent = {
+                        val categoryTabs = remember { StoryCategory.entries.map { it.label } }
                         ReaderFilterTabs(
-                            tabs = StoryCategory.entries.map { it.label },
+                            tabs = categoryTabs,
                             selectedTabIndex = selectedCategory.ordinal,
                             onTabSelected = { selectedCategory = StoryCategory.entries[it] },
                             modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
@@ -211,11 +212,6 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                                 onClick = { vm.openStoryDetail(story) },
                                 onPlay = { vm.openPlayer(story) },
                                 onDelete = { vm.askDelete(story) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = Motion.effectsFloat(smooth),
-                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                ),
                             )
                         }
                     }
@@ -492,15 +488,12 @@ private fun LibraryExtensionBadge(
     installed: List<NovelBookExtension>,
     modifier: Modifier,
 ) {
-    val badge by produceState<LibraryBadge?>(null, story.extensionId, story.storyUrl, story.source, installed) {
-        value = withContext(Dispatchers.IO) {
-            val extension = resolveStoryExtension(story, installed) ?: return@withContext null
-            val model = extension.localIconFile()
-                ?: extension.iconUrl.trim().takeIf { it.startsWith("https://") }
-            model?.let { LibraryBadge(it, extension.metadata.name) }
-        }
-    }
-    val current = badge ?: return
+    val current = remember(story.extensionId, story.storyUrl, story.source, installed) {
+        val extension = resolveStoryExtension(story, installed) ?: return@remember null
+        val model = extension.localIconFileFast()
+            ?: extension.iconUrl.trim().takeIf { it.startsWith("https://") }
+        model?.let { LibraryBadge(it, extension.metadata.name) }
+    } ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
     val request = remember(context, current.model) {
         val key = "ext_icon_${current.model}"

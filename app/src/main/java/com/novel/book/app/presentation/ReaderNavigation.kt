@@ -702,7 +702,7 @@ private fun ReaderPlayerLayer(
                         artwork = artwork,
                         style = ui.playerBackdropStyle,
                         animate = ui.smoothAnimations,
-                        flowPlaying = open && ui.isPlaying,
+                        flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -727,7 +727,7 @@ private fun ReaderPlayerLayer(
                             Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
                                 .graphicsLayer { alpha = fullLabelAlpha },
                             Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                            animateVinyl = !hasHeroOverlay,
+                            animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
                         )
                     }
                 }

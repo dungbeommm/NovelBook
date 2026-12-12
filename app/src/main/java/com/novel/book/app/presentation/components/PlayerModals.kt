@@ -733,7 +733,11 @@ private fun VoicePickerSheetContent(vm: PlayerViewModel, ui: UiState) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp),
                         ) {
-                            itemsIndexed(group.voices, key = { index, voice -> "${voice.id}:$index" }) { _, voice ->
+                            itemsIndexed(
+                                group.voices,
+                                key = { index, voice -> "${voice.id}:$index" },
+                                contentType = { _, _ -> "voice_row" },
+                            ) { _, voice ->
                                 voiceRow(voice)
                             }
                         }
