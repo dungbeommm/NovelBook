@@ -1082,6 +1082,50 @@ class NovelBookJsEngineTest {
         Unit
     }
 
+    @Test
+    fun htmlParentChainTerminatesAtRoot() = runBlocking {
+        // Regression: MoeTruyen chap.js walks ancestors with
+        // `while (node != null) node = node.parent()`; the shim used to
+        // return a non-null empty element at the root, looping forever
+        // and leaving the chapter spinner up indefinitely.
+        val extension = installFixture(
+            """{"metadata":{"name":"Parent fixture","source":"https://comic.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to """
+                    function execute(url) {
+                        const doc = Html.parse(
+                            "<html><body><div><noscript><img class='page-media' src='a.jpg'></noscript>" +
+                            "<img class='page-media' src='https://cdn.example/1.jpg'></div></body></html>");
+                        const imgs = doc.select("img.page-media");
+                        let kept = 0;
+                        for (let i = 0; i < imgs.size(); i++) {
+                            let inNoscript = false;
+                            let node = imgs.get(i).parent();
+                            while (node != null) {
+                                if (node.tagName().toLowerCase() === "noscript") {
+                                    inNoscript = true;
+                                    break;
+                                }
+                                node = node.parent();
+                            }
+                            if (!inNoscript) kept++;
+                        }
+                        const emptyParent = doc.select(".missing").first().parent();
+                        return Response.success([kept, emptyParent === null]);
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val raw = NovelBookJsEngine.executeRaw(
+            extension, "chap.js", listOf("https://comic.example/chapter-1"),
+        )
+        assertTrue(raw.success)
+        assertEquals("[1,true]", raw.dataJson.toString())
+    }
+
     private fun installFixture(manifest: String, scripts: Map<String, String>): NovelBookExtension {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
