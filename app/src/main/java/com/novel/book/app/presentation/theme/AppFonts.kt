@@ -4,11 +4,10 @@ import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
@@ -25,8 +24,11 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
 private val Context.fontPreferences by preferencesDataStore(name = "app_fonts")
@@ -34,6 +36,7 @@ private val selectedFontKey = stringPreferencesKey("selected_font")
 private const val IMPORTED_PREFIX = "imported_"
 private const val MAX_FONT_BYTES = 20L * 1024L * 1024L
 private val fontDigest = Regex("[0-9a-f]{64}")
+private val importedFamilies = LruCache<String, FontFamily>(3)
 
 internal data class AppFontChoice(val id: String, val label: String)
 
@@ -67,9 +70,11 @@ internal class AppFontStore(private val context: Context) {
     private val directory = File(context.filesDir, "imported-fonts")
     private val preferences = context.fontPreferences
 
-    val settings = preferences.data.catch { error ->
+    private val fontData = preferences.data.catch { error ->
         if (error is IOException) emit(emptyPreferences()) else throw error
-    }.map { values ->
+    }
+
+    val settings = fontData.map { values ->
         val imported = values.asMap().mapNotNull { (key, value) ->
             if (!key.name.startsWith(IMPORTED_PREFIX) || value !is String) return@mapNotNull null
             val id = key.name.removePrefix(IMPORTED_PREFIX)
@@ -77,6 +82,16 @@ internal class AppFontStore(private val context: Context) {
         }.sortedBy { it.label.lowercase() }
         AppFontSettings(values[selectedFontKey] ?: BuiltInAppFont.SYSTEM.choice.id, imported)
     }
+
+    // Keep the last rendered family until the new font is ready.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedFamily = fontData
+        .map { it[selectedFontKey] ?: BuiltInAppFont.SYSTEM.choice.id }
+        .distinctUntilChanged()
+        .mapLatest { id ->
+            val builtIn = BuiltInAppFont.entries.firstOrNull { it.choice.id == id }
+            if (builtIn != null) builtIn.family else loadImported(id)
+        }
 
     suspend fun select(choice: AppFontChoice) {
         preferences.edit { it[selectedFontKey] = choice.id }
@@ -121,10 +136,16 @@ internal class AppFontStore(private val context: Context) {
         }
     }
 
-    suspend fun loadImported(id: String): FontFamily? = withContext(Dispatchers.IO) {
-        if (!fontDigest.matches(id)) return@withContext null
-        val file = fileFor(id)
-        if (isSupportedFont(file)) FontFamily(Font(file, FontWeight.Normal)) else null
+    private suspend fun loadImported(id: String): FontFamily? {
+        if (!fontDigest.matches(id)) return null
+        importedFamilies.get(id)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val file = fileFor(id)
+            // Import already validates the file. Constructing the Compose font loads it again.
+            if (!file.isFile) return@withContext null
+            runCatching { FontFamily(Font(file, FontWeight.Normal)) }
+                .getOrNull()?.also { importedFamilies.put(id, it) }
+        }
     }
 
     private fun fileFor(id: String): File = File(directory, id)
@@ -150,17 +171,8 @@ internal fun AppFontStore.collectFontSettings(): State<AppFontSettings> =
     settings.collectAsState(initial = AppFontSettings())
 
 @Composable
-internal fun rememberAppFontFamily(): FontFamily? {
-    val store = rememberAppFontStore()
-    val selection = store.collectFontSettings().value.selection
-    val builtIn = BuiltInAppFont.entries.firstOrNull { it.choice.id == selection.id }
-    if (builtIn != null) return builtIn.family
-    return key(selection.id) {
-        produceState<FontFamily?>(null) {
-            value = store.loadImported(selection.id)
-        }.value
-    }
-}
+internal fun rememberAppFontFamily(): FontFamily? =
+    rememberAppFontStore().selectedFamily.collectAsState(initial = null).value
 
 internal val ReaderFontFamily.overrideFamily: FontFamily?
     get() = when (this) {

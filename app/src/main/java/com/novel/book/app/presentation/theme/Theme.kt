@@ -94,7 +94,8 @@ fun ReaderTheme(
     }
 
     val fontFamily = rememberAppFontFamily()
-    val textStyles = remember(fontFamily) { defaultTextStyles().withFontFamily(fontFamily) }
+    val textStyles = remember(fontFamily) { fontFamily?.let { defaultTextStyles().withFontFamily(it) } }
+        ?: MiuixTheme.textStyles
     val deviceDensity = LocalDensity.current
     val scaledDensity = remember(deviceDensity, appearance.scalePercent) {
         Density(deviceDensity.density * appearance.scalePercent / 100f, deviceDensity.fontScale)
@@ -106,9 +107,11 @@ fun ReaderTheme(
         LocalDensity provides scaledDensity,
     ) {
         MiuixTheme(controller = controller, textStyles = textStyles) {
-            val colors = MiuixTheme.colorScheme
-            val surfaceColors = if (useAmoled) colors.withAmoledSurfaces() else colors
-            MiuixTheme(colors = surfaceColors, content = content)
+            if (useAmoled) {
+                MiuixTheme(colors = MiuixTheme.colorScheme.withAmoledSurfaces(), content = content)
+            } else {
+                content()
+            }
         }
     }
 }
@@ -144,7 +147,7 @@ internal fun PlayerFlowTheme(colorMode: ColorMode, flowDark: Boolean?, content: 
     }
 }
 
-private fun TextStyles.withFontFamily(family: FontFamily?): TextStyles = if (family == null) this else copy(
+private fun TextStyles.withFontFamily(family: FontFamily): TextStyles = copy(
     main = main.copy(fontFamily = family),
     paragraph = paragraph.copy(fontFamily = family),
     body1 = body1.copy(fontFamily = family),
