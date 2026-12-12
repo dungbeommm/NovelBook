@@ -23,7 +23,7 @@ import com.novel.book.app.presentation.theme.collectFontSettings
 import com.novel.book.app.presentation.theme.rememberAppFontStore
 import java.io.IOException
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme

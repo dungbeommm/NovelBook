@@ -1,5 +1,5 @@
 ## Hình nền và hiệu ứng kính
-- Chọn ảnh riêng cho Trang chủ, Thư viện, Tìm kiếm hoặc Cài đặt. Ảnh của bản trước được giữ cho Trang chủ.
-- Nút Chọn ảnh nền dùng trình chọn ảnh Android.
-- Mỗi trang có lớp ảnh riêng để TopGlass ghi nhận ảnh nền cùng nội dung trang.
-- Thẻ và popup trong trang lấy mẫu ảnh từ lớp riêng. Navbar kính, mini player, hộp thoại và bottom sheet lấy mẫu phần giao diện đang hiển thị.
+- Chọn một ảnh nền từ thư viện ảnh Android để dùng chung cho Trang chủ, Thư viện, Tìm kiếm và Cài đặt.
+- Ảnh được giữ cố định theo khung màn hình khi vuốt giữa các trang. TopGlass và các thẻ lấy mẫu phần ảnh phía sau chúng.
+- Thanh lọc Đọc và nghe tiếp, thanh lọc trong Thư viện, Tìm kiếm và Thống kê, thẻ đề xuất và các thẻ cài đặt dùng chung tùy chỉnh nền thẻ.
+- Độ đục của thẻ tối đa 80%.

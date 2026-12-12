@@ -19,9 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
-import com.novel.book.app.presentation.ReaderDropdownPreference
-import com.novel.book.app.presentation.components.LocalWallpaperPages
-import com.novel.book.app.presentation.components.WallpaperPage
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import com.novel.book.app.presentation.components.MAX_WALLPAPER_CARD_OPACITY
 import com.novel.book.app.presentation.components.WallpaperCard
 import java.io.IOException
 import kotlinx.coroutines.launch
@@ -34,9 +33,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
 internal fun SettingsWallpaperPage() {
-    val pages = LocalWallpaperPages.current ?: return
-    val page = pages.previewPage
-    val wallpaper = pages[page]
+    val wallpaper = LocalReaderWallpaper.current?.state ?: return
     val options = wallpaper.options
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
@@ -70,16 +67,6 @@ internal fun SettingsWallpaperPage() {
     ) {
         item {
             WallpaperCard(Modifier.fillMaxWidth()) {
-                ReaderDropdownPreference(
-                    title = "Áp dụng cho",
-                    items = WallpaperPage.entries.map { it.label },
-                    selectedIndex = page.ordinal,
-                    enabled = !importing,
-                    onSelectedIndexChange = { index ->
-                        pages.previewPage = WallpaperPage.entries[index]
-                        error = null
-                    },
-                )
                 ArrowPreference(
                     title = "Chọn ảnh nền",
                     summary = if (importing) "Đang chuẩn bị ảnh…" else null,
@@ -113,7 +100,7 @@ internal fun SettingsWallpaperPage() {
                 WallpaperSlider("Làm mờ nền thẻ", options.cardBlur, enabled) { value ->
                     wallpaper.update { it.copy(cardBlur = value) }
                 }
-                WallpaperSlider("Độ đục của thẻ", options.cardOpacity, enabled) { value ->
+                WallpaperSlider("Độ đục của thẻ", options.cardOpacity, enabled, MAX_WALLPAPER_CARD_OPACITY) { value ->
                     wallpaper.update { it.copy(cardOpacity = value) }
                 }
             }
@@ -139,7 +126,13 @@ internal fun SettingsWallpaperPage() {
 }
 
 @Composable
-private fun WallpaperSlider(title: String, value: Int, enabled: Boolean, onSave: (Int) -> Unit) {
+private fun WallpaperSlider(
+    title: String,
+    value: Int,
+    enabled: Boolean,
+    maxPercent: Int = 100,
+    onSave: (Int) -> Unit,
+) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     SliderPreference(
         title = title,
@@ -147,7 +140,7 @@ private fun WallpaperSlider(title: String, value: Int, enabled: Boolean, onSave:
         valueText = "${draft.roundToInt()}%",
         enabled = enabled,
         onValueChange = { draft = it },
-        onValueChangeFinished = { onSave(draft.roundToInt().coerceIn(0, 100)) },
-        valueRange = 0f..100f,
+        onValueChangeFinished = { onSave(draft.roundToInt().coerceIn(0, maxPercent)) },
+        valueRange = 0f..maxPercent.toFloat(),
     )
 }

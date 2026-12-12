@@ -83,7 +83,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -423,7 +423,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             }
         }
         if (showExplore && showGroups) {
-            TabRowWithContour(
+            ReaderFilterTabs(
                 tabs = listOf("Khám phá", "Thể loại"),
                 selectedTabIndex = if (explore.showGenres) 1 else 0,
                 onTabSelected = { vm.switchSearchExploreSection(it == 1) },

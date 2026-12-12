@@ -36,6 +36,7 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.AppLogo
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,7 +131,7 @@ private fun AboutInformationPage(listState: LazyListState, versionSummary: Strin
 
 @Composable
 internal fun InformationCard(content: @Composable ColumnScope.() -> Unit) {
-    if (useMiuixGlass()) {
+    if (useMiuixGlass() && LocalReaderWallpaper.current?.background == null) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(0.dp),

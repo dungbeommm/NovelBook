@@ -67,6 +67,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
@@ -477,12 +478,17 @@ private fun HomeRecommendations(
                 ) {
                     items(shelf.books, key = { it.link }, contentType = { "home_recommendation_book" }) { book ->
                         val coverColor = CoverDefaults.colorForKey(book.link)
-                        val seed = rememberCoverSeedColor(book.cover, MiuixTheme.colorScheme.surfaceContainerHigh)
-                        top.yukonga.miuix.kmp.basic.Card(
+                        val colors = MiuixTheme.colorScheme
+                        val wallpaper = LocalReaderWallpaper.current?.background != null
+                        val contentColor = if (wallpaper) colors.onSurface else Color.White
+                        val captionColor = if (wallpaper) colors.surfaceContainer else {
+                            lerp(rememberCoverSeedColor(book.cover, colors.surfaceContainerHigh), Color.Black, 0.58f)
+                        }
+                        Card(
                             modifier = Modifier.width(width),
                             cornerRadius = 18.dp,
                             insideMargin = PaddingValues(0.dp),
-                            colors = CardDefaults.defaultColors(color = lerp(seed, Color.Black, 0.58f), contentColor = Color.White),
+                            colors = CardDefaults.defaultColors(color = captionColor, contentColor = contentColor),
                             onClick = { onOpen(book, shelf.source) },
                         ) {
                             CoverArt(
@@ -502,14 +508,14 @@ private fun HomeRecommendations(
                                     book.name,
                                     style = MiuixTheme.textStyles.body1,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                    color = contentColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     shelf.source.metadata.name,
                                     style = MiuixTheme.textStyles.footnote1,
-                                    color = Color.White.copy(alpha = 0.76f),
+                                    color = contentColor.copy(alpha = 0.76f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

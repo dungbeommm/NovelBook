@@ -13,16 +13,17 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -35,12 +36,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -66,32 +70,18 @@ import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+internal const val MAX_WALLPAPER_CARD_OPACITY = 80
+
 internal data class WallpaperOptions(
     val enabled: Boolean = true,
     val blur: Int = 0,
     val dim: Int = 0,
     val cardBlur: Int = 35,
-    val cardOpacity: Int = 80,
+    val cardOpacity: Int = MAX_WALLPAPER_CARD_OPACITY,
 )
 
-internal enum class WallpaperPage(val label: String) {
-    HOME("Trang chủ"),
-    LIBRARY("Thư viện"),
-    SEARCH("Tìm kiếm"),
-    SETTINGS("Cài đặt"),
-}
-
-internal class WallpaperPages(private val context: Context) {
-    private val pages = mutableMapOf<WallpaperPage, ReaderWallpaperState>()
-    var previewPage by mutableStateOf(WallpaperPage.HOME)
-
-    operator fun get(page: WallpaperPage): ReaderWallpaperState =
-        pages.getOrPut(page) { ReaderWallpaperState(context, page) }
-}
-
-internal class ReaderWallpaperState(private val context: Context, page: WallpaperPage) {
-    // The wallpaper saved by the first version becomes the Home wallpaper.
-    private val storageName = if (page == WallpaperPage.HOME) "main_wallpaper" else "main_wallpaper_${page.name.lowercase()}"
+internal class ReaderWallpaperState(private val context: Context) {
+    private val storageName = "main_wallpaper"
     private val preferences = context.getSharedPreferences(storageName, Context.MODE_PRIVATE)
     private val image = AtomicFile(File(context.filesDir, "$storageName.jpg"))
     private val imageLock = Mutex()
@@ -101,7 +91,8 @@ internal class ReaderWallpaperState(private val context: Context, page: Wallpape
             blur = preferences.getInt("blur", 0),
             dim = preferences.getInt("dim", 0),
             cardBlur = preferences.getInt("cardBlur", 35),
-            cardOpacity = preferences.getInt("cardOpacity", 80),
+            cardOpacity = preferences.getInt("cardOpacity", MAX_WALLPAPER_CARD_OPACITY)
+                .coerceIn(0, MAX_WALLPAPER_CARD_OPACITY),
         ),
     )
         private set
@@ -111,7 +102,8 @@ internal class ReaderWallpaperState(private val context: Context, page: Wallpape
         private set
 
     fun update(change: (WallpaperOptions) -> WallpaperOptions) {
-        val next = change(options)
+        val updated = change(options)
+        val next = updated.copy(cardOpacity = updated.cardOpacity.coerceIn(0, MAX_WALLPAPER_CARD_OPACITY))
         preferences.edit()
             .putBoolean("enabled", next.enabled)
             .putInt("blur", next.blur)
@@ -183,29 +175,17 @@ internal class WallpaperViewport {
 }
 
 internal val LocalReaderWallpaper = staticCompositionLocalOf<WallpaperScene?> { null }
-internal val LocalWallpaperPages = staticCompositionLocalOf<WallpaperPages?> { null }
 internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+private val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 @Composable
-internal fun ProvideReaderWallpaper(content: @Composable () -> Unit) {
+internal fun ProvideReaderWallpaper(refreshSignal: () -> Float, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
-    val pages = remember(context) { WallpaperPages(context) }
-    CompositionLocalProvider(LocalWallpaperPages provides pages, content = content)
-}
-
-@Composable
-internal fun ProvideWallpaperForPage(page: WallpaperPage, content: @Composable () -> Unit) {
-    val pages = LocalWallpaperPages.current
-    if (pages == null) {
-        content()
-        return
-    }
-    val state = pages[page]
+    val state = remember(context) { ReaderWallpaperState(context) }
     val active = state.hasImage && state.options.enabled
-    val original = key(state) {
-        produceState<Bitmap?>(null, state.imageRevision, active) {
-            value = if (active) state.decode() else null
-        }.value
+    val original by produceState<Bitmap?>(null, state, state.imageRevision, active) {
+        value = if (active) state.decode() else null
     }
     val source = original.takeIf { active }
     val useShader = LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
@@ -219,7 +199,22 @@ internal fun ProvideWallpaperForPage(page: WallpaperPage, content: @Composable (
     val scene = remember(state, background, cardBackground, viewport, useShader) {
         WallpaperScene(state, background, cardBackground, viewport, useShader)
     }
-    CompositionLocalProvider(LocalReaderWallpaper provides scene, content = content)
+    val surface = MiuixTheme.colorScheme.surface
+    val backdrop = if (background != null && useShader) rememberLayerBackdrop(backgroundColor = surface) else null
+    val motion by rememberUpdatedState(refreshSignal)
+    val readMotion = remember { { motion() } }
+    CompositionLocalProvider(
+        LocalReaderWallpaper provides scene,
+        LocalFixedWallpaperBackdrop provides backdrop,
+        LocalWallpaperMotion provides readMotion,
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (background != null) {
+                FixedReaderWallpaper(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+            }
+            content()
+        }
+    }
 }
 
 @Composable
@@ -246,7 +241,7 @@ internal fun wallpaperSurfaceColor(color: Color): Color =
     if (LocalReaderWallpaper.current?.background != null) Color.Transparent else color
 
 @Composable
-internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
+private fun BoxScope.FixedReaderWallpaper(modifier: Modifier) {
     val scene = LocalReaderWallpaper.current ?: return
     val bitmap = scene.background ?: return
     val strength = scene.state.options.blur / 100f
@@ -288,7 +283,48 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun wallpaperMaterial(color: Color): Modifier {
+internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
+    val scene = LocalReaderWallpaper.current ?: return
+    val bitmap = scene.background ?: return
+    val backdrop = LocalFixedWallpaperBackdrop.current
+    val motion = LocalWallpaperMotion.current
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var positionInRoot by remember { mutableStateOf(IntOffset.Zero) }
+    Box(
+        Modifier.matchParentSize()
+            .then(modifier)
+            .onGloballyPositioned { coordinates = it }
+            .onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) { positionInRoot = it.positionInRoot }
+            .drawWithCache {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                val target = RectF()
+                onDrawBehind {
+                    // Invalidate the sample as the pager or its enclosing region moves.
+                    motion()
+                    @Suppress("UNUSED_VARIABLE")
+                    val regionPosition = positionInRoot
+                    val region = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
+                    clipRect {
+                        if (backdrop != null) {
+                            with(backdrop) {
+                                drawBackdrop(density = this@onDrawBehind, coordinates = region)
+                            }
+                        } else {
+                            val bounds = scene.viewport.bounds
+                            if (bounds.width > 0f && bounds.height > 0f) {
+                                val origin = region.positionInWindow()
+                                drawWallpaperCrop(bitmap, paint, target, bounds.width, bounds.height, bounds.left - origin.x, bounds.top - origin.y)
+                                drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+                            }
+                        }
+                    }
+                }
+            },
+    )
+}
+
+@Composable
+internal fun wallpaperMaterial(color: Color): Modifier {
     val scene = LocalReaderWallpaper.current ?: return Modifier
     val source = LocalPageWallpaperBackdrop.current
     val opacity = scene.state.options.cardOpacity / 100f
