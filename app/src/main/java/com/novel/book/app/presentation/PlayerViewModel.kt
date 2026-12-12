@@ -4726,8 +4726,28 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun clearEpubImport()=_ui.update{it.copy(epubImport=EpubImportState())}
-    fun listenImportedEpub(){val r=s.epubImport.result?:return;clearEpubImport();openPlayer(r.story)}
-    fun saveImportedEpub(openLibrary:Boolean=true){val r=s.epubImport.result?:return;saveToLibrary(r.story);clearEpubImport();if(openLibrary)setTab(Tab.LIBRARY)}
+    private fun importedEpubStory(): Story? {
+        val state = s
+        val imported = state.epubImport.result?.story ?: return null
+        return state.activeStory?.takeIf { it.id == imported.id }
+            ?: (state.libraryItems.asSequence() + state.historyItems.asSequence())
+                .filter { it.id == imported.id }
+                .maxByOrNull { it.updatedAt }
+            ?: imported
+    }
+
+    fun listenImportedEpub() {
+        val story = importedEpubStory() ?: return
+        clearEpubImport()
+        openPlayer(story)
+    }
+
+    fun saveImportedEpub(openLibrary: Boolean = true) {
+        val story = importedEpubStory() ?: return
+        saveToLibrary(story)
+        clearEpubImport()
+        if (openLibrary) setTab(Tab.LIBRARY)
+    }
 
     // ---------- media metadata ----------
     private fun publishPlayback() {

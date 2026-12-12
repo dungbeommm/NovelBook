@@ -5,6 +5,7 @@ import com.novel.book.app.engine.Cleaner
 import com.novel.book.app.engine.Config
 import kotlinx.serialization.json.*
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -19,25 +20,69 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
-/** EPUB index contains paths and titles only. Chapter reads inflate one ZIP entry. */
+/** Stores a chapter index and reads chapter text from the original EPUB archive. */
 object EpubParser {
     internal const val MAX_BOOK_BYTES = 200L * 1024 * 1024
     private const val MAX_ENTRY_BYTES = 16L * 1024 * 1024
     private const val MAX_ENTRIES = 10_000
     private const val MAX_INDEX_BYTES = 8L * 1024 * 1024
+    private const val INDEX_VERSION = 2
     private val colors = listOf("#8b5cf6", "#14b8a6", "#f43f5e", "#eab308", "#ec4899", "#3b82f6", "#10b981")
     private val bookId = Regex("epub-[a-f0-9]{24}")
-    private val chapterHeading = Regex("""^(chương|chuong|chapter|hồi|quyển)\s*\d+""", RegexOption.IGNORE_CASE)
+    private val legacyChapterHeading = Regex("""^(chương|chuong|chapter|hồi|quyển)\s*\d+""", RegexOption.IGNORE_CASE)
+    private val chapterHeading = Regex(
+        """^(?:(?:chương|chuong|chapter|chap|hồi|hoi|tiết|tiet|mục|muc|quyển|quyen|tập|tap|phần|phan)\s*(?:\d+|[ivxlcdm]+)|第\s*[0-9一二三四五六七八九十百千零〇两]+\s*[章回节節卷])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val spaces = Regex("[\\p{Zs}\\s]+")
     private val blankLines = Regex("\\n{3,}")
     private val htmlExtensions = setOf("html", "xhtml", "htm")
     private const val IGNORED_TAGS = "script,style,noscript,rt,rp"
+    private const val CHROME_TAGS = "header,footer,nav,[role=doc-pagebreak],[role=doc-pagelist],[role=navigation],[hidden],[aria-hidden=true]"
+    private const val METADATA_SELECTORS =
+        ".header,.footer,.author,.book-title,.booktitle,.part,.volume,.watermark,.source,.credit,.copyright,.nav,.navigation,.chapter-nav,.chapter-meta,.page-number,.pagenum,.running-header,.running-footer,.calibre_toc"
+    private val headingTags = setOf("h1", "h2", "h3", "h4", "h5", "h6")
+    private val epubIgnoredTypes = setOf("pagebreak", "header", "footer", "navigation", "toc")
+    private val hiddenInlineStyle = Regex("""(?:display\s*:\s*none|visibility\s*:\s*hidden)""", RegexOption.IGNORE_CASE)
+    private val labelSeparators = Regex("""[\s:：\-–—|·•]+""")
+    private val bookTitlePrefix = Regex(
+        """^(?:tên\s*truyện|ten\s*truyen|tác\s*phẩm|tac\s*pham|truyện|truyen|book|title)\s*[:：\-–—]\s*(.+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val authorLabelPattern = Regex("""^(?:tác\s*giả|tac\s*gia|author|by)\s*[:：\-–—]\s*.+$""", RegexOption.IGNORE_CASE)
+    private val sourceCreditPattern = Regex(
+        """^(?:nguồn|nguon|source|convert(?:er)?|dịch(?:\s*giả)?|dich(?:\s*gia)?|editor|biên\s*tập|bien\s*tap|ebook|tạo\s*ebook|tao\s*ebook|thực\s*hiện|thuc\s*hien|sưu\s*tầm|suu\s*tam|chia\s*sẻ|chia\s*se|bản\s*quyền|ban\s*quyen|copyright)\s*[:：\-–—].*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val volumeLabelPattern = Regex(
+        """^(?:quyển|quyen|tập|tap|phần|phan|hồi|hoi|book|part|volume|vol\.?)\s*(?:\d+|[ivxlcdm]+)(?:\s*[:：\-–—.].*)?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val trailingNoisePattern = Regex(
+        """^(?:(?:hết\s*(?:chương|tập|phần|quyển)|end\s+of\s+chapter)|(?:chương\s*trước|chương\s*sau|chương\s*tiếp|←\s*trước|sau\s*→)|(?:chúc\s+(?:các\s+)?bạn\s+đọc\s+truyện)|(?:đọc\s+truyện\s+.*tại)|(?:truyện\s+được\s+(?:lấy|sưu\s*tầm|đăng|chia\s*sẻ))|(?:báo\s+lỗi|đăng\s+ký\s+dịch|tám\s+về)\s+.*[:：]\s*$|(?:mời\s+(?:các\s+)?bạn\s+đọc\s+tiếp)|(?:quảng\s*cáo))$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val tocTitlePattern = Regex(
+        """^(?:mục\s*lục|muc\s*luc|mucluc|table\s+of\s+contents|contents|toc|danh\s*sách\s*chương|danh\s*sach\s*chuong|目录|目次)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val decorativeDividerPattern = Regex("""^[\s.\-–—_=*~•·…o0O|+/\\<>#]+$""")
+    private val hasLetterOrDigit = Regex("""[\p{L}\p{N}]""")
+    private val sentenceEndingPunctuation = setOf('.', '!', '?', '…', '"', '”', '\'', '’')
+    private val headingSplitPattern = Regex("""\s*[:：\-–—]\s*""")
     private val externalScheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
     private val paragraphTags = setOf("p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote")
     private val indices = LinkedHashMap<String, BookIndex>(8, 0.75f, true)
+    private val boilerplates = LinkedHashMap<String, Boilerplate>(8, 0.75f, true)
 
     private data class Chapter(val path: String, val title: String, val heading: String?)
-    private data class BookIndex(val title: String, val author: String, val chapters: List<Chapter>)
+    private data class BookIndex(
+        val title: String,
+        val author: String,
+        val chapters: List<Chapter>,
+        val legacy: Boolean,
+    )
+    private data class Boilerplate(val leading: Set<String> = emptySet(), val trailing: Set<String> = emptySet())
     private data class ManifestItem(val id: String, val href: String, val type: String, val properties: Set<String>) {
         val isHtml get() = type.contains("html", true) || href.substringBefore('#').substringBefore('?')
             .substringAfterLast('.').lowercase() in htmlExtensions
@@ -50,15 +95,23 @@ object EpubParser {
         val linear: List<String>,
         val spine: List<String>,
         val coverId: String,
+        val tocPaths: Set<String> = emptySet(),
     )
 
     private fun epubDir() = File(Config.dataDir, "epubs").apply { mkdirs() }
     private fun coverDir() = File(Config.dataDir, "epub_covers").apply { mkdirs() }
     private fun file(id: String): File {
         if (!bookId.matches(id)) throw ApiError(404, "Không tìm thấy EPUB")
-        return File(epubDir(), "$id.epub")
+        val dir = epubDir()
+        val legacy = File(dir, "$id.epub")
+        // The archive name preserves the format even if its derived index is missing.
+        return legacy.takeIf(File::isFile) ?: File(dir, "$id.v$INDEX_VERSION.epub")
     }
-    private fun indexFile(id: String) = File(epubDir(), "$id.index-v1.json")
+
+    private fun indexFile(id: String, legacy: Boolean): File {
+        val version = if (legacy) 1 else INDEX_VERSION
+        return File(epubDir(), "$id.index-v$version.json")
+    }
     private fun cover(id: String) = coverDir().listFiles()?.firstOrNull {
         it.nameWithoutExtension == id
     }?.toURI()?.toString().orEmpty()
@@ -66,6 +119,11 @@ object EpubParser {
     private fun indexInMemory(id: String, index: BookIndex) = synchronized(indices) {
         indices[id] = index
         if (indices.size > 8) indices.remove(indices.keys.first())
+    }
+
+    private fun cacheBoilerplate(id: String, boilerplate: Boilerplate) = synchronized(boilerplates) {
+        boilerplates[id] = boilerplate
+        if (boilerplates.size > 8) boilerplates.remove(boilerplates.keys.first())
     }
 
     private fun localName(element: Element) = element.tagName().substringAfterLast(':')
@@ -122,6 +180,7 @@ object EpubParser {
             val manifest = linkedMapOf<String, ManifestItem>()
             val linear = ArrayList<String>()
             val spine = ArrayList<String>()
+            val tocHrefs = ArrayList<String>()
             var title = ""
             var author = ""
             var coverId = ""
@@ -144,10 +203,16 @@ object EpubParser {
                             if (!element.attr("linear").equals("no", true)) linear += id
                         }
                     }
+                    "reference" -> {
+                        if (element.attr("type").equals("toc", true)) {
+                            element.attr("href").takeIf { it.isNotBlank() }?.let { tocHrefs += it }
+                        }
+                    }
                 }
             }
             val directory = opf.name.replace('\\', '/').substringBeforeLast('/', "")
-            return Package(directory, title, author.ifBlank { "Không rõ" }, manifest, linear, spine, coverId)
+            val tocPaths = tocHrefs.mapNotNull { resolve(directory, it)?.name }.toSet()
+            return Package(directory, title, author.ifBlank { "Không rõ" }, manifest, linear, spine, coverId, tocPaths)
         }
 
         fun document(entry: ZipEntry, parser: Parser = Parser.htmlParser()) =
@@ -175,38 +240,239 @@ object EpubParser {
         }
     }
 
-    private fun buildIndex(archive: Archive, pkg: Package, filename: String, savedBook: Boolean = false): BookIndex {
-        fun chapters(order: Collection<String>): List<Chapter> {
+    private fun tocTitles(archive: Archive, pkg: Package): Map<String, String> {
+        val titles = HashMap<String, String>()
+        runCatching {
+            val navItem = pkg.manifest.values.firstOrNull { "nav" in it.properties }
+            if (navItem != null) {
+                val navEntry = archive.resolve(pkg.directory, navItem.href)
+                if (navEntry != null) {
+                    val navDir = navEntry.name.replace('\\', '/').substringBeforeLast('/', "")
+                    val doc = archive.document(navEntry)
+                    for (link in doc.select("nav a[href]")) {
+                        val label = link.text().trim()
+                        val target = archive.resolve(navDir, link.attr("href"))?.name
+                        if (label.isNotBlank() && target != null) titles.putIfAbsent(target, label)
+                    }
+                }
+            }
+        }
+        if (titles.isNotEmpty()) return titles
+        runCatching {
+            val ncxItem = pkg.manifest.values.firstOrNull {
+                it.type.contains("ncx", true) || it.href.endsWith(".ncx", true)
+            } ?: return@runCatching
+            val ncxEntry = archive.resolve(pkg.directory, ncxItem.href) ?: return@runCatching
+            val ncxDir = ncxEntry.name.replace('\\', '/').substringBeforeLast('/', "")
+            val doc = archive.document(ncxEntry, Parser.xmlParser())
+            for (point in doc.allElements) {
+                if (localName(point) != "navPoint") continue
+                val label = point.children().firstOrNull { localName(it) == "navLabel" }
+                    ?.allElements?.firstOrNull { localName(it) == "text" }?.text()?.trim().orEmpty()
+                val src = point.children().firstOrNull { localName(it) == "content" }?.attr("src").orEmpty()
+                val target = archive.resolve(ncxDir, src)?.name
+                if (label.isNotBlank() && target != null) titles.putIfAbsent(target, label)
+            }
+        }
+        return titles
+    }
+
+    private fun isTocPage(
+        entryPath: String,
+        item: ManifestItem,
+        pkg: Package,
+        document: Document,
+        body: Element,
+    ): Boolean {
+        if ("nav" in item.properties) return true
+        if (entryPath in pkg.tocPaths) return true
+        val internalLinks = body.select("a[href]").filter { link ->
+            val href = link.attr("href").trim()
+            href.isNotEmpty() && !externalScheme.containsMatchIn(href) && !href.startsWith("//")
+        }
+        if (internalLinks.isEmpty()) return false
+        val hasTocSemantics = body.selectFirst("[role=doc-toc]") != null ||
+            body.allElements.any { el ->
+                el.attributes().any { attr ->
+                    attr.key.substringAfterLast(':').equals("type", ignoreCase = true) &&
+                        attr.value.lowercase().split(' ').any { it == "toc" }
+                }
+            }
+        val nonHeadingText = body.clone().apply { select("h1,h2,h3,h4,h5,h6").remove() }.text().trim()
+        val linkTextLength = internalLinks.sumOf { it.text().trim().length }
+        val linkRatio = linkTextLength.toDouble() / nonHeadingText.length.coerceAtLeast(1).toDouble()
+        if (hasTocSemantics && (internalLinks.size >= 2 || linkRatio >= 0.5)) return true
+        if (internalLinks.size >= 5 && linkRatio >= 0.65) return true
+        val titleCandidates = listOfNotNull(
+            body.selectFirst("h1,h2,h3,h4,h5,h6")?.text()?.trim(),
+            document.title().trim(),
+            decodeHref(entryPath.substringAfterLast('/').substringBeforeLast('.')),
+            item.id,
+        )
+        val hasTocTitle = titleCandidates.any { tocTitlePattern.matches(normalizeLabel(it)) }
+        return hasTocTitle && internalLinks.size >= 2 && linkRatio >= 0.5
+    }
+
+    private fun buildIndex(archive: Archive, pkg: Package, filename: String, legacy: Boolean): BookIndex {
+        val tocMap = if (legacy) emptyMap() else tocTitles(archive, pkg)
+        fun chapters(order: Collection<String>, skipToc: Boolean = true): List<Chapter> {
             return order.mapNotNull { id ->
                 val item = pkg.manifest[id]?.takeIf { it.isHtml } ?: return@mapNotNull null
                 val entry = archive.resolve(pkg.directory, item.href) ?: return@mapNotNull null
                 val document = archive.document(entry)
                 val body = document.body()
                 body.select(IGNORED_TAGS).remove()
-                if (!body.hasText() && (!savedBook || document.title().isBlank())) return@mapNotNull null
-                val heading = body.selectFirst("h1,h2,h3,h4,h5,h6")?.text()
-                    ?.takeIf { it.isNotBlank() && it != pkg.title }
-                    ?: body.selectFirst("p")?.text()?.takeIf { it.length <= 160 && chapterHeading.containsMatchIn(it) }
-                val title = heading ?: document.title().takeIf { it.isNotBlank() && it != pkg.title }
+                if (!body.hasText() && (!legacy || document.title().isBlank())) return@mapNotNull null
+                if (legacy) {
+                    // Keep the chapter URLs already used by the library and listening history.
+                    val heading = body.selectFirst("h1,h2,h3,h4,h5,h6")?.text()
+                        ?.takeIf { it.isNotBlank() && it != pkg.title }
+                        ?: body.selectFirst("p")?.text()
+                            ?.takeIf { it.length <= 160 && legacyChapterHeading.containsMatchIn(it) }
+                    val title = heading ?: document.title().takeIf { it.isNotBlank() && it != pkg.title }
+                        ?: decodeHref(entry.name.substringAfterLast('/').substringBeforeLast('.'))
+                    return@mapNotNull Chapter(entry.name, title, heading)
+                }
+                if (skipToc && isTocPage(entry.name, item, pkg, document, body)) return@mapNotNull null
+                val heading = body.select("h1,h2,h3,h4,h5,h6")
+                    .map { it.text().trim() }
+                    .firstOrNull { text ->
+                        text.isNotBlank() &&
+                            !sameNormalized(text, pkg.title) &&
+                            !isAuthorLine(text, pkg.author) &&
+                            !isVolumeLabel(text) &&
+                            !isSourceCreditLine(text)
+                    }
+                    ?: body.selectFirst("p")?.text()?.trim()?.takeIf { it.length <= 160 && chapterHeading.containsMatchIn(it) }
+                val tocTitle = tocMap[entry.name]?.takeIf { it.isNotBlank() && !sameNormalized(it, pkg.title) }
+                val title = heading
+                    ?: tocTitle
+                    ?: document.title().takeIf { it.isNotBlank() && !sameNormalized(it, pkg.title) }
                     ?: decodeHref(entry.name.substringAfterLast('/').substringBeforeLast('.'))
                 Chapter(entry.name, title, heading)
             }
         }
         val primaryOrder = pkg.linear.ifEmpty { pkg.spine }
-        val items = chapters(primaryOrder).ifEmpty {
-            chapters(pkg.manifest.values.filter { "nav" !in it.properties }.map { it.id })
+        val items = chapters(primaryOrder, skipToc = true).ifEmpty {
+            chapters(pkg.manifest.values.filter { "nav" !in it.properties }.map { it.id }, skipToc = true)
+        }.ifEmpty {
+            if (legacy) emptyList() else chapters(primaryOrder, skipToc = false)
         }
         if (items.isEmpty()) throw ApiError(400, "EPUB không có chương văn bản để đọc")
         val title = pkg.title.ifBlank {
             filename.replace(Regex("(?i)\\.epub$"), "").replace(Regex("[-_]+"), " ").trim().ifBlank { "Truyện EPUB" }
         }
-        return BookIndex(title, pkg.author, items)
+        return BookIndex(title, pkg.author, items, legacy)
     }
 
-    private fun chapterText(archive: Archive, chapter: Chapter): String {
-        val document = archive.document(archive.chapter(chapter.path))
-        val body = document.body()
-        body.select(IGNORED_TAGS).remove()
+    private fun normalizeLabel(value: String?): String {
+        val trimmed = value.orEmpty().trim()
+        if (trimmed.isEmpty()) return ""
+        return labelSeparators.replace(trimmed.lowercase(), " ").trim(' ', '.', ',', ';', '!', '?')
+    }
+
+    private fun sameNormalized(a: String?, b: String?): Boolean {
+        val na = normalizeLabel(a)
+        val nb = normalizeLabel(b)
+        return na.length >= 2 && na == nb
+    }
+
+    private fun isBookTitleLine(line: String, bookTitle: String): Boolean {
+        if (sameNormalized(line, bookTitle)) return true
+        if (line.length > 160) return false
+        val extracted = bookTitlePrefix.matchEntire(line)?.groupValues?.getOrNull(1) ?: return false
+        return sameNormalized(extracted, bookTitle)
+    }
+
+    private fun isAuthorLine(line: String, bookAuthor: String): Boolean {
+        if (line.length > 120) return false
+        if (!bookAuthor.equals("Không rõ", ignoreCase = true) && sameNormalized(line, bookAuthor)) return true
+        return authorLabelPattern.matches(line)
+    }
+
+    private fun isVolumeLabel(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.length > 80) return false
+        if (trimmed.last() in sentenceEndingPunctuation) return false
+        return volumeLabelPattern.matches(trimmed)
+    }
+
+    private fun isSourceCreditLine(line: String): Boolean =
+        line.length <= 140 && sourceCreditPattern.matches(line)
+
+    private fun isDecorativeDivider(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return true
+        if (trimmed.length > 60) return false
+        if (!hasLetterOrDigit.containsMatchIn(trimmed)) return true
+        return decorativeDividerPattern.matches(trimmed)
+    }
+
+    private fun isStandaloneChapterHeading(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.length > 120) return false
+        if (trimmed.last() in sentenceEndingPunctuation) return false
+        return chapterHeading.containsMatchIn(trimmed)
+    }
+
+    private fun isChapterHeadingLine(line: String, chapter: Chapter): Boolean =
+        (chapter.heading != null && sameNormalized(line, chapter.heading)) ||
+            sameNormalized(line, chapter.title) ||
+            isStandaloneChapterHeading(line)
+
+    private fun isTrailingNoiseLine(line: String, boilerplate: Boilerplate): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || isDecorativeDivider(trimmed)) return true
+        if (trimmed.length > 160) return false
+        val norm = normalizeLabel(trimmed)
+        if (norm.length >= 2 && norm in boilerplate.trailing) return true
+        return isSourceCreditLine(trimmed) || trailingNoisePattern.matches(trimmed)
+    }
+
+    private fun splitHeadingParts(heading: String?): Pair<String, String>? {
+        val raw = heading?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val match = headingSplitPattern.find(raw) ?: return null
+        val left = raw.substring(0, match.range.first).trim()
+        val right = raw.substring(match.range.last + 1).trim()
+        return if (left.length >= 2 && right.length >= 2) left to right else null
+    }
+
+    private fun removeLeadingHeadingElements(body: Element) {
+        val leadingHeadings = ArrayList<Element>()
+        for (child in body.children()) {
+            val tag = child.normalName()
+            val text = child.text().trim()
+            if (text.isEmpty() && child.selectFirst("img,svg") == null) continue
+            if (tag in headingTags && text.length <= 160) {
+                leadingHeadings.add(child)
+                continue
+            }
+            break
+        }
+        if (leadingHeadings.isNotEmpty() && leadingHeadings.size < body.children().size) {
+            leadingHeadings.forEach { if (it.parent() != null) it.remove() }
+        }
+    }
+
+    private fun removeChromeElements(body: Element) {
+        body.select(CHROME_TAGS).remove()
+        body.allElements.filter { el ->
+            el !== body && (
+                hiddenInlineStyle.containsMatchIn(el.attr("style")) ||
+                    el.attributes().any { attr ->
+                        attr.key.substringAfterLast(':').equals("type", ignoreCase = true) &&
+                            attr.value.lowercase().split(' ').any { it in epubIgnoredTypes }
+                    }
+                )
+        }.forEach { if (it.parent() != null) it.remove() }
+        body.select(METADATA_SELECTORS).filter { el ->
+            el !== body && el.selectFirst("p") == null && el.text().trim().length <= 160
+        }.forEach { if (it.parent() != null) it.remove() }
+        removeLeadingHeadingElements(body)
+    }
+
+    private fun extractPlainText(body: Element): String {
         val out = StringBuilder()
         var pendingBreak = 0
         NodeTraversor.traverse(object : NodeVisitor {
@@ -233,13 +499,153 @@ object EpubParser {
                 }
             }
         }, body)
-        val full = out.toString().trim().ifBlank { document.title() }
-        // Strip only an exact duplicate of a verified heading. A short first line can be story text.
-        val text = if (chapter.heading != null && full.substringBefore('\n').trim() == chapter.heading) {
-            full.substringAfter('\n', "").trim().ifEmpty { full }
-        } else full
-        return Cleaner.stripLinks(text).lineSequence().joinToString("\n") { it.trim() }
+        return out.toString().trim()
+    }
+
+    /** Samples spread-out chapters once per book to detect repeating headers/footers in any EPUB. */
+    private fun getBoilerplate(id: String, archive: Archive, book: BookIndex): Boilerplate {
+        synchronized(boilerplates) { boilerplates[id] }?.let { return it }
+        if (book.chapters.size < 4) return Boilerplate().also { cacheBoilerplate(id, it) }
+        val start = 1
+        val end = book.chapters.lastIndex
+        val sampleCount = minOf(6, end - start + 1)
+        val sampleIndices = LinkedHashSet<Int>(sampleCount)
+        if (sampleCount == 1) {
+            sampleIndices.add(start)
+        } else {
+            for (step in 0 until sampleCount) {
+                sampleIndices.add(start + step * (end - start) / (sampleCount - 1))
+            }
+        }
+        val leadingCounts = HashMap<String, Int>()
+        val trailingCounts = HashMap<String, Int>()
+        var sampled = 0
+        for (idx in sampleIndices) {
+            val chapter = book.chapters[idx]
+            val text = runCatching {
+                val doc = archive.document(archive.chapter(chapter.path))
+                val body = doc.body()
+                body.select(IGNORED_TAGS).remove()
+                Cleaner.stripLinks(extractPlainText(body))
+            }.getOrNull() ?: continue
+            val nonBlank = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+            if (nonBlank.size < 2) continue
+            sampled++
+            val seenLead = HashSet<String>()
+            for (line in nonBlank.take(6)) {
+                if (line.length > 140) break
+                val norm = normalizeLabel(line)
+                if (norm.length >= 2 && seenLead.add(norm)) {
+                    leadingCounts[norm] = (leadingCounts[norm] ?: 0) + 1
+                }
+            }
+            val seenTrail = HashSet<String>()
+            for (line in nonBlank.takeLast(4)) {
+                if (line.length > 140) continue
+                val norm = normalizeLabel(line)
+                if (norm.length >= 2 && seenTrail.add(norm)) {
+                    trailingCounts[norm] = (trailingCounts[norm] ?: 0) + 1
+                }
+            }
+        }
+        val threshold = maxOf(3, (sampled + 1) / 2)
+        val result = if (sampled < 3) {
+            Boilerplate()
+        } else {
+            Boilerplate(
+                leading = leadingCounts.filterValues { it >= threshold }.keys,
+                trailing = trailingCounts.filterValues { it >= threshold }.keys,
+            )
+        }
+        cacheBoilerplate(id, result)
+        return result
+    }
+
+    private fun stripLeadingAndTrailingMetadata(
+        text: String,
+        book: BookIndex,
+        chapter: Chapter,
+        boilerplate: Boilerplate,
+    ): String {
+        val lines = text.split('\n')
+        val splitCandidates = listOfNotNull(splitHeadingParts(chapter.heading), splitHeadingParts(chapter.title))
+        var start = 0
+        var strippedLead = 0
+        while (start < lines.size && strippedLead < 10) {
+            val raw = lines[start].trim()
+            if (raw.isEmpty() || isDecorativeDivider(raw)) {
+                start++
+                continue
+            }
+            val splitMatched = splitCandidates.any { (left, right) ->
+                if (!sameNormalized(raw, left)) return@any false
+                var nextIdx = start + 1
+                while (nextIdx < lines.size && lines[nextIdx].trim().isEmpty()) nextIdx++
+                nextIdx < lines.size && sameNormalized(lines[nextIdx].trim(), right)
+            }
+            if (splitMatched) {
+                var nextIdx = start + 1
+                while (nextIdx < lines.size && lines[nextIdx].trim().isEmpty()) nextIdx++
+                start = nextIdx + 1
+                strippedLead += 2
+                continue
+            }
+            val norm = normalizeLabel(raw)
+            val isMetadata = (norm.length >= 2 && norm in boilerplate.leading) ||
+                isChapterHeadingLine(raw, chapter) ||
+                isBookTitleLine(raw, book.title) ||
+                isAuthorLine(raw, book.author) ||
+                isSourceCreditLine(raw) ||
+                isVolumeLabel(raw)
+            if (isMetadata) {
+                start++
+                strippedLead++
+                continue
+            }
+            break
+        }
+        var end = lines.size
+        var strippedTrail = 0
+        while (end > start && strippedTrail < 6) {
+            val raw = lines[end - 1].trim()
+            if (raw.isEmpty()) {
+                end--
+                continue
+            }
+            if (isTrailingNoiseLine(raw, boilerplate)) {
+                end--
+                strippedTrail++
+                continue
+            }
+            break
+        }
+        return lines.subList(start, end).joinToString("\n").trim()
+    }
+
+    private fun chapterText(
+        id: String,
+        archive: Archive,
+        book: BookIndex,
+        chapter: Chapter,
+    ): String {
+        val document = archive.document(archive.chapter(chapter.path))
+        val body = document.body()
+        body.select(IGNORED_TAGS).remove()
+        if (book.legacy) {
+            // Saved sentence positions refer to the original text, including its paragraph breaks.
+            val full = extractPlainText(body).ifBlank { document.title() }
+            val text = if (chapter.heading != null && full.substringBefore('\n').trim() == chapter.heading) {
+                full.substringAfter('\n', "").trim().ifEmpty { full }
+            } else full
+            return Cleaner.stripLinks(text).lineSequence().joinToString("\n") { it.trim() }
+                .replace(blankLines, "\n\n").trim().ifEmpty { full }
+        }
+        val pruned = body.clone().also(::removeChromeElements)
+        val full = extractPlainText(pruned).ifBlank { extractPlainText(body) }.ifBlank { document.title() }
+        val linkCleaned = Cleaner.stripLinks(full).lineSequence().joinToString("\n") { it.trim() }
             .replace(blankLines, "\n\n").trim().ifEmpty { full }
+        val stripped = stripLeadingAndTrailingMetadata(linkCleaned, book, chapter, getBoilerplate(id, archive, book))
+        return stripped.replace(blankLines, "\n\n").trim().ifEmpty { linkCleaned }
     }
 
     private fun copyCover(archive: Archive, pkg: Package, id: String) {
@@ -278,6 +684,7 @@ object EpubParser {
     private fun saveIndex(id: String, index: BookIndex) {
         runCatching {
             val data = buildJsonObject {
+                if (!index.legacy) put("v", INDEX_VERSION)
                 put("title", index.title)
                 put("author", index.author)
                 put("chapters", JsonArray(index.chapters.map { chapter ->
@@ -288,17 +695,18 @@ object EpubParser {
                     }
                 }))
             }
-            writeAtomically(indexFile(id)) { it.writeText(data.toString()) }
+            writeAtomically(indexFile(id, index.legacy)) { it.writeText(data.toString()) }
         }
         indexInMemory(id, index)
     }
 
-    private fun readIndex(id: String): BookIndex? {
+    private fun readIndex(id: String, legacy: Boolean): BookIndex? {
         synchronized(indices) { indices[id] }?.let { return it }
-        val indexPath = indexFile(id)
+        val indexPath = indexFile(id, legacy)
         if (indexPath.length() !in 1..MAX_INDEX_BYTES) return null
         return runCatching {
             val data = Json.parseToJsonElement(indexPath.readText()).jsonObject
+            if (!legacy && data["v"]?.jsonPrimitive?.intOrNull != INDEX_VERSION) return null
             val items = data.getValue("chapters").jsonArray
             require(items.size in 1..MAX_ENTRIES)
             val index = BookIndex(data.getValue("title").jsonPrimitive.content,
@@ -306,7 +714,7 @@ object EpubParser {
                     val item = it.jsonObject
                     Chapter(item.getValue("path").jsonPrimitive.content, item.getValue("title").jsonPrimitive.content,
                         item["heading"]?.jsonPrimitive?.contentOrNull)
-                })
+                }, legacy)
             indexInMemory(id, index)
             index
         }.getOrNull()
@@ -318,10 +726,11 @@ object EpubParser {
     }
 
     private fun getIndex(id: String, book: File): BookIndex {
-        readIndex(id)?.let { return it }
+        val legacy = book.name == "$id.epub"
+        readIndex(id, legacy)?.let { return it }
         return ZipFile(book).use { zip ->
             val archive = Archive(zip)
-            buildIndex(archive, archive.packageData(), "Truyện EPUB", savedBook = true).also { saveIndex(id, it) }
+            buildIndex(archive, archive.packageData(), "Truyện EPUB", legacy).also { saveIndex(id, it) }
         }
     }
 
@@ -350,12 +759,12 @@ object EpubParser {
         }
         val id = "epub-" + digest.digest().take(12).joinToString("") { "%02x".format(it) }
         val target = file(id)
-        val savedIndex = if (target.isFile) runCatching { getIndex(id, target) }.getOrNull() else null
+        val savedIndex = if (target.isFile) getIndex(id, target) else null
         val (index, firstText) = ZipFile(source).use { zip ->
             val archive = Archive(zip)
             val pkg = archive.packageData()
-            val index = savedIndex ?: buildIndex(archive, pkg, filename)
-            val firstText = chapterText(archive, index.chapters.first())
+            val index = savedIndex ?: buildIndex(archive, pkg, filename, legacy = false)
+            val firstText = chapterText(id, archive, index, index.chapters.first())
             if (firstText.isBlank()) throw ApiError(400, "Chương đầu của EPUB không có văn bản")
             if (savedIndex == null) writeAtomically(target) { source.copyTo(it, overwrite = true) }
             copyCover(archive, pkg, id)
@@ -396,7 +805,8 @@ object EpubParser {
     fun delete(id: String): Boolean {
         val book = file(id)
         synchronized(indices) { indices.remove(id) }
-        val index = indexFile(id)
+        synchronized(boilerplates) { boilerplates.remove(id) }
+        val index = indexFile(id, legacy = book.name == "$id.epub")
         if (index.exists() && !index.delete()) return false
         coverDir().listFiles()?.filter { it.nameWithoutExtension == id }?.forEach {
             if (!it.delete()) return false
@@ -408,7 +818,10 @@ object EpubParser {
         val archive = checkedBook(id)
         val book = getIndex(id, archive)
         val chapter = book.chapters.getOrNull(index) ?: throw ApiError(404, "Chương không tồn tại")
-        val text = ZipFile(archive).use { chapterText(Archive(it), chapter) }
+        val text = ZipFile(archive).use { zip ->
+            val reader = Archive(zip)
+            chapterText(id, reader, book, chapter)
+        }
         if (text.isBlank()) throw ApiError(422, "Chương EPUB không có văn bản")
         return buildJsonObject {
             put("title", chapter.title)
