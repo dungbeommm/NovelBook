@@ -111,13 +111,8 @@ Lcom/novel/book/app/engine/sources/WebViewFetcher;
 Lcom/novel/book/app/engine/sources/WikicvAdapter;
 Lcom/novel/book/app/engine/speech/AndroidTtsProvider;
 Lcom/novel/book/app/engine/speech/CloudTtsProvidersKt;
-Lcom/novel/book/app/engine/speech/EdgeTtsProvider;
-Lcom/novel/book/app/engine/speech/GeminiTtsProvider;
 Lcom/novel/book/app/engine/speech/TtsManager;
 Lcom/novel/book/app/engine/speech/TtsProvider;
 Lcom/novel/book/app/engine/speech/TtsUtil;
-Lcom/novel/book/app/engine/speech/CapcutTtsProvider;
-Lcom/novel/book/app/engine/speech/CapcutTtsProtocol;
 Lcom/novel/book/app/engine/speech/CapcutTaskState;
 
-Lcom/novel/book/app/engine/speech/GttsProvider;

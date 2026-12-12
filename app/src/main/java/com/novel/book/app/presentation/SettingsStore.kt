@@ -21,7 +21,6 @@ import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
@@ -65,7 +64,6 @@ data class PersistedSettings(
     val playerSeekStyle: PlayerSeekStyle = PlayerSeekStyle.LINEAR,
     val pitch: Float = 1.0f,
     val speed: Float = 1.0f,
-    val readerFontFamily: ReaderFontFamily = ReaderFontFamily.SYSTEM,
     val karaokeAutoScroll: Boolean = true,
     val autoGoogleSignIn: Boolean = true,
     val googleProfileJson: String = "",
@@ -105,9 +103,12 @@ internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorM
     else -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.SYSTEM_WALLPAPER
 }
 
+private const val HOME_CATEGORY_KEY_PREFIX = "homeRecommendationCategory."
+
 internal data class HomeRecommendationSources(
     val audioId: String? = null,
     val comicId: String? = null,
+    val categoryBySource: Map<String, String> = emptyMap(),
 )
 
 class SettingsStore(private val context: Context) {
@@ -147,7 +148,6 @@ class SettingsStore(private val context: Context) {
         val playerSeekStyle = stringPreferencesKey("playerSeekStyle")
         val pitch = floatPreferencesKey("pitch")
         val speed = floatPreferencesKey("speed")
-        val readerFontFamily = stringPreferencesKey("readerFontFamily")
         val karaokeAutoScroll = booleanPreferencesKey("karaokeAutoScroll")
         val autoGoogleSignIn = booleanPreferencesKey("autoGoogleSignIn")
         val googleProfileJson = stringPreferencesKey("googleProfileJson")
@@ -178,9 +178,21 @@ class SettingsStore(private val context: Context) {
         val comicImageSpacingDp = intPreferencesKey("comicImageSpacingDp")
     }
 
-    internal val homeRecommendationSources get() = context.dataStore.data.map {
-        HomeRecommendationSources(it[Keys.homeAudioSource], it[Keys.homeComicSource])
+    internal val homeRecommendationSources get() = context.dataStore.data.map { preferences ->
+        val categories = preferences.asMap().mapNotNull { (key, category) ->
+            if (key.name.startsWith(HOME_CATEGORY_KEY_PREFIX) && category is String) {
+                key.name.removePrefix(HOME_CATEGORY_KEY_PREFIX) to category
+            } else null
+        }.toMap()
+        HomeRecommendationSources(preferences[Keys.homeAudioSource], preferences[Keys.homeComicSource], categories)
     }.distinctUntilChanged()
+
+    internal suspend fun saveHomeRecommendationCategory(sourceId: String, category: String?) {
+        val key = stringPreferencesKey(HOME_CATEGORY_KEY_PREFIX + sourceId)
+        context.dataStore.edit { preferences ->
+            if (category == null) preferences.remove(key) else preferences[key] = category
+        }
+    }
 
     internal suspend fun saveHomeRecommendationSource(comic: Boolean, sourceId: String?) {
         val key = if (comic) Keys.homeComicSource else Keys.homeAudioSource
@@ -235,7 +247,6 @@ class SettingsStore(private val context: Context) {
             playerSeekStyle = PlayerSeekStyle.fromId(p[Keys.playerSeekStyle]),
             pitch = (p[Keys.pitch] ?: 1.0f).coerceIn(0.5f, 2.0f),
             speed = (p[Keys.speed] ?: 1.0f).coerceIn(0.5f, 3.0f),
-            readerFontFamily = ReaderFontFamily.fromId(p[Keys.readerFontFamily]),
             karaokeAutoScroll = p[Keys.karaokeAutoScroll] ?: true,
             autoGoogleSignIn = p[Keys.autoGoogleSignIn] ?: true,
             googleProfileJson = p[Keys.googleProfileJson] ?: "",
@@ -302,7 +313,6 @@ class SettingsStore(private val context: Context) {
             e[Keys.playerSeekStyle] = s.playerSeekStyle.id
             e[Keys.pitch] = s.pitch.coerceIn(0.5f, 2.0f)
             e[Keys.speed] = s.speed.coerceIn(0.5f, 3.0f)
-            e[Keys.readerFontFamily] = s.readerFontFamily.id
             e[Keys.karaokeAutoScroll] = s.karaokeAutoScroll
             e[Keys.autoGoogleSignIn] = s.autoGoogleSignIn
             e[Keys.googleProfileJson] = encodeGoogleProfile(s.googleProfile)

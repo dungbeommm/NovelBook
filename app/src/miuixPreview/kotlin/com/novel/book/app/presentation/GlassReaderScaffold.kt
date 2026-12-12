@@ -106,8 +106,7 @@ internal fun GlassReaderScaffold(
                 Box(
                     Modifier.fillMaxSize()
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                        .background(colors.surface)
-                        .padding(railPadding),
+                        .background(colors.surface),
                 ) {
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
@@ -121,7 +120,7 @@ internal fun GlassReaderScaffold(
                         LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
                         LocalReaderNavigationRail provides rail.takeIf { wide },
                     ) {
-                        content(windowPadding)
+                        Box(Modifier.fillMaxSize().padding(railPadding)) { content(windowPadding) }
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {

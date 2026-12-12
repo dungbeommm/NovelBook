@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -39,14 +38,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.setKaraokeAutoScroll
-import com.novel.book.app.presentation.setReaderFontFamily
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -59,7 +56,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -104,12 +101,6 @@ internal fun SettingsReaderVoicePage(
     }
     val showAiLocal = listOf("piper", "vifast", "vieneu", "vieneu_nano", "supertonic", "korva").any { it !in ui.disabledTtsSources }
 
-    val previewFontFamily = when (ui.readerFontFamily) {
-        ReaderFontFamily.SYSTEM -> FontFamily.Default
-        ReaderFontFamily.SERIF -> FontFamily.Serif
-        ReaderFontFamily.SANS -> FontFamily.SansSerif
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -122,15 +113,8 @@ internal fun SettingsReaderVoicePage(
     ) {
         item("reader_reading") {
             Column {
-                SettingsSubHeader("Phông chữ & cỡ chữ")
+                SettingsSubHeader("Cỡ chữ lời truyện")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    val fonts = ReaderFontFamily.entries
-                    ReaderDropdownPreference(
-                        title = "Phông chữ",
-                        items = fonts.map { it.label },
-                        selectedIndex = ui.readerFontFamily.ordinal,
-                        onSelectedIndexChange = { vm.setReaderFontFamily(fonts[it]) },
-                    )
                     SliderPreference(
                         title = "Cỡ chữ",
                         valueText = "${fontDraft.roundToInt()} sp",
@@ -147,7 +131,6 @@ internal fun SettingsReaderVoicePage(
                                 .clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(12.dp),
                             fontSize = fontDraft.sp,
                             lineHeight = (fontDraft * 1.4f).sp,
-                            fontFamily = previewFontFamily,
                             color = cs.onSurfaceContainerHigh,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -580,7 +563,7 @@ internal fun SettingsPronunciationPage(
         }
 
         if (ui.pronunciationRules.isEmpty()) {
-            item("pron_empty") {
+            item("pron_empty", contentType = "pron_empty") {
                 SettingsPreferenceGroup {
                     BasicComponent(
                         title = "Chưa có quy tắc phát âm",
@@ -589,7 +572,11 @@ internal fun SettingsPronunciationPage(
             }
         } else {
             val rules = ui.pronunciationRules
-            itemsIndexed(rules, key = { _, r -> r.id }) { idx, rule ->
+            itemsIndexed(
+                rules,
+                key = { _, r -> r.id },
+                contentType = { _, _ -> "pronunciation_rule" },
+            ) { idx, rule ->
                 val shape = nbGroupedTileShape(idx, rules.size, innerCorner = 0.dp)
                 Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
                     Column {

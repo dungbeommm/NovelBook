@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -41,13 +42,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.novel.book.app.engine.Store
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.model.Story
@@ -76,7 +75,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -122,7 +121,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
         }
     }
     val category = remember(allStories, selectedCategory) { allStories.filter(selectedCategory::includes) }
-    val stories = if (reading) category.filter { it.hasReadOrListened(activityIds.orEmpty()) } else category
+    val stories = remember(reading, category, activityIds) {
+        if (reading) category.filter { it.hasReadOrListened(activityIds.orEmpty()) } else category
+    }
     val progressLabel = when (selectedCategory) {
         StoryCategory.ALL -> "Đã đọc hoặc nghe"
         StoryCategory.TEXT -> "Đã nghe"
@@ -134,6 +135,7 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
+            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
@@ -160,8 +162,9 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                         )
                     },
                     bottomContent = {
+                        val categoryTabs = remember { StoryCategory.entries.map { it.label } }
                         ReaderFilterTabs(
-                            tabs = StoryCategory.entries.map { it.label },
+                            tabs = categoryTabs,
                             selectedTabIndex = selectedCategory.ordinal,
                             onTabSelected = { selectedCategory = StoryCategory.entries[it] },
                             modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
@@ -203,22 +206,14 @@ fun LibraryScreen(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                         items(stories, key = Story::id, contentType = { "book" }) { story ->
-                            val ext = remember(story.extensionId, story.storyUrl, ui.novelbook.installed) {
-                                resolveStoryExtension(story, ui.novelbook.installed)
-                            }
                             BookCard(
                                 story = story,
-                                extension = ext,
+                                installedExtensions = ui.novelbook.installed,
                                 showProgress = ui.showCoverProgress,
                                 wide = wide,
                                 onClick = { vm.openStoryDetail(story) },
                                 onPlay = { vm.openPlayer(story) },
                                 onDelete = { vm.askDelete(story) },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = Motion.effectsFloat(smooth),
-                                    fadeOutSpec = Motion.effectsFastFloat(smooth),
-                                    placementSpec = if (smooth) Motion.ListPlacementSpring else null,
-                                ),
                             )
                         }
                     }
@@ -341,7 +336,7 @@ private fun resolveStoryExtension(
 @Composable
 private fun BookCard(
     story: Story,
-    extension: NovelBookExtension? = null,
+    installedExtensions: List<NovelBookExtension>,
     showProgress: Boolean,
     wide: Boolean,
     onClick: () -> Unit,
@@ -394,6 +389,7 @@ private fun BookCard(
                     corner = 8.dp,
                     modifier = Modifier.size(width = 46.dp, height = 64.dp),
                     sizeHintPx = 160,
+                    asynchronousFallback = true,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -440,11 +436,8 @@ private fun BookCard(
                 corner = 0.dp,
                 modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
                 sizeHintPx = 420,
+                asynchronousFallback = true,
             )
-            val extLogoModel: Any? = remember(extension) {
-                extension?.localIconFile()
-                    ?: extension?.iconUrl?.trim()?.takeIf { it.startsWith("https://") }
-            }
             if (story.sourceType == StorySourceType.EPUB) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(9.dp),
@@ -465,18 +458,8 @@ private fun BookCard(
                         )
                     }
                 }
-            } else if (extLogoModel != null) {
-                val context = LocalContext.current
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(extLogoModel)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = extension?.metadata?.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .size(24.dp).clip(RoundedCornerShape(6.dp)),
-                )
+            } else {
+                LibraryExtensionBadge(story, installedExtensions, Modifier.align(Alignment.TopStart).padding(8.dp))
             }
             if (story.totalChapters > 0) {
                 LibraryCoverLabel("C${story.totalChapters}", Modifier.align(Alignment.BottomStart).padding(8.dp))
@@ -497,6 +480,43 @@ private fun BookCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
+}
+
+private data class LibraryBadge(val model: Any, val label: String)
+
+@Composable
+private fun LibraryExtensionBadge(
+    story: Story,
+    installed: List<NovelBookExtension>,
+    modifier: Modifier,
+) {
+    val current = remember(story.extensionId, story.storyUrl, story.source, installed) {
+        val extension = resolveStoryExtension(story, installed) ?: return@remember null
+        val model = extension.localIconFileFast()
+            ?: extension.iconUrl.trim().takeIf { it.startsWith("https://") }
+        model?.let { LibraryBadge(it, extension.metadata.name) }
+    } ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val request = remember(context, current.model) {
+        val key = "ext_icon_${current.model}"
+        coil.request.ImageRequest.Builder(context)
+            .data(current.model)
+            .size(72)
+            .precision(coil.size.Precision.INEXACT)
+            .memoryCacheKey(key)
+            .diskCacheKey(key)
+            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+            .allowHardware(true)
+            .crossfade(false)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = current.label,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(24.dp).clip(RoundedCornerShape(6.dp)),
+    )
 }
 
 private fun libraryProgressPercent(story: Story): Int? {

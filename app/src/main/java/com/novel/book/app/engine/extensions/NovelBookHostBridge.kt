@@ -443,7 +443,7 @@ internal class NovelBookHostBridge(
                             ctHeader.contains("+json", ignoreCase = true)
                         )
                     if (wantsJson) {
-                        spec.body.orEmpty().toRequestBody(ctHeader!!.toMediaTypeOrNull())
+                        spec.body.orEmpty().toRequestBody(ctHeader?.toMediaTypeOrNull())
                     } else {
                         val obj = runCatching { jsonParser.parseToJsonElement(spec.body.orEmpty()) as? JsonObject }.getOrNull()
                         if (obj != null) {

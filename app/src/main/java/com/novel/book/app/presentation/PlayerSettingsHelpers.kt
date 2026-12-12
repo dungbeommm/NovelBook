@@ -36,7 +36,6 @@ import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.ReadingStatsSummary
 import com.novel.book.app.model.StorageStatsSummary
 import com.novel.book.app.model.TaskbarStyle
@@ -106,11 +105,6 @@ fun PlayerViewModel.setPitch(v: Float) {
     val safePitch = v.coerceIn(0.5f, 2.0f)
     updateUiState { it.copy(pitch = safePitch) }
     clearTtsAudioCachesForSettings()
-    persist()
-}
-
-fun PlayerViewModel.setReaderFontFamily(font: ReaderFontFamily) {
-    updateUiState { it.copy(readerFontFamily = font) }
     persist()
 }
 
@@ -786,7 +780,6 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             dynamicFlowColorMode = DynamicFlowColorMode.DARK,
             pitch = 1.0f,
             karaokeFontSize = 24,
-            readerFontFamily = ReaderFontFamily.SYSTEM,
             karaokeAutoScroll = true,
             contentLanguage = "AUTO",
             contentExtractionMode = "SMART",

@@ -56,6 +56,7 @@ class GaplessAudioEngine(
     private val main = Handler(Looper.getMainLooper())
     private val queue = LinkedBlockingQueue<Item>()
     private val trackLock = Any()
+    private val pauseLock = Object()
     private val silenceBuf = ByteArray(4096)
 
     @Volatile private var track: AudioTrack? = null
@@ -138,6 +139,7 @@ class GaplessAudioEngine(
             pausedAt = 0L
         }
         paused = false
+        synchronized(pauseLock) { pauseLock.notifyAll() }
         synchronized(trackLock) {
             if (!released) {
                 try { track?.play() } catch (_: Exception) {}
@@ -164,6 +166,7 @@ class GaplessAudioEngine(
         generation++
         queue.clear()
         paused = true
+        synchronized(pauseLock) { pauseLock.notifyAll() }
         curIndex = -1
         curStartedAt = 0L
         curPausedAccum = 0L
@@ -206,6 +209,7 @@ class GaplessAudioEngine(
         running = false
         generation++
         queue.clear()
+        synchronized(pauseLock) { pauseLock.notifyAll() }
         try { writer.interrupt() } catch (_: Exception) {}
         synchronized(trackLock) {
             val t = track
@@ -222,6 +226,21 @@ class GaplessAudioEngine(
     }
 
     // ---------------- noi bo ----------------
+
+    /** Chờ thụ động khi tạm dừng để không đánh thức CPU liên tục bằng Thread.sleep(). */
+    private fun awaitWhilePaused(gen: Int): Boolean {
+        if (!paused) return running && !released && gen == generation
+        synchronized(pauseLock) {
+            while (paused && running && !released && gen == generation) {
+                try {
+                    pauseLock.wait()
+                } catch (_: InterruptedException) {
+                    return false
+                }
+            }
+        }
+        return running && !released && gen == generation
+    }
 
     private fun applyParams() {
         synchronized(trackLock) {
@@ -394,7 +413,7 @@ class GaplessAudioEngine(
                 var warmupBytes = warmupFrames * bytesPerFrame
                 while (warmupBytes > 0L && running && !released && gen == generation) {
                     if (paused) {
-                        try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+                        if (!awaitWhilePaused(gen)) break
                         continue
                     }
                     val toWrite = minOf(warmupBytes, silenceBuf.size.toLong()).toInt()
@@ -415,7 +434,7 @@ class GaplessAudioEngine(
                     }
                     if (w == Int.MIN_VALUE || w < 0) break
                     if (w == 0) {
-                        try { Thread.sleep(8) } catch (_: InterruptedException) { break }
+                        try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                         continue
                     }
                     warmupBytes -= w
@@ -428,7 +447,7 @@ class GaplessAudioEngine(
 
             while (offset < item.pcm.size && running && !released && gen == generation) {
                 if (paused) {
-                    try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+                    if (!awaitWhilePaused(gen)) break
                     continue
                 }
                 val written = synchronized(trackLock) {
@@ -482,7 +501,7 @@ class GaplessAudioEngine(
                 }
                 if (written == 0) {
                     // Buffer day - dung cach chinh xac de dieu tiet nhip ghi.
-                    try { Thread.sleep(8) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                     continue
                 }
                 offset += written
@@ -508,7 +527,7 @@ class GaplessAudioEngine(
                 var silenceBytesRemaining = totalSilenceFrames * bytesPerFrame
                 while (silenceBytesRemaining > 0L && running && !released && gen == generation) {
                     if (paused) {
-                        try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+                        if (!awaitWhilePaused(gen)) break
                         continue
                     }
                     val toWrite = minOf(silenceBytesRemaining, silenceBuf.size.toLong()).toInt()
@@ -531,7 +550,7 @@ class GaplessAudioEngine(
                     }
                     if (written == Int.MIN_VALUE || written < 0) break
                     if (written == 0) {
-                        try { Thread.sleep(8) } catch (_: InterruptedException) { break }
+                        try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                         continue
                     }
                     silenceBytesRemaining -= written

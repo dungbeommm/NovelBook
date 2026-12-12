@@ -55,8 +55,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
@@ -87,6 +92,7 @@ import com.novel.book.app.presentation.removeNovelBookExtension
 import com.novel.book.app.presentation.removeNovelBookRepo
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
 import com.novel.book.app.presentation.syncBuiltInNovelBookRepos
+import com.novel.book.app.presentation.autoRefreshNovelBookRepos
 import com.novel.book.app.presentation.selectNovelBookExploreTab
 import com.novel.book.app.presentation.setNovelBookCatalogFilter
 import com.novel.book.app.presentation.theme.nbCardShape
@@ -193,6 +199,8 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
     searchQuery: String,
     onOpenStore: () -> Unit,
     onOpenImport: () -> Unit,
+    precomputedInstalled: List<NovelBookExtension>? = null,
+    precomputedRepoMatches: Map<String, NovelBookRepoItem?>? = null,
 ) {
     val novelbook = ui.novelbook
     val q = searchQuery.trim()
@@ -294,15 +302,27 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
             }
         }
     } else {
-        items(filteredInstalled, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
-            val matchingRepoItem = remember(ext, novelbook.repoItems) {
-                novelbook.repoItems.values.asSequence().flatten()
-                    .firstOrNull { repoItem -> NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem) }
+        val matchedRepoByExtId = precomputedRepoMatches ?: run {
+            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
+            filteredInstalled.associate { ext ->
+                ext.id to allRepoItems.firstOrNull { repoItem ->
+                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
+                }
             }
+        }
+        val prioritizedInstalled = precomputedInstalled ?: filteredInstalled.sortedWith(
+            compareByDescending<NovelBookExtension> { ext ->
+                val repoItem = matchedRepoByExtId[ext.id]
+                repoItem != null && repoItem.version > ext.metadata.version
+            }.thenBy { it.metadata.name.lowercase() }
+        )
+        items(prioritizedInstalled, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
+            val matchingRepoItem = matchedRepoByExtId[ext.id]
             NovelBookInstalledExtensionCard(
                 ext = ext,
                 configValues = novelbook.configValues[ext.id].orEmpty(),
                 repoUpdateItem = matchingRepoItem?.takeIf { it.version > ext.metadata.version },
+                fallbackIconUrl = matchingRepoItem?.icon.orEmpty(),
                 isBusy = matchingRepoItem?.path in novelbook.busyKeys,
                 onToggle = { enabled -> vm.toggleNovelBookExtension(ext.id, enabled) },
                 onExplore = { vm.openNovelBookExplore(ext) },
@@ -343,7 +363,7 @@ internal fun NovelBookImportExtensionDialog(
     }
 }
 
-private enum class CatalogFilterTab { ALL, ADDON, WEB_NOVEL, UPDATABLE }
+private enum class CatalogFilterTab { ALL, RECENTLY_UPDATED, ADDON, WEB_NOVEL, UPDATABLE }
 
 private val ADDON_ITEM_TYPES = setOf(
     "addon", "add-on", "extra", "utility", "tool", "plugin",
@@ -403,6 +423,8 @@ internal fun NovelBookCatalogDownloadSheet(
     LaunchedEffect(needsBuiltInSync) {
         if (needsBuiltInSync && novelbook.installingUrl == null) {
             vm.syncBuiltInNovelBookRepos()
+        } else {
+            vm.autoRefreshNovelBookRepos()
         }
     }
 
@@ -437,6 +459,12 @@ internal fun NovelBookCatalogDownloadSheet(
             inst != null && item.version > inst.metadata.version
         }
     }
+    val recentlyUpdatedCount = remember(rawItems, installedByPath) {
+        rawItems.count { item ->
+            val inst = installedByPath[item.path]
+            item.updatedAt > 0L || (inst != null && item.version > inst.metadata.version)
+        }
+    }
     val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
     val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
@@ -446,6 +474,29 @@ internal fun NovelBookCatalogDownloadSheet(
             (selectedTab == CatalogFilterTab.WEB_NOVEL && (addonCount == 0 || webNovelCount == 0))
         ) {
             selectedTab = CatalogFilterTab.ALL
+        }
+    }
+
+    val filteredCatalogItems = remember(rawItems, installedByPath, selectedTab, novelbook.catalogFilterQuery) {
+        filterAndSortCatalogItems(
+            rawItems = rawItems,
+            installedByPath = installedByPath,
+            selectedTab = selectedTab,
+            filterQuery = novelbook.catalogFilterQuery,
+        )
+    }
+
+    val sheetContext = LocalContext.current
+    LaunchedEffect(filteredCatalogItems, installedByPath) {
+        if (filteredCatalogItems.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val loader = Coil.imageLoader(sheetContext)
+            for (item in filteredCatalogItems) {
+                val model: Any = installedByPath[item.path]?.localIconFileFast()
+                    ?: normalizeIconUrl(item.icon)
+                    ?: continue
+                loader.enqueue(buildExtensionIconRequest(sheetContext, model))
+            }
         }
     }
 
@@ -517,20 +568,12 @@ internal fun NovelBookCatalogDownloadSheet(
                             color = cs.onSurface,
                         )
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                ReaderIcons.ThirdPartyAppsData,
-                                contentDescription = null,
-                                tint = cs.onPrimaryContainer,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        Icon(
+                            ReaderIcons.ThirdPartyAppsData,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariantSummary,
+                            modifier = Modifier.size(32.dp),
+                        )
                         Text(
                             text = "Chưa có kho tiện ích nào",
                             style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
@@ -637,6 +680,12 @@ internal fun NovelBookCatalogDownloadSheet(
                         com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
                     val filters = buildList {
                         add(CatalogFilterTab.ALL to "Tất cả")
+                        val recentLabel = if (recentlyUpdatedCount > 0) {
+                            "Mới cập nhật ($recentlyUpdatedCount)"
+                        } else {
+                            "Mới cập nhật"
+                        }
+                        add(CatalogFilterTab.RECENTLY_UPDATED to recentLabel)
                         if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
                         if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
                         if (updatableCount > 0) add(CatalogFilterTab.UPDATABLE to "Cập nhật ($updatableCount)")
@@ -672,6 +721,7 @@ internal fun NovelBookCatalogDownloadSheet(
                         rawItems = rawItems,
                         installedByPath = installedByPath,
                         selectedTab = selectedTab,
+                        precomputedItems = filteredCatalogItems,
                     )
                 }
             }
@@ -818,6 +868,7 @@ private fun NovelBookInstalledExtensionCard(
     ext: NovelBookExtension,
     configValues: Map<String, String>,
     repoUpdateItem: NovelBookRepoItem?,
+    fallbackIconUrl: String = "",
     isBusy: Boolean,
     onToggle: (Boolean) -> Unit,
     onExplore: () -> Unit,
@@ -834,19 +885,25 @@ private fun NovelBookInstalledExtensionCard(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
     ) {
-        SwitchPreference(
-            title = ext.metadata.name,
-            summary = buildString {
+        val summaryText = remember(ext.metadata.version, domain, ext.metadata.author) {
+            buildString {
                 append("v${ext.metadata.version}")
                 if (domain.isNotBlank()) append(" · $domain")
                 if (ext.metadata.author.isNotBlank()) append(" · ${ext.metadata.author}")
-            },
+            }
+        }
+        val localIcon = remember(ext.id, ext.hasLocalIcon, ext.installDirPath) {
+            ext.localIconFileFast()
+        }
+        SwitchPreference(
+            title = ext.metadata.name,
+            summary = summaryText,
             checked = ext.enabled,
             onCheckedChange = onToggle,
             startAction = {
                 ExtensionIconBox(
-                    localIconFile = ext.localIconFile(),
-                    iconUrl = ext.iconUrl,
+                    localIconFile = localIcon,
+                    iconUrl = ext.iconUrl.ifBlank { fallbackIconUrl },
                     fallbackLabel = ext.metadata.name,
                 )
             },
@@ -1133,21 +1190,26 @@ private fun NovelBookInstalledExtensionCard(
     }
 }
 
-private fun LazyListScope.novelbookReposCatalogItems(
-    vm: PlayerViewModel,
-    ui: UiState,
-    activeRepo: NovelBookRepo?,
+private fun filterAndSortCatalogItems(
     rawItems: List<NovelBookRepoItem>,
     installedByPath: Map<String, NovelBookExtension?>,
     selectedTab: CatalogFilterTab,
-) {
-    val novelbook = ui.novelbook
-    val filterQuery = novelbook.catalogFilterQuery
+    filterQuery: String,
+): List<NovelBookRepoItem> {
     val k = filterQuery.trim().lowercase()
-    val filteredItems = rawItems.filter { item ->
+    val hasExplicitRecents = rawItems.any { item ->
+        val inst = installedByPath[item.path]
+        item.updatedAt > 0L || (inst != null && item.version > inst.metadata.version)
+    }
+    return rawItems.withIndex().filter { (_, item) ->
         val installed = installedByPath[item.path]
         val tabMatch = when (selectedTab) {
             CatalogFilterTab.ALL -> true
+            CatalogFilterTab.RECENTLY_UPDATED -> if (hasExplicitRecents) {
+                item.updatedAt > 0L || (installed != null && item.version > installed.metadata.version)
+            } else {
+                true
+            }
             CatalogFilterTab.ADDON -> isAddonCatalogItem(item)
             CatalogFilterTab.WEB_NOVEL -> !isAddonCatalogItem(item)
             CatalogFilterTab.UPDATABLE -> installed != null && item.version > installed.metadata.version
@@ -1158,7 +1220,44 @@ private fun LazyListScope.novelbookReposCatalogItems(
             item.author.lowercase().contains(k) ||
             item.source.lowercase().contains(k) ||
             item.description.lowercase().contains(k)
-    }
+    }.let { matched ->
+        when (selectedTab) {
+            CatalogFilterTab.RECENTLY_UPDATED -> matched.sortedWith(
+                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) ->
+                    val inst = installedByPath[item.path]
+                    inst != null && item.version > inst.metadata.version
+                }.thenByDescending { (_, item) -> item.updatedAt }
+                    .thenByDescending { (idx, _) -> idx }
+            )
+            CatalogFilterTab.ALL -> matched.sortedWith(
+                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) ->
+                    val inst = installedByPath[item.path]
+                    inst != null && item.version > inst.metadata.version
+                }.thenByDescending { (_, item) -> item.updatedAt }
+                    .thenBy { (idx, _) -> idx }
+            )
+            else -> matched
+        }
+    }.map { it.value }
+}
+
+private fun LazyListScope.novelbookReposCatalogItems(
+    vm: PlayerViewModel,
+    ui: UiState,
+    activeRepo: NovelBookRepo?,
+    rawItems: List<NovelBookRepoItem>,
+    installedByPath: Map<String, NovelBookExtension?>,
+    selectedTab: CatalogFilterTab,
+    precomputedItems: List<NovelBookRepoItem>? = null,
+) {
+    val novelbook = ui.novelbook
+    val filterQuery = novelbook.catalogFilterQuery
+    val filteredItems = precomputedItems ?: filterAndSortCatalogItems(
+        rawItems = rawItems,
+        installedByPath = installedByPath,
+        selectedTab = selectedTab,
+        filterQuery = filterQuery,
+    )
 
     if (filteredItems.isEmpty()) {
         item("novelbook_repo_empty", contentType = "empty") {
@@ -1184,29 +1283,42 @@ private fun LazyListScope.novelbookReposCatalogItems(
             }
         }
     } else {
+        val seenKeys = HashMap<String, Int>(filteredItems.size)
+        val stableKeys = ArrayList<String>(filteredItems.size)
+        val repoPrefix = activeRepo?.url.orEmpty()
+        for (item in filteredItems) {
+            val base = "repo_item_${repoPrefix}_${item.path}"
+            val dup = seenKeys[base] ?: 0
+            seenKeys[base] = dup + 1
+            stableKeys.add(if (dup == 0) base else "${base}_$dup")
+        }
         itemsIndexed(
             items = filteredItems,
-            key = { index, item -> "repo_item_${activeRepo?.url}_${index}_${item.path}" },
+            key = { index, _ -> stableKeys[index] },
             contentType = { _, _ -> "repo_item" },
         ) { _, item ->
             val installedMatch = installedByPath[item.path]
             val itemError = novelbook.itemErrors[item.path]
-            val sameHostAlternatives = remember(rawItems, item, itemError, novelbook.itemErrors) {
-                val host = NovelBookExtensionPolicy.normalizeHost(item.source)
-                if (host.isBlank() || !itemError.isNovelBookEncryptionError()) {
-                    emptyList()
-                } else {
-                    rawItems.asSequence()
-                        .filter { other ->
-                            other.path != item.path &&
-                                NovelBookExtensionPolicy.normalizeHost(other.source) == host &&
-                                (novelbook.itemErrors[other.path]?.let {
-                                    !it.isNovelBookEncryptionError() && "HTTP 404" !in it
-                                } != false)
-                        }
-                        .map { "${it.name} v${it.version}" + if (it.author.isNotBlank()) " (${it.author})" else "" }
-                        .take(2)
-                        .toList()
+            val sameHostAlternatives = if (itemError == null || !itemError.isNovelBookEncryptionError()) {
+                emptyList()
+            } else {
+                remember(rawItems, item.path, item.source, itemError, novelbook.itemErrors) {
+                    val host = NovelBookExtensionPolicy.normalizeHost(item.source)
+                    if (host.isBlank()) {
+                        emptyList()
+                    } else {
+                        rawItems.asSequence()
+                            .filter { other ->
+                                other.path != item.path &&
+                                    NovelBookExtensionPolicy.normalizeHost(other.source) == host &&
+                                    (novelbook.itemErrors[other.path]?.let {
+                                        !it.isNovelBookEncryptionError() && "HTTP 404" !in it
+                                    } != false)
+                            }
+                            .map { "${it.name} v${it.version}" + if (it.author.isNotBlank()) " (${it.author})" else "" }
+                            .take(2)
+                            .toList()
+                    }
                 }
             }
             NovelBookRepoCatalogItemRow(
@@ -1263,8 +1375,11 @@ private fun NovelBookRepoCatalogItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val localIcon = remember(installed?.id, installed?.hasLocalIcon, installed?.installDirPath) {
+                installed?.localIconFileFast()
+            }
             ExtensionIconBox(
-                localIconFile = installed?.localIconFile(),
+                localIconFile = localIcon,
                 iconUrl = item.icon,
                 fallbackLabel = item.name,
             )
@@ -1272,13 +1387,33 @@ private fun NovelBookRepoCatalogItemRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = item.name,
-                    style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.updatedAt > 0L && !upToDate) {
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.primaryContainer,
+                            contentColor = cs.onPrimaryContainer,
+                        ) {
+                            Text(
+                                text = "Mới",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
                 if (subtitleText.isNotBlank()) {
                     Text(
                         text = subtitleText,
@@ -1395,6 +1530,29 @@ private fun NovelBookRepoCatalogItemRow(
     }
 }
 
+internal fun normalizeIconUrl(iconUrl: String): String? =
+    iconUrl.trim().takeIf {
+        it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+    }
+
+internal fun buildExtensionIconRequest(
+    context: android.content.Context,
+    data: Any,
+): ImageRequest {
+    val cacheKey = "ext_icon_$data"
+    return ImageRequest.Builder(context)
+        .data(data)
+        .size(96)
+        .precision(Precision.INEXACT)
+        .memoryCacheKey(cacheKey)
+        .diskCacheKey(cacheKey)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .allowHardware(true)
+        .crossfade(false)
+        .build()
+}
+
 @Composable
 private fun ExtensionIconBox(
     localIconFile: java.io.File?,
@@ -1403,28 +1561,33 @@ private fun ExtensionIconBox(
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
-    val model: Any? = localIconFile ?: iconUrl.takeIf { it.startsWith("https://") }
+    val resolvedUrl = remember(iconUrl) { normalizeIconUrl(iconUrl) }
+    val model: Any? = localIconFile ?: resolvedUrl
+    var loadFailed by remember(model) { mutableStateOf(false) }
+    val request = remember(context, model) {
+        model?.let { buildExtensionIconRequest(context, it) }
+    }
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(cs.primaryContainer),
+            .clip(RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        if (model != null) {
+        if (request != null && !loadFailed) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(model)
-                    .crossfade(true)
-                    .build(),
+                model = request,
                 contentDescription = fallbackLabel,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Fit,
+                onError = { loadFailed = true },
+                modifier = Modifier.size(40.dp),
             )
         } else {
-            Icon(ReaderIcons.ThirdPartyAppsData, null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            Icon(
+                ReaderIcons.ThirdPartyAppsData,
+                contentDescription = null,
+                tint = cs.onSurfaceVariantSummary,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

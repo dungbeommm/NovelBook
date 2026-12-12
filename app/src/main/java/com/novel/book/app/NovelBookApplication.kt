@@ -39,15 +39,23 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        // Tăng số luồng đồng thời trên cùng host (mặc định OkHttp chỉ 5) để tải nhanh
+        // hàng loạt icon tiện ích / ảnh bìa từ cùng CDN (Hugging Face / GitHub) qua HTTP/2.
+        val imageDispatcher = okhttp3.Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        }
         val ok = try {
             HttpClient.sharedClient.newBuilder()
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .dispatcher(imageDispatcher)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
                 .build()
         } catch (_: Exception) {
             AppDns.clientBuilder()
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .dispatcher(imageDispatcher)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
                 .build()
         }
         val isLowRamDevice = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)

@@ -1,5 +1,13 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import com.novel.book.app.presentation.components.ReaderWallpaperLayer
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -73,15 +82,32 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { nu
 internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
-    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = surface)
-    } else {
-        null
+    val wallpaper = LocalReaderWallpaper.current
+    val wallpaperBackdrop = if (wallpaper?.background != null && wallpaper.useShader) rememberLayerBackdrop() else null
+    var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val underlay: DrawScope.() -> Unit = {
+        val coordinates = listCoordinates?.takeIf { it.isAttached }
+        if (coordinates != null && wallpaperBackdrop != null) {
+            val scope = this
+            with(wallpaperBackdrop) { drawBackdrop(density = scope, coordinates = coordinates) }
+        }
     }
+    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+        rememberLayerBackdrop(backgroundColor = surface, onDrawUnderlay = underlay.takeIf { wallpaperBackdrop != null })
+    } else null
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
-    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalPageMenus provides menus) {
-        val scene = if (backdrop == null) Modifier.background(surface) else Modifier.layerBackdrop(backdrop)
+    CompositionLocalProvider(
+        LocalHeaderBackdrop provides backdrop,
+        LocalPageWallpaperBackdrop provides wallpaperBackdrop,
+        LocalPageMenus provides menus,
+    ) {
+        val scene = when {
+            backdrop == null -> Modifier.background(wallpaperSurfaceColor(surface))
+            wallpaperBackdrop != null -> Modifier.onGloballyPositioned { listCoordinates = it }.layerBackdrop(backdrop)
+            else -> Modifier.layerBackdrop(backdrop)
+        }
         Box(Modifier.fillMaxSize()) {
+            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
             content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
@@ -175,7 +201,8 @@ internal fun GlassReaderOverflowMenu(
     val anchor = rememberGlassPopupAnchor()
     val rootMenus = LocalRootPageMenus.current
     val menus = rootMenus ?: LocalPageMenus.current
-    val backdrop = if (rootMenus == null) LocalHeaderBackdrop.current else LocalOverlayBackdrop.current
+    val backdrop = if (inlineTrigger) LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+        else LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current
     val icon: @Composable () -> Unit = {
         if (inlineTrigger) {
             Row { DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
@@ -202,8 +229,18 @@ internal fun GlassReaderOverflowMenu(
             content = buttonIcon,
         )
     }
+    val hasGroupedMenu = remember(actions) { actions.any { it.children.isNotEmpty() } }
     val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
-        if (actions.any { it.children.isNotEmpty() }) {
+        if (hasGroupedMenu && actions.any { group -> group.children.any { it.customIcon != null } }) {
+            GlassSourcePopup(
+                show = show,
+                onDismissRequest = { onShowChange(false) },
+                anchor = anchor,
+                anchorContent = icon,
+                actions = actions,
+                backdrop = backdrop,
+            )
+        } else if (hasGroupedMenu) {
             GlassIconDropdownMenu(
                 show = show,
                 onDismissRequest = { onShowChange(false) },

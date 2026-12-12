@@ -109,6 +109,7 @@ data class NovelBookRepoItem(
     val mahoaMethod: String = "",
     val mahoaPadBits: Int = 0,
     val mahoaSha256: String = "",
+    val updatedAt: Long = 0L,
 )
 
 @Immutable
@@ -296,6 +297,12 @@ data class NovelBookExtension(
         if (!hasLocalIcon) return null
         val f = File(installDirPath, "icon.png")
         return f.takeIf { it.isFile }
+    }
+
+    /** Trả về đối tượng File icon cục bộ mà không gọi stat() trên UI thread khi cuộn danh sách. */
+    fun localIconFileFast(): File? {
+        if (!hasLocalIcon || installDirPath.isBlank()) return null
+        return File(installDirPath, "icon.png")
     }
 
     /** True when the extension exposes either static `plugin.json` config fields or a dynamic `script.config`. */

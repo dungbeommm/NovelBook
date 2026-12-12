@@ -52,9 +52,11 @@ internal fun ReaderOverflowMenu(
 
 internal fun ReaderMenuAction.toDropdownItem(onDismiss: () -> Unit): DropdownItem = DropdownItem(
     text = title,
-    icon = if (icon != null) {
-        { modifier -> Icon(icon, null, modifier) }
-    } else null,
+    icon = when {
+        customIcon != null -> customIcon
+        icon != null -> { modifier -> Icon(icon, null, modifier) }
+        else -> null
+    },
     selected = selected,
     summary = summary,
     children = children.takeIf { it.isNotEmpty() }?.map { it.toDropdownItem(onDismiss) },

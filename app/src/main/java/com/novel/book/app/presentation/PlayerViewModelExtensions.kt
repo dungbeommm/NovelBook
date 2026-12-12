@@ -22,6 +22,51 @@ fun PlayerViewModel.selectNovelBookCatalogRepo(repoUrl: String) {
     updateUiState { it.copy(novelbook = it.novelbook.copy(catalogRepoUrl = repoUrl)) }
 }
 
+@Volatile
+private var lastAutoRefreshReposAtMs: Long = 0L
+
+@Volatile
+private var autoRefreshingRepos: Boolean = false
+
+private const val AUTO_REFRESH_REPOS_COOLDOWN_MS = 15_000L
+
+/**
+ * Tự động làm mới toàn bộ danh sách kho tiện ích ở nền khi người dùng mở mục Tiện ích mở rộng
+ * để phát hiện extension mới tải lên, cập nhật icon JSON và bản cập nhật mới.
+ */
+fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
+    val now = android.os.SystemClock.elapsedRealtime()
+    if (autoRefreshingRepos) return
+    if (!force && now - lastAutoRefreshReposAtMs < AUTO_REFRESH_REPOS_COOLDOWN_MS) return
+    autoRefreshingRepos = true
+    launchIo {
+        try {
+            val syncedList = runCatching {
+                NovelBookExtensionInstaller.refreshAllRepos(appCtx())
+            }.getOrNull() ?: return@launchIo
+            lastAutoRefreshReposAtMs = android.os.SystemClock.elapsedRealtime()
+            val snapshot = NovelBookExtensionStore.snapshot()
+            val currentRepoUrl = ui.value.novelbook.catalogRepoUrl
+            val keepCurrent = snapshot.repos.any { it.url.equals(currentRepoUrl, ignoreCase = true) }
+            updateUiState {
+                it.copy(
+                    novelbook = it.novelbook.copy(
+                        repos = snapshot.repos,
+                        repoItems = snapshot.repoItems,
+                        catalogRepoUrl = if (keepCurrent) currentRepoUrl
+                            else com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
+                    )
+                )
+            }
+            if (syncedList.isNotEmpty()) {
+                refreshExtensionStatus()
+            }
+        } finally {
+            autoRefreshingRepos = false
+        }
+    }
+}
+
 fun PlayerViewModel.syncBuiltInNovelBookRepos() {
     if (ui.value.novelbook.installingUrl != null) return
     launchIo {

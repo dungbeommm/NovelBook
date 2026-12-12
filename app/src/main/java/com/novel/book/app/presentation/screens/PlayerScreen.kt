@@ -88,11 +88,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -100,7 +102,6 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
-import com.novel.book.app.model.ReaderFontFamily
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalPlayerReveal
@@ -141,12 +142,6 @@ private fun fmtMs(ms: Long): String {
     val minutes = (seconds / 60 % 60).toString().padStart(2, '0')
     val remainder = (seconds % 60).toString().padStart(2, '0')
     return if (hours > 0) "$hours:$minutes:$remainder" else "$minutes:$remainder"
-}
-
-private fun ReaderFontFamily.toComposeFontFamily(): FontFamily = when (this) {
-    ReaderFontFamily.SYSTEM -> FontFamily.Default
-    ReaderFontFamily.SERIF -> FontFamily.Serif
-    ReaderFontFamily.SANS -> FontFamily.SansSerif
 }
 
 @Composable
@@ -261,24 +256,12 @@ private fun PlayerPlaybackStatus(ui: UiState) {
         ui.isPlaying -> "Đang phát"
         else -> "Đang tạm dừng"
     }
-    AnimatedContent(
-        targetState = status,
+    Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
-        transitionSpec = {
-            if (ui.smoothAnimations) {
-                (scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(180)) +
-                    fadeIn(tween(180))) togetherWith
-                    (scaleOut(targetScale = 0.8f, transformOrigin = TransformOrigin.Center, animationSpec = tween(140)) +
-                        fadeOut(tween(140)))
-            } else {
-                EnterTransition.None togetherWith ExitTransition.None
-            }
-        },
-        label = "playbackStatus",
-    ) { label ->
+    ) {
         Text(
-            label,
+            status,
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             style = MiuixTheme.textStyles.title4,
@@ -594,7 +577,6 @@ private fun KaraokeLyricsList(
 ) {
     val cs = MiuixTheme.colorScheme
     val styleConfig = LocalUiStyleConfig.current
-    val fontFamily = remember(ui.readerFontFamily) { ui.readerFontFamily.toComposeFontFamily() }
     val lines = ui.sentences.ifEmpty {
         when {
             ui.isBuffering -> listOf("Đang tải lời truyện…")
@@ -647,11 +629,7 @@ private fun KaraokeLyricsList(
                 2 -> 0.64f
                 else -> 0.56f
             }
-            val lineAlpha by animateFloatAsState(
-                targetValue = targetAlpha,
-                animationSpec = Motion.effectsFloat(smooth),
-                label = "karaokeLineAlpha",
-            )
+            val lineAlpha = targetAlpha
 
             Box(Modifier.fillMaxWidth()) {
                 ReaderAnchoredPopup(
@@ -675,7 +653,6 @@ private fun KaraokeLyricsList(
                                 )
                                 .padding(horizontal = 12.dp, vertical = 12.dp)
                                 .graphicsLayer { alpha = lineAlpha },
-                            fontFamily = fontFamily,
                             fontSize = fontSizeSp,
                             lineHeight = lineHeightSp,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
@@ -724,21 +701,24 @@ private fun rememberVinylRotationAngle(
     cycleDurationMs: Int = 12_000,
 ): State<Float> {
     val rotation = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying, cycleDurationMs) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(isPlaying, cycleDurationMs, lifecycle) {
         if (!isPlaying) {
             rotation.stop()
             return@LaunchedEffect
         }
-        while (isActive) {
-            val current = rotation.value % 360f
-            rotation.snapTo(current)
-            val remaining = ((360f - current) / 360f).coerceIn(0.01f, 1f)
-            val durationMs = (cycleDurationMs * remaining).roundToInt().coerceAtLeast(32)
-            rotation.animateTo(
-                targetValue = 360f,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            rotation.snapTo(0f)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                val current = rotation.value % 360f
+                rotation.snapTo(current)
+                val remaining = ((360f - current) / 360f).coerceIn(0.01f, 1f)
+                val durationMs = (cycleDurationMs * remaining).roundToInt().coerceAtLeast(32)
+                rotation.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
+                )
+                rotation.snapTo(0f)
+            }
         }
     }
     return rotation.asState()

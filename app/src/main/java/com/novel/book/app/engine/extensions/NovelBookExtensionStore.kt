@@ -133,7 +133,26 @@ object NovelBookExtensionStore {
         for (ext in ranked) {
             ordered.putIfAbsent(ext.id, ext)
         }
+        // Fallback phổ quát: với mọi liên kết HTTP/HTTPS, luôn xếp tiện ích Link Bridge đang bật
+        // ở cuối danh sách ứng viên để nếu không có extension riêng cho web đó (hoặc extension riêng lỗi)
+        // app vẫn tự dùng Link Bridge lấy truyện thay vì báo thiếu extension.
+        val isHttpUrl = clean.startsWith("http://", ignoreCase = true) ||
+            clean.startsWith("https://", ignoreCase = true)
+        if (isHttpUrl) {
+            enabled.asSequence()
+                .filter { it.isMultiSiteBridge() }
+                .sortedByDescending { it.updatedAt }
+                .forEach { bridge -> ordered.putIfAbsent(bridge.id, bridge) }
+        }
         return ordered.values.toList()
+    }
+
+    /** Tìm tiện ích Link Bridge đang cài (ưu tiên bản đang bật). */
+    fun findLinkBridge(includeDisabled: Boolean = false): NovelBookExtension? {
+        val bridges = _state.value.installed
+            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+            .sortedWith(compareByDescending<NovelBookExtension> { it.enabled }.thenByDescending { it.updatedAt })
+        return if (includeDisabled) bridges.firstOrNull() else bridges.firstOrNull { it.enabled }
     }
 
     fun findForUrl(url: String, preferredExtensionId: String? = null): NovelBookExtension? =
@@ -194,13 +213,30 @@ object NovelBookExtensionStore {
         synchronized(lock) {
             val dir = rootDir ?: return
             val snap = _state.value
+            val prevItems = snap.repoItems[repo.url].orEmpty()
+            val prevByPath = prevItems.associateBy { it.path }
+            val hadPrevious = prevItems.isNotEmpty()
+            val now = System.currentTimeMillis()
+            val mergedItems = items.map { incoming ->
+                val prev = prevByPath[incoming.path]
+                val effectiveUpdatedAt = when {
+                    incoming.updatedAt > 0L -> maxOf(incoming.updatedAt, prev?.updatedAt ?: 0L)
+                    prev == null -> if (hadPrevious) now else 0L
+                    incoming.version > prev.version ||
+                        (incoming.mahoaSha256.isNotBlank() && prev.mahoaSha256.isNotBlank() &&
+                            !incoming.mahoaSha256.equals(prev.mahoaSha256, ignoreCase = true)) -> now
+                    else -> prev.updatedAt
+                }
+                if (effectiveUpdatedAt == incoming.updatedAt) incoming
+                else incoming.copy(updatedAt = effectiveUpdatedAt)
+            }
             val repos = (snap.repos.filterNot { it.url == repo.url } + repo)
                 .sortedBy { it.name.lowercase() }
             saveReposLocked(dir, repos)
-            saveRepoItemsLocked(dir, repo.url, items)
+            saveRepoItemsLocked(dir, repo.url, mergedItems)
             _state.value = snap.copy(
                 repos = repos,
-                repoItems = snap.repoItems + (repo.url to items),
+                repoItems = snap.repoItems + (repo.url to mergedItems),
             )
         }
     }

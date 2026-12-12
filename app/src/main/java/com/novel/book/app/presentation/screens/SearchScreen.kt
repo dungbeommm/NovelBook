@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import coil.compose.AsyncImage
+import coil.Coil
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
@@ -64,14 +76,14 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -150,6 +162,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
 
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
+            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
             modifier = Modifier.fillMaxSize()
                 .collapseHeaderOnScroll(
                     scrollBehavior = scrollBehavior,
@@ -283,7 +296,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                     if (!isLoading && hits.isEmpty()) {
-                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "empty", contentType = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             when {
                                 ui.webSearchSources.isEmpty() && isBrowsing -> SearchMessage(
                                     "Chưa có nguồn truyện",
@@ -303,7 +316,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
 
-                    itemsIndexed(hits, key = { index, hit -> "${hit.url}:$index" }) { _, hit ->
+                    itemsIndexed(
+                        hits,
+                        key = { index, hit -> "${hit.url}:$index" },
+                        contentType = { _, _ -> if (isComicSource) "comic_hit" else "novel_hit" },
+                    ) { _, hit ->
                         if (isComicSource) {
                             ComicSearchResultCard(
                                 hit = hit,
@@ -322,7 +339,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                     if (hits.isNotEmpty() && !nextPage.isNullOrBlank()) {
-                        item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "load_more", contentType = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             TextButton(
                                 text = if (loadingMore) "Đang tải…" else "Tải thêm",
                                 enabled = !loadingMore,
@@ -406,7 +423,7 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             }
         }
         if (showExplore && showGroups) {
-            TabRowWithContour(
+            ReaderFilterTabs(
                 tabs = listOf("Khám phá", "Thể loại"),
                 selectedTabIndex = if (explore.showGenres) 1 else 0,
                 onTabSelected = { vm.switchSearchExploreSection(it == 1) },
@@ -416,7 +433,32 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     }
 }
 
-private data class SearchSource(val key: String, val label: String, val comic: Boolean)
+private data class SearchSource(
+    val key: String,
+    val label: String,
+    val comic: Boolean,
+    val iconRequest: coil.request.ImageRequest? = null,
+)
+
+@Composable
+private fun SearchSourceMenuIcon(
+    request: coil.request.ImageRequest?,
+    label: String,
+    modifier: Modifier,
+) {
+    var loadFailed by remember(request) { mutableStateOf(false) }
+    if (request != null && !loadFailed) {
+        AsyncImage(
+            model = request,
+            contentDescription = label,
+            contentScale = ContentScale.Fit,
+            onError = { loadFailed = true },
+            modifier = modifier.clip(RoundedCornerShape(6.dp)),
+        )
+    } else {
+        Icon(ReaderIcons.ThirdPartyAppsData, null, modifier)
+    }
+}
 
 @Composable
 private fun SearchSourcePreference(
@@ -426,28 +468,64 @@ private fun SearchSourcePreference(
     onOpenExtensions: () -> Unit,
     modifier: Modifier,
 ) {
+    val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    val options = remember(sources, ui.novelbook.installed) {
+    val options = remember(context, sources, ui.novelbook.installed, ui.novelbook.repoItems) {
+        val allRepoItems = ui.novelbook.repoItems.values.asSequence().flatten().toList()
         sources.map { key ->
-            val metadata = NovelBookExtensionStore.findBySearchKey(key)?.metadata
+            val ext = NovelBookExtensionStore.findBySearchKey(key)
+            val metadata = ext?.metadata
+            val fallbackIcon = if (ext != null && ext.iconUrl.isBlank()) {
+                allRepoItems.firstOrNull { NovelBookExtensionPolicy.matchesRepoItem(ext, it) }?.icon.orEmpty()
+            } else {
+                ""
+            }
+            val iconUrl = ext?.iconUrl?.ifBlank { fallbackIcon }.orEmpty()
+            val model: Any? = ext?.localIconFileFast() ?: normalizeIconUrl(iconUrl)
             SearchSource(
                 key = key,
                 label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
                 comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
+                iconRequest = model?.let { buildExtensionIconRequest(context, it) },
             )
         }
     }
-    val selected = options.firstOrNull { it.key == ui.selectedWebSearchSource }
-    val groups = listOf(false, true).map { comic ->
-        ReaderMenuAction(
-            title = if (comic) "Truyện tranh" else "Truyện chữ",
-            summary = selected?.takeIf { it.comic == comic }?.label,
-            children = options.filter { it.comic == comic }.map { source ->
-                ReaderMenuAction(title = source.label, selected = source == selected) { onSelect(source.key) }
-            }.ifEmpty {
-                listOf(ReaderMenuAction("Thêm nguồn trong Tiện ích", onClick = onOpenExtensions))
-            },
-        )
+    LaunchedEffect(options) {
+        if (options.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val loader = Coil.imageLoader(context)
+            for (source in options) {
+                val request = source.iconRequest ?: continue
+                loader.enqueue(request)
+            }
+        }
+    }
+    val selected = remember(options, ui.selectedWebSearchSource) {
+        options.firstOrNull { it.key == ui.selectedWebSearchSource }
+    }
+    val groups = remember(options, selected, onSelect, onOpenExtensions) {
+        listOf(false, true).map { comic ->
+            ReaderMenuAction(
+                title = if (comic) "Truyện tranh" else "Truyện chữ",
+                icon = ReaderIcons.Book,
+                summary = selected?.takeIf { it.comic == comic }?.label,
+                children = options.filter { it.comic == comic }.map { source ->
+                    ReaderMenuAction(
+                        title = source.label,
+                        customIcon = { iconModifier ->
+                            SearchSourceMenuIcon(
+                                request = source.iconRequest,
+                                label = source.label,
+                                modifier = iconModifier,
+                            )
+                        },
+                        selected = source == selected,
+                    ) { onSelect(source.key) }
+                }.ifEmpty {
+                    listOf(ReaderMenuAction("Thêm nguồn trong Tiện ích", icon = ReaderIcons.ThirdPartyAppsData, onClick = onOpenExtensions))
+                },
+            )
+        }
     }
     BasicComponent(
         title = "Nguồn truyện",
@@ -639,16 +717,37 @@ private fun SearchMessage(
     action: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        SmallTitle(text = title, modifier = Modifier.fillMaxWidth())
+    val cs = MiuixTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.title4,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurface,
+            textAlign = TextAlign.Center,
+        )
         if (summary != null) {
             Text(
-                summary,
+                text = summary,
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                color = cs.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
             )
         }
-        if (action != null && onClick != null) TextButton(text = action, onClick = onClick)
+        if (action != null && onClick != null) {
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                text = action,
+                onClick = onClick,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                insideMargin = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+            )
+        }
     }
 }

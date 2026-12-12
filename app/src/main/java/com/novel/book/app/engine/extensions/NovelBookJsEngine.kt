@@ -106,7 +106,8 @@ object NovelBookJsEngine {
                 quickJs.evaluationTimeoutMillis = evalTimeoutMs
 
                 val childRunner: (String, List<Any?>) -> String = { childScript, childArgs ->
-                    runBlocking(Dispatchers.IO) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("JS child script cancelled")
+                    runBlocking {
                         if (extension.resolveScriptFile(childScript) != null) {
                             val fnCandidate = (childArgs.firstOrNull() as? String)?.trim().orEmpty()
                             val fnHint = fnCandidate.takeIf {
@@ -290,7 +291,8 @@ object NovelBookJsEngine {
                 quickJs.evaluationTimeoutMillis = evalTimeoutMs
 
                 val nestedRunner: (String, List<Any?>) -> String = { nestedScript, nestedArgs ->
-                    runBlocking(Dispatchers.IO) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("JS nested script cancelled")
+                    runBlocking {
                         val nestedFn = (nestedArgs.firstOrNull() as? String)?.trim().orEmpty().ifBlank { "execute" }
                         val nestedCallArgs = if (nestedArgs.isNotEmpty()) nestedArgs.drop(1) else emptyList()
                         executeInlineScript(

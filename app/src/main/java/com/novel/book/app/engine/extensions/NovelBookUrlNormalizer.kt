@@ -48,28 +48,18 @@ object NovelBookUrlNormalizer {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
 
-        val converted = when {
-            GITHUB_BLOB_OR_RAW_RE.matches(trimmed) -> {
-                val m = GITHUB_BLOB_OR_RAW_RE.find(trimmed)!!
-                "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/${m.groupValues[4]}"
-            }
-            GITLAB_BLOB_RE.matches(trimmed) -> {
-                val m = GITLAB_BLOB_RE.find(trimmed)!!
-                "https://gitlab.com/${m.groupValues[1]}/${m.groupValues[2]}/-/raw/${m.groupValues[3]}/${m.groupValues[4]}"
-            }
-            GITHUB_TREE_RE.matches(trimmed) -> {
-                val m = GITHUB_TREE_RE.find(trimmed)!!
-                val sub = m.groupValues[4].trim('/')
-                val tail = if (sub.isBlank()) "plugin.json" else "$sub/plugin.json"
-                "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/$tail"
-            }
-            GITHUB_REPO_ROOT_RE.matches(trimmed) -> {
-                val m = GITHUB_REPO_ROOT_RE.find(trimmed)!!
-                val repoName = m.groupValues[2].removeSuffix(".git")
-                "https://raw.githubusercontent.com/${m.groupValues[1]}/$repoName/master/plugin.json"
-            }
-            else -> trimmed
-        }
+        val converted = GITHUB_BLOB_OR_RAW_RE.matchEntire(trimmed)?.let { m ->
+            "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/${m.groupValues[4]}"
+        } ?: GITLAB_BLOB_RE.matchEntire(trimmed)?.let { m ->
+            "https://gitlab.com/${m.groupValues[1]}/${m.groupValues[2]}/-/raw/${m.groupValues[3]}/${m.groupValues[4]}"
+        } ?: GITHUB_TREE_RE.matchEntire(trimmed)?.let { m ->
+            val sub = m.groupValues[4].trim('/')
+            val tail = if (sub.isBlank()) "plugin.json" else "$sub/plugin.json"
+            "https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}/$tail"
+        } ?: GITHUB_REPO_ROOT_RE.matchEntire(trimmed)?.let { m ->
+            val repoName = m.groupValues[2].removeSuffix(".git")
+            "https://raw.githubusercontent.com/${m.groupValues[1]}/$repoName/master/plugin.json"
+        } ?: trimmed
         return normalizeHttpsPermissive(converted)
     }
 

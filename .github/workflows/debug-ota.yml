@@ -46,7 +46,7 @@ jobs:
 
       - name: Restore the dedicated debug OTA signer
         env:
-          DEBUG_OTA_SIGNING_SEED: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          DEBUG_OTA_SIGNING_SEED: ${{ secrets.DEBUG_OTA_SIGNING_SEED || secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           test -n "$DEBUG_OTA_SIGNING_SEED"
@@ -56,11 +56,9 @@ jobs:
           printf 'NOVELBOOK_DEBUG_KEYSTORE_PATH=%s\n' "$debug_keystore" >> "$GITHUB_ENV"
 
       - name: Build and verify debug APKs
-        id: build
         run: |
           set -euo pipefail
           version=$((1000000 + GITHUB_RUN_NUMBER))
-          tag="v0.0-debug-$version"
           mkdir -p debug-ota/update
           chmod +x gradlew
           tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
@@ -79,13 +77,16 @@ jobs:
             starter="debug-ota/starter/NovelBook-debug-OTA-starter.apk"
             build_apk "$((version - 1))" "$starter"
           fi
-          apk="debug-ota/update/NovelBook-$tag.apk"
+          apk="debug-ota/update/NovelBook-debug-$version.apk"
           build_apk "$version" "$apk" testDebugUnitTest lintDebug
+          if [[ "$GITHUB_REPOSITORY" == "dungbeommm/NovelBook" ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: dac7f756b46d08b7aa422f5c562bdcc11cb5eac1f8ebb35e0653b11fdc23b328' "$apk.signer"
+          fi
           if [[ "$GITHUB_RUN_NUMBER" == "1" ]]; then
             cmp "$starter.signer" "$apk.signer"
           fi
           python3 scripts/write-update-metadata.py "$apk" "$version"
-          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          mv debug-ota/update/update.json "debug-ota/update/update-$version.json"
 
       - name: Upload debug OTA starter
         if: ${{ github.run_number == 1 }}
@@ -113,18 +114,55 @@ jobs:
           "$tools/aapt" dump badging "$apk" |
             grep -F "package: name='com.novel.book.app' versionCode='120' versionName='0.25'"
 
-      - name: Publish the debug prerelease
+      - name: Publish to the rolling debug prerelease
         if: ${{ github.repository == 'dungbeommm/NovelBook' }}
-        uses: softprops/action-gh-release@v2
-        with:
-          name: NovelBook Debug · Build ${{ github.run_number }}
-          tag_name: ${{ steps.build.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          prerelease: true
-          make_latest: false
-          body: |
-            Bản debug có cập nhật trong ứng dụng. Mở Cài đặt → Cập nhật ứng dụng để kiểm tra.
-          fail_on_unmatched_files: true
-          files: |
-            debug-ota/update/*.apk
-            debug-ota/update/update.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=debug-latest
+          endpoint="repos/$GITHUB_REPOSITORY/releases/tags/$tag"
+          version=$((1000000 + GITHUB_RUN_NUMBER))
+          apk="debug-ota/update/NovelBook-debug-$version.apk"
+          metadata="debug-ota/update/update-$version.json"
+
+          if ! release=$(gh api "$endpoint" 2>/dev/null); then
+            gh release create "$tag" "$apk" "$metadata" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title 'NovelBook Debug' \
+              --notes-file .github/release-notes/debug.md
+            exit 0
+          fi
+          jq -e '.prerelease and (.draft | not) and (.immutable | not)' <<< "$release" > /dev/null
+
+          # Upload the APK first. The app only offers a version when both files exist.
+          for file in "$apk" "$metadata"; do
+            name="${file##*/}"
+            asset=$(jq -c --arg name "$name" '.assets[] | select(.name == $name)' <<< "$release")
+            if [[ -z "$asset" ]]; then
+              gh release upload "$tag" "$file"
+            elif [[ "$(jq -r '.state' <<< "$asset")" == 'starter' ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$(jq -r .id <<< "$asset")"
+              gh release upload "$tag" "$file"
+            else
+              digest=$(sha256sum "$file")
+              existing_digest="$(jq -r '.digest // empty' <<< "$asset")"
+              if [[ "$existing_digest" != "sha256:${digest%% *}" ]]; then
+                gh release upload "$tag" "$file" --clobber
+              fi
+            fi
+          done
+
+          # Keep the previous complete build available while users install the new one.
+          gh api "$endpoint" | jq -r '
+            [.assets[] | select(.state == "uploaded") | .name] as $names
+            | [$names[]
+                | capture("^NovelBook-debug-(?<code>[0-9]+)[.]apk$")
+                | .code
+                | select("update-\(.).json" as $json | $names | index($json))
+              ] | sort_by(tonumber) | reverse | .[2:][]' |
+          while IFS= read -r old; do
+            gh release delete-asset "$tag" "update-$old.json" --yes
+            gh release delete-asset "$tag" "NovelBook-debug-$old.apk" --yes
+          done
+
+          gh release edit "$tag" --notes-file .github/release-notes/debug.md

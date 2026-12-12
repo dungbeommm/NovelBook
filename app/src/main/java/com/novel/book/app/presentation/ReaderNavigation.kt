@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ProvideReaderWallpaper
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,6 +97,7 @@ import com.novel.book.app.presentation.motion.applyReaderBackPose
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
 import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
+import com.novel.book.app.presentation.screens.rememberHomeRecommendationContent
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
 import com.novel.book.app.presentation.screens.ComicReaderScreen
@@ -133,8 +136,10 @@ internal fun useReaderWideLayout(): Boolean {
     val width = with(LocalDensity.current) { window.width.toDp() }
     return width >= 840.dp || (width >= 600.dp && window.height < window.width * 1.2f)
 }
-private val readerTravelSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 255f)
-private val playerSettleSpring = spring<Float>(dampingRatio = 1f, stiffness = 320f)
+private val readerTravelSpring = spring<Float>(dampingRatio = 0.92f, stiffness = 460f)
+private val playerSettleSpring = spring<Float>(dampingRatio = 0.94f, stiffness = 460f)
+private val pageSlideSpring = spring<IntOffset>(dampingRatio = 1f, stiffness = 480f)
+private val pageSlideFloatSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
 // Interactive navigation uses a short local settle even if decorative animations are disabled.
 private object ReaderGestureDurationScale : MotionDurationScale {
@@ -179,18 +184,23 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
             rememberSystemNightMode()
         } else appDark
         ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
-    } else null
-    val overlayFlowDark = flowDark.takeIf { ui.isPlayerOpen && ui.standaloneSettingsRoute == null }
-    val barsDark = overlayFlowDark ?: appDark
+    } else if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
+    val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
+    val playerSheetDark = when {
+        !fullPlayerVisible -> null
+        audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
+        else -> flowDark
+    }
+    val barsDark = flowDark.takeIf { fullPlayerVisible } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
     ReaderOverlayHost(
         blurEnabled = ui.appBlur > 0,
-        overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, overlayFlowDark, content) },
+        overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, playerSheetDark, content) },
     ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark)
+            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
             if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                 ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
             ) {
@@ -207,6 +217,7 @@ private fun ReaderNavigationContent(
     settingsRoute: MutableState<String?>,
     artwork: Bitmap?,
     flowDark: Boolean?,
+    playerSheetDark: Boolean?,
 ) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
@@ -361,23 +372,25 @@ private fun ReaderNavigationContent(
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
     ) {
-        ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                ReaderTabs(
-                    vm, ui, pager, navigationTarget, settingsRoute,
-                    Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
-                )
+        ProvideReaderWallpaper(refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction }) {
+            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    ReaderTabs(
+                        vm, ui, pager, navigationTarget, settingsRoute,
+                        Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                    )
+                }
             }
         }
 
         AnimatedVisibility(
             visible = ui.storyDetail.isOpen,
             enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
-                else slideInHorizontally(tween(pageEnterDuration(ui.backPreviewStyle))) { width ->
+                else slideInHorizontally(pageSlideSpring) { width ->
                     (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
                 },
             exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
-                else slideOutHorizontally(tween(pageExitDuration(ui.backPreviewStyle))) { width ->
+                else slideOutHorizontally(pageSlideSpring) { width ->
                     (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
                 },
         ) {
@@ -407,11 +420,11 @@ private fun ReaderNavigationContent(
         AnimatedVisibility(
             visible = ui.standaloneSettingsRoute != null,
             enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
-                else slideInHorizontally(tween(pageEnterDuration(ui.backPreviewStyle))) { width ->
+                else slideInHorizontally(pageSlideSpring) { width ->
                     (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
                 },
             exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
-                else slideOutHorizontally(tween(pageExitDuration(ui.backPreviewStyle))) { width ->
+                else slideOutHorizontally(pageSlideSpring) { width ->
                     (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
                 },
         ) {
@@ -432,7 +445,7 @@ private fun ReaderNavigationContent(
     when {
         ui.sheet == RECENT_LISTENING_SHEET -> RecentListeningSheet(vm, ui)
         ui.sheet != null && (ui.isPlayerOpen || ui.sheet == "chapters") -> {
-            PlayerFlowTheme(ui.colorMode, flowDark.takeIf { ui.isPlayerOpen }) {
+            PlayerFlowTheme(ui.colorMode, playerSheetDark) {
                 PlayerSheetModal(vm, ui)
             }
         }
@@ -463,6 +476,7 @@ private fun ReaderTabs(
     searchPreview: Modifier,
 ) {
     val pageState = rememberSaveableStateHolder()
+    val homeRecommendations = rememberHomeRecommendationContent(ui)
     val searchOpen = ui.currentTab == Tab.SEARCH
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -507,12 +521,14 @@ private fun ReaderTabs(
     }
 
     val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
+    val searchVisible by remember(searchOpen) {
+        derivedStateOf { searchOpen || searchSlide.value > 0.001f }
+    }
     LaunchedEffect(searchOpen, ui.backPreviewStyle) {
         val destination = if (searchOpen) 1f else 0f
         if (ui.backPreviewStyle == BackPreviewStyle.OFF) searchSlide.snapTo(destination)
         else withContext(ReaderGestureDurationScale) {
-            val duration = if (searchOpen) pageEnterDuration(ui.backPreviewStyle) else pageExitDuration(ui.backPreviewStyle)
-            searchSlide.animateTo(destination, tween(duration))
+            searchSlide.animateTo(destination, pageSlideFloatSpring)
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -531,14 +547,14 @@ private fun ReaderTabs(
             val tab = readerTabs[index]
             pageState.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui)
+                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
                     Tab.LIBRARY -> LibraryScreen(vm, ui)
                     Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
                     Tab.SEARCH -> Unit
                 }
             }
         }
-        if (searchOpen || searchSlide.value > 0f) {
+        if (searchVisible) {
             Box(
                 Modifier.fillMaxSize()
                     .then(if (searchOpen) Modifier else Modifier.clearAndSetSemantics {})
@@ -630,41 +646,55 @@ private fun ReaderPlayerLayer(
             }
         }
     }
-    val progress = reveal.backReleaseFraction
-        ?: backProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
-        ?: if (dragging || reveal.released) dragFraction else fraction.value.coerceIn(0f, 1f)
-    LaunchedEffect(open, dragging, progress == 0f) {
-        if (!open && !dragging && progress == 0f) reveal.fromDock = false
+    val currentBackProgress by rememberUpdatedState(backProgress)
+    val readProgress: () -> Float = {
+        reveal.backReleaseFraction
+            ?: currentBackProgress()?.let { fraction.value * (1f - it.coerceIn(0f, 1f)) }
+            ?: if (reveal.dragging || reveal.released) {
+                val amt = (reveal.dragDistance / travel).coerceIn(0f, 1f)
+                if (reveal.draggingClosed) 1f - amt else amt.coerceAtMost(0.999f)
+            } else {
+                fraction.value.coerceIn(0f, 1f)
+            }
+    }
+    val layerVisible by remember(open, travel) {
+        derivedStateOf { open || readProgress() > 0.001f }
+    }
+    val morphing by remember(frame, host, travel) {
+        derivedStateOf { frame != null && host != null && readProgress() < 0.999f }
+    }
+    val isClosedAtRest by remember(open, dragging, travel) {
+        derivedStateOf { !open && !dragging && readProgress() <= 0.001f }
+    }
+    LaunchedEffect(isClosedAtRest) {
+        if (isClosedAtRest) reveal.fromDock = false
     }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
-        if ((open || progress > 0f) && story != null) {
-            val morphing = frame != null && host != null && progress < 1f
-            val panelModifier = if (morphing && frame != null && host != null) {
-                val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), progress)
-                val corner = with(density) { 26.dp.toPx() } * (1f - progress)
-                Modifier.graphicsLayer {
-                    shape = PlayerPanelShape(bounds, corner)
+        if (layerVisible && story != null) {
+            val dockCornerPx = with(density) { 26.dp.toPx() }
+            val panelModifier = Modifier.graphicsLayer {
+                val p = readProgress().coerceIn(0f, 1f)
+                if (frame != null && host != null && p < 0.999f) {
+                    val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), p)
+                    translationY = 0f
+                    shape = PlayerPanelShape(bounds, dockCornerPx * (1f - p))
                     clip = true
+                } else {
+                    clip = false
+                    translationY = (1f - p) * travel
                 }
-            } else {
-                Modifier.graphicsLayer { translationY = (1f - progress) * travel }
             }
 
-            fun morphBounds(source: Rect?, destination: Rect?): Rect? {
-                if (!morphing || source == null || host == null || dock?.contains(source.center) != true) return null
-                val rect = interpolateBounds(source, destination ?: source, progress)
-                return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
-            }
             val isComicReader = story.isComic || ui.comicImages.isNotEmpty()
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
-            val hero = if (isComicReader || (widePlayer && lyrics)) null else morphBounds(reveal.dockCover, fullCover)
-            val labels = if (isComicReader) null else morphBounds(reveal.dockLabels, fullLabels)
+            val hasHeroOverlay = morphing && !isComicReader && !(widePlayer && lyrics) &&
+                reveal.dockCover?.let { dock?.contains(it.center) == true } == true
+            val hasLabelsOverlay = morphing && !isComicReader &&
+                reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
             val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val revealContent = if (morphing) ((progress - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
-            // The moving artwork and labels own their pixels until they reach the full layout.
-            val fullCoverAlpha = if (hero != null) 0f else 1f
-            val fullLabelAlpha = if (labels != null) 0f else 1f
+            val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
+            val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
 
             Box(
                 Modifier.fillMaxSize()
@@ -681,11 +711,20 @@ private fun ReaderPlayerLayer(
                         artwork = artwork,
                         style = ui.playerBackdropStyle,
                         animate = ui.smoothAnimations,
-                        flowPlaying = open && ui.isPlaying,
+                        flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
                         modifier = Modifier.matchParentSize(),
                     )
                 }
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = revealContent }) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val p = readProgress().coerceIn(0f, 1f)
+                        alpha = if (frame != null && host != null && p < 0.999f) {
+                            ((p - 0.18f) / 0.64f).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                    },
+                ) {
                     if (isComicReader) {
                         ComicReaderScreen(vm, ui)
                     } else {
@@ -697,66 +736,104 @@ private fun ReaderPlayerLayer(
                             Modifier.onGloballyPositioned { fullLabels = it.readerBounds() }
                                 .graphicsLayer { alpha = fullLabelAlpha },
                             Modifier.graphicsLayer { alpha = fullCoverAlpha },
-                            animateVinyl = hero == null,
+                            animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
                         )
                     }
                 }
-                if (hero != null) {
-                    val vinylFraction = ((progress - 0.12f) / 0.78f).coerceIn(0f, 1f)
-                    val corner = if (vinyl) {
-                        val radius = with(density) { minOf(hero.width, hero.height).toDp() } / 2f
-                        6.dp + (radius - 6.dp) * vinylFraction
-                    } else {
-                        (6f + (if (lyrics) 6f else 18f) * progress).dp
-                    }
-                    if (vinyl) {
-                        val diameter = hero.width * (1f + (1f / 0.67f - 1f) * vinylFraction)
-                        VinylPlatter(
-                            Modifier.offset {
-                                IntOffset(
-                                    (hero.center.x - diameter / 2f).roundToInt(),
-                                    (hero.center.y - diameter / 2f).roundToInt(),
-                                )
-                            }
-                                .size(with(density) { diameter.toDp() })
-                                .graphicsLayer { alpha = vinylFraction },
-                        )
-                    }
-                    CoverArt(
-                        story,
-                        modifier = Modifier
-                            .offset { IntOffset(hero.left.roundToInt(), hero.top.roundToInt()) }
-                            .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() }),
-                        corner = corner,
-                        sizeHintPx = 640,
+                if ((hasHeroOverlay || hasLabelsOverlay) && host != null) {
+                    PlayerMorphOverlay(
+                        story = story,
+                        chapterTitle = ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                        host = host,
+                        dockCover = if (hasHeroOverlay) reveal.dockCover else null,
+                        fullCover = fullCover,
+                        dockLabels = if (hasLabelsOverlay) reveal.dockLabels else null,
+                        fullLabels = fullLabels,
+                        lyrics = lyrics,
+                        vinyl = vinyl,
+                        readProgress = readProgress,
                     )
                 }
-                if (labels != null) {
-                    val typography = MiuixTheme.textStyles
-                    Column(
-                        Modifier.offset { IntOffset(labels.left.roundToInt(), labels.top.roundToInt()) }
-                            .width(with(density) { labels.width.toDp() })
-                            .clearAndSetSemantics {},
-                        verticalArrangement = Arrangement.spacedBy((3f * progress).dp),
-                    ) {
-                        Text(
-                            story.title,
-                            style = lerp(typography.body1, typography.title3, progress),
-                            color = MiuixTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = if (progress < 0.78f) 1 else 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                            style = lerp(typography.footnote2, typography.body2, progress),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerMorphOverlay(
+    story: com.novel.book.app.model.Story,
+    chapterTitle: String,
+    host: Rect,
+    dockCover: Rect?,
+    fullCover: Rect?,
+    dockLabels: Rect?,
+    fullLabels: Rect?,
+    lyrics: Boolean,
+    vinyl: Boolean,
+    readProgress: () -> Float,
+) {
+    val density = LocalDensity.current
+    val progress = readProgress().coerceIn(0f, 1f)
+    fun relativeInterpolated(source: Rect?, destination: Rect?): Rect? {
+        if (source == null) return null
+        val rect = interpolateBounds(source, destination ?: source, progress)
+        return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
+    }
+    val hero = relativeInterpolated(dockCover, fullCover)
+    val labels = relativeInterpolated(dockLabels, fullLabels)
+    if (hero != null) {
+        val vinylFraction = ((progress - 0.12f) / 0.78f).coerceIn(0f, 1f)
+        val corner = if (vinyl) {
+            val radius = with(density) { minOf(hero.width, hero.height).toDp() } / 2f
+            6.dp + (radius - 6.dp) * vinylFraction
+        } else {
+            (6f + (if (lyrics) 6f else 18f) * progress).dp
+        }
+        if (vinyl) {
+            val diameter = hero.width * (1f + (1f / 0.67f - 1f) * vinylFraction)
+            VinylPlatter(
+                Modifier.offset {
+                    IntOffset(
+                        (hero.center.x - diameter / 2f).roundToInt(),
+                        (hero.center.y - diameter / 2f).roundToInt(),
+                    )
+                }
+                    .size(with(density) { diameter.toDp() })
+                    .graphicsLayer { alpha = vinylFraction },
+            )
+        }
+        CoverArt(
+            story,
+            modifier = Modifier
+                .offset { IntOffset(hero.left.roundToInt(), hero.top.roundToInt()) }
+                .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() }),
+            corner = corner,
+            sizeHintPx = 640,
+        )
+    }
+    if (labels != null) {
+        val typography = MiuixTheme.textStyles
+        Column(
+            Modifier.offset { IntOffset(labels.left.roundToInt(), labels.top.roundToInt()) }
+                .width(with(density) { labels.width.toDp() })
+                .clearAndSetSemantics {},
+            verticalArrangement = Arrangement.spacedBy((3f * progress).dp),
+        ) {
+            Text(
+                story.title,
+                style = lerp(typography.body1, typography.title3, progress),
+                color = MiuixTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = if (progress < 0.78f) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                chapterTitle,
+                style = lerp(typography.footnote2, typography.body2, progress),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

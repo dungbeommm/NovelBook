@@ -78,7 +78,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -96,6 +96,8 @@ internal fun SettingsAppearancePage(
     vm: PlayerViewModel,
     ui: UiState,
     onOpenLayout: () -> Unit,
+    onOpenFont: () -> Unit,
+    onOpenWallpaper: (() -> Unit)?,
 ) {
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
@@ -374,6 +376,18 @@ internal fun SettingsAppearancePage(
                         title = "Tuỳ chỉnh bố cục & hiển thị",
                         summary = "Mini Player, trình phát và tiến độ trên bìa",
                         onClick = onOpenLayout,
+                    )
+                    if (onOpenWallpaper != null) {
+                        ArrowPreference(
+                            title = "Hình nền màn hình chính",
+                            summary = "Chọn ảnh và chỉnh nền thẻ",
+                            onClick = onOpenWallpaper,
+                        )
+                    }
+                    ArrowPreference(
+                        title = "Phông chữ",
+                        summary = "Chọn hoặc nhập phông cho ứng dụng",
+                        onClick = onOpenFont,
                     )
                 }
             }

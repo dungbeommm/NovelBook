@@ -110,57 +110,62 @@ class AppUpdateFeedTest {
     }
 
     @Test
-    fun debugChannelSelectsTheNewestCompleteDebugPrerelease() = withFeed(debugChannel = true) { server, feed ->
-        val newest = "v0.0-debug-1000003"
-        val older = "v0.0-debug-1000002"
-        val incomplete = "v0.0-debug-1000004"
+    fun debugChannelSelectsNewestCompleteBuildFromTheFixedPrerelease() = withFeed(prereleaseTag = GITHUB_DEBUG_TAG) { server, feed ->
+        server.enqueue(MockResponse().setBody(debugReleaseJson("""
+            {"name":"NovelBook-debug-1000006.apk"},
+            {"name":"update-1000006.json","state":"starter"},
+            {"name":"update-1000003.json"},
+            {"name":"NovelBook-debug-1000003.apk"},
+            {"name":"update-1000005.json"},
+            {"name":"NovelBook-debug-1000005.apk","size":42000,"created_at":"2026-12-12T06:38:24Z"}
+        """.trimIndent())))
         server.enqueue(MockResponse().setBody(
-            "[" + listOf(
-                releaseJson,
-                debugReleaseJson(incomplete, includeApk = false),
-                debugReleaseJson(older),
-                debugReleaseJson(newest),
-            ).joinToString(",") + "]",
-        ))
-        server.enqueue(MockResponse().setBody(
-            """{"versionCode":1000003,"apk":"NovelBook-$newest.apk","sha256":"$checksum"}""",
+            """{"versionCode":1000005,"apk":"NovelBook-debug-1000005.apk","sha256":"$checksum"}""",
         ))
 
-        val available = feed.check(installedCode = 1_000_002) as UpdateCheck.Available
-        assertEquals(newest, available.update.tag)
-        assertEquals("/latest.json", server.takeRequest().path)
-        assertEquals("/$newest/update.json", server.takeRequest().path)
+        val available = feed.check(installedCode = 1_000_004) as UpdateCheck.Available
+        assertEquals("Debug #5", available.update.tag)
+        assertEquals(1_000_005L, available.update.versionCode)
+        assertEquals("2026-12-12T06:38:24Z", available.update.publishedAt)
+        assertEquals(server.url("/debug-latest/NovelBook-debug-1000005.apk").toString(), available.update.url)
+        assertEquals("/releases/tags/debug-latest", server.takeRequest().path)
+        assertEquals("/debug-latest/update-1000005.json", server.takeRequest().path)
     }
 
     @Test
-    fun debugChannelRejectsVersionMetadataThatDisagreesWithTheTag() = withFeed(debugChannel = true) { server, feed ->
-        val tag = "v0.0-debug-1000002"
-        server.enqueue(MockResponse().setBody("[${debugReleaseJson(tag)}]"))
+    fun debugChannelRejectsMetadataForADifferentBuild() = withFeed(prereleaseTag = GITHUB_DEBUG_TAG) { server, feed ->
+        server.enqueue(MockResponse().setBody(debugReleaseJson(
+            """{"name":"update-1000005.json"},{"name":"NovelBook-debug-1000005.apk"}""",
+        )))
         server.enqueue(MockResponse().setBody(
-            """{"versionCode":1000003,"apk":"NovelBook-$tag.apk","sha256":"$checksum"}""",
+            """{"versionCode":1000006,"apk":"NovelBook-debug-1000005.apk","sha256":"$checksum"}""",
         ))
-        assertThrows(IOException::class.java) { feed.check(installedCode = 1_000_001) }
+        assertThrows(IOException::class.java) { feed.check(installedCode = 1_000_004) }
     }
 
-    private fun debugReleaseJson(tag: String, includeApk: Boolean = true): String {
-        val assets = if (includeApk) """{"name":"update.json"},{"name":"NovelBook-$tag.apk"}"""
-            else """{"name":"update.json"}"""
-        return """{"tag_name":"$tag","prerelease":true,"assets":[$assets]}"""
+    @Test
+    fun debugChannelDoesNotDownloadMetadataForAnInstalledBuild() = withFeed(prereleaseTag = GITHUB_DEBUG_TAG) { server, feed ->
+        server.enqueue(MockResponse().setBody(debugReleaseJson(
+            """{"name":"update-1000005.json"},{"name":"NovelBook-debug-1000005.apk"}""",
+        )))
+        assertEquals(UpdateCheck.UpToDate, feed.check(installedCode = 1_000_005))
+        assertEquals(1, server.requestCount)
     }
+
+    private fun debugReleaseJson(assets: String): String =
+        """{"tag_name":"debug-latest","prerelease":true,"assets":[$assets]}"""
 
     private fun withFeed(
         prereleaseTag: String? = null,
-        debugChannel: Boolean = false,
         test: (MockWebServer, AppUpdateFeed) -> Unit,
     ) {
         MockWebServer().use { server ->
             server.start()
             val feed = AppUpdateFeed(
-                server.url("/latest.json").toString(),
+                server.url(if (prereleaseTag == GITHUB_DEBUG_TAG) "/releases/tags/debug-latest" else "/latest.json").toString(),
                 server.url("/").toString().removeSuffix("/"),
                 OkHttpClient(),
                 prereleaseTag = prereleaseTag,
-                debugChannel = debugChannel,
             )
             test(server, feed)
         }

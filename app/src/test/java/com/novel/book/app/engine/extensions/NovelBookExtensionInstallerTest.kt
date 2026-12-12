@@ -78,7 +78,7 @@ class NovelBookExtensionInstallerTest {
     }
 
     @Test
-    fun ttsInstallUsesCurrentCatalogMetadataForReplacedZip() {
+    fun encryptedTtsInstallUsesCurrentCatalogMetadataForReplacedZip() {
         val stale = NovelBookRepoItem(
             name = "TikTok TTS",
             path = "https://example.com/tts.mahoa.txt",
@@ -90,13 +90,31 @@ class NovelBookExtensionInstallerTest {
         val current = stale.copy(version = 2, mahoaPadBits = 4, mahoaSha256 = "b".repeat(64))
         val other = current.copy(path = "https://example.com/other.mahoa.txt")
 
-        assertEquals(current, NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(other, current)))
+        assertEquals(current, NovelBookExtensionInstaller.currentMahoaCatalogItem(stale.path, listOf(other, current)))
         assertTrue(runCatching {
-            NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(other))
+            NovelBookExtensionInstaller.currentMahoaCatalogItem(stale.path, listOf(other))
         }.exceptionOrNull() is IllegalStateException)
         assertTrue(runCatching {
-            NovelBookExtensionInstaller.currentTtsCatalogItem(stale.path, listOf(current.copy(mahoaSha256 = "")))
+            NovelBookExtensionInstaller.currentMahoaCatalogItem(stale.path, listOf(current.copy(mahoaSha256 = "")))
         }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
+    fun encryptedStoryInstallUsesUpdatedMetadataForTheSameArchive() {
+        val path = "https://example.com/Truy%E1%BB%87nCV.zip.mahoa.txt"
+        val repo = NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL
+        val fresh = NovelBookExtensionInstaller.parseRepoJson(repo, """
+            {"encoded":true,"items":[
+                {"name":"Truyện CV","type":"novel","download_link":"$path",
+                 "method":"bytes","version":4,"pad_bits":1,"sha256":"${"a".repeat(64)}"}
+            ]}
+        """.trimIndent()).items
+        val item = NovelBookExtensionInstaller.currentMahoaCatalogItem(path, fresh)
+
+        assertEquals(4, item.version)
+        assertEquals(1, item.mahoaPadBits)
+        assertEquals("a".repeat(64), item.mahoaSha256)
+        assertEquals(repo, item.repoUrl)
     }
 
     @Test

@@ -53,7 +53,8 @@ private const val REPOSITORY = "dungbeommm/NovelBook"
 private const val REPOSITORY_URL = "https://github.com/$REPOSITORY"
 private const val GITHUB_PREVIEW_TAG = "v0.0-ota-github-6"
 private const val GITHUB_DEBUG_PACKAGE = "com.novel.book.app.debug"
-private val DEBUG_RELEASE_TAG = Regex("""v0\.0-debug-([0-9]+)""")
+internal const val GITHUB_DEBUG_TAG = "debug-latest"
+private val DEBUG_APK_NAME = Regex("""NovelBook-debug-([0-9]+)\.apk""")
 private val RELEASE_TAG_PATTERN = Regex("v[0-9][A-Za-z0-9._-]*")
 private val SHA256_HEX_PATTERN = Regex("[a-f0-9]{64}")
 private const val GITHUB_PREVIEW_PACKAGE = "com.novel.book.app.otapreview"
@@ -68,7 +69,6 @@ internal class AppUpdateFeed(
     private val assetBaseUrl: String,
     private val client: OkHttpClient,
     private val prereleaseTag: String? = null,
-    private val debugChannel: Boolean = false,
 ) {
     @Volatile
     var lastEtag: String? = null
@@ -76,41 +76,35 @@ internal class AppUpdateFeed(
 
     fun check(installedCode: Long, cachedEtag: String? = null): UpdateCheck {
         val fetched = readJson(releaseUrl, etag = cachedEtag) ?: return UpdateCheck.NotModified
-        val release = if (debugChannel) {
-            val candidates = fetched as? JsonArray
-                ?: throw IOException("Danh sách bản debug không hợp lệ.")
-            candidates.mapNotNull { candidate ->
-                val item = candidate as? JsonObject ?: return@mapNotNull null
-                val tag = item.text("tag_name") ?: return@mapNotNull null
-                val code = debugVersionCode(tag) ?: return@mapNotNull null
-                val assets = releaseAssets(item)
-                if (item.text("draft") == "true" || item.text("prerelease") != "true" ||
-                    "update.json" !in assets || "NovelBook-$tag.apk" !in assets
-                ) null else code to item
-            }.maxByOrNull { it.first }?.second ?: return UpdateCheck.MissingMetadata
-        } else {
-            fetched as? JsonObject ?: throw IOException("Thông tin cập nhật không hợp lệ.")
-        }
+        val release = fetched as? JsonObject ?: throw IOException("Thông tin cập nhật không hợp lệ.")
         val isPrerelease = release.text("prerelease") == "true"
-        if (release.text("draft") == "true" || isPrerelease != (prereleaseTag != null || debugChannel)) {
+        if (release.text("draft") == "true" || isPrerelease != (prereleaseTag != null)) {
             return UpdateCheck.UpToDate
         }
-        val tag = release.text("tag_name")?.takeIf { RELEASE_TAG_PATTERN.matches(it) }
+        val debugChannel = prereleaseTag == GITHUB_DEBUG_TAG
+        val tag = release.text("tag_name")?.takeIf { it == GITHUB_DEBUG_TAG || RELEASE_TAG_PATTERN.matches(it) }
             ?: throw IOException("Phiên bản phát hành không hợp lệ.")
         if (prereleaseTag != null && tag != prereleaseTag) return UpdateCheck.UpToDate
-        val assets = releaseAssets(release)
-        if ("update.json" !in assets) return UpdateCheck.MissingMetadata
+        if (!debugChannel && tag == GITHUB_DEBUG_TAG) return UpdateCheck.UpToDate
 
-        val debugCode = if (debugChannel) debugVersionCode(tag) else null
+        val assets = releaseAssets(release)
+        val debugCode = if (debugChannel) {
+            assets.keys.mapNotNull { name ->
+                val code = DEBUG_APK_NAME.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
+                code?.takeIf { it > 0 && "update-$it.json" in assets }
+            }.maxOrNull() ?: return UpdateCheck.MissingMetadata
+        } else null
         if (debugCode != null && debugCode <= installedCode) return UpdateCheck.UpToDate
-        val metadata = readJson("$assetBaseUrl/$tag/update.json") as? JsonObject
+        val metadataName = if (debugCode != null) "update-$debugCode.json" else "update.json"
+        if (metadataName !in assets) return UpdateCheck.MissingMetadata
+        val metadata = readJson("$assetBaseUrl/$tag/$metadataName") as? JsonObject
             ?: throw IOException("Thông tin cập nhật không hợp lệ.")
         val versionCode = (metadata["versionCode"] as? JsonPrimitive)?.longOrNull
             ?.takeIf { it > 0 } ?: throw IOException("Mã phiên bản không hợp lệ.")
         if (debugCode != null && versionCode != debugCode) throw IOException("Mã phiên bản debug không khớp.")
         if (versionCode <= installedCode) return UpdateCheck.UpToDate
 
-        val apk = "NovelBook-$tag.apk"
+        val apk = if (debugCode != null) "NovelBook-debug-$debugCode.apk" else "NovelBook-$tag.apk"
         val sha256 = metadata.text("sha256")?.lowercase()
             ?.takeIf { SHA256_HEX_PATTERN.matches(it) }
         if (metadata.text("apk") != apk || apk !in assets || sha256 == null) {
@@ -118,25 +112,27 @@ internal class AppUpdateFeed(
         }
         return UpdateCheck.Available(
             AppUpdate(
-                tag = tag,
+                tag = if (debugCode != null) "Debug #${debugCode - 1_000_000}" else tag,
                 notes = release.text("body").orEmpty(),
                 versionCode = versionCode,
                 url = "$assetBaseUrl/$tag/$apk",
                 sha256 = sha256,
                 size = (assets[apk]?.get("size") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 },
-                publishedAt = release.text("published_at"),
-                releaseUrl = if (assetBaseUrl.startsWith("$REPOSITORY_URL/")) REPOSITORY_URL else null,
+                publishedAt = if (debugChannel) assets[apk]?.text("created_at") else release.text("published_at"),
+                releaseUrl = if (assetBaseUrl.startsWith("$REPOSITORY_URL/")) {
+                    if (debugChannel) "$REPOSITORY_URL/releases/tag/$tag" else REPOSITORY_URL
+                } else null,
             ),
         )
     }
 
-    private fun debugVersionCode(tag: String): Long? =
-        DEBUG_RELEASE_TAG.matchEntire(tag)?.groupValues?.get(1)?.toLongOrNull()
-
-    private fun releaseAssets(release: JsonObject): Map<String?, JsonObject> =
+    private fun releaseAssets(release: JsonObject): Map<String, JsonObject> =
         (release["assets"] as? JsonArray).orEmpty()
-            .mapNotNull { it as? JsonObject }
-            .associateBy { it.text("name") }
+            .mapNotNull { asset ->
+                val item = asset as? JsonObject ?: return@mapNotNull null
+                val name = item.text("name") ?: return@mapNotNull null
+                if (item.text("state")?.let { it != "uploaded" } == true) null else name to item
+            }.toMap()
 
     private fun readJson(url: String, etag: String? = null): JsonElement? {
         val builder = Request.Builder().url(url).header("Accept", "application/json")
@@ -153,7 +149,7 @@ internal class AppUpdateFeed(
                 lastEtag = response.header("ETag")?.takeIf { it.isNotBlank() }
             }
             val source = response.body.source()
-            val maxBytes = if (debugChannel && url == releaseUrl) 512 * 1024L else 256 * 1024L
+            val maxBytes = 256 * 1024L
             if (source.request(maxBytes + 1)) throw IOException("Thông tin cập nhật quá lớn.")
             return Json.parseToJsonElement(source.readUtf8())
         }
@@ -174,7 +170,7 @@ internal class AppUpdates(private val context: Context) {
     val debugPackage = context.packageName == GITHUB_DEBUG_PACKAGE
     val githubDebug = debugPackage && context.resources.getBoolean(com.novel.book.app.R.bool.debug_ota_enabled)
     val canInstallUpdates = !debugPackage || githubDebug
-    val releasePage: String = "$REPOSITORY_URL/releases"
+    val releasePage: String = if (githubDebug) "$REPOSITORY_URL/releases/tag/$GITHUB_DEBUG_TAG" else "$REPOSITORY_URL/releases"
     val githubPreview = context.packageName == GITHUB_PREVIEW_PACKAGE
     val testBuild: Boolean = context.packageName == "com.novel.book.app.ota.ui"
     private val directory = File(context.cacheDir, "app-updates")
@@ -200,10 +196,10 @@ internal class AppUpdates(private val context: Context) {
     private val feed: AppUpdateFeed? by lazy {
         when {
             githubDebug -> AppUpdateFeed(
-                "https://api.github.com/repos/$REPOSITORY/releases?per_page=30",
+                "https://api.github.com/repos/$REPOSITORY/releases/tags/$GITHUB_DEBUG_TAG",
                 "$REPOSITORY_URL/releases/download",
                 metaClient,
-                debugChannel = true,
+                prereleaseTag = GITHUB_DEBUG_TAG,
             )
             testBuild -> AppUpdateFeed("$TEST_ORIGIN/latest.json", TEST_ORIGIN, metaClient)
             githubPreview -> AppUpdateFeed(

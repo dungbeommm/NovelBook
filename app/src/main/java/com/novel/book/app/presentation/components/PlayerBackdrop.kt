@@ -3,10 +3,16 @@ package com.novel.book.app.presentation.components
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -14,29 +20,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
-import coil.size.Size
-import coil.transform.Transformation
 import com.novel.book.app.engine.Covers
 import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
-private const val BACKDROP_SIZE = 96
-private const val BLUR_RADIUS = 8
+private const val BACKDROP_SIZE = 256
+private const val BLURRED_SIZE = 128
 
 @Composable
 internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): Bitmap? {
@@ -48,7 +66,7 @@ internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): 
     }
     val request = remember(context, story?.id, coverUrl, referer) {
         coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            val key = fastCoverCacheKey("${story?.id}|$url|${referer.orEmpty()}|player-backdrop")
+            val key = fastCoverCacheKey("${story?.id}|$url|${referer.orEmpty()}|player-backdrop-source-256")
             ImageRequest.Builder(context)
                 .data(url)
                 .coverHeaders(url, referer)
@@ -56,7 +74,6 @@ internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): 
                 .memoryCacheKey(key)
                 .size(BACKDROP_SIZE, BACKDROP_SIZE)
                 .allowHardware(false)
-                .transformations(ArtworkBlur)
                 .build()
         }
     }
@@ -102,92 +119,92 @@ internal fun PlayerBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalUiStyleConfig.current.isDark
-    val colors = MiuixTheme.colorScheme
-    val surface = colors.surface
-    val fallback = remember(surface, colors.primaryContainer) {
-        Brush.verticalGradient(listOf(lerp(surface, colors.primaryContainer, 0.22f), surface))
-    }
-    val dynamicFlow = style == PlayerBackdropStyle.DYNAMIC_FLOW
-    val phase = if (dynamicFlow) {
-        rememberDynamicFlowPhase(animate && flowPlaying && artwork != null)
-    } else null
-    val scrim = remember(surface, dynamicFlow) {
-        Brush.verticalGradient(
-            0f to surface.copy(alpha = if (dynamicFlow) 0.32f else 0.72f),
-            0.52f to surface.copy(alpha = if (dynamicFlow) 0.43f else 0.78f),
-            1f to surface.copy(alpha = if (dynamicFlow) 0.78f else 0.94f),
+    if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
+        val state = rememberDynamicFlowBackgroundState()
+        val flowArtwork = remember(artwork) { artwork?.let(::DynamicFlowArtwork) }
+        val backgroundColor = remember(artwork, dark) { dynamicFlowBackgroundColor(artwork, dark) }
+        DynamicFlowBackground(
+            state = state,
+            artwork = flowArtwork,
+            animate = animate && flowPlaying,
+            backgroundColor = backgroundColor,
+            modifier = modifier,
+            dark = dark,
         )
-    }
-    Box(modifier.background(fallback)) {
-        Crossfade(
-            targetState = artwork,
-            modifier = Modifier.matchParentSize(),
-            animationSpec = if (animate) tween(300) else snap(),
-            label = "playerBackdrop",
-        ) { image ->
-            if (image != null && phase != null) {
-                DynamicFlowArtwork(image, phase, dark, Modifier.fillMaxSize())
-            } else if (image != null) {
-                val bitmap = remember(image) { image.asImageBitmap() }
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+    } else {
+        val blurred = produceState<Bitmap?>(null, artwork) {
+            value = withContext(Dispatchers.Default) { artwork?.let(::createPlayerBlurredArtwork) }
+        }.value
+        Box(modifier.background(Color(0xFF242424)).clipToBounds()) {
+            Crossfade(
+                targetState = blurred,
+                modifier = Modifier.matchParentSize(),
+                animationSpec = if (animate) tween(400, easing = FastOutSlowInEasing) else snap(),
+                label = "blurredArtwork",
+            ) { frame ->
+                if (frame != null) MovingBlurredPlayerArtwork(frame, animate && flowPlaying)
             }
         }
-        Box(Modifier.matchParentSize().background(scrim))
     }
 }
 
-private object ArtworkBlur : Transformation {
-    override val cacheKey = "novelbook.playerBackdrop.blur.v1"
-
-    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        val output = Bitmap.createBitmap(BACKDROP_SIZE, BACKDROP_SIZE, Bitmap.Config.ARGB_8888)
-        val side = minOf(input.width, input.height)
-        val left = (input.width - side) / 2
-        val top = (input.height - side) / 2
-        Canvas(output).drawBitmap(
-            input,
-            Rect(left, top, left + side, top + side),
-            RectF(0f, 0f, BACKDROP_SIZE.toFloat(), BACKDROP_SIZE.toFloat()),
-            Paint(Paint.FILTER_BITMAP_FLAG),
-        )
-
-        val pixels = IntArray(BACKDROP_SIZE * BACKDROP_SIZE)
-        val scratch = IntArray(pixels.size)
-        output.getPixels(pixels, 0, BACKDROP_SIZE, 0, 0, BACKDROP_SIZE, BACKDROP_SIZE)
-        repeat(2) {
-            blurPass(pixels, scratch, stride = 1)
-            blurPass(scratch, pixels, stride = BACKDROP_SIZE)
-        }
-        output.setPixels(pixels, 0, BACKDROP_SIZE, 0, 0, BACKDROP_SIZE, BACKDROP_SIZE)
-        return output
+// Melox crops a square, boosts saturation, then applies two neutral darkening passes before blur.
+private fun createPlayerBlurredArtwork(source: Bitmap): Bitmap {
+    val sample = Bitmap.createBitmap(BLURRED_SIZE, BLURRED_SIZE, Bitmap.Config.ARGB_8888)
+    val side = minOf(source.width, source.height)
+    val x = (source.width - side) / 2
+    val y = (source.height - side) / 2
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
     }
+    Canvas(sample).apply {
+        drawBitmap(source, Rect(x, y, x + side, y + side), RectF(0f, 0f, BLURRED_SIZE.toFloat(), BLURRED_SIZE.toFloat()), paint)
+        drawColor(0x4D000000, PorterDuff.Mode.OVERLAY)
+        drawColor(0x4D000000)
+    }
+    return try {
+        blurBitmapWithBoxPasses(sample, radius = 25)
+    } finally {
+        sample.recycle()
+    }
+}
 
-    private fun blurPass(source: IntArray, target: IntArray, stride: Int) {
-        val diameter = BLUR_RADIUS * 2 + 1
-        for (line in 0 until BACKDROP_SIZE) {
-            val start = if (stride == 1) line * BACKDROP_SIZE else line
-            for (position in 0 until BACKDROP_SIZE) {
-                var alpha = 0
-                var red = 0
-                var green = 0
-                var blue = 0
-                for (offset in -BLUR_RADIUS..BLUR_RADIUS) {
-                    val sample = (position + offset).coerceIn(0, BACKDROP_SIZE - 1)
-                    val pixel = source[start + sample * stride]
-                    alpha += pixel ushr 24
-                    red += (pixel ushr 16) and 0xff
-                    green += (pixel ushr 8) and 0xff
-                    blue += pixel and 0xff
-                }
-                target[start + position * stride] =
-                    (alpha / diameter shl 24) or (red / diameter shl 16) or
-                        (green / diameter shl 8) or (blue / diameter)
-            }
+private data class BlurMotionFrame(val scale: Float, val horizontal: Float, val vertical: Float)
+
+private fun blurMotionFrame(key: Int, segment: Int): BlurMotionFrame {
+    val random = Random(key.toLong() xor (segment.toLong() * -7046029254386353131L))
+    return BlurMotionFrame(1.08f + random.nextFloat() * 0.12f, random.nextFloat() * 2f - 1f, random.nextFloat() * 2f - 1f)
+}
+
+@Composable
+private fun MovingBlurredPlayerArtwork(bitmap: Bitmap, animate: Boolean) {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val active = animate && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val phase = remember(bitmap) { Animatable(0f) }
+    var segment by remember(bitmap) { mutableIntStateOf(0) }
+    val key = remember(bitmap) { bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) }
+    val start = remember(key, segment) { blurMotionFrame(key, segment) }
+    val end = remember(key, segment) { blurMotionFrame(key, segment + 1) }
+    LaunchedEffect(active, phase) {
+        if (!active) return@LaunchedEffect
+        while (true) {
+            val remaining = (12_000 * (1f - phase.value)).roundToInt().coerceAtLeast(1)
+            phase.animateTo(1f, tween(remaining, easing = LinearEasing))
+            segment++
+            phase.snapTo(0f)
         }
     }
+    Image(
+        painter = remember(bitmap) { BitmapPainter(bitmap.asImageBitmap(), filterQuality = FilterQuality.Low) },
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            val progress = (cos((phase.value + 1f) * PI) / 2.0 + 0.5).toFloat()
+            val scale = start.scale + (end.scale - start.scale) * progress
+            scaleX = scale
+            scaleY = scale
+            translationX = (start.horizontal + (end.horizontal - start.horizontal) * progress) * size.width * (scale - 1f) / 2f
+            translationY = (start.vertical + (end.vertical - start.vertical) * progress) * size.height * (scale - 1f) / 2f
+        },
+    )
 }
