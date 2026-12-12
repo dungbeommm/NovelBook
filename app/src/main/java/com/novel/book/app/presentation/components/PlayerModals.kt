@@ -104,6 +104,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -1159,15 +1160,17 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                     if (message != null) {
                         Text(message, Modifier.padding(horizontal = 8.dp), color = cs.error, style = MiuixTheme.textStyles.body2)
                     }
-                    TextButton(
-                        text = "Mở truyện",
+                    Button(
                         onClick = ::submitLink,
                         enabled = validUrl,
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 48.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(
+                            disabledColor = cs.disabledSecondaryVariant,
+                            disabledContentColor = cs.disabledOnSecondaryVariant,
+                        ),
+                    ) {
+                        Text("Mở truyện", color = if (validUrl) cs.onPrimary else cs.disabledOnSecondaryVariant)
+                    }
                 }
             }
             TextButton(

@@ -35,7 +35,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.placeholderStory
+import com.novel.book.app.presentation.ChapterActivity
+import com.novel.book.app.presentation.chapterActivity
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ListeningTimeTracker
 import com.novel.book.app.presentation.ReaderOverflowMenu
@@ -53,9 +56,6 @@ import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.longOrNull
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -116,7 +116,13 @@ private enum class ListeningPeriod(val label: String) {
 }
 
 @Composable
-internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metric: ListeningMetric) {
+internal fun SettingsStatsPage(
+    ui: UiState,
+    tracker: ListeningTimeTracker,
+    metric: ListeningMetric,
+    category: StoryCategory,
+    onCategoryChange: (StoryCategory) -> Unit,
+) {
     val revision by tracker.revision.collectAsState()
     val comicIds = remember(ui.historyItems, ui.libraryItems, ui.activeStory) {
         (ui.historyItems.asSequence() + ui.libraryItems.asSequence() + sequenceOf(ui.activeStory))
@@ -125,16 +131,16 @@ internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metri
             .map { it.id }
             .toSet()
     }
-    val chapters by produceState<List<ListeningRecord>?>(null, ui.historyItems, comicIds) {
+    val chapterHistory by produceState<List<ChapterActivity>?>(null, ui.historyItems, ui.libraryItems, comicIds) {
         value = withContext(Dispatchers.IO) {
-            Store.getAllChapterHistory().filterKeys { it !in comicIds }.flatMap { (storyId, chapters) ->
-                chapters.mapNotNull { chapter ->
-                    if ((chapter["isComic"] as? JsonPrimitive)?.booleanOrNull == true) return@mapNotNull null
-                    (chapter["lastListenedAt"] as? JsonPrimitive)?.longOrNull
-                        ?.takeIf { it > 0 }?.let { ListeningRecord(storyId, it, 1L) }
-                }
-            }
+            chapterActivity(Store.getAllChapterHistory(), comicIds)
         }
+    }
+    val chapters = remember(chapterHistory, category) {
+        chapterHistory?.asSequence()
+            ?.filter { category == StoryCategory.ALL || it.isComic == (category == StoryCategory.COMICS) }
+            ?.map { ListeningRecord(it.storyId, it.timeMs, 1L) }
+            ?.toList()
     }
     val time by produceState<List<ListeningRecord>?>(null, revision, metric, comicIds) {
         if (metric == ListeningMetric.TIME) {
@@ -213,6 +219,13 @@ internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metri
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item("category") {
+            ReaderFilterTabs(
+                tabs = StoryCategory.entries.map { it.label },
+                selectedTabIndex = category.ordinal,
+                onTabSelected = { onCategoryChange(StoryCategory.entries[it]) },
+            )
+        }
         item("periods") {
             ReaderFilterTabs(
                 tabs = ListeningPeriod.entries.map { it.label },
@@ -267,8 +280,12 @@ internal fun SettingsStatsPage(ui: UiState, tracker: ListeningTimeTracker, metri
                     }
                     ChapterListeningChart(counts, period, start, dateFormat, metric)
                     Text(
-                        if (metric == ListeningMetric.TIME) "Thời gian phát được ghi trên thiết bị này."
-                        else "Tính theo lần nghe gần nhất được lưu của mỗi chương.",
+                        when {
+                            metric == ListeningMetric.TIME -> "Thời gian phát truyện chữ được ghi trên thiết bị này."
+                            category == StoryCategory.COMICS -> "Tính theo lần đọc gần nhất được lưu của mỗi chương."
+                            category == StoryCategory.TEXT -> "Tính theo lần nghe gần nhất được lưu của mỗi chương."
+                            else -> "Tính theo lần đọc hoặc nghe gần nhất được lưu của mỗi chương."
+                        },
                         style = MiuixTheme.textStyles.footnote1,
                         color = cs.onSurfaceVariantSummary,
                     )

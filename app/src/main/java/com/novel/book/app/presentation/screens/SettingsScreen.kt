@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
@@ -155,7 +156,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.STATS,
                 "Thống kê",
-                "Thời gian đọc, tiến độ, chuỗi ngày",
+                "Số chương đã đọc, đã nghe và thời gian nghe",
             ),
         ),
     ),
@@ -252,7 +253,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
     SettingsRoute.PRONUNCIATION -> "Quy tắc phát âm"
-    SettingsRoute.STATS -> "Thống kê nghe truyện"
+    SettingsRoute.STATS -> "Thống kê đọc và nghe"
     SettingsRoute.STORAGE -> "Lưu trữ"
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
@@ -396,6 +397,7 @@ internal fun SettingsScreen(
             }
             val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
+            var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
             SettingsPageFrame(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
                 containerColor = cs.surface,
@@ -428,7 +430,7 @@ internal fun SettingsScreen(
                             ),
                         )
                     }
-                    if (route == SettingsRoute.STATS) {
+                    if (route == SettingsRoute.STATS && statsCategory != StoryCategory.COMICS) {
                         ListeningMetricMenu(listeningMetric) { listeningMetric = it }
                     }
                 },
@@ -470,7 +472,13 @@ internal fun SettingsScreen(
                         externalFeedback = pronFeedback,
                         onClearExternalFeedback = { pronFeedback = null },
                     )
-                    SettingsRoute.STATS -> SettingsStatsPage(ui, vm.listeningTime, listeningMetric)
+                    SettingsRoute.STATS -> SettingsStatsPage(
+                        ui = ui,
+                        tracker = vm.listeningTime,
+                        metric = if (statsCategory == StoryCategory.COMICS) ListeningMetric.CHAPTERS else listeningMetric,
+                        category = statsCategory,
+                        onCategoryChange = { statsCategory = it },
+                    )
                     SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
                         navigateTo(SettingsRoute.VOICE_MODELS)
                     })
