@@ -63,6 +63,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
+import com.novel.book.app.presentation.StandardWallpaperChromeOpacity
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
@@ -75,6 +76,8 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
+import com.novel.book.app.presentation.readerGlassPanel
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -557,14 +560,22 @@ private fun HomeRecommendations(
 
 @Composable
 private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val wallpaper = !useMiuixGlass() && LocalReaderWallpaper.current?.background != null
+    val headingSurface = if (wallpaper) {
+        Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
+            .readerGlassPanel(16.dp, tintOpacity = StandardWallpaperChromeOpacity)
+    } else Modifier
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().then(headingSurface)
                 .then(if (onSettings != null) Modifier.clickable(
                     onClickLabel = "Tùy chỉnh $title",
                     onClick = onSettings,
                 ) else Modifier)
-                .padding(start = TopAppBarDefaults.TitlePadding, end = ReaderPageGutter, top = 2.dp, bottom = 10.dp),
+                .then(
+                    if (wallpaper) Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    else Modifier.padding(start = TopAppBarDefaults.TitlePadding, end = ReaderPageGutter, top = 2.dp, bottom = 10.dp),
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

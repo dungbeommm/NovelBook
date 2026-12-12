@@ -11,8 +11,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal const val StandardWallpaperChromeOpacity = 0.80f
+
+@Composable
+internal fun standardChromeColor(color: Color): Color =
+    if (LocalReaderWallpaper.current?.background != null) {
+        color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
+    } else color
 
 @Composable
 internal fun ReaderGlassScene(
@@ -60,7 +69,7 @@ internal fun ReaderGlassHeaderButton(
         modifier = modifier,
         minWidth = 44.dp,
         minHeight = 44.dp,
-        backgroundColor = MiuixTheme.colorScheme.surfaceContainer,
+        backgroundColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer),
     ) { content() }
 }
 

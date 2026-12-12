@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,10 +91,25 @@ internal fun ReaderTopAppBar(
     }
     val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    val hasWallpaper = LocalReaderWallpaper.current?.background != null
+    val headerBackground = if (hasWallpaper) {
+        val tint = color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
+        Modifier.drawWithCache {
+            val fadeStart = (size.height - 18.dp.toPx()).coerceAtLeast(0f) / size.height.coerceAtLeast(1f)
+            val brush = Brush.verticalGradient(
+                0f to tint,
+                fadeStart to tint,
+                1f to tint.copy(alpha = 0f),
+            )
+            onDrawBehind { drawRect(brush) }
+        }
+    } else {
+        Modifier.background(color)
+    }
     TopAppBar(
-        modifier = Modifier.background(color).windowInsetsPadding(statusInsets),
+        modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,
-        color = color,
+        color = if (hasWallpaper) Color.Transparent else color,
         expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,

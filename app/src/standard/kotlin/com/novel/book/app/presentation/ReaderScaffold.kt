@@ -52,7 +52,7 @@ internal fun ReaderScaffold(
     val wide = useReaderWideLayout()
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val dockHeight = 54.dp
-    val dockColor = MiuixTheme.colorScheme.surfaceContainer
+    val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {

@@ -1,4 +1,4 @@
-## Trình phát và Trang chủ
-- Các bảng của trình phát toàn màn hình dùng tông sáng Miuix khi chọn Nền mờ.
-- Danh sách chương dùng bố cục chung với mini player và bỏ khung mờ bao quanh các chương.
-- Thu gọn phần tên truyện và tên nguồn dưới ảnh bìa trong các thẻ đề xuất.
+## Giao diện Miuix thường
+- Hình nền hiển thị liền qua thanh tiêu đề và vùng thanh trạng thái. Mép dưới thanh tiêu đề hòa vào ảnh nền.
+- Nút trên thanh tiêu đề, mini player và thanh điều hướng dùng nền bán trong suốt khi có hình nền.
+- Tiêu đề các mục ở Trang chủ có nền nhẹ để dễ đọc trên ảnh.
