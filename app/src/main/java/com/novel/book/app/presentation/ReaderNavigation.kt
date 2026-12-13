@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
@@ -170,7 +171,8 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
     val settingsRoute = rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val updates = remember(context, scope) { AppUpdateState(context, scope) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val updates = remember(context, scope, lifecycle) { AppUpdateState(context, scope, lifecycle) }
     LifecycleResumeEffect(updates) {
         updates.check(automatic = true)
         onPauseOrDispose {}

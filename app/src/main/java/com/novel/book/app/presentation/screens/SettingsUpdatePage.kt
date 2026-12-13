@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val PAGE_NOTES_LIMIT = 3
 private val RELEASE_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+private val FULL_CHANGELOG_LABEL_REGEX = Regex("^Full Changelog\\s*:", RegexOption.IGNORE_CASE)
 private val MARKDOWN_LINK_REGEX = Regex("""\[([^\]]+)]\([^)]+\)""")
 private val MARKDOWN_BULLET_REGEX = Regex("""^[-*]\s+""")
 
@@ -175,7 +176,7 @@ internal fun SettingsUpdateNotice(state: AppUpdateState) {
             }
             UpdateDownloadButton(state, update)
             Row(Modifier.fillMaxWidth()) {
-                UpdateNoticeAction("Link", "Sao chép link APK", ReaderIcons.Link, Modifier.weight(1f)) {
+                UpdateNoticeAction("Sao chép", "Sao chép liên kết APK", ReaderIcons.Link, Modifier.weight(1f)) {
                     state.copyApkLink(update)
                 }
                 update.releaseUrl?.takeIf { state.canInstallUpdates }?.let { url ->
@@ -272,6 +273,7 @@ private fun UpdateNotes(update: AppUpdate, lineLimit: Int) {
                 val text = line.trimStart('#', ' ')
                     .replace(MARKDOWN_LINK_REGEX, "$1")
                     .replace("**", "")
+                    .replace(FULL_CHANGELOG_LABEL_REGEX, "Nhật ký thay đổi:")
                     .replace(MARKDOWN_BULLET_REGEX, "• ")
                 heading to text
             }

@@ -11,11 +11,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
 import com.novel.book.app.engine.update.AppUpdate
 import com.novel.book.app.engine.update.AppUpdates
 import com.novel.book.app.engine.update.UpdateCheck
 import com.novel.book.app.engine.update.UpdateDownloadProgress
+import com.novel.book.app.engine.update.UpdateFailure
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +44,11 @@ internal enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
 private const val CHECK_COOLDOWN_MS = 60_000L
 
 @Stable
-internal class AppUpdateState(private val context: Context, private val scope: CoroutineScope) {
+internal class AppUpdateState(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val lifecycle: Lifecycle,
+) {
     private val updater = AppUpdates(context)
     private val prefs by lazy { context.getSharedPreferences("app_updates", Context.MODE_PRIVATE) }
     val versionName = updater.versionName
@@ -95,13 +104,26 @@ internal class AppUpdateState(private val context: Context, private val scope: C
     private var lastSuccessCheckElapsedMs: Long = -CHECK_COOLDOWN_MS
     private var inMemoryEtag: String? = null
 
-    val busy: Boolean get() = checking || downloading || clearing
+    private var restoring by mutableStateOf(true)
+    val busy: Boolean get() = restoring || checking || downloading || clearing
 
     init {
         scope.launch {
-            loadFrequency()
-            updater.removeInstalledApks()
-            storedBytes = updater.storageSize()
+            val pending = try {
+                loadFrequency()
+                updater.removeInstalledApks()
+                storedBytes = updater.storageSize()
+                updater.pendingUpdate()
+            } finally {
+                restoring = false
+            }
+            if (pending != null) {
+                update = pending
+                resultSummary = "Có phiên bản ${pending.tag}"
+                transfer(pending, installWhenReady = false)
+            } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                check(automatic = true)
+            }
         }
     }
 
@@ -207,6 +229,10 @@ internal class AppUpdateState(private val context: Context, private val scope: C
 
     fun downloadAndInstall(available: AppUpdate) {
         if (busy || !canInstallUpdates) return
+        transfer(available, installWhenReady = true)
+    }
+
+    private fun transfer(available: AppUpdate, installWhenReady: Boolean) {
         status = ""
         progress = UpdateDownloadProgress(totalBytes = available.size, phase = "Đang chuẩn bị tải…")
         downloading = true
@@ -216,7 +242,9 @@ internal class AppUpdateState(private val context: Context, private val scope: C
                     withContext(Dispatchers.Main.immediate) { progress = value }
                 }
                 ready = true
-                if (updater.canInstall()) {
+                if (!installWhenReady || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    status = "Đã tải xong bản cập nhật. Bấm Cài đặt để tiếp tục."
+                } else if (updater.canInstall()) {
                     updater.install(apk)
                     dismissNotice()
                 } else {
@@ -270,6 +298,12 @@ internal class AppUpdateState(private val context: Context, private val scope: C
         }
     }
 
-    private fun message(error: Exception): String =
-        (error as? IOException)?.message ?: "Không thể cập nhật ứng dụng. Hãy thử lại."
+    private fun message(error: Exception): String = when (error) {
+        is UpdateFailure -> error.message.orEmpty()
+        is UnknownHostException -> "Không kết nối được máy chủ cập nhật. Hãy kiểm tra mạng."
+        is SocketTimeoutException -> "Kết nối cập nhật quá thời gian chờ. Hãy thử lại."
+        is SSLException -> "Không thiết lập được kết nối an toàn đến máy chủ cập nhật."
+        is IOException -> "Không thể tải hoặc đọc dữ liệu cập nhật. Hãy thử lại."
+        else -> "Không thể cập nhật ứng dụng. Hãy thử lại."
+    }
 }

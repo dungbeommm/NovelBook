@@ -1,3 +1,4 @@
-## Đề xuất Trang chủ
-- Tải lại đề xuất truyện audio hoặc truyện tranh ngay khi chọn danh mục khác.
-- Dùng đúng danh mục đã lưu và đưa hàng đề xuất về đầu khi đổi danh mục.
+## Cập nhật ứng dụng
+- Bản cập nhật tiếp tục tải bằng trình tải nền của Android khi rời ứng dụng.
+- Mở lại NovelBook để xem tiến độ hoặc cài APK đã được xác minh.
+- Việt hóa thông báo lỗi OTA, nhãn sao chép liên kết và nhãn nhật ký thay đổi.
