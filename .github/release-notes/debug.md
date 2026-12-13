@@ -1,3 +1,3 @@
-## Tiện ích mở rộng
-- Thêm bốn tab Truyện Chữ, Truyện Tranh, Giọng Đọc và Mở Rộng cho danh sách tiện ích đã cài.
-- Ô tìm kiếm và số lượng tiện ích hiển thị theo tab đang chọn.
+## Đề xuất Trang chủ
+- Tải lại đề xuất truyện audio hoặc truyện tranh ngay khi chọn danh mục khác.
+- Dùng đúng danh mục đã lưu và đưa hàng đề xuất về đầu khi đổi danh mục.

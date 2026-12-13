@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +89,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONArray
+import org.json.JSONException
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -286,6 +289,18 @@ private fun RecommendationSourcePreference(
 private fun NovelBookTab.recommendationKey(): String =
     JSONArray().put(script).put(input).put(title).toString()
 
+private fun String.toRecommendationTab(): NovelBookTab? = try {
+    val values = JSONArray(this)
+    val script = values.getString(0)
+    val input = values.getString(1)
+    val title = values.getString(2)
+    if (values.length() == 3 && script.isNotBlank() && title.isNotBlank()) {
+        NovelBookTab(title = title, input = input, script = script)
+    } else null
+} catch (_: JSONException) {
+    null
+}
+
 private suspend fun recommendationCategories(source: NovelBookExtension): List<NovelBookTab> = coroutineScope {
     val home = async { loadRecommendationTabs { NovelBookJsEngine.home(source) } }
     val genres = async { loadRecommendationTabs { NovelBookJsEngine.genre(source) } }
@@ -312,9 +327,15 @@ private fun RecommendationCategoryPreference(
         value = null
         value = withContext(Dispatchers.IO) { recommendationCategories(source) }
     }
-    val tabs = categories
-    if (tabs.isNullOrEmpty()) {
-        BasicComponent(title = title, summary = if (tabs == null) "Đang tải danh mục…" else "Nguồn chưa có danh mục khả dụng")
+    val loadedTabs = categories
+    if (loadedTabs == null) {
+        BasicComponent(title = title, summary = "Đang tải danh mục…")
+        return
+    }
+    val savedTab = feed.categoryId?.toRecommendationTab()
+    val tabs = if (savedTab != null && savedTab !in loadedTabs) loadedTabs + savedTab else loadedTabs
+    if (tabs.isEmpty()) {
+        BasicComponent(title = title, summary = "Nguồn chưa có danh mục khả dụng")
         return
     }
     val selectedIndex = tabs.indexOfFirst { it.recommendationKey() == feed.categoryId } + 1
@@ -432,13 +453,12 @@ private fun rememberHomeRecommendations(
             for (source in sources) {
                 val books = try {
                     withTimeoutOrNull(12_000L) {
-                        val tabs = if (categoryId == null) {
-                            NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }
+                        val tab = if (categoryId == null) {
+                            NovelBookJsEngine.home(source).ifEmpty { NovelBookJsEngine.genre(source) }.firstOrNull()
                         } else {
-                            recommendationCategories(source)
-                        }
-                        val tab = tabs.firstOrNull { it.recommendationKey() == categoryId }
-                            ?: tabs.firstOrNull() ?: return@withTimeoutOrNull emptyList()
+                            // The stored selection already contains the exact script and input.
+                            categoryId.toRecommendationTab()
+                        } ?: return@withTimeoutOrNull emptyList()
                         NovelBookJsEngine.browseTab(source, tab.script, tab.input, "").items
                             .filter { it.link.isNotBlank() && it.name.isNotBlank() }
                             .distinctBy { it.link }
@@ -475,7 +495,9 @@ private fun HomeRecommendations(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val spacing = 12.dp
                 val width = ((maxWidth - ReaderPageGutter * 2 - spacing * 2) / 2.65f).coerceIn(1.dp, 146.dp)
+                val rowState = key(shelf.source.id, shelf.categoryId) { rememberLazyListState() }
                 LazyRow(
+                    state = rowState,
                     contentPadding = PaddingValues(horizontal = ReaderPageGutter),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                 ) {
@@ -544,7 +566,7 @@ private fun HomeRecommendations(
                     },
                     summary = when {
                         unavailableSelection -> "Nguồn đã chọn không khả dụng"
-                        hasSource -> null
+                        hasSource -> "Danh mục chưa trả về truyện"
                         else -> "Bật tiện ích có danh mục khám phá"
                     },
                     onClick = when {
