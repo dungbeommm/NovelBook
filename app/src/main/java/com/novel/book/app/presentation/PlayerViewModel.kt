@@ -2013,6 +2013,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // thi cu play() tiep: speakFrom() o day se reset engine va tong hop
         // lai cac doan da co san trong hang doi.
         if (pcmActive && pcmEngine.hasAudio() && (!s.isBuffering || feedJob?.isActive == true)) {
+            pcmEngine.setVolume(s.playerVolume)
             pcmEngine.play()
             _ui.update { it.copy(isPlaying = true) }
             publishPlayback()
@@ -2035,7 +2036,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 isPlaying = false,
-                isBuffering = if (wasSwitching) false else it.isBuffering,
+                isBuffering = false,
                 prefetchStatus = if (wasSwitching) null else it.prefetchStatus,
             )
         }
@@ -3449,6 +3450,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun playVoicePreview(setSource: (MediaPlayer) -> Unit) {
+        if (s.isPlaying) pause()
         voicePreviewPlayer?.release()
         voicePreviewPlayer = null
         runCatching {
@@ -3728,7 +3730,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         stopAfterSentence = false; stopAfterChapter = false
         _ui.update { it.copy(sleepTimer = minutes, sleepMode = if (minutes == null) SleepMode.OFF else SleepMode.MINUTES) }
         sleepSeconds = (minutes ?: 0) * 60
-        if (minutes == null && pcmActive) pcmEngine.setVolume(s.playerVolume)
+        if (pcmActive) pcmEngine.setVolume(s.playerVolume)
     }
     fun setSmartSleep(mode:SleepMode) {
         sleepSeconds=0;stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER

@@ -148,8 +148,13 @@ class ReaderActivity : ComponentActivity() {
         // Activity-specific keep-screen-on flag and the user's keepScreenAwake setting.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.ui.map { it.playback to it.keepScreenAwake }.distinctUntilChanged().collect { (meta, keepAwake) ->
-                    setKeepScreenOn(meta.isPlaying || keepAwake)
+                vm.ui.map { st ->
+                    val comicAwake = st.isPlayerOpen &&
+                        st.comicKeepScreenOn &&
+                        (st.activeStory?.isComic == true || st.comicImages.isNotEmpty())
+                    st.playback.isPlaying || st.keepScreenAwake || comicAwake
+                }.distinctUntilChanged().collect { keepOn ->
+                    setKeepScreenOn(keepOn)
                 }
             }
         }

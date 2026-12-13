@@ -54,6 +54,7 @@ class GaplessAudioEngine(
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val deferredCallbacks = ArrayList<Runnable>()
     private val queue = LinkedBlockingQueue<Item>()
     private val trackLock = Any()
     private val pauseLock = Object()
@@ -145,6 +146,7 @@ class GaplessAudioEngine(
                 try { track?.play() } catch (_: Exception) {}
             }
         }
+        main.post { flushDeferredCallbacks() }
     }
 
     fun pause() {
@@ -167,6 +169,7 @@ class GaplessAudioEngine(
         queue.clear()
         paused = true
         synchronized(pauseLock) { pauseLock.notifyAll() }
+        main.post { deferredCallbacks.clear() }
         curIndex = -1
         curStartedAt = 0L
         curPausedAccum = 0L
@@ -210,6 +213,7 @@ class GaplessAudioEngine(
         generation++
         queue.clear()
         synchronized(pauseLock) { pauseLock.notifyAll() }
+        main.post { deferredCallbacks.clear() }
         try { writer.interrupt() } catch (_: Exception) {}
         synchronized(trackLock) {
             val t = track
@@ -638,15 +642,23 @@ class GaplessAudioEngine(
      * Bao "doan da bat dau" DUNG luc nguoi nghe nghe thay, khong phai luc ghi vao
      * buffer - neu khong thi cau duoc to sang se chay truoc tieng doc ca 400ms.
      */
+    private fun flushDeferredCallbacks() {
+        if (released || paused || deferredCallbacks.isEmpty()) return
+        val pending = ArrayList(deferredCallbacks)
+        deferredCallbacks.clear()
+        for (callback in pending) {
+            callback.run()
+        }
+    }
+
     private fun scheduleStarted(index: Int, gen: Int, delayMs: Long) {
         main.postDelayed(object : Runnable {
             override fun run() {
                 if (released || gen != generation) return
-                // Pause dap vao dung cua so tre nay: hoan callback lai thay
-                // vi ban khi dang pause (VM se lat giao dien ve "dang phat"
-                // trong khi engine that su dang dung).
+                // Pause dap vao dung cua so tre nay: hoan callback lai cho den
+                // khi play() duoc goi thay vi lap postDelayed 50ms gay hao pin.
                 if (paused) {
-                    main.postDelayed(this, 50L)
+                    deferredCallbacks.add(this)
                     return
                 }
                 curIndex = index
@@ -666,7 +678,7 @@ class GaplessAudioEngine(
             override fun run() {
                 if (released || gen != generation) return
                 if (paused) {
-                    main.postDelayed(this, 50L)
+                    deferredCallbacks.add(this)
                     return
                 }
                 // Neu trong luc cho ma VM da nap them doan thi khong phai het - bo qua.

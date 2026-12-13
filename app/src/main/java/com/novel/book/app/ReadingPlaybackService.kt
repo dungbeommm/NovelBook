@@ -315,6 +315,9 @@ class ReadingPlaybackService : Service() {
             if (!isForeground) {
                 promoteToForeground()
             }
+        } else if (isForeground && stateChanged) {
+            mainHandler.removeCallbacks(demoteForegroundTask)
+            mainHandler.postDelayed(demoteForegroundTask, FOREGROUND_DEMOTE_GRACE_MS)
         }
         updatePlaybackState()
         if (durChanged) {

@@ -187,32 +187,10 @@ fun ComicReaderScreen(
         }
     }
 
-    // Keep screen awake while reading comics.
-    DisposableEffect(activity, ui.comicKeepScreenOn) {
-        val window = activity?.window
-        if (window != null && ui.comicKeepScreenOn) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            if (window != null && ui.comicKeepScreenOn) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-    }
-
-    // Apply custom screen brightness and restore system brightness on exit.
-    DisposableEffect(activity, ui.comicBrightness) {
+    // Apply custom screen brightness and restore original brightness once on exit.
+    DisposableEffect(activity) {
         val window = activity?.window
         val previous = window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        if (window != null) {
-            val lp = window.attributes
-            lp.screenBrightness = if (ui.comicBrightness in 0.05f..1.0f) {
-                ui.comicBrightness
-            } else {
-                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            }
-            window.attributes = lp
-        }
         onDispose {
             if (window != null) {
                 val lp = window.attributes
@@ -221,21 +199,32 @@ fun ComicReaderScreen(
             }
         }
     }
-
-    // Apply screen orientation preference and restore on exit.
-    DisposableEffect(activity, ui.comicOrientation) {
-        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        if (activity != null) {
-            activity.requestedOrientation = when (ui.comicOrientation) {
-                ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
+    LaunchedEffect(activity, ui.comicBrightness) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val lp = window.attributes
+        lp.screenBrightness = if (ui.comicBrightness in 0.05f..1.0f) {
+            ui.comicBrightness
+        } else {
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
+        window.attributes = lp
+    }
+
+    // Apply screen orientation preference and restore original orientation once on exit.
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         onDispose {
-            if (activity != null && ui.comicOrientation != ComicScreenOrientation.AUTO) {
+            if (activity != null) {
                 activity.requestedOrientation = previousOrientation
             }
+        }
+    }
+    LaunchedEffect(activity, ui.comicOrientation) {
+        activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (ui.comicOrientation) {
+            ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 
