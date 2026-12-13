@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -122,6 +124,20 @@ internal fun ReaderDropdownPreference(
             insideMargin = insideMargin,
             maxHeight = 432.dp,
         )
+    }
+}
+
+@Composable
+internal fun ReaderSourceDropdownPreference(title: String, options: List<ReaderMenuAction>, enabled: Boolean) {
+    if (useMiuixGlass()) {
+        GlassReaderSourceDropdownPreference(title, options, enabled)
+        return
+    }
+    val entry = DropdownEntry(options.map { it.toDropdownItem {} })
+    if (LocalInsideReaderWindow.current) {
+        WindowDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+    } else {
+        OverlayDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
     }
 }
 

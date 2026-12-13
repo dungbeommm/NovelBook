@@ -1,17 +1,28 @@
 package com.novel.book.app.presentation
 
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalSearchSheetBackdrop
 import com.novel.book.app.presentation.components.readerSheetBackground
+import com.novel.book.app.presentation.components.ReaderMenuAction
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
@@ -38,11 +49,15 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorValue
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 
 internal val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 internal val LocalRootPageMenus =
@@ -114,6 +129,69 @@ internal fun GlassReaderDropdownPreference(
         summary = summary,
         insideMargin = insideMargin,
     )
+}
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderSourceDropdownPreference(title: String, options: List<ReaderMenuAction>, enabled: Boolean) {
+    val open = remember { mutableStateOf(false) }
+    var rowBounds by remember { mutableStateOf(Rect.Zero) }
+    val anchor = rememberGlassPopupAnchor()
+    val backdrop = LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+    val selected = options.firstOrNull { it.selected }
+    val colors = MiuixTheme.colorScheme
+    val actionColor = if (enabled) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
+    LaunchedEffect(enabled) {
+        if (!enabled) open.value = false
+    }
+    BasicComponent(
+        title = title,
+        modifier = Modifier.onGloballyPositioned { rowBounds = it.boundsInWindow() },
+        enabled = enabled,
+        onClick = { open.value = true },
+        role = Role.DropdownList,
+        holdDownState = open.value,
+        endActions = {
+            Row(Modifier.glassPopupAnchorValue(anchor), verticalAlignment = Alignment.CenterVertically) {
+                selected?.let {
+                    Text(
+                        it.title,
+                        modifier = Modifier.padding(end = 8.dp).weight(1f, fill = false),
+                        style = MiuixTheme.textStyles.body2,
+                        color = actionColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                DropdownArrowEndAction(actionColor = actionColor)
+            }
+        },
+    )
+    PopupLayout(
+        visible = open,
+        enableWindowDim = false,
+        enableBackHandler = false,
+        enterTransition = EnterTransition.None,
+        exitTransition = fadeOut(),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            GlassDropdownPopup(
+                show = open.value,
+                onDismissRequest = { open.value = false },
+                anchorBounds = rowBounds,
+                anchor = anchor,
+                backdrop = backdrop,
+                sizing = GlassPopupSizing(maxHeight = 432.dp),
+            ) {
+                options.forEach { option ->
+                    PopupSourceRow(option, onClick = {
+                        open.value = false
+                        option.onClick()
+                    })
+                }
+            }
+        }
+    }
 }
 
 @Composable

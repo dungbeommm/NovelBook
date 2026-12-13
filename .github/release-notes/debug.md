@@ -1,4 +1,3 @@
-## Cập nhật ứng dụng
-- Bản cập nhật tiếp tục tải bằng trình tải nền của Android khi rời ứng dụng.
-- Mở lại NovelBook để xem tiến độ hoặc cài APK đã được xác minh.
-- Việt hóa thông báo lỗi OTA, nhãn sao chép liên kết và nhãn nhật ký thay đổi.
+## Đề xuất Trang chủ
+- Thêm biểu tượng nguồn trong hai danh sách chọn nguồn truyện audio và truyện tranh.
+- Dùng cùng biểu tượng và ảnh dự phòng với danh sách nguồn ở trang Tìm kiếm.

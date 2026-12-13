@@ -55,11 +55,13 @@ import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDropdownPreference
+import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
@@ -70,6 +72,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -250,12 +253,13 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
         onDismissRequest = { showRecommendationSettings = false },
         insideMargin = DpSize(16.dp, 8.dp),
     ) {
+        val repoItems = remember(ui.novelbook.repoItems) { ui.novelbook.repoItems.values.flatten() }
         Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-            RecommendationSourcePreference("Truyện audio", audio.sources, audio.selectedId, suggestions.loaded) { id ->
+            RecommendationSourcePreference("Truyện audio", audio.sources, audio.selectedId, suggestions.loaded, repoItems) { id ->
                 suggestions.selectSource(false, id)
             }
             RecommendationCategoryPreference("Danh mục truyện audio", audio, suggestions.selectCategory)
-            RecommendationSourcePreference("Truyện tranh", comics.sources, comics.selectedId, suggestions.loaded) { id ->
+            RecommendationSourcePreference("Truyện tranh", comics.sources, comics.selectedId, suggestions.loaded, repoItems) { id ->
                 suggestions.selectSource(true, id)
             }
             RecommendationCategoryPreference("Danh mục truyện tranh", comics, suggestions.selectCategory)
@@ -269,21 +273,28 @@ private fun RecommendationSourcePreference(
     sources: List<NovelBookExtension>,
     storedId: String?,
     loaded: Boolean,
+    repoItems: List<NovelBookRepoItem>,
     onSelect: (String?) -> Unit,
 ) {
-    val availableIndex = sources.indexOfFirst { it.id == storedId }
-    val missing = storedId != null && availableIndex < 0
-    val options = listOf("Tự động") + sources.map { it.metadata.name } +
-        if (missing) listOf("Nguồn đã chọn không khả dụng") else emptyList()
-    ReaderDropdownPreference(
-        title = title,
-        items = options,
-        selectedIndex = if (missing) options.lastIndex else availableIndex + 1,
-        enabled = loaded,
-        onSelectedIndexChange = { index ->
-            if (index == 0) onSelect(null) else sources.getOrNull(index - 1)?.let { onSelect(it.id) }
-        },
-    )
+    val context = LocalContext.current
+    val icons = remember(context, sources, repoItems) {
+        sources.associate { it.id to sourceMenuIconRequest(context, it, repoItems) }
+    }
+    val options = buildList {
+        add(ReaderMenuAction("Tự động", icon = ReaderIcons.Refresh, selected = storedId == null) { onSelect(null) })
+        sources.forEach { source ->
+            val label = source.metadata.name
+            add(ReaderMenuAction(
+                title = label,
+                customIcon = { modifier -> SourceMenuIcon(icons[source.id], label, modifier) },
+                selected = source.id == storedId,
+            ) { onSelect(source.id) })
+        }
+        if (storedId != null && sources.none { it.id == storedId }) {
+            add(ReaderMenuAction("Nguồn đã chọn không khả dụng", icon = ReaderIcons.ThirdPartyAppsData, selected = true))
+        }
+    }
+    ReaderSourceDropdownPreference(title = title, options = options, enabled = loaded)
 }
 
 private fun NovelBookTab.recommendationKey(): String =

@@ -153,7 +153,7 @@ internal fun BoxScope.GlassSourcePopup(
 }
 
 @Composable
-private fun PopupSourceRow(
+internal fun PopupSourceRow(
     action: ReaderMenuAction,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

@@ -45,11 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import coil.compose.AsyncImage
 import coil.Coil
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.SourceBrowserActivity
@@ -441,26 +437,6 @@ private data class SearchSource(
 )
 
 @Composable
-private fun SearchSourceMenuIcon(
-    request: coil.request.ImageRequest?,
-    label: String,
-    modifier: Modifier,
-) {
-    var loadFailed by remember(request) { mutableStateOf(false) }
-    if (request != null && !loadFailed) {
-        AsyncImage(
-            model = request,
-            contentDescription = label,
-            contentScale = ContentScale.Fit,
-            onError = { loadFailed = true },
-            modifier = modifier.clip(RoundedCornerShape(6.dp)),
-        )
-    } else {
-        Icon(ReaderIcons.ThirdPartyAppsData, null, modifier)
-    }
-}
-
-@Composable
 private fun SearchSourcePreference(
     sources: List<String>,
     ui: UiState,
@@ -475,18 +451,11 @@ private fun SearchSourcePreference(
         sources.map { key ->
             val ext = NovelBookExtensionStore.findBySearchKey(key)
             val metadata = ext?.metadata
-            val fallbackIcon = if (ext != null && ext.iconUrl.isBlank()) {
-                allRepoItems.firstOrNull { NovelBookExtensionPolicy.matchesRepoItem(ext, it) }?.icon.orEmpty()
-            } else {
-                ""
-            }
-            val iconUrl = ext?.iconUrl?.ifBlank { fallbackIcon }.orEmpty()
-            val model: Any? = ext?.localIconFileFast() ?: normalizeIconUrl(iconUrl)
             SearchSource(
                 key = key,
                 label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
                 comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
-                iconRequest = model?.let { buildExtensionIconRequest(context, it) },
+                iconRequest = ext?.let { sourceMenuIconRequest(context, it, allRepoItems) },
             )
         }
     }
@@ -513,7 +482,7 @@ private fun SearchSourcePreference(
                     ReaderMenuAction(
                         title = source.label,
                         customIcon = { iconModifier ->
-                            SearchSourceMenuIcon(
+                            SourceMenuIcon(
                                 request = source.iconRequest,
                                 label = source.label,
                                 modifier = iconModifier,
