@@ -55,6 +55,7 @@ import com.novel.book.app.presentation.readerGlassPanel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -182,6 +183,7 @@ internal fun ReaderSearchField(
     inputModifier: Modifier = Modifier,
     clearOnCancel: Boolean = true,
     glass: Boolean = false,
+    useWallpaperMaterial: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
@@ -195,6 +197,12 @@ internal fun ReaderSearchField(
         if (textChanged) onQueryChange(value.text)
     }
     val colors = MiuixTheme.colorScheme
+    val wallpaper = useWallpaperMaterial && LocalReaderWallpaper.current?.background != null
+    val fieldBackground = when {
+        wallpaper -> Modifier.clip(RoundedCornerShape(24.dp)).then(wallpaperMaterial(CardDefaults.defaultColors().color))
+        glass -> Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh)
+        else -> Modifier
+    }
     val focusManager = LocalFocusManager.current
     val collapse = {
         expanded = false
@@ -218,12 +226,12 @@ internal fun ReaderSearchField(
                         .then(inputModifier)
                         .semantics { contentDescription = label }
                         .onFocusChanged { expanded = it.isFocused }
-                        .then(if (glass) Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh) else Modifier),
+                        .then(fieldBackground),
                     singleLine = true,
                     cornerRadius = 24.dp,
                     insideMargin = DpSize(textMargin, 10.dp),
                     colors = TextFieldDefaults.textFieldColors(
-                        backgroundColor = if (glass) Color.Transparent else colors.surfaceContainerHigh,
+                        backgroundColor = if (glass || wallpaper) Color.Transparent else colors.surfaceContainerHigh,
                     ),
                     leadingIcon = {
                         Box(

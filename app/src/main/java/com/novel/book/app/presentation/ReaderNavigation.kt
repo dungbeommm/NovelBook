@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
@@ -382,62 +383,64 @@ private fun ReaderNavigationContent(
                     )
                 }
             }
-        }
 
-        AnimatedVisibility(
-            visible = ui.storyDetail.isOpen,
-            enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
-                else slideInHorizontally(pageSlideSpring) { width ->
-                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                },
-            exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
-                else slideOutHorizontally(pageSlideSpring) { width ->
-                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                },
-        ) {
-            Box(
-                Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
-                    .then(previewModifier(BackPreviewTarget.DETAIL)),
-            ) {
-                key(ui.storyDetail.story?.id) {
-                    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                        StoryDetailScreen(vm, ui)
+            CompositionLocalProvider(LocalReaderWallpaper provides null) {
+                AnimatedVisibility(
+                    visible = ui.storyDetail.isOpen,
+                    enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                        else slideInHorizontally(pageSlideSpring) { width ->
+                            (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                        },
+                    exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                        else slideOutHorizontally(pageSlideSpring) { width ->
+                            (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                        },
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
+                            .then(previewModifier(BackPreviewTarget.DETAIL)),
+                    ) {
+                        key(ui.storyDetail.story?.id) {
+                            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                                StoryDetailScreen(vm, ui)
+                            }
+                        }
                     }
                 }
+
+                PlayerFlowTheme(ui.colorMode, flowDark) {
+                    ReaderPlayerLayer(
+                        vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
+                        artwork = artwork,
+                        backProgress = {
+                            if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
+                            else null
+                        },
+                    )
+                }
             }
-        }
 
-        PlayerFlowTheme(ui.colorMode, flowDark) {
-            ReaderPlayerLayer(
-                vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
-                artwork = artwork,
-                backProgress = {
-                    if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
-                    else null
-                },
-            )
-        }
-
-        AnimatedVisibility(
-            visible = ui.standaloneSettingsRoute != null,
-            enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
-                else slideInHorizontally(pageSlideSpring) { width ->
-                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                },
-            exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
-                else slideOutHorizontally(pageSlideSpring) { width ->
-                    (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                },
-        ) {
-            val initialRoute = remember { ui.standaloneSettingsRoute }
-            val route = ui.standaloneSettingsRoute ?: initialRoute
-            if (route != null) {
-                Box(
-                    Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
-                        .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
-                ) {
-                    val selectedRoute = remember(route) { mutableStateOf<String?>(route) }
-                    SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
+            AnimatedVisibility(
+                visible = ui.standaloneSettingsRoute != null,
+                enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                    else slideInHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+                exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                    else slideOutHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+            ) {
+                val initialRoute = remember { ui.standaloneSettingsRoute }
+                val route = ui.standaloneSettingsRoute ?: initialRoute
+                if (route != null) {
+                    Box(
+                        Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
+                            .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
+                    ) {
+                        val selectedRoute = remember(route) { mutableStateOf<String?>(route) }
+                        SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
+                    }
                 }
             }
         }

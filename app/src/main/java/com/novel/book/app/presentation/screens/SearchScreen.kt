@@ -219,6 +219,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                                     label = "Tên truyện, tác giả hoặc liên kết",
                                     modifier = Modifier.weight(1f),
                                     inputModifier = Modifier.focusRequester(queryFocusRequester),
+                                    useWallpaperMaterial = true,
                                 )
                             }
                         }

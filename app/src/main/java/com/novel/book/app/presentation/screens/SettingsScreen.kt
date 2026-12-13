@@ -631,6 +631,7 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
                 onQueryChange = { query = it },
                 label = "Tên hoặc chức năng cài đặt",
                 modifier = Modifier.fillMaxWidth(),
+                useWallpaperMaterial = true,
             )
         }
         item(key = "settings_matches") {

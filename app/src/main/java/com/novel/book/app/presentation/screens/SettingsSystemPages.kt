@@ -936,6 +936,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     onQueryChange = { searchQuery = it },
                     label = "Tìm tiện ích mở rộng",
                     modifier = Modifier.fillMaxWidth(),
+                    useWallpaperMaterial = true,
                 )
             }
             novelbookInstalledExtensionsItems(

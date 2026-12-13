@@ -1,4 +1,4 @@
-## Giao diện Miuix thường
-- Hình nền hiển thị liền qua thanh tiêu đề và vùng thanh trạng thái. Mép dưới thanh tiêu đề hòa vào ảnh nền.
-- Nút trên thanh tiêu đề, mini player và thanh điều hướng dùng nền bán trong suốt khi có hình nền.
-- Tiêu đề các mục ở Trang chủ có nền nhẹ để dễ đọc trên ảnh.
+## Hình nền và tìm kiếm
+- Trang Tiện ích mở rộng dùng chung hình nền khi mở từ Cài đặt hoặc Tìm kiếm.
+- Ô tìm kiếm truyện, cài đặt và tiện ích dùng chung độ mờ và độ đục với thẻ.
+- Thẻ tiện ích đã cài dùng chung hiệu ứng nền thẻ.
