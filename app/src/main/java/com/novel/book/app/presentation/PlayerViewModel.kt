@@ -404,6 +404,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             pcmCache.clear()
         }
     }
+
+    /** Thu gọn cache âm thanh khi app vào nền / thiếu RAM để tránh bị Android kill tiến trình. */
+    fun trimMemoryCaches(aggressive: Boolean) {
+        if (aggressive) {
+            audioCache.clear()
+            pcmCache.trimTo(2L * 1024L * 1024L)
+        } else {
+            audioCache.trimTo(4L * 1024L * 1024L)
+            pcmCache.trimTo(6L * 1024L * 1024L)
+        }
+        val nextUrl = adjacentChapterUrl(1)
+        synchronized(warmEpoch) {
+            if (nextUrl.isNullOrBlank()) {
+                warmedChapters.clear()
+            } else {
+                val keep = warmedChapters[nextUrl]
+                val keepResolved = keep?.chapterUrl
+                val toRemove = warmedChapters.keys.filter { it != nextUrl && it != keepResolved }
+                for (k in toRemove) warmedChapters.remove(k)
+            }
+        }
+    }
+
+    /** Đảm bảo Foreground Service được đồng bộ lại khi người dùng mở lại Activity. */
+    fun ensurePlaybackServiceForeground() {
+        if (s.isPlaying || s.isBuffering) {
+            publishPlayback()
+        }
+    }
     internal fun reloadCollectionsAfterBackup() {
         refreshCollections()
         refreshStatsAndStorage()
@@ -1138,9 +1167,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     ?.contains("yêu cầu xác minh", ignoreCase = true) == true || (e as? ApiError)?.status == 429
                 val targetChapter = chapterNumberHint ?: requestedNumber
                 if (fromAutoAdvance && !isRequestedComic && epubRef == null && browserChapter == null &&
-                    !accessCheckRequired && retryAttempt < 2
+                    !accessCheckRequired && retryAttempt < 4
                 ) {
-                    delay(1_500L * (retryAttempt + 1))
+                    val retryDelayMs = when (retryAttempt) {
+                        0 -> 1_500L
+                        1 -> 3_000L
+                        2 -> 5_000L
+                        else -> 8_000L
+                    }
+                    delay(retryDelayMs)
                     if (isActive && loadToken == playToken) {
                         withContext(Dispatchers.Main) {
                             if (loadToken != playToken) return@withContext
@@ -2350,6 +2385,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         feedJob = viewModelScope.launch(Dispatchers.IO) {
             var i = startIndex
             var failures = 0
+            var submittedCount = 0
             val isSerializedExt = isSerializedProvider
             var nextWarmStarted = false
             while (isActive && token == playToken && i < s.sentences.size) {
@@ -2438,12 +2474,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             _ui.update { st -> st.copy(ttsFallbackReason = why) }
                         }
                     }
-                    val failureLimit = 5
+                    val failureLimit = 6
                     if (failures >= failureLimit) {
                         withContext(Dispatchers.Main) { onPcmFatal() }
                         return@launch
                     }
-                    delay(minOf(4_000L, 600L * failures))
+                    delay(minOf(5_000L, 800L * failures))
                     continue
                 }
                 failures = 0
@@ -2462,7 +2498,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     offsetsDirty = true
                 }
                 pcmEngine.submit(at, decoded, tailSilenceMs = tailPauseMs)
+                submittedCount++
                 i++
+            }
+            // Nếu toàn bộ các câu còn lại từ startIndex chỉ là ký tự phân cách (---, ***)
+            // nên không nộp được câu nào vào AudioTrack, kết thúc chương ngay để tránh treo buffering.
+            if (isActive && token == playToken && i >= s.sentences.size &&
+                submittedCount == 0 && pcmEngine.queued() == 0 && !pcmEngine.isRendering()
+            ) {
+                withContext(Dispatchers.Main) {
+                    if (token == playToken && s.isPlaying) {
+                        onChapterEnd()
+                    }
+                }
+                return@launch
             }
             if (isActive && token == playToken && !nextWarmStarted) {
                 val nextUrl = adjacentChapterUrl(1)
@@ -2511,9 +2560,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         maybeWarmNeighbors(index)
     }
 
+    private fun hasRemainingSpeakableSentence(afterIndex: Int): Boolean {
+        val sentences = s.sentences
+        for (idx in (afterIndex + 1) until sentences.size) {
+            if (sentences[idx].any { it.isLetterOrDigit() }) return true
+        }
+        return false
+    }
+
     /** Engine da phat het buffer va hang doi rong. */
     private fun onPcmDrained(index: Int) {
-        if (index >= s.sentences.size - 1) { onChapterEnd(); return }
+        if (index >= s.sentences.size - 1 || !hasRemainingSpeakableSentence(index)) {
+            onChapterEnd()
+            return
+        }
         // Chua het chuong -> feeder khong theo kip (mang cham). Hien buffering roi
         // nap tiep, khong lam mat phien phat.
         _ui.update { it.copy(isBuffering = true) }
@@ -2585,9 +2645,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun trimWarmedChaptersLocked(keepUrl: String, keepResolvedUrl: String) {
-        if (warmedChapters.size <= 6) return
+        if (warmedChapters.size <= 4) return
         val toRemove = warmedChapters.keys.filter { it != keepUrl && it != keepResolvedUrl }
-        for (k in toRemove.take(warmedChapters.size - 4)) {
+        for (k in toRemove.take(warmedChapters.size - 2)) {
             warmedChapters.remove(k)
         }
     }
@@ -2929,6 +2989,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startPositionTicker() {
         progressJob = viewModelScope.launch {
+            var idleStallTicks = 0
             while (isActive) {
                 // 10 Hz is smooth enough visually; only the tiny progress leaves
                 // collect these updates.
@@ -2942,9 +3003,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     listeningTime.pause()
                 }
-                if (!s.isPlaying) continue
+                if (!s.isPlaying) {
+                    idleStallTicks = 0
+                    continue
+                }
                 try {
-                    if (!pcmActive || !pcmEngine.isRendering()) continue
+                    if (!pcmActive || !pcmEngine.isRendering()) {
+                        // Watchdog chống treo im lặng cuối chương / sau khi lỡ callback onDrained.
+                        if (!s.isBuffering && pcmActive && feedJob?.isActive != true &&
+                            chapterLoadJob?.isActive != true && pcmEngine.queued() == 0 &&
+                            s.sentences.isNotEmpty()
+                        ) {
+                            idleStallTicks++
+                            if (idleStallTicks >= 20) {
+                                idleStallTicks = 0
+                                val curIdx = s.activeSentenceIndex.coerceIn(0, s.sentences.lastIndex)
+                                onPcmDrained(curIdx)
+                            }
+                        } else {
+                            idleStallTicks = 0
+                        }
+                        continue
+                    }
+                    idleStallTicks = 0
                     val within = pcmEngine.withinChunkMs()
                     val index = s.activeSentenceIndex
                     if (progressClockToken != playToken) resetProgressClock(index)
@@ -2982,11 +3063,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             ),
                         )
                     }
-                    // ReaderActivity may be STOPPED while lock-screen, Bluetooth
-                    // or notification controls remain visible. Push the cheap
-                    // MediaSession state directly instead of relying on an
-                    // Activity lifecycle collector that is suspended in background.
-                    syncPlaybackService(s.playback)
+                    // Cập nhật trực tiếp tiến độ vào ReadingPlaybackService đang chạy trong cùng
+                    // tiến trình (không gọi startService() mỗi 2 giây khi ở nền).
+                    if (!ReadingPlaybackService.updatePositionIfRunning(pos, dur, s.isPlaying, s.isBuffering)) {
+                        syncPlaybackService(s.playback)
+                    }
                 } catch (_: Exception) {}
             }
         }

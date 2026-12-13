@@ -264,9 +264,15 @@ class GaplessAudioEngine(
             if (released || !running) return null
             val current = track
             if (current != null &&
+                current.state == AudioTrack.STATE_INITIALIZED &&
                 trackSampleRate == item.sampleRate &&
                 trackChannels == channels
-            ) return current
+            ) {
+                if (!paused && current.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    try { current.play() } catch (_: Exception) {}
+                }
+                return current
+            }
             current
         }
 
@@ -361,7 +367,12 @@ class GaplessAudioEngine(
         if (released || track !== t) return 0L
         val raw = try { t.playbackHeadPosition } catch (_: Exception) { return 0L }
         val delta = raw - lastHeadRaw
-        if (delta > 0) headAccum += delta.toLong()
+        if (delta > 0) {
+            headAccum += delta.toLong()
+        } else if (delta < 0 && raw >= 0 && lastHeadRaw > 0 && raw.toLong() <= framesWritten) {
+            // Mot so HAL reset playbackHeadPosition ve 0 bat dong bo sau flush()+play().
+            headAccum += raw.toLong()
+        }
         lastHeadRaw = raw
         (framesWritten - headAccum).coerceAtLeast(0L)
     }
@@ -411,8 +422,10 @@ class GaplessAudioEngine(
             if (needsWarmup) {
                 val warmupFrames = (item.sampleRate.toLong() * LEADING_WARMUP_MS / 1000L).coerceAtLeast(1L)
                 var warmupBytes = warmupFrames * bytesPerFrame
+                var warmupZeroRounds = 0
                 while (warmupBytes > 0L && running && !released && gen == generation) {
                     if (paused) {
+                        warmupZeroRounds = 0
                         if (!awaitWhilePaused(gen)) break
                         continue
                     }
@@ -423,6 +436,9 @@ class GaplessAudioEngine(
                         if (released || !running || gen != generation || track !== activeTrack) {
                             Int.MIN_VALUE
                         } else {
+                            if (activeTrack.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                                try { activeTrack.play() } catch (_: Exception) {}
+                            }
                             val n = try {
                                 activeTrack.write(silenceBuf, 0, aligned, AudioTrack.WRITE_NON_BLOCKING)
                             } catch (_: Exception) {
@@ -434,19 +450,24 @@ class GaplessAudioEngine(
                     }
                     if (w == Int.MIN_VALUE || w < 0) break
                     if (w == 0) {
+                        warmupZeroRounds++
+                        if (warmupZeroRounds >= 80) break
                         try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                         continue
                     }
+                    warmupZeroRounds = 0
                     warmupBytes -= w
                 }
             }
 
             var announced = false
-            var recoveredDeadTrack = false
+            var deadTrackRecoveries = 0
+            var zeroWriteRounds = 0
             var offset = 0
 
             while (offset < item.pcm.size && running && !released && gen == generation) {
                 if (paused) {
+                    zeroWriteRounds = 0
                     if (!awaitWhilePaused(gen)) break
                     continue
                 }
@@ -468,10 +489,13 @@ class GaplessAudioEngine(
                     }
                 }
                 if (written == Int.MIN_VALUE) break
-                if (written == AudioTrack.ERROR_DEAD_OBJECT && !recoveredDeadTrack &&
+                val needsRebuild = (written == AudioTrack.ERROR_DEAD_OBJECT ||
+                    written == AudioTrack.ERROR_INVALID_OPERATION) &&
+                    deadTrackRecoveries < 2 &&
                     running && !released && gen == generation
-                ) {
-                    recoveredDeadTrack = true
+                if (needsRebuild) {
+                    deadTrackRecoveries++
+                    zeroWriteRounds = 0
                     synchronized(trackLock) {
                         if (track === activeTrack) {
                             try { activeTrack.pause() } catch (_: Exception) {}
@@ -500,10 +524,46 @@ class GaplessAudioEngine(
                     break
                 }
                 if (written == 0) {
+                    zeroWriteRounds++
+                    // Neu AudioFlinger tu pause/dung track khi chay nen hoac doi thiet bi am thanh,
+                    // kick lai play() va neu van treo qua ~2.4s thi tao lai AudioTrack thay vi treo vinh vien.
+                    if (zeroWriteRounds == 5 || (zeroWriteRounds > 5 && zeroWriteRounds % 25 == 0)) {
+                        synchronized(trackLock) {
+                            if (!released && !paused && track === activeTrack &&
+                                activeTrack.playState != AudioTrack.PLAYSTATE_PLAYING
+                            ) {
+                                try { activeTrack.play() } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                    if (zeroWriteRounds >= 150 && deadTrackRecoveries < 2 &&
+                        running && !released && gen == generation
+                    ) {
+                        deadTrackRecoveries++
+                        zeroWriteRounds = 0
+                        synchronized(trackLock) {
+                            if (track === activeTrack) {
+                                try { activeTrack.pause() } catch (_: Exception) {}
+                                try { activeTrack.flush() } catch (_: Exception) {}
+                                try { activeTrack.release() } catch (_: Exception) {}
+                                track = null
+                                framesWritten = 0L
+                                headAccum = 0L
+                                lastHeadRaw = 0
+                            }
+                        }
+                        val rebuilt = ensureTrack(item, gen)
+                        if (rebuilt != null) {
+                            activeTrack = rebuilt
+                            continue
+                        }
+                        break
+                    }
                     // Buffer day - dung cach chinh xac de dieu tiet nhip ghi.
                     try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                     continue
                 }
+                zeroWriteRounds = 0
                 offset += written
 
                 if (!announced) {
@@ -525,8 +585,10 @@ class GaplessAudioEngine(
                     .toLong()
                     .coerceAtLeast(0L)
                 var silenceBytesRemaining = totalSilenceFrames * bytesPerFrame
+                var silenceZeroRounds = 0
                 while (silenceBytesRemaining > 0L && running && !released && gen == generation) {
                     if (paused) {
+                        silenceZeroRounds = 0
                         if (!awaitWhilePaused(gen)) break
                         continue
                     }
@@ -550,9 +612,12 @@ class GaplessAudioEngine(
                     }
                     if (written == Int.MIN_VALUE || written < 0) break
                     if (written == 0) {
+                        silenceZeroRounds++
+                        if (silenceZeroRounds >= 100) break
                         try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                         continue
                     }
+                    silenceZeroRounds = 0
                     silenceBytesRemaining -= written
                 }
             }

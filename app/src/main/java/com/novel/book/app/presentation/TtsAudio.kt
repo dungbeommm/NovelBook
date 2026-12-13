@@ -21,7 +21,7 @@ class ByteArrayMediaDataSource(private val data: ByteArray) : MediaDataSource() 
 }
 
 /** LRU cache bounded by total bytes, not entry count. */
-class LruByteCache(private val maxBytes: Long = 24L * 1024L * 1024L) {
+class LruByteCache(private val maxBytes: Long = 10L * 1024L * 1024L) {
     private val map = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
     private var bytes = 0L
 
@@ -32,8 +32,18 @@ class LruByteCache(private val maxBytes: Long = 24L * 1024L * 1024L) {
     @Synchronized fun put(key: String, value: ByteArray) {
         bytes -= map.put(key, value)?.size ?: 0
         bytes += value.size
+        evictToLocked(maxBytes)
+    }
+    @Synchronized fun trimTo(targetBytes: Long) {
+        if (targetBytes <= 0L) {
+            clear()
+            return
+        }
+        evictToLocked(targetBytes)
+    }
+    private fun evictToLocked(limit: Long) {
         val iterator = map.entries.iterator()
-        while (bytes > maxBytes && map.size > 1 && iterator.hasNext()) {
+        while (bytes > limit && map.size > 1 && iterator.hasNext()) {
             val entry = iterator.next()
             bytes -= entry.value.size
             iterator.remove()
@@ -43,7 +53,7 @@ class LruByteCache(private val maxBytes: Long = 24L * 1024L * 1024L) {
 }
 
 /** PCM cache dùng lại kết quả MediaCodec khi seek, đổi tốc độ hoặc quay lại câu. */
-class LruPcmCache(private val maxBytes: Long = 48L * 1024L * 1024L) {
+class LruPcmCache(private val maxBytes: Long = 16L * 1024L * 1024L) {
     private val map = LinkedHashMap<String, DecodedPcm>(16, 0.75f, true)
     private var bytes = 0L
 
@@ -54,8 +64,18 @@ class LruPcmCache(private val maxBytes: Long = 48L * 1024L * 1024L) {
     @Synchronized fun put(key: String, value: DecodedPcm) {
         bytes -= map.put(key, value)?.pcm?.size ?: 0
         bytes += value.pcm.size
+        evictToLocked(maxBytes)
+    }
+    @Synchronized fun trimTo(targetBytes: Long) {
+        if (targetBytes <= 0L) {
+            clear()
+            return
+        }
+        evictToLocked(targetBytes)
+    }
+    private fun evictToLocked(limit: Long) {
         val iterator = map.entries.iterator()
-        while (bytes > maxBytes && map.size > 1 && iterator.hasNext()) {
+        while (bytes > limit && map.size > 1 && iterator.hasNext()) {
             val entry = iterator.next()
             bytes -= entry.value.pcm.size
             iterator.remove()

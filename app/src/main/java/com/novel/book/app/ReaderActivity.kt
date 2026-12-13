@@ -19,7 +19,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
@@ -50,7 +49,9 @@ import kotlinx.coroutines.launch
 
 class ReaderActivity : ComponentActivity() {
 
-    private val vm: PlayerViewModel by viewModels()
+    private val vm: PlayerViewModel by lazy(LazyThreadSafetyMode.NONE) {
+        (application as NovelBookApplication).getPlayerViewModel()
+    }
     private var mediaNotifier: ReadingMediaNotifier? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -316,6 +317,11 @@ class ReaderActivity : ComponentActivity() {
                 intent.action = null
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try { vm.ensurePlaybackServiceForeground() } catch (_: Exception) {}
     }
 
     override fun onStop() {

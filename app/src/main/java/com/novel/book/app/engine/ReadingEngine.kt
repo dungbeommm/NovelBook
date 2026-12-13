@@ -49,10 +49,9 @@ object ReadingEngine {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    // Cache TTS (LRU) gioi han theo DUNG LUONG RAM thay vi so luong -> tranh giu qua
-    // nhieu MP3 lon lam phinh bo nho (clip dai co the vai tram KB). Toi da ~64MB, tu
-    // dong xoa cac muc cu nhat (LRU) khi vuot nguong.
-    private const val TTS_CACHE_MAX_BYTES = 64L * 1024 * 1024
+    // Cache TTS (LRU) gioi han theo DUNG LUONG RAM -> tranh phinh heap khi phat
+    // nhieu chuong lien tuc o nen (LMKD Android se kill process neu giu qua nhieu RAM).
+    private const val TTS_CACHE_MAX_BYTES = 16L * 1024 * 1024
     private var ttsCacheBytes = 0L
     private val ttsCache = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
 
@@ -63,11 +62,34 @@ object ReadingEngine {
             val old = ttsCache.put(key, data)
             if (old != null) ttsCacheBytes -= old.size
             ttsCacheBytes += data.size
-            // Xoa muc cu nhat cho den khi duoi nguong, luon giu it nhat 1 muc.
-            val iter = ttsCache.entries.iterator()
-            while (ttsCacheBytes > TTS_CACHE_MAX_BYTES && ttsCache.size > 1 && iter.hasNext()) {
-                val e = iter.next()
-                ttsCacheBytes -= e.value.size
+            trimTtsCacheLocked(TTS_CACHE_MAX_BYTES)
+        }
+    }
+
+    private fun trimTtsCacheLocked(maxBytes: Long) {
+        if (maxBytes <= 0L) {
+            ttsCache.clear()
+            ttsCacheBytes = 0L
+            return
+        }
+        val iter = ttsCache.entries.iterator()
+        while (ttsCacheBytes > maxBytes && ttsCache.size > 1 && iter.hasNext()) {
+            val e = iter.next()
+            ttsCacheBytes -= e.value.size
+            iter.remove()
+        }
+    }
+
+    /** Giam RAM khi app vao nen hoac he thong bao thieu bo nho, tranh bi LMKD tat dot ngot. */
+    fun trimMemory(aggressive: Boolean) {
+        synchronized(ttsCache) {
+            trimTtsCacheLocked(if (aggressive) 0L else 4L * 1024L * 1024L)
+        }
+        val chapterLimit = if (aggressive) 3 else 5
+        synchronized(chapterCache) {
+            val iter = chapterCache.entries.iterator()
+            while (chapterCache.size > chapterLimit && iter.hasNext()) {
+                iter.next()
                 iter.remove()
             }
         }

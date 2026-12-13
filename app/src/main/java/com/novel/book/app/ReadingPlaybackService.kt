@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ReadingPlaybackService : Service() {
     companion object {
         private val running = AtomicBoolean(false)
+        @Volatile private var activeInstance: ReadingPlaybackService? = null
         private const val ACTION_UPDATE = "com.novel.book.app.service.UPDATE"
         private const val X_TITLE = "title"
         private const val X_AUTHOR = "author"
@@ -59,8 +61,52 @@ class ReadingPlaybackService : Service() {
         private const val COVER_MAX_SIZE = 512
         private const val WAKELOCK_TIMEOUT_MS = 30L * 60L * 1000L
         private const val WAKELOCK_RENEW_INTERVAL_MS = 20L * 60L * 1000L
+        private const val FOREGROUND_DEMOTE_GRACE_MS = 15_000L
+
+        /**
+         * Cập nhật nhanh tiến độ phát trực tiếp trong cùng tiến trình, tránh gọi
+         * startService() mỗi 2 giây (gây BackgroundServiceStartNotAllowedException trên Android 12+).
+         */
+        fun updatePositionIfRunning(
+            positionMs: Long,
+            durationMs: Long,
+            isPlaying: Boolean,
+            isBuffering: Boolean,
+        ): Boolean {
+            val svc = activeInstance ?: return false
+            if (svc.destroyed) return false
+            svc.mainHandler.post {
+                if (!svc.destroyed) {
+                    svc.applyPositionTick(positionMs, durationMs, isPlaying, isBuffering)
+                }
+            }
+            return true
+        }
 
         fun update(context: Context, meta: PlaybackMetadata) {
+            val svc = activeInstance
+            if (svc != null && !svc.destroyed) {
+                svc.mainHandler.post {
+                    if (!svc.destroyed) {
+                        svc.applyMetadataUpdate(
+                            newTitle = meta.storyTitle,
+                            newAuthor = meta.author,
+                            newChapter = meta.chapterTitle.ifBlank { "Ch\u01b0\u01a1ng ${meta.chapterIndex}" },
+                            newPlaying = meta.isPlaying,
+                            newBuffering = meta.isBuffering,
+                            newPosition = meta.positionMs,
+                            newDuration = meta.durationMs,
+                            newHasPrevious = meta.hasPrevious,
+                            newHasNext = meta.hasNext,
+                            newStoryId = meta.storyId,
+                            newCoverUrl = meta.coverUrl,
+                            fromStartCommand = false,
+                        )
+                    }
+                }
+                return
+            }
+            // Không cold-start ForegroundService khi chỉ ở trạng thái tạm dừng ở nền.
             val intent = Intent(context, ReadingPlaybackService::class.java)
                 .setAction(ACTION_UPDATE)
                 .putExtra(X_TITLE, meta.storyTitle)
@@ -75,12 +121,17 @@ class ReadingPlaybackService : Service() {
                 .putExtra(X_STORY_ID, meta.storyId)
                 .putExtra(X_COVER_URL, meta.coverUrl)
             runCatching {
-                if (running.get()) context.startService(intent)
-                else ContextCompat.startForegroundService(context, intent)
+                if (running.get()) {
+                    context.startService(intent)
+                } else if (meta.isPlaying || meta.isBuffering) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
             }.onFailure {
-                // Android 12+ can reject a foreground-service launch after the app
+                // Android 12+ can reject a foreground/background service launch after the app
                 // has moved to background. Do not let a notification update crash it.
-                running.set(false)
+                if (activeInstance == null) running.set(false)
             }
         }
 
@@ -96,6 +147,7 @@ class ReadingPlaybackService : Service() {
     }
     private var coverTask: Future<*>? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     @Volatile private var destroyed = false
     private var isForeground = false
 
@@ -139,11 +191,24 @@ class ReadingPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         destroyed = false
+        activeInstance = this
         running.set(true)
         createChannel()
         wakeLock = runCatching {
             val pm = getSystemService(POWER_SERVICE) as? PowerManager
             pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NovelBook:ReadingPlayback")?.apply {
+                setReferenceCounted(false)
+            }
+        }.getOrNull()
+        wifiLock = runCatching {
+            val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wm?.createWifiLock(mode, "NovelBook:ReadingWifi")?.apply {
                 setReferenceCounted(false)
             }
         }.getOrNull()
@@ -206,22 +271,92 @@ class ReadingPlaybackService : Service() {
             return START_NOT_STICKY
         }
 
-        title = intent.getStringExtra(X_TITLE) ?: title
-        author = intent.getStringExtra(X_AUTHOR) ?: author
-        chapter = intent.getStringExtra(X_CHAPTER) ?: chapter
-        playing = intent.getBooleanExtra(X_PLAYING, playing)
-        buffering = intent.getBooleanExtra(X_BUFFERING, false)
-        position = intent.getLongExtra(X_POSITION, position)
-        duration = intent.getLongExtra(X_DURATION, duration)
-        hasPrevious = intent.getBooleanExtra(X_HAS_PREVIOUS, hasPrevious)
-        hasNext = intent.getBooleanExtra(X_HAS_NEXT, hasNext)
-        val newStoryId = intent.getStringExtra(X_STORY_ID) ?: storyId
-        val newCoverUrl = intent.getStringExtra(X_COVER_URL) ?: coverUrl
+        applyMetadataUpdate(
+            newTitle = intent.getStringExtra(X_TITLE) ?: title,
+            newAuthor = intent.getStringExtra(X_AUTHOR) ?: author,
+            newChapter = intent.getStringExtra(X_CHAPTER) ?: chapter,
+            newPlaying = intent.getBooleanExtra(X_PLAYING, playing),
+            newBuffering = intent.getBooleanExtra(X_BUFFERING, false),
+            newPosition = intent.getLongExtra(X_POSITION, position),
+            newDuration = intent.getLongExtra(X_DURATION, duration),
+            newHasPrevious = intent.getBooleanExtra(X_HAS_PREVIOUS, hasPrevious),
+            newHasNext = intent.getBooleanExtra(X_HAS_NEXT, hasNext),
+            newStoryId = intent.getStringExtra(X_STORY_ID) ?: storyId,
+            newCoverUrl = intent.getStringExtra(X_COVER_URL) ?: coverUrl,
+            fromStartCommand = true,
+            startId = startId,
+        )
+        return START_NOT_STICKY
+    }
+
+    private val demoteForegroundTask = Runnable {
+        if (destroyed || keepAlive || !isForeground) return@Runnable
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) }
+        isForeground = false
+        releaseWakeLock()
+        postNotification()
+    }
+
+    private fun applyPositionTick(
+        newPosition: Long,
+        newDuration: Long,
+        newPlaying: Boolean,
+        newBuffering: Boolean,
+    ) {
+        if (destroyed) return
+        val durChanged = newDuration.coerceAtLeast(1L) != duration.coerceAtLeast(1L)
+        val stateChanged = newPlaying != playing || newBuffering != buffering
+        position = newPosition
+        duration = newDuration
+        playing = newPlaying
+        buffering = newBuffering
+        if (keepAlive) {
+            mainHandler.removeCallbacks(demoteForegroundTask)
+            if (!isForeground) {
+                promoteToForeground()
+            }
+        }
+        updatePlaybackState()
+        if (durChanged) {
+            lastMetadataSig = "$title|$author|$chapter|${duration.coerceAtLeast(1L)}|$coverUrl"
+            updateMetadata()
+        }
+        if (stateChanged) {
+            updateWakeLock()
+            postNotification()
+        }
+    }
+
+    private fun applyMetadataUpdate(
+        newTitle: String,
+        newAuthor: String,
+        newChapter: String,
+        newPlaying: Boolean,
+        newBuffering: Boolean,
+        newPosition: Long,
+        newDuration: Long,
+        newHasPrevious: Boolean,
+        newHasNext: Boolean,
+        newStoryId: String,
+        newCoverUrl: String,
+        fromStartCommand: Boolean,
+        startId: Int = -1,
+    ) {
+        if (destroyed) return
+        title = newTitle
+        author = newAuthor
+        chapter = newChapter
+        playing = newPlaying
+        buffering = newBuffering
+        position = newPosition
+        duration = newDuration
+        hasPrevious = newHasPrevious
+        hasNext = newHasNext
         val coverTargetChanged = newStoryId != storyId || newCoverUrl != coverUrl
         storyId = newStoryId
         coverUrl = newCoverUrl
 
-        // Position/duration change every ~500ms while playing. Only rebuild the
+        // Position/duration change frequently while playing. Only rebuild the
         // notification + session metadata (which can carry a Bitmap over Binder IPC)
         // when the VISIBLE content actually changes; otherwise just push the cheap
         // playback-state position so lock-screen/Bluetooth controls stay in sync.
@@ -241,7 +376,10 @@ class ReadingPlaybackService : Service() {
             loadCover(newStoryId, newCoverUrl)
         }
 
-        updateWakeLock()
+        if (keepAlive) {
+            mainHandler.removeCallbacks(demoteForegroundTask)
+            updateWakeLock()
+        }
         updatePlaybackState()
         // Duration is MediaSession metadata, not playback state. Keep it fresh
         // even when the notification's visible text did not change; otherwise
@@ -253,29 +391,52 @@ class ReadingPlaybackService : Service() {
         if (!isForeground) {
             if (keepAlive) {
                 if (!promoteToForeground()) {
-                    releaseWakeLock()
-                    stopSelf(startId)
-                    return START_NOT_STICKY
+                    // Tren Android 12+, neu he thong chan promoteToForeground tu nen,
+                    // KHONG tu huy service khi van dang phat; giu MediaSession + thong bao
+                    // va se tu promote lai khi nguoi dung quay lai app.
+                    postNotification()
+                    if (fromStartCommand && firstStart && startId >= 0) {
+                        // Chi bat buoc stopSelf neu lan khoi dong dau tien qua startForegroundService that bai.
+                        releaseWakeLock()
+                        stopSelf(startId)
+                    }
                 }
             } else if (firstStart) {
                 if (promoteToForeground()) {
                     runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) }
                     isForeground = false
                 }
+                releaseWakeLock()
                 postNotification()
-            } else if (notificationChanged || coverTargetChanged) {
-                postNotification()
+            } else {
+                releaseWakeLock()
+                if (notificationChanged || coverTargetChanged) {
+                    postNotification()
+                }
             }
         } else {
             if (!keepAlive) {
-                runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) }
-                isForeground = false
+                // Cho tre 15s truoc khi ha Foreground Service: tranh mat quyen FGS
+                // trong khe chuyen chuong / retry mang hoac tam dung ngan o nen.
+                mainHandler.removeCallbacks(demoteForegroundTask)
+                mainHandler.postDelayed(demoteForegroundTask, FOREGROUND_DEMOTE_GRACE_MS)
                 postNotification()
             } else if (notificationChanged || coverTargetChanged) {
                 postNotification()
             }
         }
-        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Neu nguoi dung vuot app khoi Da nhiem khi KHONG phat -> don dep.
+        // Neu dang phat/tai chuong -> giu Foreground Service tiep tuc chay nen.
+        if (!keepAlive) {
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            isForeground = false
+            releaseWakeLock()
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun promoteToForeground(): Boolean {
@@ -290,8 +451,6 @@ class ReadingPlaybackService : Service() {
             true
         } catch (_: RuntimeException) {
             // Includes ForegroundServiceStartNotAllowedException on API 31+.
-            // Stopping is safer than crashing/restarting in a loop.
-            running.set(false)
             isForeground = false
             false
         }
@@ -323,24 +482,27 @@ class ReadingPlaybackService : Service() {
     }
 
     private fun updateWakeLock() {
-        val wl = wakeLock ?: return
         mainHandler.removeCallbacks(wakeLockRenewTask)
-        runCatching {
-            if (keepAlive && !destroyed) {
-                wl.acquire(WAKELOCK_TIMEOUT_MS)
+        val wl = wakeLock
+        val wifi = wifiLock
+        if (keepAlive && !destroyed) {
+            runCatching {
+                wl?.acquire(WAKELOCK_TIMEOUT_MS)
                 mainHandler.postDelayed(wakeLockRenewTask, WAKELOCK_RENEW_INTERVAL_MS)
-            } else if (wl.isHeld) {
-                wl.release()
             }
+            runCatching {
+                if (wifi != null && !wifi.isHeld) wifi.acquire()
+            }
+        } else {
+            runCatching { if (wl != null && wl.isHeld) wl.release() }
+            runCatching { if (wifi != null && wifi.isHeld) wifi.release() }
         }
     }
 
     private fun releaseWakeLock() {
         mainHandler.removeCallbacks(wakeLockRenewTask)
-        val wl = wakeLock ?: return
-        runCatching {
-            if (wl.isHeld) wl.release()
-        }
+        runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
+        runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
     }
 
     private fun loadCover(sid: String, url: String) {
@@ -594,6 +756,7 @@ class ReadingPlaybackService : Service() {
 
     override fun onDestroy() {
         destroyed = true
+        if (activeInstance === this) activeInstance = null
         running.set(false)
         isForeground = false
         coverTask?.cancel(true)
@@ -603,6 +766,7 @@ class ReadingPlaybackService : Service() {
         cover = null
         releaseWakeLock()
         wakeLock = null
+        wifiLock = null
         runCatching { unregisterReceiver(noisyReceiver) }
         runCatching { unregisterReceiver(controlReceiver) }
         runCatching { session.isActive = false; session.release() }

@@ -4,9 +4,14 @@ import com.novel.book.app.engine.network.AppDns
 
 import android.app.Application
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import coil.Coil
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -15,11 +20,13 @@ import coil.request.CachePolicy
 import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HttpClient
+import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.network.ProxyManager
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.presentation.PlayerViewModel
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -28,7 +35,30 @@ import java.util.concurrent.TimeUnit
 /**
  * App init: ReadingEngine on background thread + shared Coil ImageLoader for fast covers.
  */
-class NovelBookApplication : Application(), ImageLoaderFactory {
+class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOwner {
+
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+
+    @Volatile
+    private var playerVm: PlayerViewModel? = null
+
+    /**
+     * Giữ PlayerViewModel sống theo vòng đời tiến trình ứng dụng thay vì gắn vào
+     * ReaderActivity: khi người dùng thoát Activity hoặc hệ thống thu hồi Activity
+     * lúc chạy nền, bộ phát TTS và trạng thái chương vẫn chạy liên tục không bị tắt.
+     */
+    fun getPlayerViewModel(): PlayerViewModel {
+        playerVm?.let { return it }
+        synchronized(this) {
+            playerVm?.let { return it }
+            val created = ViewModelProvider(
+                this,
+                ViewModelProvider.AndroidViewModelFactory.getInstance(this),
+            )[PlayerViewModel::class.java]
+            playerVm = created
+            return created
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -36,6 +66,27 @@ class NovelBookApplication : Application(), ImageLoaderFactory {
         AppLogger.init(applicationContext)
         AppDns.init(applicationContext)
         thread(isDaemon = true, name = "reader-core-init") { initCore() }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+            level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        val uiHidden = level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        if (aggressive || uiHidden) {
+            runCatching { ReadingEngine.trimMemory(aggressive = aggressive) }
+            runCatching { playerVm?.trimMemoryCaches(aggressive = aggressive) }
+            runCatching { Coil.imageLoader(this).memoryCache?.clear() }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        runCatching { ReadingEngine.trimMemory(aggressive = true) }
+        runCatching { playerVm?.trimMemoryCaches(aggressive = true) }
+        runCatching { Coil.imageLoader(this).memoryCache?.clear() }
     }
 
     override fun newImageLoader(): ImageLoader {
