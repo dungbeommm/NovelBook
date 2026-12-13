@@ -93,7 +93,8 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.CardColors
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Button
@@ -237,6 +238,7 @@ fun StoryDetailScreen(
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = wallpaperSurfaceColor(cs.surface),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(

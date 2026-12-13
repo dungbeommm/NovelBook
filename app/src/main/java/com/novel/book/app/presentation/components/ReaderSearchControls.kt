@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -173,6 +176,23 @@ internal fun ReaderHeaderMorphSlot(
     ) { content() }
 }
 
+internal val LocalSearchSheetBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+@Composable
+internal fun Modifier.readerSearchBackground(opacity: Float = 1f): Modifier {
+    val color = CardDefaults.defaultColors().color
+    val sheetBackdrop = LocalSearchSheetBackdrop.current
+    val shape = RoundedCornerShape(24.dp)
+    val clipped = clip(shape)
+    return when {
+        LocalReaderWallpaper.current?.background != null -> clipped.then(wallpaperMaterial(color))
+        sheetBackdrop != null -> clipped.cardTexture(
+            sheetBackdrop, color, WallpaperOptions().cardBlur, MAX_WALLPAPER_CARD_OPACITY / 100f,
+        )
+        else -> clipped.background(color.copy(alpha = color.alpha * opacity))
+    }
+}
+
 @Composable
 internal fun ReaderSearchField(
     query: String,
@@ -182,8 +202,6 @@ internal fun ReaderSearchField(
     onSearch: (String) -> Unit = {},
     inputModifier: Modifier = Modifier,
     clearOnCancel: Boolean = true,
-    glass: Boolean = false,
-    useWallpaperMaterial: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
@@ -197,12 +215,6 @@ internal fun ReaderSearchField(
         if (textChanged) onQueryChange(value.text)
     }
     val colors = MiuixTheme.colorScheme
-    val wallpaper = useWallpaperMaterial && LocalReaderWallpaper.current?.background != null
-    val fieldBackground = when {
-        wallpaper -> Modifier.clip(RoundedCornerShape(24.dp)).then(wallpaperMaterial(CardDefaults.defaultColors().color))
-        glass -> Modifier.readerGlassPanel(24.dp, fill = colors.surfaceContainerHigh)
-        else -> Modifier
-    }
     val focusManager = LocalFocusManager.current
     val collapse = {
         expanded = false
@@ -226,12 +238,12 @@ internal fun ReaderSearchField(
                         .then(inputModifier)
                         .semantics { contentDescription = label }
                         .onFocusChanged { expanded = it.isFocused }
-                        .then(fieldBackground),
+                        .readerSearchBackground(),
                     singleLine = true,
                     cornerRadius = 24.dp,
                     insideMargin = DpSize(textMargin, 10.dp),
                     colors = TextFieldDefaults.textFieldColors(
-                        backgroundColor = if (glass || wallpaper) Color.Transparent else colors.surfaceContainerHigh,
+                        backgroundColor = Color.Transparent,
                     ),
                     leadingIcon = {
                         Box(

@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalSearchSheetBackdrop
 import com.novel.book.app.presentation.components.readerSheetBackground
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
@@ -147,19 +148,22 @@ internal fun GlassReaderBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val backdrop = LocalOverlayBackdrop.current
     GlassBottomSheet(
         show = show,
         modifier = modifier,
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,
-        backdrop = LocalOverlayBackdrop.current,
+        backdrop = backdrop,
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         sheetMaxWidth = sheetMaxWidth,
         containerColor = readerSheetBackground(),
         renderInRootScaffold = true,
-    ) { content() }
+    ) {
+        CompositionLocalProvider(LocalSearchSheetBackdrop provides backdrop, content = content)
+    }
 }
 
 @Composable

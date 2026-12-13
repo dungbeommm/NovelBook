@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -495,10 +496,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 
     SettingsStatusToastEffect(message = privacyMsg)
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize()
+            .padding(top = LocalSettingsHeaderInset.current)
+            .clipToBounds(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
+            top = 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -936,7 +939,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     onQueryChange = { searchQuery = it },
                     label = "Tìm tiện ích mở rộng",
                     modifier = Modifier.fillMaxWidth(),
-                    useWallpaperMaterial = true,
                 )
             }
             novelbookInstalledExtensionsItems(

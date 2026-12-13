@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +51,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,6 +108,7 @@ import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
 internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
+private val LocalSettingsGroupWallpaper = staticCompositionLocalOf { false }
 internal val SettingsCardPadding = 16.dp
 
 internal object SettingsRoute {
@@ -550,6 +554,8 @@ internal fun SettingsPageFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val topNavigationHeight = readerTopNavigationHeight()
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
@@ -561,21 +567,23 @@ internal fun SettingsPageFrame(
             containerColor = wallpaperSurfaceColor(containerColor),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                ReaderTopAppBar(
-                    title = title,
-                    hideTitleWithTopNavigation = true,
-                    expandable = expandable,
-                    color = containerColor,
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        if (onBack != null) {
-                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
-                                Icon(ReaderIcons.Back, "Quay lại")
+                Box(Modifier.onSizeChanged { headerHeightPx = it.height }) {
+                    ReaderTopAppBar(
+                        title = title,
+                        hideTitleWithTopNavigation = true,
+                        expandable = expandable,
+                        color = containerColor,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            if (onBack != null) {
+                                ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
+                                    Icon(ReaderIcons.Back, "Quay lại")
+                                }
                             }
-                        }
-                    },
-                    actions = actions,
-                )
+                        },
+                        actions = actions,
+                    )
+                }
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().then(backdropModifier)) {
@@ -592,7 +600,9 @@ internal fun SettingsPageFrame(
                         .overScrollVertical(onOffsetChanged = reportOverscroll),
                 ) {
                     CompositionLocalProvider(
-                        LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
+                        LocalSettingsHeaderInset provides maxOf(
+                            padding.calculateTopPadding(), topNavigationHeight, with(density) { headerHeightPx.toDp() },
+                        ),
                     ) {
                         content()
                     }
@@ -631,7 +641,6 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
                 onQueryChange = { query = it },
                 label = "Tên hoặc chức năng cài đặt",
                 modifier = Modifier.fillMaxWidth(),
-                useWallpaperMaterial = true,
             )
         }
         item(key = "settings_matches") {
@@ -922,8 +931,11 @@ internal fun SettingsPreferenceGroup(content: @Composable ColumnScope.() -> Unit
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalSettingsGroupWallpaper provides (LocalReaderWallpaper.current?.background != null)) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -966,7 +978,12 @@ internal fun SettingsGroupedTile(
     WallpaperSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = containerColor ?: if (active) cs.secondaryContainer else cs.surfaceContainer,
+        color = when {
+            containerColor != null -> containerColor
+            active -> cs.secondaryContainer
+            LocalSettingsGroupWallpaper.current -> Color.Transparent
+            else -> cs.surfaceContainer
+        },
     ) {
         BasicComponent(
             title = title,
@@ -1014,7 +1031,7 @@ internal fun SettingsToggleTile(
     WallpaperSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = MiuixTheme.colorScheme.surfaceContainer,
+        color = if (LocalSettingsGroupWallpaper.current) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer,
     ) {
         SwitchPreference(
             title = title,
@@ -1048,7 +1065,7 @@ internal fun SettingsRadioTile(
     WallpaperSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = MiuixTheme.colorScheme.surfaceContainer,
+        color = if (LocalSettingsGroupWallpaper.current) Color.Transparent else MiuixTheme.colorScheme.surfaceContainer,
     ) {
         RadioButtonPreference(
             title = title,

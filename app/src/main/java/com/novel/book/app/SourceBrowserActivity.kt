@@ -62,7 +62,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -109,6 +108,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.useMiuixGlass
@@ -629,8 +629,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val placeholder = if (home) "Tìm nguồn hoặc nhập địa chỉ" else "Nhập địa chỉ hoặc tìm kiếm"
         Row(
             modifier.height(44.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.surfaceContainerHigh.copy(alpha = 0.78f))
+                .readerSearchBackground(opacity = 0.78f)
                 .clickable(onClickLabel = "Sửa địa chỉ hoặc tìm kiếm", onClick = onClick)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

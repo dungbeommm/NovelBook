@@ -384,30 +384,30 @@ private fun ReaderNavigationContent(
                 }
             }
 
-            CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                AnimatedVisibility(
-                    visible = ui.storyDetail.isOpen,
-                    enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
-                        else slideInHorizontally(pageSlideSpring) { width ->
-                            (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                        },
-                    exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
-                        else slideOutHorizontally(pageSlideSpring) { width ->
-                            (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
-                        },
+            AnimatedVisibility(
+                visible = ui.storyDetail.isOpen,
+                enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                    else slideInHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+                exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                    else slideOutHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+            ) {
+                Box(
+                    Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
+                        .then(previewModifier(BackPreviewTarget.DETAIL)),
                 ) {
-                    Box(
-                        Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.DETAIL)
-                            .then(previewModifier(BackPreviewTarget.DETAIL)),
-                    ) {
-                        key(ui.storyDetail.story?.id) {
-                            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                                StoryDetailScreen(vm, ui)
-                            }
+                    key(ui.storyDetail.story?.id) {
+                        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                            StoryDetailScreen(vm, ui)
                         }
                     }
                 }
+            }
 
+            CompositionLocalProvider(LocalReaderWallpaper provides null) {
                 PlayerFlowTheme(ui.colorMode, flowDark) {
                     ReaderPlayerLayer(
                         vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),

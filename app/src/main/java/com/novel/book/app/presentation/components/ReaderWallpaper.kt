@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -330,16 +331,7 @@ internal fun wallpaperMaterial(color: Color): Modifier {
     val opacity = scene.state.options.cardOpacity / 100f
     val blur = scene.state.options.cardBlur
     if (source != null && blur > 0) {
-        val radius = 60f * blur / 35f
-        return Modifier.textureBlur(
-            backdrop = source,
-            shape = RectangleShape,
-            blurRadiusX = radius,
-            blurRadiusY = radius,
-            colors = BlurDefaults.blurColors(
-                blendColors = listOf(BlendColorEntry(color.copy(alpha = color.alpha * opacity), BlurBlendMode.SrcOver)),
-            ),
-        )
+        return Modifier.cardTexture(source, color, blur, opacity)
     }
     val bitmap = scene.cardBackground
     if (bitmap == null) {
@@ -363,6 +355,20 @@ internal fun wallpaperMaterial(color: Color): Modifier {
             drawRect(color.copy(alpha = color.alpha * scene.state.options.cardOpacity / 100f))
         }
     }
+}
+
+@Composable
+internal fun Modifier.cardTexture(backdrop: Backdrop, color: Color, blur: Int, opacity: Float): Modifier {
+    val radius = 60f * blur / 35f
+    return textureBlur(
+        backdrop = backdrop,
+        shape = RectangleShape,
+        blurRadiusX = radius,
+        blurRadiusY = radius,
+        colors = BlurDefaults.blurColors(
+            blendColors = listOf(BlendColorEntry(color.copy(alpha = color.alpha * opacity), BlurBlendMode.SrcOver)),
+        ),
+    )
 }
 
 private fun DrawScope.drawWallpaperCrop(
