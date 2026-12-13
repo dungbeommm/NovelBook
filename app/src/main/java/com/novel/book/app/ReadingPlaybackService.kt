@@ -549,8 +549,22 @@ class ReadingPlaybackService : Service() {
                             com.novel.book.app.engine.HttpClient.sharedClient.newCall(reqBuilder.build()).execute().use { resp ->
                                 if (!resp.isSuccessful || destroyed || Thread.currentThread().isInterrupted) return@use null
                                 val body = resp.body ?: return@use null
-                                if (body.contentLength() > 12L * 1024L * 1024L) return@use null
-                                val data = body.bytes()
+                                val maxCoverBytes = 12 * 1024 * 1024
+                                if (body.contentLength() > maxCoverBytes.toLong()) return@use null
+                                val data = body.byteStream().use { input ->
+                                    val out = java.io.ByteArrayOutputStream()
+                                    val buf = ByteArray(16 * 1024)
+                                    var total = 0
+                                    while (true) {
+                                        if (destroyed || Thread.currentThread().isInterrupted) return@use null
+                                        val read = input.read(buf)
+                                        if (read < 0) break
+                                        total += read
+                                        if (total > maxCoverBytes) return@use null
+                                        out.write(buf, 0, read)
+                                    }
+                                    out.toByteArray()
+                                } ?: return@use null
                                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                                 BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
                                 var sample = 1
@@ -583,7 +597,9 @@ class ReadingPlaybackService : Service() {
                     val scale = COVER_MAX_SIZE.toFloat() / maxOf(w, h)
                     runCatching {
                         Bitmap.createScaledBitmap(bmp, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true)
-                    }.getOrDefault(bmp)
+                    }.getOrDefault(bmp).also { result ->
+                        if (result !== bmp) runCatching { bmp.recycle() }
+                    }
                 } else bmp
                 // Apply on Main thread only if service is alive and this is still the active story.
                 mainHandler.post {

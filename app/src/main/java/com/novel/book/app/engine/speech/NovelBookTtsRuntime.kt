@@ -318,6 +318,10 @@ object NovelBookTtsRuntime {
             updateModelRow(id) { it.copy(progress = null) }
             refreshInstalledRows()
             mutableState.value = mutableState.value.copy(message = "Đã cài ${model.name}")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            updateModelRow(id) { it.copy(progress = null) }
+            mutableState.value = mutableState.value.copy(message = null)
+            throw cancelled
         } catch (error: Throwable) {
             updateModelRow(id) { it.copy(progress = null) }
             mutableState.value = mutableState.value.copy(message = error.message ?: "Không tải được ${model.name}")

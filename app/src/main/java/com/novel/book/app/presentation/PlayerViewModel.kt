@@ -3945,7 +3945,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             openFirstChapterJob?.cancel()
             stopFromMedia()
             _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null,
-                sentences = emptyList(), tocUrls = emptyList(), tocTitles = emptyList(),
+                sentences = emptyList(), comicImages = emptyList(), comicPageIndex = 0,
+                tocUrls = emptyList(), tocTitles = emptyList(),
                 chapterItems = emptyList(), chapterTitle = "", chapterNumber = 1,
                 activeSentenceIndex = 0, positionMs = 0, durationMs = 0, progress = 0f,
                 playback = PlaybackMetadata(), sheet = null, hiddenMiniPlayerStoryId = null) }

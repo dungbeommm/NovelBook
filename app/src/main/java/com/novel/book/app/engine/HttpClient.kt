@@ -35,12 +35,26 @@ class BlockedException(val code: Int) : RuntimeException("HTTP $code (bi chan)")
 private class InMemoryCookieJar : CookieJar {
     private val store = ConcurrentHashMap<String, MutableList<Cookie>>()
 
+    companion object {
+        private const val MAX_HOSTS = 256
+    }
+
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        val now = System.currentTimeMillis()
+        if (store.size >= MAX_HOSTS && !store.containsKey(url.host)) {
+            pruneHosts(now)
+        }
         val list = store.getOrPut(url.host) { java.util.Collections.synchronizedList(mutableListOf()) }
         synchronized(list) {
+            list.removeAll { it.expiresAt <= now }
             for (c in cookies) {
                 list.removeAll { it.name == c.name }
-                list.add(c)
+                if (c.expiresAt > now) {
+                    list.add(c)
+                }
+            }
+            if (list.isEmpty()) {
+                store.remove(url.host, list)
             }
         }
     }
@@ -48,7 +62,32 @@ private class InMemoryCookieJar : CookieJar {
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val list = store[url.host] ?: return emptyList()
         val now = System.currentTimeMillis()
-        return synchronized(list) { list.filter { it.expiresAt > now && it.matches(url) } }
+        return synchronized(list) {
+            list.removeAll { it.expiresAt <= now }
+            if (list.isEmpty()) {
+                store.remove(url.host, list)
+                emptyList()
+            } else {
+                list.filter { it.matches(url) }
+            }
+        }
+    }
+
+    private fun pruneHosts(now: Long) {
+        val it = store.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val list = entry.value
+            synchronized(list) {
+                list.removeAll { c -> c.expiresAt <= now }
+                if (list.isEmpty()) it.remove()
+            }
+        }
+        if (store.size >= MAX_HOSTS) {
+            val dropCount = store.size - MAX_HOSTS + 32
+            val keys = store.keys.take(dropCount)
+            for (k in keys) store.remove(k)
+        }
     }
 }
 
@@ -69,9 +108,7 @@ class HttpClient(
     private val client: OkHttpClient get() = sharedClient
 
     companion object {
-        private val basePoolClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
-
-        fun baseClientBuilder(): OkHttpClient.Builder = basePoolClient.newBuilder()
+        fun baseClientBuilder(): OkHttpClient.Builder = AppDns.clientBuilder()
 
         /** OkHttpClient dung chung cho toan bo app — chi khoi tao 1 lan (lazy, thread-safe). */
         val sharedClient: OkHttpClient by lazy {
