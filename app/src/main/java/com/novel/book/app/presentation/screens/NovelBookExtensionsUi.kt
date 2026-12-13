@@ -66,6 +66,7 @@ import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
@@ -197,23 +198,14 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
     vm: PlayerViewModel,
     ui: UiState,
     searchQuery: String,
+    categoryCount: Int,
+    installed: List<NovelBookExtension>,
+    repoMatches: Map<String, NovelBookRepoItem?>,
     onOpenStore: () -> Unit,
     onOpenImport: () -> Unit,
-    precomputedInstalled: List<NovelBookExtension>? = null,
-    precomputedRepoMatches: Map<String, NovelBookRepoItem?>? = null,
 ) {
     val novelbook = ui.novelbook
     val q = searchQuery.trim()
-    val filteredInstalled = if (q.isEmpty()) {
-        novelbook.installed
-    } else {
-        novelbook.installed.filter { ext ->
-            ext.metadata.name.contains(q, ignoreCase = true) ||
-                ext.metadata.source.contains(q, ignoreCase = true) ||
-                ext.metadata.author.contains(q, ignoreCase = true) ||
-                ext.metadata.description.contains(q, ignoreCase = true)
-        }
-    }
 
     if (!novelbook.statusMessage.isNullOrBlank() || !novelbook.errorMessage.isNullOrBlank()) {
         item("novelbook_banner", contentType = "banner") {
@@ -227,9 +219,9 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 
     item("novelbook_installed_header", contentType = "section_label") {
         val label = if (q.isEmpty()) {
-            "Đã cài đặt (${novelbook.installed.size})"
+            "Đã cài đặt ($categoryCount)"
         } else {
-            "Kết quả tìm kiếm (${filteredInstalled.size}/${novelbook.installed.size})"
+            "Kết quả tìm kiếm (${installed.size}/$categoryCount)"
         }
         SectionLabel(label)
     }
@@ -285,7 +277,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 }
             }
         }
-    } else if (filteredInstalled.isEmpty()) {
+    } else if (installed.isEmpty()) {
         item("novelbook_search_empty", contentType = "empty") {
             val cs = MiuixTheme.colorScheme
             Surface(
@@ -294,7 +286,8 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 color = cs.surfaceVariant,
             ) {
                 Text(
-                    text = "Không tìm thấy tiện ích đã cài khớp \"$q\".",
+                    text = if (categoryCount == 0) "Chưa cài tiện ích nào trong mục này."
+                    else "Không tìm thấy tiện ích đã cài khớp \"$q\".",
                     modifier = Modifier.padding(16.dp),
                     style = MiuixTheme.textStyles.body2,
                     color = cs.onSurfaceVariantSummary,
@@ -302,22 +295,8 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
             }
         }
     } else {
-        val matchedRepoByExtId = precomputedRepoMatches ?: run {
-            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-            filteredInstalled.associate { ext ->
-                ext.id to allRepoItems.firstOrNull { repoItem ->
-                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
-                }
-            }
-        }
-        val prioritizedInstalled = precomputedInstalled ?: filteredInstalled.sortedWith(
-            compareByDescending<NovelBookExtension> { ext ->
-                val repoItem = matchedRepoByExtId[ext.id]
-                repoItem != null && repoItem.version > ext.metadata.version
-            }.thenBy { it.metadata.name.lowercase() }
-        )
-        items(prioritizedInstalled, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
-            val matchingRepoItem = matchedRepoByExtId[ext.id]
+        items(installed, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
+            val matchingRepoItem = repoMatches[ext.id]
             NovelBookInstalledExtensionCard(
                 ext = ext,
                 configValues = novelbook.configValues[ext.id].orEmpty(),
@@ -367,9 +346,31 @@ private enum class CatalogFilterTab { ALL, RECENTLY_UPDATED, ADDON, WEB_NOVEL, U
 
 private val ADDON_ITEM_TYPES = setOf(
     "addon", "add-on", "extra", "utility", "tool", "plugin",
-    "bridge", "link-bridge", "translate", "adblock",
+    "bridge", "link-bridge", "translate", "adblock", "module", "moduleext", "extension",
     "bosung", "bo_sung", "bổ sung",
 )
+
+internal enum class InstalledExtensionCategory(val catalogUrl: String) {
+    TEXT(NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL),
+    COMICS(NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL),
+    VOICES(NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL),
+    ADDONS(NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL);
+
+    val label: String
+        get() = checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
+
+    companion object {
+        fun classify(extension: NovelBookExtension, item: NovelBookRepoItem?): InstalledExtensionCategory {
+            val type = extension.metadata.type.trim().lowercase()
+            return when {
+                NovelBookExtensionPolicy.isTtsType(type) -> VOICES
+                NovelBookExtensionPolicy.isComicType(type) -> COMICS
+                type in ADDON_ITEM_TYPES -> ADDONS
+                else -> entries.firstOrNull { it.catalogUrl.equals(item?.repoUrl, ignoreCase = true) } ?: TEXT
+            }
+        }
+    }
+}
 
 private fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
     val t = item.type.trim().lowercase()

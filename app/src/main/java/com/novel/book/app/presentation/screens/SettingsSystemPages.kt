@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
@@ -58,6 +59,7 @@ import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.noGrayClick
@@ -816,6 +818,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     val floatingError = novelbook.errorMessage
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(InstalledExtensionCategory.TEXT) }
+    val categories = InstalledExtensionCategory.entries
     var showCatalogSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -890,31 +894,30 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                 }
             }
         }
-        val prioritizedInstalled = remember(novelbook.installed, matchedRepoByExtId, searchQuery) {
-            val q = searchQuery.trim()
-            val filtered = if (q.isEmpty()) {
-                novelbook.installed
-            } else {
-                novelbook.installed.filter { ext ->
-                    ext.metadata.name.contains(q, ignoreCase = true) ||
-                        ext.metadata.source.contains(q, ignoreCase = true) ||
-                        ext.metadata.author.contains(q, ignoreCase = true) ||
-                        ext.metadata.description.contains(q, ignoreCase = true)
-                }
-            }
-            filtered.sortedWith(
-                compareByDescending<com.novel.book.app.engine.extensions.NovelBookExtension> { ext ->
+        val byCategory = remember(novelbook.installed, matchedRepoByExtId) {
+            novelbook.installed.sortedWith(
+                compareByDescending<NovelBookExtension> { ext ->
                     val repoItem = matchedRepoByExtId[ext.id]
                     repoItem != null && repoItem.version > ext.metadata.version
                 }.thenBy { it.metadata.name.lowercase() }
-            )
+            ).groupBy { InstalledExtensionCategory.classify(it, matchedRepoByExtId[it.id]) }
+        }
+        val categoryItems = byCategory[category].orEmpty()
+        val visibleItems = remember(categoryItems, searchQuery) {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) categoryItems else categoryItems.filter { ext ->
+                ext.metadata.name.contains(q, ignoreCase = true) ||
+                    ext.metadata.source.contains(q, ignoreCase = true) ||
+                    ext.metadata.author.contains(q, ignoreCase = true) ||
+                    ext.metadata.description.contains(q, ignoreCase = true)
+            }
         }
         val extPageContext = androidx.compose.ui.platform.LocalContext.current
-        LaunchedEffect(prioritizedInstalled, matchedRepoByExtId) {
-            if (prioritizedInstalled.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(visibleItems, matchedRepoByExtId) {
+            if (visibleItems.isEmpty()) return@LaunchedEffect
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val loader = coil.Coil.imageLoader(extPageContext)
-                for (ext in prioritizedInstalled) {
+                for (ext in visibleItems) {
                     val fallbackUrl = matchedRepoByExtId[ext.id]?.icon.orEmpty()
                     val model: Any = ext.localIconFileFast()
                         ?: normalizeIconUrl(ext.iconUrl.ifBlank { fallbackUrl })
@@ -941,14 +944,23 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            item("extension_category") {
+                ReaderFilterTabs(
+                    tabs = categories.map { it.label },
+                    selectedTabIndex = category.ordinal,
+                    onTabSelected = { category = categories[it] },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             novelbookInstalledExtensionsItems(
                 vm = vm,
                 ui = ui,
                 searchQuery = searchQuery,
                 onOpenStore = { showCatalogSheet = true },
                 onOpenImport = { showImportSheet = true },
-                precomputedInstalled = prioritizedInstalled,
-                precomputedRepoMatches = matchedRepoByExtId,
+                categoryCount = categoryItems.size,
+                installed = visibleItems,
+                repoMatches = matchedRepoByExtId,
             )
         }
 
