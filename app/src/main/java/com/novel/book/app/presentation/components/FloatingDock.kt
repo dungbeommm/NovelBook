@@ -460,6 +460,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
             if (canPreview && reveal != null) {
                 reveal.fromDock = true
                 reveal.dragDistance = 0f
+                reveal.releaseVelocityPx = 0f
                 reveal.draggingClosed = false
                 reveal.released = false
                 reveal.dragging = true
@@ -470,6 +471,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
                 onOpen()
             }
             if (reveal?.dragging == true) {
+                reveal.releaseVelocityPx = velocity
                 reveal.released = true
                 reveal.dragging = false
             }

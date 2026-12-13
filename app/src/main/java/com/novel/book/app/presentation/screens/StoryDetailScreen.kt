@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -80,7 +79,6 @@ import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.RecommendationCard
-import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playDetailChapter

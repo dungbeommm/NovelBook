@@ -52,7 +52,6 @@ class ReaderActivity : ComponentActivity() {
     private val vm: PlayerViewModel by lazy(LazyThreadSafetyMode.NONE) {
         (application as NovelBookApplication).getPlayerViewModel()
     }
-    private var mediaNotifier: ReadingMediaNotifier? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -74,8 +73,6 @@ class ReaderActivity : ComponentActivity() {
                 }
             }
         }
-
-        mediaNotifier = ReadingMediaNotifier(this)
 
         setContent {
             // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
@@ -290,12 +287,6 @@ class ReaderActivity : ComponentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    fun jsPlay() { runOnUiThread { vm.togglePlayIfPaused() } }
-    fun jsPause() { runOnUiThread { vm.pauseFromMedia() } }
-    fun jsNextChapter() { runOnUiThread { vm.nextChapter() } }
-    fun jsPrevChapter() { runOnUiThread { vm.prevChapter() } }
-    fun jsSeek(fraction: Double) { runOnUiThread { vm.seekTo(fraction.toFloat()) } }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -336,7 +327,6 @@ class ReaderActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        mediaNotifier?.release()
         super.onDestroy()
     }
 

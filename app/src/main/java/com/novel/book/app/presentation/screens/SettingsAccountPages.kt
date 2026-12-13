@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,7 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -519,10 +521,16 @@ private fun AccountExpandablePreference(
         onClick = onClick,
         onClickLabel = if (expanded) "Thu gọn" else "Mở rộng",
         endActions = {
+            val smooth = LocalUiStyleConfig.current.smoothAnimations
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (expanded) -90f else 90f,
+                animationSpec = if (smooth) Motion.PressSpring else snap(),
+                label = "accountExpandChevron",
+            )
             Icon(
                 ReaderIcons.ChevronForward,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp).rotate(if (expanded) -90f else 90f),
+                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = chevronRotation },
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
             )
         },

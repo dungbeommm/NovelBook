@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -70,7 +71,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -155,6 +155,7 @@ internal class PlayerRevealState {
     var dockCover by mutableStateOf<Rect?>(null)
     var dockLabels by mutableStateOf<Rect?>(null)
     var dragDistance by mutableFloatStateOf(0f)
+    var releaseVelocityPx: Float = 0f
     var dragging by mutableStateOf(false)
     var draggingClosed by mutableStateOf(false)
     var released by mutableStateOf(false)
@@ -463,8 +464,6 @@ private fun ReaderNavigationContent(
 
 private enum class BackPreviewTarget { SEARCH, DETAIL, STANDALONE_SETTINGS, PLAYER }
 
-private fun pageEnterDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 300 else 240
-private fun pageExitDuration(style: BackPreviewStyle): Int = if (style == BackPreviewStyle.AOSP) 220 else 200
 
 @Composable
 private fun ReaderTabs(
@@ -588,6 +587,10 @@ private fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Rec
     from.bottom + (to.bottom - from.bottom) * fraction,
 )
 
+private val MORPH_CORNER_SHAPES = Array(25) { step ->
+    RoundedCornerShape((step * 50 / 24).coerceIn(0, 50))
+}
+
 private class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
@@ -617,15 +620,18 @@ private fun ReaderPlayerLayer(
     } else null
     val travel = (frame?.top ?: host?.height ?: 0f).coerceAtLeast(1f)
     val dragging = reveal.dragging
-    val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
-    val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
     val fraction = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open, dragging, reveal.released, ui.backPreviewStyle) {
         if (dragging) {
             fraction.stop()
         } else {
+            var initialVelocity = 0f
             if (reveal.released) {
+                val dragAmount = (reveal.dragDistance / travel).coerceIn(0f, 1f)
+                val dragFraction = if (reveal.draggingClosed) 1f - dragAmount else dragAmount.coerceAtMost(0.999f)
                 fraction.snapTo(dragFraction)
+                initialVelocity = (-reveal.releaseVelocityPx / travel).coerceIn(-8f, 8f)
+                reveal.releaseVelocityPx = 0f
                 reveal.released = false
             }
             if (!open) {
@@ -638,7 +644,7 @@ private fun ReaderPlayerLayer(
             when (ui.backPreviewStyle) {
                 BackPreviewStyle.OFF -> fraction.snapTo(destination)
                 BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
-                    fraction.animateTo(destination, playerSettleSpring)
+                    fraction.animateTo(destination, playerSettleSpring, initialVelocity = initialVelocity)
                 }
                 BackPreviewStyle.AOSP -> withContext(ReaderGestureDurationScale) {
                     fraction.animateTo(destination, tween(if (open) 300 else 220))
@@ -773,63 +779,91 @@ private fun PlayerMorphOverlay(
     readProgress: () -> Float,
 ) {
     val density = LocalDensity.current
-    val progress = readProgress().coerceIn(0f, 1f)
-    fun relativeInterpolated(source: Rect?, destination: Rect?): Rect? {
-        if (source == null) return null
-        val rect = interpolateBounds(source, destination ?: source, progress)
-        return Rect(rect.left - host.left, rect.top - host.top, rect.right - host.left, rect.bottom - host.top)
-    }
-    val hero = relativeInterpolated(dockCover, fullCover)
-    val labels = relativeInterpolated(dockLabels, fullLabels)
-    if (hero != null) {
-        val vinylFraction = ((progress - 0.12f) / 0.78f).coerceIn(0f, 1f)
-        val corner = if (vinyl) {
-            val radius = with(density) { minOf(hero.width, hero.height).toDp() } / 2f
-            6.dp + (radius - 6.dp) * vinylFraction
-        } else {
-            (6f + (if (lyrics) 6f else 18f) * progress).dp
-        }
+    if (dockCover != null) {
+        val targetCover = fullCover ?: dockCover
+        val baseW = targetCover.width.coerceAtLeast(1f)
+        val baseH = targetCover.height.coerceAtLeast(1f)
         if (vinyl) {
-            val diameter = hero.width * (1f + (1f / 0.67f - 1f) * vinylFraction)
+            val baseDiameter = (baseW / 0.67f).coerceAtLeast(1f)
             VinylPlatter(
-                Modifier.offset {
-                    IntOffset(
-                        (hero.center.x - diameter / 2f).roundToInt(),
-                        (hero.center.y - diameter / 2f).roundToInt(),
-                    )
-                }
-                    .size(with(density) { diameter.toDp() })
-                    .graphicsLayer { alpha = vinylFraction },
+                Modifier
+                    .size(with(density) { baseDiameter.toDp() })
+                    .graphicsLayer {
+                        val p = readProgress().coerceIn(0f, 1f)
+                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
+                        val rect = interpolateBounds(dockCover, targetCover, p)
+                        val diameter = rect.width * (1f + (1f / 0.67f - 1f) * vf)
+                        val s = (diameter / baseDiameter).coerceAtLeast(0.01f)
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        translationX = rect.center.x - host.left - diameter / 2f
+                        translationY = rect.center.y - host.top - diameter / 2f
+                        scaleX = s
+                        scaleY = s
+                        alpha = vf
+                    },
             )
         }
         CoverArt(
             story,
             modifier = Modifier
-                .offset { IntOffset(hero.left.roundToInt(), hero.top.roundToInt()) }
-                .size(with(density) { hero.width.toDp() }, with(density) { hero.height.toDp() }),
-            corner = corner,
+                .size(with(density) { baseW.toDp() }, with(density) { baseH.toDp() })
+                .graphicsLayer {
+                    val p = readProgress().coerceIn(0f, 1f)
+                    val rect = interpolateBounds(dockCover, targetCover, p)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = rect.left - host.left
+                    translationY = rect.top - host.top
+                    scaleX = (rect.width / baseW).coerceAtLeast(0.01f)
+                    scaleY = (rect.height / baseH).coerceAtLeast(0.01f)
+                    val curMin = minOf(rect.width, rect.height).coerceAtLeast(1f)
+                    val cornerPx = if (vinyl) {
+                        val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
+                        val startPx = 6.dp.toPx()
+                        startPx + (curMin / 2f - startPx) * vf
+                    } else {
+                        (6f + (if (lyrics) 6f else 18f) * p).dp.toPx()
+                    }
+                    val pct = (cornerPx / curMin * 100f).coerceIn(0f, 50f)
+                    val step = (pct / 50f * 24f).roundToInt().coerceIn(0, 24)
+                    shape = MORPH_CORNER_SHAPES[step]
+                    clip = true
+                },
+            corner = 0.dp,
             sizeHintPx = 640,
         )
     }
-    if (labels != null) {
+    if (dockLabels != null) {
+        val targetLabels = fullLabels ?: dockLabels
+        val baseW = targetLabels.width.coerceAtLeast(1f)
+        val baseH = targetLabels.height.coerceAtLeast(1f)
         val typography = MiuixTheme.textStyles
         Column(
-            Modifier.offset { IntOffset(labels.left.roundToInt(), labels.top.roundToInt()) }
-                .width(with(density) { labels.width.toDp() })
+            Modifier
+                .width(with(density) { baseW.toDp() })
+                .graphicsLayer {
+                    val p = readProgress().coerceIn(0f, 1f)
+                    val rect = interpolateBounds(dockLabels, targetLabels, p)
+                    val s = (rect.height / baseH).coerceIn(0.62f, 1.15f)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = rect.left - host.left
+                    translationY = rect.top - host.top
+                    scaleX = s
+                    scaleY = s
+                }
                 .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy((3f * progress).dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 story.title,
-                style = lerp(typography.body1, typography.title3, progress),
+                style = typography.title3,
                 color = MiuixTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = if (progress < 0.78f) 1 else 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 chapterTitle,
-                style = lerp(typography.footnote2, typography.body2, progress),
+                style = typography.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

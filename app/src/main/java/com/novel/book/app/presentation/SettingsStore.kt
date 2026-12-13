@@ -351,8 +351,9 @@ class SettingsStore(private val context: Context) {
     }
 
     companion object {
+        private val SAFE_BACKUP_ID_REGEX = Regex("[^a-zA-Z0-9._-]")
         private fun safeBackupId(id: String): String =
-            id.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "backup" }
+            id.replace(SAFE_BACKUP_ID_REGEX, "_").ifBlank { "backup" }
 
         fun backupFile(context: Context, id: String): File =
             File(File(context.filesDir, "backups"), "${safeBackupId(id)}.json")

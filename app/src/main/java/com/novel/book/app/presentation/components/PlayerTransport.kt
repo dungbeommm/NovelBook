@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -102,7 +101,7 @@ internal fun TransportButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (smooth && enabled && pressed) 0.94f else 1f,
-        animationSpec = if (smooth) tween(130) else snap(),
+        animationSpec = if (smooth) Motion.PressSpring else snap(),
         label = "playerTransportPress",
     )
     Box(

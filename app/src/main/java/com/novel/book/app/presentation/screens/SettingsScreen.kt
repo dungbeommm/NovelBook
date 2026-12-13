@@ -79,8 +79,6 @@ import com.novel.book.app.presentation.consumePendingSettingsRoute
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.updateLocalProfile
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1092,6 +1090,8 @@ internal fun formatByteSize(bytes: Long): String {
     return String.format(Locale.getDefault(), "%.2f GB", gb)
 }
 
+private val RELATIVE_DATE_FMT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
 internal fun formatRelativeTime(timestamp: Long): String {
     if (timestamp <= 0L) return "Chưa đồng bộ"
     val diffMin = ((System.currentTimeMillis() - timestamp) / 60_000L).coerceAtLeast(0L)
@@ -1099,5 +1099,5 @@ internal fun formatRelativeTime(timestamp: Long): String {
     if (diffMin < 60L) return "$diffMin phút trước"
     val diffHours = diffMin / 60L
     if (diffHours < 24L) return "$diffHours giờ trước"
-    return SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(timestamp))
+    return java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault()).format(RELATIVE_DATE_FMT)
 }

@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -299,6 +300,7 @@ private fun Modifier.pullDownPlayer(vm: PlayerViewModel, enabled: Boolean): Modi
     fun finish(velocity: Float) {
         if (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) vm.closePlayer()
         if (reveal?.draggingClosed == true && reveal.dragging) {
+            reveal.releaseVelocityPx = velocity
             reveal.released = true
             reveal.dragging = false
         }
@@ -726,21 +728,26 @@ private fun rememberVinylRotationAngle(
 
 private val VINYL_GROOVE_FACTORS = listOf(0.93f, 0.87f, 0.81f, 0.75f)
 
+private val VINYL_GROOVE_COLOR = Color(0x17FFFFFF)
+
 @Composable
 internal fun VinylPlatter(modifier: Modifier) {
-    val colors = MiuixTheme.colorScheme
-    Canvas(
+    val primaryGroove = MiuixTheme.colorScheme.primary.copy(alpha = 0.24f)
+    Box(
         modifier
             .shadow(14.dp, CircleShape)
-            .background(Color(0xFF151519), CircleShape),
-    ) {
-        val radius = size.minDimension / 2f
-        val groove = Stroke(width = 1.dp.toPx())
-        VINYL_GROOVE_FACTORS.forEach { factor ->
-            drawCircle(Color.White.copy(alpha = 0.09f), radius = radius * factor, style = groove)
-        }
-        drawCircle(colors.primary.copy(alpha = 0.24f), radius = radius * 0.69f, style = groove)
-    }
+            .background(Color(0xFF151519), CircleShape)
+            .drawWithCache {
+                val radius = size.minDimension / 2f
+                val groove = Stroke(width = 1.dp.toPx())
+                onDrawBehind {
+                    VINYL_GROOVE_FACTORS.forEach { factor ->
+                        drawCircle(VINYL_GROOVE_COLOR, radius = radius * factor, style = groove)
+                    }
+                    drawCircle(primaryGroove, radius = radius * 0.69f, style = groove)
+                }
+            },
+    )
 }
 
 @Composable

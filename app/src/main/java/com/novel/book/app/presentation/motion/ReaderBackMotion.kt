@@ -13,6 +13,7 @@ import kotlin.math.sign
 // Melox's cross-activity drag curve, minimum scale, and screen-edge margin.
 private val aospTravel = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 private const val aospMinScale = 0.9f
+private val aospCornerShapes = Array(33) { RoundedCornerShape(it.dp) }
 
 internal fun GraphicsLayerScope.applyReaderBackPose(
     style: BackPreviewStyle,
@@ -62,7 +63,7 @@ internal fun GraphicsLayerScope.applyReaderBackPose(
             translationY = maxShift * damped * touchDeltaY.sign
             if (!covered) {
                 if (cornerClip) {
-                    shape = RoundedCornerShape(32.dp * curved * (1f - settled))
+                    shape = aospCornerShapes[(32f * curved * (1f - settled)).roundToInt().coerceIn(0, 32)]
                     clip = true
                 }
                 alpha = (1f - settled * 4f).coerceAtLeast(0f)

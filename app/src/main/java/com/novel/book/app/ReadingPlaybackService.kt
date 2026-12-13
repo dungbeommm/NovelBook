@@ -13,7 +13,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -167,14 +166,6 @@ class ReadingPlaybackService : Service() {
     private var lastNotificationSig = ""
     private var lastMetadataSig = ""
 
-    // Rut tai nghe / mat ket noi bluetooth KHONG con tu dong tam dung nua.
-    // Giu receiver de sau nay con cho moc vao, nhung than ham la no-op.
-    private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            // No-op co chu y: chi nguoi dung moi duoc tam dung.
-        }
-    }
-
     /** Nhan nut Play/Pause/Stop/Next/Prev tu notification action (broadcast noi bo). */
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -232,12 +223,6 @@ class ReadingPlaybackService : Service() {
             )
             isActive = true
         }
-        ContextCompat.registerReceiver(
-            this,
-            noisyReceiver,
-            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
         // Nut tren notification (va mot so OEM van goi action PI thay vi session)
         // di qua broadcast NOI BO -> bridge, cung khong mo Activity.
         val filter = IntentFilter().apply {
@@ -786,7 +771,6 @@ class ReadingPlaybackService : Service() {
         releaseWakeLock()
         wakeLock = null
         wifiLock = null
-        runCatching { unregisterReceiver(noisyReceiver) }
         runCatching { unregisterReceiver(controlReceiver) }
         runCatching { session.isActive = false; session.release() }
         super.onDestroy()

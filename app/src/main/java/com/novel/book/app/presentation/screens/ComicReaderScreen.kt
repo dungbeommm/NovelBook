@@ -97,8 +97,6 @@ import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.openStoryDetail
 import java.net.URI
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -147,6 +145,8 @@ private fun comicImageReferer(chapterReferer: String?, policy: String?): String?
     return URI(uri.scheme, null, uri.host, uri.port, "/", null, null).toASCIIString()
 }
 
+private val COMIC_CLOCK_FMT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
 @Composable
 fun ComicReaderScreen(
     vm: PlayerViewModel,
@@ -180,9 +180,8 @@ fun ComicReaderScreen(
 
     // Live clock for the unobtrusive bottom reading status pill.
     LaunchedEffect(Unit) {
-        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         while (isActive) {
-            clockText = fmt.format(Date())
+            clockText = java.time.LocalTime.now().format(COMIC_CLOCK_FMT)
             delay(30_000L)
         }
     }
