@@ -227,7 +227,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
     SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ"),
-    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền màn hình chính", "Ảnh nền, độ mờ, độ tối và độ đục của thẻ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động, độ mờ và độ đục của thẻ"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
@@ -264,7 +264,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.QUICK_START -> "Bắt đầu nhanh"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
-    SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền màn hình chính"
+    SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền ứng dụng"
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"

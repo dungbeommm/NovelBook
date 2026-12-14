@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -75,6 +76,8 @@ internal const val MAX_WALLPAPER_CARD_OPACITY = 80
 
 internal data class WallpaperOptions(
     val enabled: Boolean = true,
+    val kind: WallpaperKind = WallpaperKind.IMAGE,
+    val animated: Boolean = true,
     val blur: Int = 0,
     val dim: Int = 0,
     val cardBlur: Int = 35,
@@ -89,6 +92,9 @@ internal class ReaderWallpaperState(private val context: Context) {
     var options by mutableStateOf(
         WallpaperOptions(
             enabled = preferences.getBoolean("enabled", true),
+            kind = WallpaperKind.entries.firstOrNull { it.name == preferences.getString("kind", null) }
+                ?: WallpaperKind.IMAGE,
+            animated = preferences.getBoolean("animated", true),
             blur = preferences.getInt("blur", 0),
             dim = preferences.getInt("dim", 0),
             cardBlur = preferences.getInt("cardBlur", 35),
@@ -107,6 +113,8 @@ internal class ReaderWallpaperState(private val context: Context) {
         val next = updated.copy(cardOpacity = updated.cardOpacity.coerceIn(0, MAX_WALLPAPER_CARD_OPACITY))
         preferences.edit()
             .putBoolean("enabled", next.enabled)
+            .putString("kind", next.kind.name)
+            .putBoolean("animated", next.animated)
             .putInt("blur", next.blur)
             .putInt("dim", next.dim)
             .putInt("cardBlur", next.cardBlur)
@@ -143,7 +151,7 @@ internal class ReaderWallpaperState(private val context: Context) {
         }
         hasImage = true
         imageRevision++
-        update { it.copy(enabled = true) }
+        update { it.copy(enabled = true, kind = WallpaperKind.IMAGE) }
     }
 
     suspend fun remove() {
@@ -181,16 +189,26 @@ private val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop
 private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 @Composable
-internal fun ProvideReaderWallpaper(refreshSignal: () -> Float, content: @Composable () -> Unit) {
+internal fun ProvideReaderWallpaper(
+    refreshSignal: () -> Float,
+    animate: Boolean,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current.applicationContext
     val state = remember(context) { ReaderWallpaperState(context) }
-    val active = state.hasImage && state.options.enabled
-    val original by produceState<Bitmap?>(null, state, state.imageRevision, active) {
-        value = if (active) state.decode() else null
+    val options = state.options
+    val effect = options.kind.takeIf { options.enabled && it != WallpaperKind.IMAGE }
+    val showImage = state.hasImage && options.enabled && options.kind == WallpaperKind.IMAGE
+    val original by produceState<Bitmap?>(null, state, state.imageRevision, showImage) {
+        value = if (showImage) state.decode() else null
     }
-    val source = original.takeIf { active }
-    val useShader = LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
-    val background = if (useShader) source else rememberWallpaperBlur(source, state.options.blur)
+    val surface = MiuixTheme.colorScheme.surface
+    val accent = MiuixTheme.colorScheme.primary
+    val fallback = remember(effect, surface, accent) { effect?.let { staticWallpaper(it, surface, accent) } }
+    val source = if (showImage) original else fallback
+    val supportsEffects = isRuntimeShaderSupported()
+    val useShader = LocalReaderBlurEnabled.current && supportsEffects
+    val background = if (useShader) source else rememberWallpaperBlur(source, options.blur)
     val cardBlur = state.options.cardBlur
     val extraBlur = (state.options.blur + cardBlur).coerceAtMost(100)
     val cardBackground = if (!useShader && cardBlur > 0 && extraBlur != state.options.blur) {
@@ -200,8 +218,7 @@ internal fun ProvideReaderWallpaper(refreshSignal: () -> Float, content: @Compos
     val scene = remember(state, background, cardBackground, viewport, useShader) {
         WallpaperScene(state, background, cardBackground, viewport, useShader)
     }
-    val surface = MiuixTheme.colorScheme.surface
-    val backdrop = if (background != null && useShader) rememberLayerBackdrop(backgroundColor = surface) else null
+    val backdrop = if (background != null && (useShader || (effect != null && supportsEffects))) rememberLayerBackdrop(backgroundColor = surface) else null
     val motion by rememberUpdatedState(refreshSignal)
     val readMotion = remember { { motion() } }
     CompositionLocalProvider(
@@ -211,7 +228,11 @@ internal fun ProvideReaderWallpaper(refreshSignal: () -> Float, content: @Compos
     ) {
         Box(Modifier.fillMaxSize()) {
             if (background != null) {
-                FixedReaderWallpaper(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+                FixedReaderWallpaper(
+                    modifier = if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop),
+                    effect = effect,
+                    animate = animate && options.animated,
+                )
             }
             content()
         }
@@ -242,7 +263,7 @@ internal fun wallpaperSurfaceColor(color: Color): Color =
     if (LocalReaderWallpaper.current?.background != null) Color.Transparent else color
 
 @Composable
-private fun BoxScope.FixedReaderWallpaper(modifier: Modifier) {
+private fun BoxScope.FixedReaderWallpaper(modifier: Modifier, effect: WallpaperKind?, animate: Boolean) {
     val scene = LocalReaderWallpaper.current ?: return
     val bitmap = scene.background ?: return
     val strength = scene.state.options.blur / 100f
@@ -265,7 +286,11 @@ private fun BoxScope.FixedReaderWallpaper(modifier: Modifier) {
                         drawWallpaperCrop(bitmap, paint, target, size.width, size.height, 0f, 0f)
                     }
                 },
-        )
+        ) {
+            if (effect != null && isRuntimeShaderSupported()) {
+                key(effect) { ReaderWallpaperEffect(effect, animate) }
+            }
+        }
         if (blurSource != null) {
             Box(
                 Modifier.matchParentSize().textureBlur(

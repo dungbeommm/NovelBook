@@ -378,7 +378,10 @@ private fun ReaderNavigationContent(
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
     ) {
-        ProvideReaderWallpaper(refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction }) {
+        ProvideReaderWallpaper(
+            refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
+            animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
+        ) {
             ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     ReaderTabs(

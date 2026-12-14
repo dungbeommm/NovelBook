@@ -379,7 +379,7 @@ internal fun SettingsAppearancePage(
                     )
                     if (onOpenWallpaper != null) {
                         ArrowPreference(
-                            title = "Hình nền màn hình chính",
+                            title = "Hình nền ứng dụng",
                             summary = "Chọn ảnh và chỉnh nền thẻ",
                             onClick = onOpenWallpaper,
                         )

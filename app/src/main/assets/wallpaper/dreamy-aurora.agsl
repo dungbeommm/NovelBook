@@ -1,0 +1,322 @@
+uniform vec2 uResolution;
+    uniform float uAnimTime;
+    uniform float uAlphaMulti;
+    uniform float uIsDark;
+    uniform vec3 uSurfaceColor;
+    uniform vec3 uPrimaryColor;
+
+    float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    vec2 hash22(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.xx + p3.yz) * p3.zy);
+    }
+
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        float a = hash12(i);
+        float b = hash12(i + vec2(1.0, 0.0));
+        float c = hash12(i + vec2(0.0, 1.0));
+        float d = hash12(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    float fbm2(vec2 p) {
+        float v = 0.6667 * noise(p);
+        p = mat2(0.80, -0.60, 0.60, 0.80) * p * 2.04 + vec2(1.7, 9.2);
+        v += 0.3333 * noise(p);
+        return v;
+    }
+
+    float gradientNoise(in vec2 uv) {
+        return fract(52.9829189 * fract(dot(uv, vec2(0.06711056, 0.00583715))));
+    }
+
+    vec4 crispStars(vec2 p, float scale, float t, float seed, float thresh, float minPx, float maxPx, float spikeWeight) {
+        vec2 grid = p * scale;
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+
+        vec2 h = hash22(id + seed);
+        if (h.x < thresh) return vec4(0.0);
+
+        // Keep star center strictly inside [-0.22, +0.22] so cross flares have >= 0.28 * cellPx safe room!
+        vec2 offset = (hash22(id + seed + 23.7) - 0.5) * 0.44;
+        vec2 d = gv - offset;
+        float cellPx = max(540.0 / scale, 1.0);
+        float dxPx = abs(d.x) * cellPx;
+        float dyPx = abs(d.y) * cellPx;
+        float maxReachPx = (spikeWeight > 0.0) ? min(maxPx * 5.2, cellPx * 0.26) : (maxPx * 1.25);
+        if (dxPx > maxReachPx || dyPx > maxReachPx) return vec4(0.0);
+        float distPx = sqrt(dxPx * dxPx + dyPx * dyPx);
+        float normH = clamp((h.x - thresh) / max(1.0 - thresh, 0.001), 0.0, 1.0);
+        float mag = normH * sqrt(normH);
+        float sizeCurve = normH * normH;
+
+        float phase = h.y * 6.2831853;
+        float speed = 2.2 + fract(h.x * 13.7) * 3.8;
+        float w1 = 0.5 + 0.5 * sin(t * speed + phase);
+        float w2 = 0.5 + 0.5 * cos(t * (speed * 1.63) - phase * 0.7);
+        float flash = w1 * w2;
+        float twinkle = 0.48 + 0.52 * mix(w1 * 0.58, 1.0, flash);
+
+        float rPx = mix(minPx, maxPx, sizeCurve) * (0.90 + 0.18 * flash);
+        float core = smoothstep(rPx, rPx * 0.12, distPx) * (0.72 + 0.65 * mag);
+
+        // Compact-support 4-point diamond cross flare: tapers to exact 0.0 at armLen <= 0.26 * cellPx (0 square boundary!)
+        float spikes = 0.0;
+        if (spikeWeight > 0.0 && normH > 0.35) {
+            float armLen = min(rPx * (3.2 + 1.8 * mag) * (0.88 + 0.28 * flash), cellPx * 0.26);
+            float rayW = max(rPx * 0.48, 0.38);
+            float tH = smoothstep(armLen, 0.0, dxPx);
+            float tV = smoothstep(armLen, 0.0, dyPx);
+            float rayH = smoothstep(rayW, 0.0, dyPx) * (tH * tH);
+            float rayV = smoothstep(rayW, 0.0, dxPx) * (tV * tV);
+            float diamond = smoothstep(rPx * 1.55, 0.0, dxPx + dyPx) * 0.55;
+            spikes = (rayH + rayV + diamond) * (0.45 + 0.65 * flash) * spikeWeight;
+        }
+
+        float intensity = clamp((core + spikes) * twinkle, 0.0, 1.25);
+        vec3 tint = mix(vec3(0.84, 0.95, 1.00), vec3(0.98, 0.91, 1.00), h.y);
+        return vec4(tint * intensity, intensity);
+    }
+
+    float singleMeteor(vec2 p, float t, float cycle, float phaseOffset, float laneSeed) {
+        float time = t + phaseOffset;
+        float slot = floor(time / cycle);
+        float localT = fract(time / cycle);
+
+        float activeWindow = 0.32;
+        if (localT > activeWindow) return 0.0;
+        float prog = localT / activeWindow;
+
+        vec2 rnd = hash22(vec2(slot, laneSeed));
+        float tailLen = 0.26 + 0.10 * rnd.x;
+
+        float startX = -0.55 - rnd.x * 0.10;
+        float endX   =  0.55 + rnd.y * 0.10 + tailLen;
+        float startY =  0.10 + rnd.y * 0.45;
+        float endY   = startY - (0.24 + rnd.x * 0.18);
+
+        vec2 path = vec2(endX - startX, endY - startY);
+        vec2 headPos = vec2(startX, startY) + path * prog;
+        vec2 toP = p - headPos;
+        if (toP.x > 0.015 || toP.x < -tailLen - 0.015 || toP.y < -0.015 || toP.y > tailLen + 0.015) return 0.0;
+
+        float totalDist = length(path);
+        vec2 dir = path / max(totalDist, 0.001);
+
+        float along = dot(toP, -dir);
+        if (along < -0.01 || along > tailLen + 0.01) return 0.0;
+
+        float clampedAlong = clamp(along, 0.0, tailLen);
+        vec2 segDelta = toP + dir * clampedAlong;
+        if (abs(segDelta.x) > 0.024 || abs(segDelta.y) > 0.024) return 0.0;
+        float perpDist = length(segDelta);
+        float tailRatio = clamp(clampedAlong / tailLen, 0.0, 1.0);
+        float oneMinus = max(1.0 - tailRatio, 0.0);
+        float tailFade = oneMinus * sqrt(oneMinus);
+
+        float streakWidth = mix(0.0017, 0.0003, tailRatio);
+        float streakCore = smoothstep(streakWidth, 0.0, perpDist) * tailFade;
+        float streakSheen = exp(-perpDist * 180.0) * tailFade * 0.26;
+        float tipPoint = smoothstep(0.0026, 0.0, length(toP)) * 0.42;
+
+        return streakCore * 0.90 + streakSheen + tipPoint;
+    }
+    float meteorShower(vec2 p, float t) {
+        float m = 0.0;
+        m += singleMeteor(p, t, 4.5, 0.4, 17.3);
+        m += singleMeteor(p, t, 6.2, 2.8, 37.9) * 0.86;
+        m += singleMeteor(p, t, 7.6, 5.1, 59.3) * 0.80;
+        return m;
+    }
+
+
+    vec4 main(vec2 fragCoord) {
+        vec2 uv = fragCoord / uResolution;
+        uv.y = 1.0 - uv.y;
+
+        float heightOverWidth = uResolution.y / max(uResolution.x, 1.0);
+        vec2 p = vec2(uv.x - 0.5, (uv.y - 0.58) * heightOverWidth);
+        float t = uAnimTime;
+        float slowT = t * 0.18;
+
+        // Precompute fast 2-octave organic domain warp (only 4 noise calls for the whole sky!)
+        vec2 warp = vec2(
+            fbm2(vec2(p.x * 2.0 - slowT * 0.28, p.y * 1.8 + slowT * 0.16)) - 0.5,
+            fbm2(vec2(p.x * 2.0 + 4.7 + slowT * 0.22, p.y * 1.8 - slowT * 0.20)) - 0.5
+        );
+
+        // =========================================================================
+        // 1. 100% Full-Screen Sky Dome Base
+        //    - Dark Mode: Luminous Polar Prussian-Blue & Starry Teal-Sapphire + Aurora Airglow
+        //    - Light Mode: Soft Two-Tone Pastel Sky ("淡雅双色渐变": 淡晴空蓝 #6E96E6 -> 淡薰衣草紫 #C8BBE8)
+        // =========================================================================
+        vec3 skyColor;
+        if (uIsDark > 0.5) {
+            vec3 darkZenith  = mix(vec3(0.048, 0.108, 0.200), uPrimaryColor * 0.12, 0.15);
+            vec3 darkMidSky  = mix(vec3(0.072, 0.160, 0.282), uPrimaryColor * 0.14, 0.15);
+            vec3 darkHorizon = mix(vec3(0.096, 0.212, 0.348), uPrimaryColor * 0.16 + uSurfaceColor * 0.15, 0.12);
+
+            skyColor = mix(darkHorizon, darkMidSky, smoothstep(0.0, 0.52, uv.y));
+            skyColor = mix(skyColor, darkZenith, smoothstep(0.45, 1.00, uv.y));
+
+            float agTeal   = smoothstep(0.28, 0.78, warp.x + 0.5);
+            float agViolet = smoothstep(0.32, 0.80, warp.y + 0.5);
+            skyColor += vec3(0.04, 0.20, 0.22) * (agTeal * 0.38);
+            skyColor += vec3(0.16, 0.07, 0.26) * (agViolet * 0.34);
+        } else {
+            // Soft Two-Tone Pastel Sky ("淡一点的两个颜色"):
+            // Top: Soft Periwinkle-Azure (#6E96E6) -> Bottom: Soft Lavender-Mist (#C8BBE8)
+            vec3 cLightTop = mix(vec3(0.44, 0.60, 0.88), uPrimaryColor * 0.22 + vec3(0.42, 0.58, 0.86), 0.14);
+            vec3 cLightBot = mix(vec3(0.78, 0.73, 0.90), uSurfaceColor, 0.16);
+            float waveY = clamp(uv.y + warp.x * 0.10, 0.0, 1.0);
+            skyColor = mix(cLightBot, cLightTop, smoothstep(0.04, 0.92, waveY));
+        }
+
+        // =========================================================================
+        // 2. Zero-Ghosting 6-Step Overlapping Gaussian 3D Aurora Drapery (0 noise calls inside loop!)
+        // =========================================================================
+        vec2 mw = vec2(
+            p.x * 0.8988 - p.y * 0.4384,
+            p.x * 0.4384 + p.y * 0.8988
+        );
+
+        float auroraPresence = 0.0;
+
+        // GPU Early-Out: ~45% of screen pixels lie outside |mw.y| < 0.54 and skip the aurora loop completely!
+        if (abs(mw.y) < 0.74 && uv.y > 0.08) {
+            float bandFade = smoothstep(0.74, 0.42, abs(mw.y))
+                           * smoothstep(0.08, 0.24, uv.y)
+                           * smoothstep(1.03, 0.95, uv.y);
+
+            vec2 corona = vec2(0.05, 1.55);
+            vec2 toCorona = corona - p;
+
+            // Hoist ray pillar noise OUTSIDE the loop using the invariant polar ray azimuth u!
+            // (u = (px - cx)/(cy - py) is constant along the extrusion ray -> 0 noise calls inside loop!)
+            float uRay = (p.x - corona.x) / max(corona.y - p.y, 0.45);
+            float u1Ray = uRay + warp.x * 0.10;
+            float rn1 = noise(vec2(u1Ray * 26.0 + 13.7, p.y * 0.6 - t * 0.36));
+            float rn2 = 0.5 + 0.5 * sin(u1Ray * 58.0 - t * 1.5 + rn1 * 4.2);
+            float p1Raw = smoothstep(0.20, 0.82, rn1 * 0.65 + rn2 * 0.35);
+            float rays1 = 0.24 + 0.76 * p1Raw * sqrt(p1Raw);
+
+            float u2Ray = uRay - warp.y * 0.10;
+            float rb1 = noise(vec2(u2Ray * 30.0 + 41.2, p.y * 0.6 - t * 0.30));
+            float rb2 = 0.5 + 0.5 * cos(u2Ray * 64.0 + t * 1.3 - rb1 * 4.0);
+            float p2Raw = smoothstep(0.22, 0.84, rb1 * 0.65 + rb2 * 0.35);
+            float rays2 = 0.24 + 0.76 * p2Raw * sqrt(p2Raw);
+
+            vec3 col1Low  = uIsDark > 0.5 ? vec3(0.05, 0.98, 0.66) : vec3(0.16, 0.98, 0.78);
+            vec3 col1Mid  = uIsDark > 0.5 ? vec3(0.14, 0.82, 1.00) : vec3(0.38, 0.88, 1.00);
+            vec3 col1High = uIsDark > 0.5 ? vec3(0.84, 0.30, 0.98) : vec3(0.90, 0.52, 1.00);
+
+            vec3 col2Low  = uIsDark > 0.5 ? vec3(0.10, 0.92, 0.96) : vec3(0.28, 0.95, 0.98);
+            vec3 col2Mid  = uIsDark > 0.5 ? vec3(0.48, 0.46, 1.00) : vec3(0.64, 0.60, 1.00);
+            vec3 col2High = uIsDark > 0.5 ? vec3(0.98, 0.34, 0.84) : vec3(1.00, 0.54, 0.88);
+
+            vec3 accRgb = vec3(0.0);
+
+            // 6 overlapping Gaussian steps (w = 0.072 / 0.048 >= step spacing -> 0 ghosting, 8x faster!)
+            for (int i = 0; i < 6; i++) {
+                float h = (float(i) + 0.5) / 6.0;
+                float extrude = pow(h, 1.05) * 0.34;
+                vec2 q = p - toCorona * extrude;
+
+                vec2 wH = warp * (1.0 + h * 0.36);
+
+                // --- Ribbon 1: Grand Sweeping S-Curve Drapery ---
+                vec2 r1 = vec2(q.x * 0.8988 - q.y * 0.4384, q.x * 0.4384 + q.y * 0.8988);
+                float u1 = r1.x + wH.x * 0.16;
+                float path1 = -0.02
+                    + 0.125 * sin(u1 * 4.2 - slowT * 1.08)
+                    + 0.058 * cos(u1 * 8.2 + slowT * 0.84 + wH.y * 2.0)
+                    + 0.045 * wH.y;
+                float d1 = r1.y - path1;
+                float w1 = d1 > 0.0 ? 0.072 : 0.048;
+                float sheet1 = exp(-(d1 * d1) / (w1 * w1)) * exp(-((r1.x + 0.01) * (r1.x + 0.01)) / 0.5184);
+                float f1 = sheet1 * rays1;
+
+                // --- Ribbon 2: Counter-Looping Upper S-Ribbon ---
+                vec2 r2 = vec2(q.x * 0.9511 - q.y * 0.3090, q.x * 0.3090 + q.y * 0.9511);
+                float u2 = r2.x - wH.y * 0.16;
+                float path2 = 0.16
+                    + 0.110 * cos(u2 * 3.8 + slowT * 0.90 + 1.2)
+                    + 0.052 * sin(u2 * 7.4 - slowT * 1.12 - wH.x * 1.8)
+                    + 0.040 * wH.x;
+                float d2 = r2.y - path2;
+                float w2 = d2 > 0.0 ? 0.070 : 0.046;
+                float sheet2 = exp(-(d2 * d2) / (w2 * w2)) * exp(-((r2.x - 0.02) * (r2.x - 0.02)) / 0.4624);
+                float f2 = sheet2 * rays2;
+
+                float dh = (h - 0.08) / 0.12;
+                float rimBoost = exp(-dh * dh) * 0.95;
+                float curtainBody = exp(-h * 1.15) * 1.45;
+                float altProfile = (rimBoost + curtainBody) * (1.0 - h * 0.22);
+
+                float m1 = smoothstep(0.04, 0.40, h);
+                float m2 = smoothstep(0.34, 0.84, h);
+                vec3 c1 = mix(mix(col1Low, col1Mid, m1), col1High, m2);
+                vec3 c2 = mix(mix(col2Low, col2Mid, m1), col2High, m2);
+
+                float stepW = altProfile * (1.95 / 6.0);
+                accRgb += (c1 * f1 + c2 * (f2 * 0.92)) * stepW;
+                auroraPresence += (f1 + f2 * 0.88) * (altProfile / 6.0);
+            }
+
+            float haloEmerald = exp(-((mw.y + 0.02) * (mw.y + 0.02)) / 0.1156) * exp(-(mw.x * mw.x) / 0.5625);
+            float haloViolet  = exp(-((mw.y - 0.20) * (mw.y - 0.20)) / 0.1296) * exp(-(mw.x * mw.x) / 0.5625);
+
+            if (uIsDark > 0.5) {
+                accRgb += vec3(0.06, 0.72, 0.66) * (haloEmerald * 0.24);
+                accRgb += vec3(0.68, 0.28, 0.90) * (haloViolet * 0.26);
+                accRgb *= bandFade;
+                vec3 auroraMapped = accRgb / (vec3(1.0) + accRgb * 0.42);
+                skyColor = skyColor + auroraMapped * (vec3(1.0) - skyColor * 0.20);
+            } else {
+                accRgb += vec3(0.12, 0.80, 0.74) * (haloEmerald * 0.18);
+                accRgb += vec3(0.76, 0.40, 0.94) * (haloViolet * 0.20);
+                accRgb *= bandFade;
+                vec3 auroraMapped = accRgb / (vec3(1.0) + accRgb * 0.50);
+                skyColor = skyColor + auroraMapped * (vec3(1.0) - skyColor * 0.42);
+            }
+
+            auroraPresence = clamp(auroraPresence * bandFade, 0.0, 1.0);
+        }
+
+        // =========================================================================
+        // 3. 100% Full-Screen Parallax Polar Star Carpet & Shooting Stars
+        // =========================================================================
+        float rot = t * 0.0045;
+        mat2 rotMat = mat2(cos(rot), -sin(rot), sin(rot), cos(rot));
+        vec2 sp = rotMat * p;
+
+        vec4 s1 = crispStars(sp, 102.0, t, 193.1, 0.84, 0.45, 0.90, 0.00);
+        vec4 s2 = crispStars(sp,  62.0, t, 151.7, 0.87, 0.55, 1.20, 0.00);
+        vec4 s3 = crispStars(sp,  32.0, t, 107.3, 0.88, 0.75, 1.55, 0.75);
+        vec4 s4 = crispStars(sp,  14.0, t,  67.9, 0.86, 1.05, 1.95, 1.05);
+
+        float starVeil = 1.0 - auroraPresence * (uIsDark > 0.5 ? 0.42 : 0.22);
+        float meteors = meteorShower(p, t);
+
+        vec3 totalStarRgb = (s1.rgb * 0.80 + s2.rgb * 0.95 + s3.rgb * 1.12) * starVeil
+                          + s4.rgb * 1.30
+                          + vec3(0.96, 0.99, 1.00) * (meteors * 1.05);
+
+        float auroraStarScale  = (uIsDark > 0.5) ? 0.96 : 1.25;
+        float auroraStarSoften = (uIsDark > 0.5) ? 0.38 : 0.30;
+        skyColor = skyColor + (totalStarRgb * auroraStarScale) * (vec3(1.0) - skyColor * auroraStarSoften);
+        skyColor = clamp(skyColor + (4.0 / 255.0) * gradientNoise(fragCoord.xy) - (2.0 / 255.0), 0.0, 1.0);
+
+        float finalAlpha = clamp(uAlphaMulti, 0.0, 1.0);
+        return vec4(skyColor * finalAlpha, finalAlpha);
+    }

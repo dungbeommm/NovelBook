@@ -1,0 +1,490 @@
+uniform vec2 uResolution;
+    uniform float uAnimTime;
+    uniform float uAlphaMulti;
+    uniform float uIsDark;
+    uniform vec3 uSurfaceColor;
+    uniform vec3 uPrimaryColor;
+
+    float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    vec2 hash22(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.xx + p3.yz) * p3.zy);
+    }
+
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        float a = hash12(i);
+        float b = hash12(i + vec2(1.0, 0.0));
+        float c = hash12(i + vec2(0.0, 1.0));
+        float d = hash12(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    // Ultra-fast 2-octave FBM for large-scale outer sky IFN & dawn cloud waves
+    float fbm2(vec2 p) {
+        float v = 0.6667 * noise(p);
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        p = rot * p * 2.04 + vec2(1.7, 9.2);
+        return v + 0.3333 * noise(p);
+    }
+
+    // Fast 3-octave FBM for domain warps and macro star-clouds
+    float fbm3(vec2 p) {
+        float v = 0.0;
+        float amp = 0.5714;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+            v += amp * noise(p);
+            p = rot * p * 2.04 + vec2(1.7, 9.2);
+            amp *= 0.50;
+        }
+        return v;
+    }
+
+    // 3-octave Billow/Frothy Dust FBM for clumpy dark interstellar dust clouds with lacy edges
+    float dustFbm3(vec2 p) {
+        float v = 0.0;
+        float amp = 0.5714;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+            float n = noise(p);
+            if (i >= 1) {
+                float b = 1.0 - abs(n * 2.0 - 1.0);
+                n = 0.55 * n + 0.45 * (b * b);
+            }
+            v += amp * n;
+            p = rot * p * 2.08 + vec2(2.3, 7.1);
+            amp *= 0.50;
+        }
+        return v;
+    }
+
+    float gradientNoise(in vec2 uv) {
+        return fract(52.9829189 * fract(dot(uv, vec2(0.06711056, 0.00583715))));
+    }
+
+    // Ultra-crisp pinpoint star carpet
+    vec4 crispStars(vec2 p, float scale, float t, float seed, float thresh, float minPx, float maxPx, float haloWeight, float spikeWeight) {
+        vec2 grid = p * scale;
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+
+        vec2 h = hash22(id + seed);
+        if (h.x < thresh) return vec4(0.0);
+
+        vec2 offset = (fract(h * vec2(17.31, 29.53)) - 0.5) * 0.50;
+        vec2 d = gv - offset;
+        float cellPx = max(540.0 / scale, 1.0);
+        float dxPx = abs(d.x) * cellPx;
+        float dyPx = abs(d.y) * cellPx;
+        float normH = clamp((h.x - thresh) / max(1.0 - thresh, 0.001), 0.0, 1.0);
+        float maxReachPx = min(maxPx * 1.12 + haloWeight * 2.8 + ((normH > 0.80) ? spikeWeight * 5.5 : 0.0), cellPx * 0.24);
+        if (dxPx > maxReachPx || dyPx > maxReachPx) return vec4(0.0);
+        float distPx = sqrt(dxPx * dxPx + dyPx * dyPx);
+        float mag = normH * sqrt(normH);
+
+        float phase = h.y * 6.2831853;
+        float speed = 2.6 + fract(h.x * 13.7) * 4.5;
+        float w1 = 0.5 + 0.5 * sin(t * speed + phase);
+        float flash = w1 * w1;
+        float twinkle = 0.44 + 0.56 * flash;
+
+        float rPx = mix(minPx, maxPx, mag) * (0.90 + 0.22 * flash);
+        float core = smoothstep(rPx, 0.0, distPx) * (0.65 + 0.65 * mag);
+        float halo = (haloWeight > 0.0)
+            ? exp(-distPx / (1.5 + 2.2 * mag)) * (0.25 + 0.35 * mag) * haloWeight * (0.80 + 0.40 * flash)
+            : 0.0;
+
+        float spikes = 0.0;
+        if (spikeWeight > 0.0 && mag > 0.72) {
+            float arm = 3.2 + 5.0 * mag;
+            spikes = (exp(-dxPx * 1.4) * exp(-dyPx / arm) +
+                      exp(-dyPx * 1.4) * exp(-dxPx / arm)) * (0.35 + 0.55 * flash) * spikeWeight;
+        }
+        float edgeFade = smoothstep(maxReachPx, maxReachPx * 0.45, max(dxPx, dyPx));
+        float intensity = clamp((core + (halo + spikes) * edgeFade) * twinkle, 0.0, 1.15);
+
+        float f1 = fract(h.x * 7.1);
+        float s1 = smoothstep(0.10, 0.90, h.y);
+        vec3 cCool = mix(vec3(0.74, 0.89, 1.00), vec3(0.98, 0.98, 0.96), f1);
+        vec3 cWarm = mix(vec3(1.00, 0.89, 0.72), vec3(0.98, 0.78, 0.88), f1);
+        vec3 tint = mix(cCool, cWarm, s1);
+
+        return vec4(tint * intensity, intensity);
+    }
+
+    // Elliptically orbiting galactic star clusters with Inverse-Jacobian screen isotropy:
+    // Star centers orbit along the 3D inclined ellipse (mw.x, mw.y * kAspect), while `dScreen`
+    // un-rotates and un-foreshortens each star's local offset back to 1:1 screen pixels so every
+    // star core, halo, and 4-point diffraction cross stays 100% circular & screen-aligned!
+    vec4 crispStarsEllip(vec2 mw, float cOrb, float sOrb, float kAspect, float scale, float t, float seed, float thresh, float minPx, float maxPx, float haloWeight, float spikeWeight) {
+        float ky = mw.y * kAspect;
+        vec2 gOrb = vec2(mw.x * cOrb - ky * sOrb, mw.x * sOrb + ky * cOrb);
+        vec2 grid = gOrb * scale;
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+
+        vec2 h = hash22(id + seed);
+        if (h.x < thresh) return vec4(0.0);
+
+        vec2 offset = (fract(h * vec2(17.31, 29.53)) - 0.5) * 0.48;
+        vec2 dg = gv - offset;
+        vec2 dm = vec2(dg.x * cOrb + dg.y * sOrb, (-dg.x * sOrb + dg.y * cOrb) / kAspect);
+        vec2 dScreen = vec2(dm.x * 0.8829 + dm.y * 0.4695, -dm.x * 0.4695 + dm.y * 0.8829);
+
+        float cellPx = max(540.0 / scale, 1.0);
+        float dxPx = abs(dScreen.x) * cellPx;
+        float dyPx = abs(dScreen.y) * cellPx;
+        float normH = clamp((h.x - thresh) / max(1.0 - thresh, 0.001), 0.0, 1.0);
+        float maxReachPx = min(maxPx * 1.12 + haloWeight * 2.8 + ((normH > 0.80) ? spikeWeight * 5.5 : 0.0), cellPx * 0.23);
+        if (dxPx > maxReachPx || dyPx > maxReachPx) return vec4(0.0);
+        float distPx = sqrt(dxPx * dxPx + dyPx * dyPx);
+        float mag = normH * sqrt(normH);
+
+        float phase = h.y * 6.2831853;
+        float speed = 2.6 + fract(h.x * 13.7) * 4.5;
+        float w1 = 0.5 + 0.5 * sin(t * speed + phase);
+        float flash = w1 * w1;
+        float twinkle = 0.44 + 0.56 * flash;
+
+        float rPx = mix(minPx, maxPx, mag) * (0.90 + 0.22 * flash);
+        float core = smoothstep(rPx, 0.0, distPx) * (0.65 + 0.65 * mag);
+        float halo = (haloWeight > 0.0)
+            ? exp(-distPx / (1.5 + 2.2 * mag)) * (0.25 + 0.35 * mag) * haloWeight * (0.80 + 0.40 * flash)
+            : 0.0;
+
+        float spikes = 0.0;
+        if (spikeWeight > 0.0 && mag > 0.72) {
+            float arm = 3.2 + 5.0 * mag;
+            spikes = (exp(-dxPx * 1.4) * exp(-dyPx / arm) +
+                      exp(-dyPx * 1.4) * exp(-dxPx / arm)) * (0.35 + 0.55 * flash) * spikeWeight;
+        }
+        float edgeFade = smoothstep(maxReachPx, maxReachPx * 0.45, max(dxPx, dyPx));
+        float intensity = clamp((core + (halo + spikes) * edgeFade) * twinkle, 0.0, 1.15);
+
+        float f1 = fract(h.x * 7.1);
+        float s1 = smoothstep(0.10, 0.90, h.y);
+        vec3 cCool = mix(vec3(0.74, 0.89, 1.00), vec3(0.98, 0.98, 0.96), f1);
+        vec3 cWarm = mix(vec3(1.00, 0.89, 0.72), vec3(0.98, 0.78, 0.88), f1);
+        vec3 tint = mix(cCool, cWarm, s1);
+
+        return vec4(tint * intensity, intensity);
+    }
+
+    vec4 main(vec2 fragCoord) {
+        vec2 uv = fragCoord / uResolution;
+        uv.y = 1.0 - uv.y;
+
+        float heightOverWidth = uResolution.y / max(uResolution.x, 1.0);
+        vec2 p = vec2(uv.x - 0.5, (uv.y - 0.52) * heightOverWidth);
+        float t = uAnimTime;
+
+        // =========================================================================
+        // 1. Velvety Midnight-Sapphire & Starlit Indigo Sky (Never Pitch Black!)
+        // =========================================================================
+        // Left-High, Right-Low (-28 deg) tilted galaxy frame centered at (0.0, 0.02)
+        vec2 pc = vec2(p.x, p.y - 0.02);
+        vec2 mw = vec2(
+            pc.x * 0.8829 - pc.y * 0.4695,
+            pc.x * 0.4695 + pc.y * 0.8829
+        ) * 1.02;
+
+        // Rotate sky coordinates by 37 deg so background nebula veils have ZERO axis-aligned grid artifacts!
+        vec2 sP = vec2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y);
+        float nSky1 = fbm2(sP * 1.8 + vec2(0.7 - t * 0.002, -1.1 + t * 0.001));
+        float nSky2 = fbm2(sP * 3.4 + vec2(-2.1 + nSky1 * 0.6, 1.7 + nSky1 * 0.6));
+        vec3 skyColor;
+        if (uIsDark > 0.5) {
+            // Rich Midnight-Sapphire & Starlit Indigo base (#0C142A -> #121E3A -> #0E182F)
+            vec3 darkZenith  = mix(vec3(0.048, 0.080, 0.165), uPrimaryColor * 0.20, 0.15);
+            vec3 darkMidSky  = mix(vec3(0.072, 0.118, 0.225), uPrimaryColor * 0.22, 0.15);
+            vec3 darkHorizon = mix(vec3(0.056, 0.094, 0.185), uSurfaceColor, 0.15);
+
+            skyColor = mix(darkHorizon, darkMidSky, smoothstep(0.0, 0.52, uv.y));
+            skyColor = mix(skyColor, darkZenith, smoothstep(0.46, 1.0, uv.y));
+
+            // Silky, seamless cosmic nebula veil across the sky
+            float veil1 = smoothstep(0.35, 0.78, nSky1);
+            float veil2 = smoothstep(0.38, 0.80, nSky2);
+            skyColor += vec3(0.058, 0.110, 0.230) * (veil1 * 0.44);
+            skyColor += vec3(0.115, 0.068, 0.205) * (veil2 * 0.36);
+        } else {
+            vec3 cTopBlue     = mix(vec3(0.38, 0.56, 0.82), uPrimaryColor * 0.25 + vec3(0.36, 0.54, 0.80), 0.15);
+            vec3 cUpperLav    = mix(vec3(0.52, 0.64, 0.86), uPrimaryColor * 0.20 + vec3(0.50, 0.62, 0.84), 0.15);
+            vec3 cLowerSakura = vec3(0.68, 0.72, 0.88);
+            vec3 cBotApricot  = mix(vec3(0.82, 0.76, 0.88), uSurfaceColor, 0.15);
+
+            // Diagonal wave (`+ p.x * 0.22`) so the warm lavender/sakura dawn layer rises gently on the left
+            // (aligned with the left-high galaxy wing) while the cool cerulean sky dips on the right!
+            float waveY = clamp(uv.y + p.x * 0.22 + (nSky1 - 0.5) * 0.14, 0.0, 1.0);
+            skyColor = mix(cBotApricot, cLowerSakura, smoothstep(0.00, 0.38, waveY));
+            skyColor = mix(skyColor,    cUpperLav,    smoothstep(0.32, 0.70, waveY));
+            skyColor = mix(skyColor,    cTopBlue,     smoothstep(0.64, 1.00, waveY));
+
+            float leftRoseWisp  = smoothstep(0.32, -0.42, p.x) * smoothstep(0.38, 0.82, uv.y) * (0.50 + 0.50 * nSky2);
+            float rightCyanWisp = smoothstep(-0.25, 0.45, p.x) * smoothstep(0.40, 0.85, uv.y);
+            skyColor = mix(skyColor, vec3(0.72, 0.55, 0.88), leftRoseWisp * 0.45);
+            skyColor = mix(skyColor, vec3(0.42, 0.63, 0.88), rightCyanWisp * 0.25);
+
+            float dawnWave = smoothstep(0.34, 0.78, nSky1 * 0.55 + nSky2 * 0.45);
+            skyColor += vec3(0.05, 0.04, 0.07) * (dawnWave * 0.28);
+        }
+
+        // =========================================================================
+        // 2. High-Definition Streamline-Sheared 3D Elliptical Spiral Galaxy
+        //    Every cloud & dust filament is sheared ALONG the elliptical spiral streamlines!
+        // =========================================================================
+        float kInc = 2.65;
+        vec2 g0 = vec2(mw.x, mw.y * kInc);
+        float rDisk = length(g0);
+        float haloFade = smoothstep(0.82, 0.38, rDisk);
+
+        float starTrans  = 1.0;
+        vec3  galStarRgb = vec3(0.0);
+
+        if (rDisk < 0.82) {
+            float orb  = -t * 0.026;
+            float cOrb = cos(orb);
+            float sOrb = sin(orb);
+            vec2 g = vec2(g0.x * cOrb - g0.y * sOrb, g0.x * sOrb + g0.y * cOrb);
+
+            vec2 q1 = vec2(
+                fbm2(g * 3.0 + vec2(0.5, 1.2)) - 0.5,
+                fbm2(g * 3.0 + vec2(5.2, 1.3)) - 0.5
+            );
+
+            vec2 q2 = vec2(0.0);
+            if (rDisk < 0.65) {
+                vec2 gWarp = (g + q1 * 0.10) * 7.5;
+                q2 = vec2(
+                    fbm2(gWarp + vec2(1.7, 9.2)) - 0.5,
+                    fbm2(gWarp + vec2(8.3, 2.8)) - 0.5
+                );
+            }
+
+            vec2 w = g + q1 * 0.048 + q2 * 0.022;
+            float rW = max(length(w), 0.0001);
+            float thetaW = atan(w.y, w.x);
+
+            // Rotate `w` before multi-octave FBM so there are zero grid-aligned artifacts.
+            // Non-overlapping octave cascade: nC1 (4.5, 9.2) + nC2 (13.5, 27.5, 56.2) + nGran (48.0) -> 6 noise calls instead of 12!
+            vec2 rw = vec2(0.80 * w.x - 0.60 * w.y, 0.60 * w.x + 0.80 * w.y);
+            float nC1  = fbm2(rw * 4.5 + vec2(1.1, 3.7));
+            float nC2  = (rDisk < 0.68) ? fbm3(rw * 13.5 + vec2(-2.3, 5.1)) : nC1;
+            float nC3  = (rDisk < 0.56) ? noise(rw * 48.0 + vec2(1.3, 7.1)) : nC2;
+            float nGran = 0.78 + 0.44 * nC3;
+            float cloudTex = (0.36 * nC1 + 0.42 * nC2 + 0.22 * nC3) * nGran;
+
+            // Multi-tier radial spiral harmonics sheared along the elliptical streamlines
+            float spMacro = 2.0 * thetaW + 15.0 * rW + 2.0 * log(rW + 0.08) + q1.x * 2.0 + 1.4;
+            float spMeso1 = 3.0 * thetaW + 26.0 * rW + q1.y * 2.2 + nC1 * 2.4;
+            float spMeso2 = 2.0 * thetaW + 44.0 * rW + q2.x * 2.5 + nC2 * 2.2;
+            float spMicro = 4.0 * thetaW + 76.0 * rW + q2.y * 2.8 + nC2 * 3.0;
+
+            float wMacro = 0.5 + 0.5 * cos(spMacro);
+            float wMeso1 = 0.5 + 0.5 * cos(spMeso1);
+            float wMeso2 = 0.5 + 0.5 * cos(spMeso2);
+            float wMicro = 0.5 + 0.5 * cos(spMicro);
+
+            float wMacroPow = wMacro * sqrt(wMacro);
+            float wMeso1Pow = wMeso1 * wMeso1;
+            float wMeso2Pow = wMeso2 * wMeso2;
+            float wMicroPow = wMicro * wMicro * sqrt(wMicro);
+
+            float strandMod = (
+                0.32 +
+                0.30 * wMacroPow +
+                0.20 * wMeso1Pow +
+                0.18 * wMeso2Pow +
+                0.12 * wMicroPow
+            ) * (0.42 + 0.58 * cloudTex);
+
+            // Zone 1: Focused, Sculpted 3D Galactic Bulge
+            vec2 wb = vec2(mw.x + q1.x * 0.016, mw.y * 1.95 + q1.y * 0.016);
+            float rBulge = max(length(wb), 0.0001);
+
+            float bNucArg   = rBulge / 0.052;
+            float bIvoryArg = rBulge / 0.118;
+            float bRoseArg  = rBulge / 0.205;
+            float bulgeNucleus = exp(-(bNucArg   * sqrt(bNucArg)))   * (0.94 + 0.06 * nC2) * haloFade;
+            float bulgeIvory   = exp(-(bIvoryArg * sqrt(bIvoryArg))) * (0.76 + 0.24 * nC1) * haloFade;
+            float bulgeRose    = exp(-(bRoseArg  * sqrt(bRoseArg)))  * (0.60 + 0.40 * cloudTex) * haloFade;
+
+            // Zone 2: Lilac-Lavender Inner Spiral Strands (0.08 < rW < 0.30)
+            float lilacStep = max(rW - 0.15, 0.0) / 0.12;
+            float lilacEnv  = smoothstep(0.06, 0.15, rW) * exp(-(lilacStep * lilacStep));
+            float nebulaLilac = lilacEnv * strandMod * 1.32 * haloFade;
+
+            // Zone 3: Sapphire-Blue & Periwinkle Spiral Strands (0.13 < rW < 0.48)
+            float blueStep = max(rW - 0.24, 0.0) / 0.18;
+            float blueEnv  = smoothstep(0.11, 0.23, rW) * exp(-(blueStep * blueStep));
+            float nebulaBlue = blueEnv * strandMod * 1.68 * haloFade;
+
+            // Zone 4: Deep Cobalt-Blue Outer Nebula Halo
+            float rHaloW = length(g0 + q1 * 0.05);
+            float haloStep = max(rHaloW - 0.22, 0.0) / 0.33;
+            float outerHaloEnv = smoothstep(0.08, 0.22, rHaloW) * exp(-(haloStep * sqrt(haloStep))) * haloFade;
+            float nebulaOuterHalo = outerHaloEnv * (0.44 + 0.56 * cloudTex) * (0.70 + 0.30 * wMacro);
+
+            float knotRaw = smoothstep(0.42, 0.78, nC2 * 0.55 + nC3 * 0.45);
+            float nebulaKnots = (blueEnv + 0.5 * lilacEnv) * wMacroPow * (0.5 + 0.5 * wMeso2) * (knotRaw * sqrt(knotRaw)) * 1.45 * haloFade;
+
+            // Zone 5: Fine Streamline-Aligned Dark Dust Veins
+            float tau      = 0.0;
+            float tauAmber = 0.0;
+            float frontCrescent = 0.0;
+            if (rDisk < 0.52) {
+                // Non-overlapping dust cascade: d1 (5.2, 10.6) + d2 (15.0, 31.2, 64.9) -> 5 noise calls instead of 12!
+                float d1 = fbm2(rw * 5.2 + vec2(0.7, -1.2));
+                float d2 = dustFbm3(rw * 15.0 + vec2(-3.4 + d1 * 0.55, 2.9 + d1 * 0.55));
+                float dustTex = 0.42 * d1 + 0.58 * d2;
+
+                float dustS1 = 0.5 + 0.5 * cos(spMacro + 2.5 + d1 * 2.2);
+                float dustS2 = 0.5 + 0.5 * cos(spMeso2 + 2.3 + d2 * 2.4);
+                float dustS3 = 0.5 + 0.5 * cos(spMicro + 2.1 + d2 * 2.0);
+
+                float cRArg = (rW - 0.135) / 0.055;
+                float cXArg = mw.x / 0.20;
+                frontCrescent = smoothstep(-0.008, 0.048, -mw.y) * exp(-(cRArg * cRArg)) * exp(-(cXArg * cXArg));
+
+                float coreWindow = smoothstep(0.048, 0.115, rBulge);
+                float dRadStep   = max(rW - 0.14, 0.0) / 0.19;
+                float dustRadial = coreWindow * exp(-(dRadStep * dRadStep)) * (0.45 + 0.55 * smoothstep(-0.04, 0.05, -mw.y));
+
+                float clumpyDust = smoothstep(0.30, 0.72, dustTex);
+                float ds1Pow     = dustS1 * dustS1 * sqrt(dustS1);
+                float ds2Pow     = dustS2 * dustS2 * dustS2;
+                float ds3Pow     = dustS3 * dustS3 * dustS3;
+                float spiralVeins = (0.42 * ds1Pow + 0.34 * ds2Pow + 0.24 * ds3Pow) * clumpyDust;
+
+                tauAmber = frontCrescent * (0.42 + 0.58 * clumpyDust) * 1.95 * haloFade;
+                float tauVeins = dustRadial * spiralVeins * 2.25 * haloFade;
+                tau = tauAmber + tauVeins;
+            }
+
+            float eTau     = exp(-tau);
+            float eTauHalf = sqrt(eTau);
+
+            // Companion Satellite Galaxies (M32 & M110)
+            vec2 m32Vec   = vec2(mw.x + 0.095, mw.y - 0.155);
+            float rM32    = length(m32Vec);
+            float m32Core = rM32 / 0.011;
+            float m32Halo = rM32 / 0.028;
+            float satM32  = (exp(-(m32Core * sqrt(m32Core))) * 1.35 + exp(-(m32Halo * m32Halo)) * 0.45) * haloFade;
+
+            vec2 m110D = vec2(mw.x - 0.045, mw.y + 0.180);
+            vec2 m110U = vec2(
+                 m110D.x * 0.76 + m110D.y * 0.65,
+                (-m110D.x * 0.65 + m110D.y * 0.76) * 2.25
+            );
+            float rM110    = length(m110U);
+            float m110Core = rM110 / 0.024;
+            float m110Halo = rM110 / 0.052;
+            float satM110  = (exp(-(m110Core * sqrt(m110Core))) * 1.12 + exp(-(m110Halo * m110Halo)) * 0.42) * haloFade;
+
+            if (uIsDark > 0.5) {
+                vec3 cNucleus    = vec3(1.00, 0.99, 0.95);
+                vec3 cBulgeIvory = vec3(0.98, 0.90, 0.80);
+                vec3 cBulgeRose  = vec3(0.88, 0.70, 0.74);
+                vec3 cLilacArm   = vec3(0.74, 0.64, 0.90);
+                vec3 cBlueArm    = vec3(0.26, 0.50, 0.96);
+                vec3 cOuterHalo  = vec3(0.10, 0.24, 0.66);
+                vec3 cKnotsCyan  = vec3(0.74, 0.90, 1.00);
+                vec3 cKnotsPink  = vec3(0.94, 0.50, 0.78);
+                vec3 cSat        = vec3(0.80, 0.91, 1.00);
+
+                vec3 discLight = cOuterHalo  * (nebulaOuterHalo * 0.85) +
+                                 cBlueArm    * (nebulaBlue      * 1.04) +
+                                 cLilacArm   * (nebulaLilac     * 0.86) +
+                                 cBulgeRose  * (bulgeRose       * 0.74) +
+                                 cBulgeIvory * (bulgeIvory      * 0.84) +
+                                 cKnotsCyan  * (nebulaKnots     * 0.62) +
+                                 cKnotsPink  * (nebulaKnots     * 0.44);
+
+                vec3 transmittance = exp(-tau * vec3(1.05, 1.90, 2.65));
+                vec3 cFrontAmber   = vec3(0.52, 0.26, 0.12) * frontCrescent;
+                vec3 cVeinMauve    = vec3(0.15, 0.10, 0.18) * (1.0 - eTau);
+
+                vec3 galExt = discLight * transmittance + cFrontAmber * (1.0 - exp(-tauAmber)) + cVeinMauve * 0.42;
+                galExt = galExt / (vec3(1.0) + galExt * 0.34);
+
+                vec3 core3dTop = cNucleus * (bulgeNucleus * (0.82 + 0.32 * eTauHalf)) + cBulgeIvory * (bulgeIvory * 0.22 * eTauHalf);
+                float m32Pin   = rM32 / 0.006;
+                float m110Pin  = rM110 / 0.010;
+                vec3 satLight  = cSat * (satM32 + satM110) + cNucleus * (exp(-(m32Pin * m32Pin)) * 0.85 + exp(-(m110Pin * m110Pin)) * 0.68) * haloFade;
+
+                skyColor += galExt + core3dTop + satLight;
+                skyColor = skyColor / (vec3(1.0) + max(skyColor - vec3(0.82), vec3(0.0)) * 0.65);
+            } else {
+                // Harmonious Dawn-Sky Galaxy Blending (浅色晨曦星河融洽混色):
+                vec3 cNucleus    = vec3(1.00, 0.99, 0.96);
+                vec3 cBulgeIvory = vec3(1.00, 0.92, 0.85);
+                vec3 cBulgeRose  = vec3(0.96, 0.76, 0.88);
+                vec3 cLilacArm   = vec3(0.84, 0.74, 0.96);
+                vec3 cBlueArm    = vec3(0.55, 0.74, 1.00);
+                vec3 cOuterHalo  = vec3(0.42, 0.64, 0.96);
+                vec3 cKnotsCyan  = vec3(0.86, 0.95, 1.00);
+                vec3 cKnotsPink  = vec3(0.98, 0.68, 0.88);
+                vec3 cSat        = vec3(0.92, 0.96, 1.00);
+
+                vec3 discLight = cOuterHalo  * (nebulaOuterHalo * 0.50) +
+                                 cBlueArm    * (nebulaBlue      * 0.68) +
+                                 cLilacArm   * (nebulaLilac     * 0.62) +
+                                 cBulgeRose  * (bulgeRose       * 0.56) +
+                                 cBulgeIvory * (bulgeIvory      * 0.64) +
+                                 cKnotsCyan  * (nebulaKnots     * 0.42) +
+                                 cKnotsPink  * (nebulaKnots     * 0.34);
+
+                vec3 transmittance = exp(-tau * vec3(0.75, 1.15, 0.85));
+                vec3 galExt = discLight * transmittance;
+                galExt = galExt / (vec3(1.0) + galExt * 0.48);
+
+                float mwPres     = clamp(nebulaOuterHalo * 0.45 + nebulaBlue * 0.65 + bulgeRose * 0.75, 0.0, 0.85);
+                vec3 cIrisShadow = mix(vec3(0.44, 0.46, 0.74), vec3(0.56, 0.42, 0.66), frontCrescent);
+                float dustVeil   = (1.0 - eTauHalf) * (0.45 + 0.55 * frontCrescent) + mwPres * 0.22;
+                vec3 skyBase     = mix(skyColor, cIrisShadow, clamp(dustVeil * 0.48, 0.0, 0.52));
+
+                vec3 core3dTop = cNucleus * (bulgeNucleus * (0.58 + 0.24 * eTauHalf));
+                vec3 satLight  = cSat * ((satM32 + satM110) * 0.58);
+
+                vec3 galTotal = galExt * 0.78 + core3dTop + satLight;
+                skyColor = skyBase + galTotal * (vec3(1.0) - skyBase * 0.46);
+                skyColor = skyColor / (vec3(1.0) + max(skyColor - vec3(0.85), vec3(0.0)) * 0.65);
+            }
+
+            starTrans = 0.34 + 0.66 * eTauHalf;
+            float gEnvArg    = rDisk / 0.62;
+            float galStarEnv = exp(-(gEnvArg * sqrt(gEnvArg))) * haloFade * starTrans;
+
+            // 3A. Ultra-Sharp Pinpoint Co-Orbiting Galactic Star Cloud (2 high-density layers)
+            vec4 sg1 = crispStarsEllip(mw, cOrb, sOrb, kInc, 155.0, t, 193.1, 0.58, 0.42, 0.88, 0.16, 0.00);
+            vec4 sg2 = crispStarsEllip(mw, cOrb, sOrb, kInc,  72.0, t,  79.4, 0.68, 0.56, 1.22, 0.36, 0.08);
+
+            float galStarScale = (uIsDark > 0.5) ? 1.60 : 0.48;
+            galStarRgb = (sg1.rgb * 1.02 + sg2.rgb * 1.25) * (galStarEnv * galStarScale);
+        }
+
+        // =========================================================================
+        // 3B. Ultra-Sharp Stationary Cosmic Background Starfield (3 layers)
+        // =========================================================================
+        vec4 sb1 = crispStars(p, 115.0, t, 211.3, 0.72, 0.40, 0.85, 0.14, 0.00);
+        vec4 sb2 = crispStars(p,  54.0, t, 107.3, 0.78, 0.54, 1.12, 0.30, 0.00);
+        vec4 sb3 = crispStars(p,  22.0, t,  29.3, 0.85, 0.72, 1.48, 0.58, 0.20);
+
+        float bgStarScale = (uIsDark > 0.5) ? 1.00 : 0.32;
+        vec3 bgStarRgb = (sb1.rgb * 0.78 + sb2.rgb * 0.96 + sb3.rgb * 1.16) * (0.76 + 0.32 * starTrans) * bgStarScale;
+        vec3 totalStarRgb = galStarRgb + bgStarRgb;
+        float starSoften = (uIsDark > 0.5) ? 0.38 : 0.65;
+        skyColor = skyColor + totalStarRgb * (vec3(1.0) - skyColor * starSoften);
+        skyColor = clamp(skyColor + (4.0 / 255.0) * gradientNoise(fragCoord.xy) - (2.0 / 255.0), 0.0, 1.0);
+        float finalAlpha = clamp(uAlphaMulti, 0.0, 1.0);
+        return vec4(skyColor * finalAlpha, finalAlpha);
+    }

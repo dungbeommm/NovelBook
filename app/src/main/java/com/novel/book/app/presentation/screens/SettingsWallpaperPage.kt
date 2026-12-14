@@ -19,9 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.MAX_WALLPAPER_CARD_OPACITY
 import com.novel.book.app.presentation.components.WallpaperCard
+import com.novel.book.app.presentation.components.WallpaperKind
 import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -30,6 +32,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 @Composable
 internal fun SettingsWallpaperPage() {
@@ -54,7 +57,10 @@ internal fun SettingsWallpaperPage() {
             }
         }
     }
-    val enabled = wallpaper.hasImage && options.enabled && !importing
+    val photo = options.kind == WallpaperKind.IMAGE
+    val available = !photo || wallpaper.hasImage
+    val enabled = available && options.enabled && !importing
+    val canAnimate = isRuntimeShaderSupported()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -67,20 +73,41 @@ internal fun SettingsWallpaperPage() {
     ) {
         item {
             WallpaperCard(Modifier.fillMaxWidth()) {
-                ArrowPreference(
-                    title = "Chọn ảnh nền",
-                    summary = if (importing) "Đang chuẩn bị ảnh…" else null,
+                ReaderDropdownPreference(
+                    title = "Kiểu hình nền",
+                    items = WallpaperKind.entries.map { it.label },
+                    selectedIndex = options.kind.ordinal,
                     enabled = !importing,
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onSelectedIndexChange = { index ->
+                        val kind = WallpaperKind.entries[index]
+                        wallpaper.update { it.copy(kind = kind, enabled = true) }
+                    },
                 )
                 SwitchPreference(
-                    title = "Hiện ảnh nền",
-                    checked = wallpaper.hasImage && options.enabled,
-                    enabled = wallpaper.hasImage && !importing,
+                    title = "Hiện hình nền",
+                    summary = "Dùng chung cho các trang trong ứng dụng",
+                    checked = available && options.enabled,
+                    enabled = available && !importing,
                     onCheckedChange = { checked -> wallpaper.update { it.copy(enabled = checked) } },
                 )
-                if (wallpaper.hasImage) {
-                    ArrowPreference(title = "Xóa ảnh nền", enabled = !importing, onClick = { confirmRemove = true })
+                if (photo) {
+                    ArrowPreference(
+                        title = "Chọn ảnh nền",
+                        summary = if (importing) "Đang chuẩn bị ảnh…" else null,
+                        enabled = !importing,
+                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    )
+                    if (wallpaper.hasImage) {
+                        ArrowPreference(title = "Xóa ảnh nền", enabled = !importing, onClick = { confirmRemove = true })
+                    }
+                } else {
+                    SwitchPreference(
+                        title = "Chuyển động",
+                        summary = if (canAnimate) null else "Thiết bị sử dụng nền chuyển màu tĩnh",
+                        checked = canAnimate && options.animated,
+                        enabled = canAnimate && enabled,
+                        onCheckedChange = { checked -> wallpaper.update { it.copy(animated = checked) } },
+                    )
                 }
                 error?.let { BasicComponent(summary = it) }
             }

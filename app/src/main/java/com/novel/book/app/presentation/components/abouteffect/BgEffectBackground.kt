@@ -39,6 +39,7 @@ internal fun BgEffectBackground(
     effectBackground: Boolean = true,
     isOs3Effect: Boolean = true,
     alpha: () -> Float = { 1f },
+    maxFrameRate: Int = 60,
     content: @Composable (BoxScope.() -> Unit),
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -104,6 +105,7 @@ internal fun BgEffectBackground(
                     effectBackground = effectBackground,
                     isFullSize = isFullSize,
                     playing = activeAnimation,
+                    maxFrameRate = maxFrameRate,
                     colorStage = { colorStage.value },
                     alpha = alpha,
                 ),

@@ -1,0 +1,681 @@
+uniform vec2 uResolution;
+    uniform float uAnimTime;
+    uniform float uAlphaMulti;
+    uniform float uIsDark;
+    uniform vec3 uSurfaceColor;
+    uniform vec3 uPrimaryColor;
+
+    const float PI = 3.14159265;
+    const float CAM_DIST = 27.5;
+    const float SIN_INC = 0.085;
+    const float COS_INC = 0.9964;
+    const float SPIN_GEO = 0.27;
+    const float SPIN_DISK = 0.86;
+    const float R_ISCO = 2.55;
+    const float R_OUTER = 30.5;
+
+    float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    vec2 hash22(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.xx + p3.yz) * p3.zy);
+    }
+
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+
+    float fbm2(vec2 p) {
+        float v = 0.6667 * noise(p);
+        vec2 q = vec2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y) * 2.03 + vec2(1.7, 9.2);
+        return v + 0.3333 * noise(q);
+    }
+
+    float fbm3(vec2 p) {
+        float v = 0.5714 * noise(p);
+        p = vec2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y) * 2.04 + vec2(1.7, 9.2);
+        v += 0.2857 * noise(p);
+        p = vec2(0.80 * p.x - 0.60 * p.y, 0.60 * p.x + 0.80 * p.y) * 2.06 + vec2(-2.9, 5.4);
+        return v + 0.1429 * noise(p);
+    }
+
+    vec2 rot2(vec2 v, float ang) {
+        float c = cos(ang);
+        float s = sin(ang);
+        return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+    }
+
+    // Authentic *Interstellar* Gargantua Planckian Blackbody Palette (~1900K -> 7200K):
+    // Coherent incandescent spectrum (Deep Copper-Umber -> Burnt Sienna -> Golden-Amber -> Pale Champagne -> Blinding Cream-White)
+    vec3 gargantuaSpectrum(float tempK, float isDark) {
+        float t = clamp(tempK, 1200.0, 9500.0) * 0.001;
+        if (isDark > 0.5) {
+            vec3 cDeepCopper = vec3(0.46, 0.19, 0.06);
+            vec3 cBurntSien  = vec3(0.78, 0.39, 0.13);
+            vec3 cGoldenAmb  = vec3(0.99, 0.70, 0.32);
+            vec3 cPaleGold   = vec3(1.00, 0.88, 0.64);
+            vec3 cCreamWhite = vec3(1.00, 0.97, 0.90);
+            vec3 cCoreWhite  = vec3(0.99, 0.99, 0.97);
+
+            vec3 col = mix(cDeepCopper, cBurntSien,  smoothstep(1.25, 2.25, t));
+            col = mix(col, cGoldenAmb,  smoothstep(2.10, 3.45, t));
+            col = mix(col, cPaleGold,   smoothstep(3.30, 4.90, t));
+            col = mix(col, cCreamWhite, smoothstep(4.70, 6.60, t));
+            col = mix(col, cCoreWhite,  smoothstep(6.40, 8.80, t));
+            return col;
+        } else {
+            // Daytime Stratospheric Gargantua (Miller's / Mann's Planet sky):
+            // Rich 24K Warm Amber -> Luminous Golden-Ochre -> Sunlit Champagne -> Blinding Solar Cream
+            vec3 cRichAmber  = vec3(0.96, 0.56, 0.20);
+            vec3 cGoldenOch  = vec3(1.00, 0.75, 0.36);
+            vec3 cChampagne  = vec3(1.00, 0.89, 0.66);
+            vec3 cCreamWhite = vec3(1.00, 0.97, 0.90);
+            vec3 cPureCore   = vec3(1.00, 0.995, 0.98);
+
+            vec3 col = mix(cRichAmber,  cGoldenOch,  smoothstep(1.30, 2.50, t));
+            col = mix(col, cChampagne,  smoothstep(2.35, 3.85, t));
+            col = mix(col, cCreamWhite, smoothstep(3.70, 5.50, t));
+            col = mix(col, cPureCore,   smoothstep(5.30, 7.90, t));
+            return col;
+        }
+    }
+
+    // Evaluates DNEG-style differentially-sheared Keplerian turbulent plasma filaments & MRI dust lanes at radius r
+    vec4 sampleGargantuaDisk(float r, vec2 orb, float mu, float b, float xi, float rEh, float footprint, int order, float isDark) {
+        if (r <= rEh || r >= R_OUTER) return vec4(0.0);
+
+        float t = uAnimTime;
+        float rNorm = log(max(r, 1.0));
+        float fpLog = footprint / max(r, 1.8);
+
+        // Dual-phase crossfaded Keplerian differential shear (100% C^inf seam-free around 360 deg, zero long-run windup)
+        float rOrb = max(r, 2.15);
+        float omegaVis = 3.25 / (rOrb * sqrt(rOrb) + SPIN_DISK);
+        float cycA = fract(t * 0.036);
+        float cycB = fract(t * 0.036 + 0.5);
+        float wA = 0.5 - 0.5 * cos(6.2831853 * cycA);
+        float shearSpiral = 0.52 * rNorm;
+        vec2 orbA = rot2(orb, omegaVis * (cycA - 0.5) * 6.6 + shearSpiral);
+        vec2 orbB = rot2(orb, omegaVis * (cycB - 0.5) * 6.6 + shearSpiral);
+
+        float wingAzim = (order == 0) ? smoothstep(0.22, 0.80, abs(orb.x)) : 0.16;
+        // Feather fine ringlet contrast at outer arch boundary so arches dissolve into soft golden corona (zero vinyl grooves!)
+        float outerFeather = 1.0 - smoothstep(mix(5.6, 15.0, wingAzim), mix(9.2, 25.0, wingAzim), r) * 0.72;
+
+        // Azimuthal MRI radial domain-warping (`rWarp`): braids plasma tongues organically across 30-60 deg arcs
+        float warpA = fbm2(orbA * 2.35 + vec2(rNorm * 3.4 + 2.1, -rNorm * 2.6 + 5.7));
+        float warpB = fbm2(orbB * 2.35 + vec2(rNorm * 3.4, -rNorm * 2.6));
+        float rWarp = rNorm + (mix(warpB, warpA, wA) - 0.5) * 0.24;
+
+        // Octave 1: Braided Keplerian plasma plumes & dark MRI dust rifts
+        float w1 = 1.0 - smoothstep(0.09, 0.34, fpLog);
+        float s1A = fbm2(orbA * 2.65 + vec2(rWarp * 7.8 + 4.7, -rWarp * 5.2 + 8.3));
+        float s1B = fbm2(orbB * 2.65 + vec2(rWarp * 7.8, -rWarp * 5.2));
+        float s1 = mix(0.5, mix(s1B, s1A, wA), w1);
+
+        // Octave 2: Signature Gargantua sheared incandescent ribbons
+        float w2 = (1.0 - smoothstep(0.034, 0.125, fpLog)) * outerFeather;
+        float s2A = fbm2(orbA * 4.10 + vec2(-rWarp * 15.5 + s1 * 1.35 + 9.1, rWarp * 10.8 - 3.4));
+        float s2B = fbm2(orbB * 4.10 + vec2(-rWarp * 15.5 + s1 * 1.35, rWarp * 10.8));
+        float s2 = mix(0.5, mix(s2B, s2A, wA), w2);
+
+        // Octave 3: Hair-fine spun silk plasma striations (Nyquist-clamped to prevent subpixel stipple)
+        float w3 = (order == 0 ? 1.0 : 0.42) * (1.0 - smoothstep(0.012, 0.048, fpLog)) * outerFeather;
+        float s3 = 0.5;
+        if (w3 > 0.02) {
+            float s3A = noise(orbA * 5.80 + vec2(rWarp * 29.0 - s2 * 1.30 - 5.3, rWarp * 19.5 + 7.1));
+            float s3B = noise(orbB * 5.80 + vec2(rWarp * 29.0 - s2 * 1.30, rWarp * 19.5));
+            s3 = mix(0.5, mix(s3B, s3A, wA), w3);
+        }
+
+        // Large-scale orbital plasma clouds so intensity breathes naturally around Gargantua's circumference
+        vec2 orbSlow = rot2(orb, t * 0.15 + 0.65 * rNorm);
+        float azimWave = 0.78 + 0.28 * fbm2(orbSlow * 1.85 + vec2(2.4, -3.8));
+
+        float strandField = (0.38 * s1 + 0.38 * s2 + 0.24 * s3) * azimWave;
+        float ribbons = smoothstep(0.18, 0.78, strandField);
+        float fineThreads = smoothstep(0.42, 0.85, 0.52 * s2 + 0.48 * s3);
+        float plasmaTex = 0.28 + 1.36 * ribbons + 1.12 * fineThreads * fineThreads;
+
+        // Radial emissivity: sculpted inner halo arches (`coreDecay`) + full-bleed horizontal equatorial wings (`wingDecay`)
+        // Preserves rich golden filament detail all the way to the left & right edges without overexposing to flat white!
+        float iscoStep = smoothstep(R_ISCO - 0.22, R_ISCO + 0.34, r);
+        float coreDecay = exp(-max(r - R_ISCO, 0.0) * 0.255);
+        float raggedOuter = R_OUTER - 4.2 * (1.0 - s1);
+        float outerFade = 1.0 - smoothstep(12.5, raggedOuter, r);
+        outerFade *= outerFade;
+        float wingDecay = exp(-max(r - R_ISCO, 0.0) * 0.112) * outerFade * wingAzim;
+        float radialProfile = coreDecay * outerFade + 0.48 * wingDecay;
+
+        // Novikov-Thorne relativistic temperature + blazing ISCO inner wall flush against the photon ring
+        float rClamped = max(r, R_ISCO);
+        float rRatio = R_ISCO / rClamped;
+        float ntBase = max(1.0 - sqrt(rRatio * 0.84), 0.0001);
+        float ntTemp = sqrt(sqrt(ntBase)) * pow(rRatio, 0.62);
+        float rimArg = (r - (R_ISCO + 0.30)) / 0.78;
+        float iscoRim = exp(-rimArg * rimArg);
+        float intrinsicHeat = clamp(1.68 * ntTemp + 0.68 * iscoRim, 0.0, 1.44);
+
+        // Tenuous plunging plasma filaments inside ISCO spiraling into the Kerr horizon
+        float plungeMask = (1.0 - iscoStep) * smoothstep(rEh, rEh + 0.38, r);
+        float horizonLapse = sqrt(clamp(1.0 - rEh / r, 0.0, 1.0));
+        float plungeWisps = smoothstep(0.44, 0.82, 0.58 * s2 + 0.42 * s1);
+
+        // Kerr orbital angular velocity & Nolan/DNEG Doppler physics:
+        // Strong relativistic intensity beaming (`gBeam`), gentle color-temperature shift (`pow(g, 0.35)`)
+        float omega = 1.0 / (rClamped * sqrt(rClamped) + SPIN_DISK);
+        float gravRedshift = sqrt(clamp(1.0 - (rEh / r) - omega * omega * rClamped * rClamped, 0.04, 1.0));
+        float dopplerShift = 1.0 / clamp(1.0 - omega * b * xi, 0.46, 1.90);
+        float g = gravRedshift * dopplerShift;
+        g *= mix(horizonLapse * 0.65, 1.0, smoothstep(R_ISCO - 0.70, R_ISCO + 0.15, r));
+
+        // Wavelength-selective Beer-Lambert foreground dust lanes (`A_lambda ~ lambda^-1.3`) + Mie forward-scattered rims:
+        // Thin backlit dust reddens white plasma into fiery amber-sienna; thick outer-lip dust carves crisp 3D silhouettes!
+        float grazing = clamp(1.0 - mu * 1.95, 0.0, 1.0);
+        float dustZone = smoothstep(R_ISCO + 0.45, R_ISCO + 2.6, r) * (1.0 - smoothstep(16.0, 26.5, r));
+        float darkRinglets = smoothstep(0.40, 0.82, 0.44 * (1.0 - s1) + 0.36 * (1.0 - s2) + 0.20 * (1.0 - s3));
+        float tauDust = darkRinglets * dustZone * (0.30 + 1.65 * grazing * grazing) * (isDark > 0.5 ? 1.25 : 0.78);
+        vec3 dustExtinct = exp(-tauDust * (isDark > 0.5 ? vec3(0.42, 1.06, 2.25) : vec3(0.34, 0.80, 1.55)));
+        float mieSilverLining = tauDust * exp(-tauDust * 1.10) * grazing;
+
+        float emitTempK = 1820.0 + 3620.0 * intrinsicHeat * (0.76 + 0.32 * fineThreads);
+        float obsTempK = emitTempK * pow(clamp(g, 0.35, 1.92), 0.35);
+        vec3 bbCol = gargantuaSpectrum(obsTempK, isDark) * dustExtinct
+                   + vec3(1.00, 0.70, 0.30) * (mieSilverLining * 0.48);
+
+        float gBeam = pow(clamp(g, isDark > 0.5 ? 0.40 : 0.48, 1.80), isDark > 0.5 ? 1.72 : 1.42);
+        float diskGain = isDark > 0.5 ? 2.30 : 2.18;
+        float coldLipAbsorb = mix(1.0, exp(-tauDust * (isDark > 0.5 ? 0.55 : 0.35)), smoothstep(3.8, 6.8, r) * grazing);
+        float brightness = (diskGain * radialProfile + 0.96 * iscoRim) * iscoStep
+                         * plasmaTex * coldLipAbsorb * gBeam;
+        brightness += plungeMask * plungeWisps * horizonLapse * horizonLapse * gBeam * 0.10;
+
+        // Sculpted foreground equatorial sheet opacity (`denseBlade`) + cold dust opacity boost
+        float bladeOuterR = mix(8.6, 13.5, wingAzim);
+        float denseBlade = iscoStep * (1.0 - smoothstep(5.2, bladeOuterR, r));
+        float slant = min(1.0 / max(mu, 0.075), 7.2);
+        float tauMidplane = denseBlade * 3.6 * slant + tauDust * 1.35;
+        float tauGas = iscoStep * radialProfile * (0.30 + 0.88 * ribbons) * slant * 0.40;
+        float alpha = clamp(1.0 - exp(-(tauMidplane + tauGas)), 0.0, 0.998);
+        float capScale = isDark > 0.5 ? 1.18 : 0.72;
+        float outerAlphaCap = mix(clamp((brightness + tauDust * 0.45) * capScale, 0.0, 0.95), 1.0, denseBlade);
+        alpha = min(alpha, outerAlphaCap);
+        float emitWeight = isDark > 0.5 ? alpha : max(alpha, clamp(brightness * 0.82, 0.0, 0.96));
+
+        return vec4(bbCol * brightness * emitWeight, alpha);
+    }
+
+    // Soft out-of-focus cosmic dust motes & micro-particulates illuminated ONLY inside Gargantua's light beams
+    float dustMoteLayer(vec2 p, float scale, float thresh, float minPx, float maxPx, float seed) {
+        vec2 grid = p * scale;
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+
+        vec2 h = hash22(id + seed);
+        if (h.x < thresh) return 0.0;
+
+        vec2 offset = (fract(h * vec2(19.37, 31.17)) - 0.5) * 0.52;
+        vec2 d = gv - offset;
+        float cellPx = max(540.0 / scale, 1.0);
+        float dxPx = abs(d.x) * cellPx;
+        float dyPx = abs(d.y) * cellPx;
+
+        float normH = clamp((h.x - thresh) / max(1.0 - thresh, 0.001), 0.0, 1.0);
+        float rPx = mix(minPx, maxPx, normH * normH);
+        if (dxPx > rPx * 1.35 || dyPx > rPx * 1.35) return 0.0;
+
+        float distPx = sqrt(dxPx * dxPx + dyPx * dyPx);
+        float shimmer = 0.62 + 0.38 * sin(uAnimTime * (1.1 + h.y * 1.8) + h.x * 6.2831853);
+        // Soft bokeh disc with gentle Airy rim for realistic out-of-focus dust grain optics
+        float disc = smoothstep(rPx, rPx * 0.25, distPx);
+        float rim  = exp(-pow((distPx - rPx * 0.68) / max(rPx * 0.28, 0.35), 2.0)) * 0.35;
+        return (disc * 0.75 + rim * smoothstep(rPx * 1.25, rPx * 0.55, distPx)) * shimmer * (0.45 + 0.55 * normH);
+    }
+
+    // Crisp 70mm IMAX pinpoint starfield + compact optical diffraction glints
+    vec3 crispStarField(vec2 p, float scale, float thresh, float minPx, float maxPx, float haloW, float spikeW, float seed) {
+        vec2 grid = p * scale;
+        vec2 id = floor(grid);
+        vec2 gv = fract(grid) - 0.5;
+
+        vec2 h = hash22(id + seed);
+        if (h.x < thresh) return vec3(0.0);
+
+        vec2 offset = (fract(h * vec2(17.31, 29.53)) - 0.5) * 0.46;
+        vec2 d = gv - offset;
+        float cellPx = max(540.0 / scale, 1.0);
+        float dxPx = abs(d.x) * cellPx;
+        float dyPx = abs(d.y) * cellPx;
+
+        float normH = clamp((h.x - thresh) / max(1.0 - thresh, 0.001), 0.0, 1.0);
+        float maxReachPx = min(maxPx * 1.15 + haloW * 2.8 + ((normH > 0.72) ? spikeW * 5.4 : 0.0), cellPx * 0.25);
+        if (dxPx > maxReachPx || dyPx > maxReachPx) return vec3(0.0);
+
+        float distPx = sqrt(dxPx * dxPx + dyPx * dyPx);
+        float mag = normH * sqrt(normH);
+
+        float phase = h.y * 6.2831853;
+        float speed = 1.6 + fract(h.x * 13.7) * 2.8;
+        float w1 = 0.5 + 0.5 * sin(uAnimTime * speed + phase);
+        float flash = w1 * w1;
+        float twinkle = 0.58 + 0.42 * flash;
+
+        float rPx = mix(minPx, maxPx, mag) * (0.92 + 0.14 * flash);
+        float core = smoothstep(rPx, 0.0, distPx) * (0.72 + 0.70 * mag);
+        float halo = (haloW > 0.0)
+                   ? exp(-distPx / (1.5 + 2.1 * mag)) * (0.24 + 0.34 * mag) * haloW * (0.85 + 0.30 * flash)
+                   : 0.0;
+
+        float spikes = 0.0;
+        if (spikeW > 0.0 && normH > 0.68) {
+            float armLen = min(rPx * (3.2 + 2.2 * mag), cellPx * 0.25);
+            float rayW = max(rPx * 0.42, 0.36);
+            float tH = smoothstep(armLen, 0.0, dxPx);
+            float tV = smoothstep(armLen, 0.0, dyPx);
+            spikes = (smoothstep(rayW, 0.0, dyPx) * tH * tH + smoothstep(rayW, 0.0, dxPx) * tV * tV)
+                   * (0.44 + 0.52 * flash) * spikeW;
+        }
+
+        float edgeFade = smoothstep(maxReachPx, maxReachPx * 0.44, max(dxPx, dyPx));
+        float intensity = clamp((core + (halo + spikes) * edgeFade) * twinkle, 0.0, 1.25);
+
+        float f1 = fract(h.x * 7.1);
+        vec3 cCool = mix(vec3(0.76, 0.88, 1.00), vec3(0.99, 0.99, 1.00), f1);
+        vec3 cWarm = mix(vec3(1.00, 0.90, 0.72), vec3(1.00, 0.82, 0.64), f1);
+        vec3 tint = mix(cCool, cWarm, smoothstep(0.15, 0.85, h.y));
+        return tint * intensity;
+    }
+
+    vec4 main(vec2 fragCoord) {
+        vec2 res = max(uResolution, vec2(1.0));
+        vec2 uv = fragCoord / res;
+        float sY = 1.0 - uv.y;
+        float isDark = clamp(uIsDark, 0.0, 1.0);
+        float t = uAnimTime;
+
+        // Monumental IMAX Gargantua framing (`0.80`, centered at `50.4%`, `-11.5 deg` cinematic roll):
+        // Sweeps full-bleed equatorial wings across the entire screen width while clearing title & cards
+        float fovScale = 0.80 / min(res.x, res.y);
+        vec2 p = (fragCoord - res * vec2(0.50, 0.504)) * fovScale;
+        p.y = -p.y;
+
+        vec2 q = vec2(0.9799 * p.x + 0.1994 * p.y, -0.1994 * p.x + 0.9799 * p.y);
+        q.x += 0.018;
+
+        float rho = max(length(q), 0.00001);
+        vec2 dir2 = q / rho;
+
+        float n1 = SIN_INC;
+        float n2 = dir2.y * COS_INC;
+        float nNorm = sqrt(n1 * n1 + n2 * n2);
+        float xi = -dir2.x * COS_INC;
+
+        float u0 = 1.0 / CAM_DIST;
+        float lapse0 = sqrt(1.0 - 2.0 * u0);
+        float b = (CAM_DIST / lapse0) * (rho / sqrt(1.0 + rho * rho));
+        float dbPerPx = (CAM_DIST / lapse0) * fovScale;
+
+        // Kerr prograde/retrograde frame-dragging asymmetry + subtle Kip Thorne prograde left D-edge flattening
+        float bSafe = max(b, 4.3);
+        float xiPos = max(xi, 0.0);
+        float kLin = 1.0 - SPIN_GEO * (xi / bSafe) - 0.038 * xiPos * xiPos * xiPos;
+        float kappa = clamp(kLin * kLin, 0.76, 1.24);
+        float rEh = 2.0 * kappa;
+        float uEh = 1.0 / rEh;
+        float bCrit = 5.1961524 * kappa;
+
+        float phi1 = atan(n1, -n2);
+
+        // =========================================================================
+        // 1. 4th-Order Runge-Kutta-Nyström (RKN4) Null Geodesic Integration: u''(phi) = 3*kappa*u^2 - u
+        // =========================================================================
+        float u = u0;
+        float v = (u0 * lapse0) / rho;
+        float phi = 0.0;
+        bool captured = false;
+        bool escaped = false;
+
+        float uHit1 = -1.0;
+        float vHit1 = 0.0;
+        float uHit2 = -1.0;
+        float vHit2 = 0.0;
+        float uHit3 = -1.0;
+        float vHit3 = 0.0;
+
+        float h1 = phi1 / 6.0;
+        for (int i = 0; i < 6; i++) {
+            if (!captured && !escaped) {
+                float k1 = 3.0 * kappa * u * u - u;
+                float um = u + 0.5 * h1 * v + 0.125 * h1 * h1 * k1;
+                float k2 = 3.0 * kappa * um * um - um;
+                float ue = u + h1 * v + 0.5 * h1 * h1 * k2;
+                float k3 = 3.0 * kappa * ue * ue - ue;
+                float un = u + h1 * v + (h1 * h1 * 0.1666667) * (k1 + 2.0 * k2);
+                float vn = v + (h1 * 0.1666667) * (k1 + 4.0 * k2 + k3);
+                if (un >= uEh) captured = true;
+                else if (un <= 0.0) escaped = true;
+                u = un;
+                v = vn;
+                phi += h1;
+            }
+        }
+        if (!captured && !escaped) {
+            uHit1 = u;
+            vHit1 = v;
+        }
+
+        if (!captured && !escaped) {
+            float h2 = PI * 0.125;
+            for (int i = 0; i < 8; i++) {
+                if (!captured && !escaped) {
+                    float k1 = 3.0 * kappa * u * u - u;
+                    float um = u + 0.5 * h2 * v + 0.125 * h2 * h2 * k1;
+                    float k2 = 3.0 * kappa * um * um - um;
+                    float ue = u + h2 * v + 0.5 * h2 * h2 * k2;
+                    float k3 = 3.0 * kappa * ue * ue - ue;
+                    float un = u + h2 * v + (h2 * h2 * 0.1666667) * (k1 + 2.0 * k2);
+                    float vn = v + (h2 * 0.1666667) * (k1 + 4.0 * k2 + k3);
+                    if (un >= uEh) captured = true;
+                    else if (un <= 0.0) escaped = true;
+                    u = un;
+                    v = vn;
+                    phi += h2;
+                }
+            }
+            if (!captured && !escaped) {
+                uHit2 = u;
+                vHit2 = v;
+            }
+        }
+
+        if (!captured && !escaped) {
+            float h3 = PI * 0.125;
+            for (int i = 0; i < 8; i++) {
+                if (!captured && !escaped) {
+                    float k1 = 3.0 * kappa * u * u - u;
+                    float um = u + 0.5 * h3 * v + 0.125 * h3 * h3 * k1;
+                    float k2 = 3.0 * kappa * um * um - um;
+                    float ue = u + h3 * v + 0.5 * h3 * h3 * k2;
+                    float k3 = 3.0 * kappa * ue * ue - ue;
+                    float un = u + h3 * v + (h3 * h3 * 0.1666667) * (k1 + 2.0 * k2);
+                    float vn = v + (h3 * 0.1666667) * (k1 + 4.0 * k2 + k3);
+                    if (un >= uEh) captured = true;
+                    else if (un <= 0.0) escaped = true;
+                    u = un;
+                    v = vn;
+                    phi += h3;
+                }
+            }
+            if (!captured && !escaped) {
+                uHit3 = u;
+                vHit3 = v;
+            }
+        }
+
+        // =========================================================================
+        // 2. *Interstellar* Deep-Space Cosmos (Dark) / Daytime Stratosphere (Light) & Einstein Lensing
+        // =========================================================================
+        float shadowAA = smoothstep(bCrit - dbPerPx * 1.1, bCrit + dbPerPx * 1.1, b);
+        vec2 skyScreen = vec2(uv.x - 0.5, (sY - 0.52) * (res.y / max(res.x, 1.0)));
+        vec2 sRot = vec2(0.84 * skyScreen.x - 0.54 * skyScreen.y, 0.54 * skyScreen.x + 0.84 * skyScreen.y);
+        float nDust1 = fbm3(sRot * 2.1 + vec2(0.8 - t * 0.0015, -1.2 + t * 0.0008));
+        float nDust2 = fbm2(sRot * 4.3 + vec2(-2.3 + nDust1 * 0.60, 1.5 + nDust1 * 0.60));
+
+        // Gravitationally lensed Milky Way starlight dust around Gargantua's Einstein ring (`b ~ 8.0M`)
+        float bSq = max(b * b, bCrit * bCrit);
+        float nebDeflect = 1.0 - (bCrit * bCrit * 0.94) / (bSq + 2.8);
+        vec2 lensedDustUv = rot2(q * nebDeflect, 0.35);
+        float nEinstein = fbm3(lensedDustUv * 3.6 + vec2(2.1, -1.9));
+        float eArg = (b - 8.2) / 2.5;
+        float einsteinDust = exp(-eArg * eArg) * smoothstep(0.36, 0.84, nEinstein) * shadowAA;
+
+        float dArg = (sRot.y * 0.88 + 0.06) / 0.34;
+        float milkyBand = exp(-dArg * dArg);
+
+        vec3 skyColor;
+        if (isDark > 0.5) {
+            // Authentic *Interstellar* Endurance deep-space cosmos:
+            // Deep obsidian midnight with vast Milky Way star-clouds, dark Barnard dust rifts & Einstein-lensed starlight
+            vec3 darkZenith  = mix(vec3(0.014, 0.020, 0.044), uPrimaryColor * 0.08, 0.10);
+            vec3 darkMidSky  = mix(vec3(0.026, 0.038, 0.078), uPrimaryColor * 0.10, 0.10);
+            vec3 darkHorizon = mix(vec3(0.018, 0.026, 0.056), uSurfaceColor * 0.06 + vec3(0.016, 0.024, 0.052), 0.10);
+            skyColor = mix(darkHorizon, darkMidSky, smoothstep(0.0, 0.52, sY));
+            skyColor = mix(skyColor, darkZenith, smoothstep(0.46, 1.0, sY));
+
+            float dustCloud = smoothstep(0.32, 0.82, nDust1) * (0.30 + 0.70 * milkyBand);
+            float warmCore  = smoothstep(0.40, 0.85, nDust2) * milkyBand;
+            float darkRift  = smoothstep(0.48, 0.84, 1.0 - nDust2) * milkyBand;
+            skyColor += vec3(0.038, 0.062, 0.125) * (dustCloud * 0.72);
+            skyColor += vec3(0.088, 0.066, 0.042) * (warmCore * 0.65);
+            skyColor *= (1.0 - 0.32 * darkRift);
+            skyColor += (vec3(0.105, 0.088, 0.065) + vec3(0.045, 0.072, 0.130) * dustCloud) * (einsteinDust * 0.68);
+        } else {
+            // Daytime Stratospheric Sky (Miller's / Mann's Planet view, 100% crisp HyperStar Light Mode UI):
+            vec3 cTopBlue     = mix(vec3(0.40, 0.58, 0.86), uPrimaryColor * 0.24 + vec3(0.38, 0.56, 0.84), 0.15);
+            vec3 cUpperSky    = mix(vec3(0.55, 0.67, 0.89), uPrimaryColor * 0.18 + vec3(0.53, 0.65, 0.87), 0.14);
+            vec3 cLowerMist   = vec3(0.73, 0.76, 0.90);
+            vec3 cBotHorizon  = mix(vec3(0.84, 0.81, 0.90), uSurfaceColor, 0.18);
+
+            float waveY = clamp(sY - skyScreen.x * 0.14 + (nDust1 - 0.5) * 0.10, 0.0, 1.0);
+            skyColor = mix(cBotHorizon, cLowerMist, smoothstep(0.00, 0.38, waveY));
+            skyColor = mix(skyColor,    cUpperSky,  smoothstep(0.32, 0.70, waveY));
+            skyColor = mix(skyColor,    cTopBlue,   smoothstep(0.64, 1.00, waveY));
+
+            float warmCirrus = smoothstep(0.42, 0.86, nDust2) * milkyBand;
+            skyColor = mix(skyColor, vec3(0.78, 0.76, 0.90), warmCirrus * 0.22);
+
+            // Deep stratospheric eclipse corona pocket right around Gargantua's golden arches (clears subtitle at y=34%!)
+            float eDist = max(b - bCrit, 0.0);
+            float eclipsePocket = exp(-eDist * eDist * 0.14);
+            skyColor = mix(skyColor, vec3(0.08, 0.15, 0.38), eclipsePocket * 0.82);
+            skyColor += vec3(0.18, 0.22, 0.34) * (einsteinDust * 0.36);
+        }
+
+        // Gravitationally deflected background starfield (`lensPush` curves stars tangentially around Einstein ring)
+        float lensPush = 1.0 - (bCrit * bCrit * 0.88) / (bSq + 4.4);
+        vec2 starCoord = skyScreen * mix(1.0, lensPush, exp(-rho * 1.9));
+        starCoord = rot2(starCoord, t * 0.0028);
+
+        if (shadowAA > 0.002) {
+            vec3 st = crispStarField(starCoord, 152.0, 0.64, 0.38, 0.80, 0.12, 0.00, 193.1) * (0.45 + 0.85 * milkyBand)
+                    + crispStarField(starCoord,  98.0, 0.74, 0.44, 0.90, 0.16, 0.00, 211.3) * 0.82
+                    + crispStarField(starCoord,  54.0, 0.79, 0.54, 1.16, 0.28, 0.00, 107.3) * 0.98
+                    + crispStarField(starCoord,  26.0, 0.84, 0.72, 1.48, 0.50, 0.38,  67.9) * 1.15
+                    + crispStarField(starCoord,  13.0, 0.88, 0.90, 1.84, 0.72, 0.92,  29.3) * 1.32;
+            float starScale = isDark > 0.5 ? 1.05 : 0.58;
+            float starSoften = isDark > 0.5 ? 0.28 : 0.36;
+            float ringFade = smoothstep(bCrit, bCrit + 0.45, b);
+            skyColor += (st * starScale * ringFade) * (vec3(1.0) - skyColor * starSoften);
+        }
+
+        // =========================================================================
+        // 3. Gargantua Warped Accretion Disk (n = 0, 1, 2), Critical Photon Ring & 65mm IMAX Halation
+        // =========================================================================
+        vec3 accumLight = vec3(0.0);
+        float transmittance = 1.0;
+
+        float invNNorm = 1.0 / max(nNorm, 0.00001);
+        vec2 orb1 = vec2(n1 * dir2.x, -n2 * COS_INC - n1 * dir2.y * SIN_INC) * invNNorm;
+
+        if (uHit1 > 0.0) {
+            float r1 = 1.0 / uHit1;
+            float mu1 = (uHit1 * nNorm) / sqrt(uHit1 * uHit1 + vHit1 * vHit1 * max(1.0 - rEh * uHit1, 0.02));
+            float camDistRatio = clamp((CAM_DIST - orb1.y * r1 * COS_INC) / CAM_DIST, 0.30, 1.80);
+            float foreshorten = camDistRatio / max(mu1, 0.045);
+            float lensStretch = smoothstep(1.10, 1.80, phi1) * (r1 * r1 * 0.15) / max(abs(b - bCrit), 0.10);
+            float fp1 = dbPerPx * max(foreshorten, lensStretch);
+            vec4 d1 = sampleGargantuaDisk(r1, orb1, mu1, b, xi, rEh, fp1, 0, isDark);
+            accumLight += transmittance * d1.rgb;
+            transmittance *= (1.0 - d1.a);
+        }
+
+        if (uHit2 > 0.0 && transmittance > 0.005) {
+            float r2 = 1.0 / uHit2;
+            float mu2 = (uHit2 * nNorm) / sqrt(uHit2 * uHit2 + vHit2 * vHit2 * max(1.0 - rEh * uHit2, 0.02));
+            float fp2 = dbPerPx * (r2 * r2 * 0.18) / max(abs(b - bCrit), 0.08);
+            vec4 d2 = sampleGargantuaDisk(r2, -orb1, mu2, b, xi, rEh, fp2, 1, isDark);
+            accumLight += transmittance * d2.rgb * 0.95;
+            transmittance *= (1.0 - d2.a * 0.95);
+        }
+
+        if (uHit3 > 0.0 && transmittance > 0.005) {
+            float r3 = 1.0 / uHit3;
+            float mu3 = (uHit3 * nNorm) / sqrt(uHit3 * uHit3 + vHit3 * vHit3 * max(1.0 - rEh * uHit3, 0.02));
+            vec4 d3 = sampleGargantuaDisk(r3, orb1, mu3, b, xi, rEh, 0.55, 2, isDark);
+            accumLight += transmittance * d3.rgb * 0.85;
+            transmittance *= (1.0 - d3.a * 0.90);
+        }
+
+        // Blazing Critical Photon Ring (`b = bCrit`) hugging the entire Event Horizon shadow
+        float ringSigma = max(dbPerPx * 0.78, 0.026);
+        float dCrit = b - bCrit;
+        float asymSigma = ringSigma * (dCrit < 0.0 ? 0.44 : 1.35);
+        float ringLine = exp(-(dCrit * dCrit) / (asymSigma * asymSigma)) * (0.056 / ringSigma);
+        float ringGlow = (dCrit > -ringSigma * 1.4)
+                       ? exp(-max(dCrit, 0.0) / 0.28) * smoothstep(-ringSigma * 1.4, ringSigma * 0.4, dCrit) * 0.20
+                       : 0.0;
+        float rPh = 3.0 * kappa;
+        float omegaPh = 1.0 / (rPh * sqrt(rPh) + SPIN_DISK);
+        float gPh = 0.59 / clamp(1.0 - omegaPh * bCrit * xi, 0.46, 1.86);
+        vec3 photonRingCol = gargantuaSpectrum(6200.0 * pow(gPh, 0.36), isDark);
+        accumLight += transmittance * photonRingCol * ((ringLine * 2.15 + ringGlow) * pow(gPh, 1.65));
+
+        // =========================================================================
+        // 4. Volumetric Cosmic Dust Clouds, Tyndall Crepuscular Light Rays & Panavision Optics
+        // =========================================================================
+        // A. Flared equatorial tidal dust envelope (concentrated along disk plane, keeping top subtitle sky crisp!)
+        vec2 dustUv = vec2(q.x * 2.35 - t * 0.009, q.y * 4.80);
+        float dWarp = fbm2(dustUv * 1.25 + vec2(1.7, -3.1));
+        float dBillow = fbm3(dustUv * 2.40 + vec2(dWarp * 1.35 - t * 0.014, -dWarp * 0.95 + 2.4));
+        float dWisps = fbm2(dustUv * 5.40 + vec2(-dBillow * 1.25 + 4.3, dBillow * 1.10 - 1.8));
+        float torusSpread = 0.064 + 0.30 * abs(q.x);
+        float torusEnv = exp(-pow(abs(q.y) / torusSpread, 1.65)) * exp(-abs(q.x) * 0.95);
+        float haloDustEnv = exp(-max(dCrit, 0.0) / 3.10) * (1.0 - 0.55 * dir2.y * dir2.y);
+        float dustCloud = smoothstep(0.28, 0.82, 0.58 * dBillow + 0.42 * dWisps);
+        float dustDensity = dustCloud * clamp(torusEnv * 1.02 + haloDustEnv * 0.52, 0.0, 1.25);
+
+        // Inverse-square + Mie forward-scattered illumination from the blinding left cusp & photon ring
+        vec2 cuspQ = q - vec2(-0.174, -0.015);
+        float rCusp = max(length(cuspQ), 0.0001);
+        vec2 dirCusp = cuspQ / rCusp;
+        float dRingNorm = max(dCrit, 0.0) * 0.036;
+        float dustIllum = 0.042 / (rCusp * rCusp + 0.026) + 0.019 / (dRingNorm * dRingNorm + 0.020);
+        // Protect top UI title/subtitle (`sY > 0.64`) & bottom glass cards (`sY < 0.34`) from excess haze
+        float uiStageMask = smoothstep(0.18, 0.36, sY) * (1.0 - smoothstep(0.63, 0.78, sY));
+        float litDust = dustDensity * dustIllum * (0.35 + 0.65 * uiStageMask);
+
+        vec3 dustWarmCol = isDark > 0.5
+                         ? mix(vec3(0.56, 0.28, 0.11), vec3(1.00, 0.78, 0.44), clamp(dustIllum * 0.42, 0.0, 1.0))
+                         : mix(vec3(0.98, 0.78, 0.44), vec3(1.00, 0.94, 0.80), clamp(dustIllum * 0.45, 0.0, 1.0));
+
+        // B. Tyndall Crepuscular Volumetric Light Rays (100% C^inf seam-free unit-vector shafts!)
+        // 1. Primary sunbeams fanning out through dust from the blinding Doppler-boosted left cusp
+        vec2 cRayDir1 = rot2(dirCusp, t * 0.040);
+        vec2 cRayDir2 = rot2(dirCusp, -t * 0.026);
+        float cShaft1 = fbm3(cRayDir1 * 5.2 + vec2(rCusp * 0.48, -rCusp * 0.32));
+        float cShaft2 = fbm2(cRayDir2 * 12.8 + vec2(-rCusp * 0.70 + 4.1, rCusp * 0.52 - 2.3));
+        float cuspBeams = smoothstep(0.36, 0.84, 0.54 * cShaft1 + 0.46 * cShaft2);
+        float cuspPencils = pow(smoothstep(0.45, 0.88, cShaft2), 2.0);
+        float cuspSweep = 0.36 + 0.64 * clamp(-dirCusp.x * 0.68 + 0.32, 0.0, 1.0);
+        float cuspRadial = smoothstep(0.012, 0.082, rCusp) * exp(-rCusp * 2.10);
+        float tyndallCusp = (cuspBeams * 0.64 + cuspPencils * 0.64) * cuspSweep * cuspRadial;
+
+        // 2. Circum-halo golden corona shafts piercing through gaps in Gargantua's upper & lower arches
+        vec2 hRayDir = rot2(dir2, -t * 0.022);
+        float hShaft1 = fbm3(hRayDir * 6.4 + vec2(rho * 0.55 - 1.9, rho * 0.40 + 3.2));
+        float hShaft2 = fbm2(hRayDir * 14.5 + vec2(-rho * 0.80 + 6.4, rho * 0.65 - 4.7));
+        float haloBeams = smoothstep(0.40, 0.86, 0.50 * hShaft1 + 0.50 * hShaft2);
+        float haloRadial = exp(-max(dCrit, 0.0) / 3.40) * shadowAA;
+        float tyndallHalo = haloBeams * haloRadial * (0.62 + 0.38 * clamp(xi, -0.4, 1.0));
+
+        // Rays physically brighten where they intersect cosmic dust clouds!
+        float dustScatterBoost = 0.52 + 0.88 * dustCloud;
+        float totalRays = (tyndallCusp * 0.36 + tyndallHalo * 0.22) * dustScatterBoost * (0.32 + 0.68 * uiStageMask);
+        vec3 rayCol = isDark > 0.5
+                    ? mix(vec3(1.00, 0.74, 0.36), vec3(1.00, 0.95, 0.86), clamp(tyndallCusp * 1.2, 0.0, 1.0))
+                    : mix(vec3(1.00, 0.86, 0.58), vec3(1.00, 0.97, 0.90), clamp(tyndallCusp * 1.2, 0.0, 1.0));
+
+        // C. Signature Panavision Anamorphic Lens Streak & Subtle Optical Aperture Diffraction Needles
+        float ayCore = cuspQ.y / 0.0072;
+        float ayLong = cuspQ.y / 0.0036;
+        float ayWide = cuspQ.y / 0.024;
+        float anamorphicCore = exp(-ayCore * ayCore) * exp(-abs(cuspQ.x) * 2.40);
+        float anamorphicLong = exp(-ayLong * ayLong) * exp(-abs(cuspQ.x) * 1.45);
+        float anamorphicHalo = exp(-ayWide * ayWide) * exp(-abs(cuspQ.x) * 1.35);
+        vec2 diffRot1 = rot2(cuspQ, 0.42);
+        vec2 diffRot2 = rot2(cuspQ, -0.42);
+        float dSpike1 = exp(-abs(diffRot1.y) / 0.0042) * exp(-abs(diffRot1.x) * 7.2);
+        float dSpike2 = exp(-abs(diffRot2.y) / 0.0042) * exp(-abs(diffRot2.x) * 7.2);
+        float cuspBloom = exp(-rCusp * 8.4);
+
+        vec3 flareRgb = vec3(1.00, 0.98, 0.92) * (anamorphicCore * 0.48 + anamorphicLong * 0.32 + (dSpike1 + dSpike2) * 0.20 + cuspBloom * 0.40)
+                      + vec3(1.00, 0.74, 0.36) * (anamorphicHalo * 0.30)
+                      + vec3(0.78, 0.89, 1.00) * (anamorphicLong * (isDark > 0.5 ? 0.14 : 0.06));
+
+        // D. Floating Foreground Cosmic Dust Motes (glinting softly ONLY inside light beams & golden glare!)
+        vec2 moteCoord = q + vec2(t * 0.0065, -t * 0.0018);
+        float beamGate = clamp(totalRays * 2.6 + exp(-rCusp * 4.2) * 0.55 + haloRadial * 0.28, 0.0, 1.2) * uiStageMask;
+        vec3 dustMotesRgb = vec3(0.0);
+        if (beamGate > 0.04) {
+            float m1 = dustMoteLayer(moteCoord, 34.0, 0.80, 0.85, 2.10, 41.7);
+            float m2 = dustMoteLayer(moteCoord * 1.08 + vec2(0.13, -0.09), 16.0, 0.86, 1.60, 3.80, 89.3);
+            dustMotesRgb = vec3(1.00, 0.90, 0.68) * ((m1 * 0.55 + m2 * 0.42) * beamGate * (isDark > 0.5 ? 0.85 : 0.55));
+        }
+
+        // Soft equatorial & halo photochemical film halation + subtle Tyndall veiling glare across left shadow edge
+        float eqY = (q.y + 0.016) / 0.056;
+        float eqHalation = exp(-eqY * eqY) * exp(-abs(q.x) * 2.0) * (0.65 + 0.35 * clamp(-q.x * 3.0, -0.5, 1.0));
+        float innerVeil = exp(-abs(dCrit) * 1.35) * 0.048 + exp(-rCusp * 5.2) * 0.065;
+        float outerHalation = exp(-max(dCrit, 0.0) / 1.95) * shadowAA;
+
+        // Cold foreground outer dust silhouette subtly dims background starfield in Dark Mode for true 3D depth
+        if (isDark > 0.5) {
+            float coldOuterDust = dustDensity * smoothstep(7.5, 14.0, b) * (1.0 - clamp(dustIllum * 0.55, 0.0, 0.85));
+            skyColor *= (1.0 - 0.38 * clamp(coldOuterDust, 0.0, 1.0));
+        }
+
+        // Filmic 70mm IMAX HDR tone curve: preserves glowing warm golden midtones & overexposed cream-white inner core
+        float lum = dot(accumLight, vec3(0.2126, 0.7152, 0.0722));
+        vec3 coreCream = vec3(1.00, 0.985, 0.945) * lum;
+        vec3 desatDisk = mix(accumLight, coreCream, clamp((lum - 1.35) / (lum + 2.25), 0.0, 0.78));
+        vec3 diskMapped = (desatDisk * (vec3(1.0) + desatDisk * 0.22)) / (vec3(1.0) + desatDisk * 0.85);
+
+        vec3 horizonVoid = isDark > 0.5
+                         ? vec3(0.002, 0.003, 0.007)
+                         : mix(vec3(0.014, 0.028, 0.092), vec3(0.042, 0.074, 0.195), smoothstep(0.0, bCrit, b));
+        vec3 base = mix(horizonVoid, skyColor, shadowAA);
+
+        // Luminance-coupled daytime Rayleigh sky compositing in Light Mode
+        float lightOcc = clamp(lum * 0.68, 0.06, 0.90);
+        float eclipseOcc = isDark > 0.5 ? 1.0 : mix(1.0, lightOcc, smoothstep(0.0, 1.6, dCrit) * shadowAA);
+        float baseTrans = mix(1.0, transmittance, eclipseOcc);
+
+        // `shadowScattering` allows subtle foreground Tyndall rays & cusp veiling glare to kiss the left shadow rim
+        // while keeping the deep Event Horizon core abyssal!
+        float cuspShadowKiss = exp(-rCusp * 4.6) * 0.38;
+        float outsideVoid = max(max(shadowAA, cuspShadowKiss), 1.0 - transmittance);
+        vec3 halationCol = isDark > 0.5 ? vec3(0.98, 0.64, 0.26) : vec3(1.00, 0.78, 0.40);
+
+        vec3 finalRgb = base * baseTrans
+                      + diskMapped
+                      + dustWarmCol * (litDust * outsideVoid * (isDark > 0.5 ? 0.34 : 0.22))
+                      + rayCol * (totalRays * outsideVoid * (isDark > 0.5 ? 1.05 : 0.82))
+                      + dustMotesRgb * max(shadowAA, cuspShadowKiss * 0.8)
+                      + flareRgb * outsideVoid * (isDark > 0.5 ? 0.88 : 0.70)
+                      + halationCol * ((outerHalation * 0.090 + eqHalation * 0.065) * outsideVoid + innerVeil * (isDark > 0.5 ? 0.62 : 0.26));
+
+        finalRgb = finalRgb / (vec3(1.0) + max(finalRgb - vec3(0.86), vec3(0.0)) * 0.65);
+        float dither = fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715)))) - 0.5;
+        finalRgb = clamp(finalRgb + dither * (3.0 / 255.0), 0.0, 1.0);
+        float finalAlpha = clamp(uAlphaMulti, 0.0, 1.0);
+        return vec4(finalRgb * finalAlpha, finalAlpha);
+    }

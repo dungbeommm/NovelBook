@@ -26,6 +26,7 @@ internal fun Modifier.bgEffectDraw(
     effectBackground: Boolean,
     isFullSize: Boolean,
     playing: Boolean,
+    maxFrameRate: Int,
     colorStage: () -> Float,
     alpha: () -> Float,
 ): Modifier = this then BgEffectElement(
@@ -37,6 +38,7 @@ internal fun Modifier.bgEffectDraw(
     effectBackground = effectBackground,
     isFullSize = isFullSize,
     playing = playing,
+        maxFrameRate = maxFrameRate,
     colorStage = colorStage,
     alpha = alpha,
 )
@@ -51,6 +53,7 @@ private data class BgEffectElement(
     val effectBackground: Boolean,
     val isFullSize: Boolean,
     val playing: Boolean,
+    val maxFrameRate: Int,
     val colorStage: () -> Float,
     val alpha: () -> Float,
 ) : ModifierNodeElement<BgEffectNode>() {
@@ -64,6 +67,7 @@ private data class BgEffectElement(
         effectBackground = effectBackground,
         isFullSize = isFullSize,
         playing = playing,
+        maxFrameRate = maxFrameRate,
         colorStage = colorStage,
         alpha = alpha,
     )
@@ -94,6 +98,7 @@ private class BgEffectNode(
     private var effectBackground: Boolean,
     private var isFullSize: Boolean,
     private var playing: Boolean,
+    private var maxFrameRate: Int,
     private var colorStage: () -> Float,
     private var alpha: () -> Float,
 ) : Modifier.Node(),
@@ -121,6 +126,7 @@ private class BgEffectNode(
         effectBackground: Boolean,
         isFullSize: Boolean,
         playing: Boolean,
+        maxFrameRate: Int,
         colorStage: () -> Float,
         alpha: () -> Float,
     ) {
@@ -134,8 +140,9 @@ private class BgEffectNode(
         this.colorStage = colorStage
         this.alpha = alpha
 
-        if (this.playing != playing) {
+        if (this.playing != playing || this.maxFrameRate != maxFrameRate) {
             this.playing = playing
+            this.maxFrameRate = maxFrameRate
             if (playing) {
                 startAnimation()
             } else {
@@ -150,7 +157,7 @@ private class BgEffectNode(
         animationJob?.cancel()
         startOffset = animTime
         animationJob = coroutineScope.launch {
-            val minDeltaNanos = 1_000_000_000L / 60L
+            val minDeltaNanos = 1_000_000_000L / maxFrameRate
             val origin = withFrameNanos { it }
             var lastEmit = origin
             while (isActive) {
