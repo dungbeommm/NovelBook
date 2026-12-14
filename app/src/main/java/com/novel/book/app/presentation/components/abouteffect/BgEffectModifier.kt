@@ -82,6 +82,7 @@ private data class BgEffectElement(
             effectBackground = effectBackground,
             isFullSize = isFullSize,
             playing = playing,
+            maxFrameRate = maxFrameRate,
             colorStage = colorStage,
             alpha = alpha,
         )
