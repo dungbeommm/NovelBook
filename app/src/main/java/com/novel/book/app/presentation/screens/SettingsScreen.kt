@@ -417,7 +417,9 @@ internal fun SettingsScreen(
                 return@SettingsNavigationHost
             }
             if (route == SettingsRoute.QUICK_START) {
-                QuickStartPage(vm, ui, onClose = navigateBack)
+                CompositionLocalProvider(LocalReaderWallpaper provides null) {
+                    QuickStartPage(vm, ui, onClose = navigateBack)
+                }
                 return@SettingsNavigationHost
             }
             val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null

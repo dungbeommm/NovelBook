@@ -1,4 +1,4 @@
-## Thiết lập lần đầu
-- Bắt đầu nhanh chuyển sang giao diện toàn màn hình, mỗi bước một trang.
-- Chọn cách dùng, thêm nguồn hoặc nhập EPUB, rồi nghe thử giọng trước khi vào ứng dụng.
-- Có thể quay lại bước trước, bỏ qua hoặc mở lại từ Cài đặt.
+## Bắt đầu nhanh
+- Dùng nền động của trang Giới thiệu và chuyển Bỏ qua xuống cùng hàng với Tiếp tục hoặc Bắt đầu.
+- Thêm hướng dẫn tìm truyện, mở chương, nghe và lưu truyện để đọc tiếp.
+- Có thể vào app ngay sau khi xem hướng dẫn, kể cả khi chưa cài nguồn hoặc nghe thử giọng.
