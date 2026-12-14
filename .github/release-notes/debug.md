@@ -1,3 +1,3 @@
 ## Màu hình nền
-- Dùng bảng màu ColorPalette của Miuix để chọn màu và chỉnh mức pha màu.
-- Nhập mã HEX và lưu màu riêng cho từng kiểu nền. Có nút về màu mặc định.
+- Bố cục chọn màu theo mẫu ColorPalette của Miuix, với giá trị RGBA phía trên và ô HEX một dòng phía dưới.
+- Nút Áp dụng dùng kiểu nút chính của Miuix.

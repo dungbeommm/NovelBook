@@ -3,19 +3,20 @@ package com.novel.book.app.presentation.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,7 +41,9 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -226,43 +229,50 @@ private fun WallpaperColorDialog(
     onDismiss: () -> Unit,
     onSave: (Int) -> Unit,
 ) {
-    var hex by remember(title, current) { mutableStateOf(current?.toWallpaperHex().orEmpty()) }
-    val selected = hex.toWallpaperArgb()
-    val paletteColor = selected?.let(::Color) ?: MiuixTheme.colorScheme.primary
+    val initialColor = current?.let(::Color) ?: MiuixTheme.colorScheme.primary
+    val hex = rememberTextFieldState(initialText = initialColor.toArgb().toHexString(HexFormat.UpperCase))
+    val selected = hex.text.toString().toWallpaperArgb()
+    val paletteColor = selected?.let(::Color) ?: initialColor
     ReaderDialog(show = true, title = title, onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val red = (paletteColor.red * 255).roundToInt()
+            val green = (paletteColor.green * 255).roundToInt()
+            val blue = (paletteColor.blue * 255).roundToInt()
+            val alpha = (paletteColor.alpha * 100).roundToInt() / 100f
+            Text("RGBA: $red, $green, $blue, $alpha")
             ColorPalette(
                 color = paletteColor,
-                onColorChanged = { color -> hex = color.toArgb().toWallpaperHex() },
-                modifier = Modifier.fillMaxWidth(),
+                onColorChanged = { color ->
+                    hex.setTextAndPlaceCursorAtEnd(color.toArgb().toHexString(HexFormat.UpperCase))
+                },
                 showPreview = false,
             )
             TextField(
-                value = hex,
-                onValueChange = { hex = it },
-                label = "Mã màu HEX (#RRGGBB hoặc #AARRGGBB)",
-                singleLine = true,
+                state = hex,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                inputTransformation = WallpaperHexInput,
+                leadingIcon = { Text("HEX: #", modifier = Modifier.padding(start = 16.dp)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (selected != null) {
-                Box(
-                    Modifier.fillMaxWidth().height(24.dp)
-                        .background(Color(selected), CircleShape)
-                        .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape),
-                )
-            }
             TextButton(
                 text = "Áp dụng",
                 enabled = selected != null,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { selected?.let(onSave) },
             )
         }
     }
 }
+
+private val WallpaperHexInput = InputTransformation {
+    val input = asCharSequence()
+    val filtered = input.filter { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }.toString().uppercase()
+    if (input.toString() != filtered) replace(0, length, filtered)
+}.maxLengthReject(8)
 
 @Composable
 private fun WallpaperSlider(
