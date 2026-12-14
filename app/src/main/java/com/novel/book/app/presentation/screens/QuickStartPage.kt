@@ -53,13 +53,12 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class QuickStartGoal(val label: String) {
-    TEXT("Đọc truyện chữ"),
     COMIC("Đọc truyện tranh"),
-    AUDIO("Nghe truyện"),
+    AUDIO("Nghe truyện chữ"),
 }
 
 private enum class QuickStartStep(val title: String, val description: String) {
-    WELCOME("Chào mừng đến với NovelBook", "Đọc truyện, nghe truyện và mở sách EPUB trong cùng một ứng dụng."),
+    WELCOME("Chào mừng đến với NovelBook", "Đọc truyện tranh, nghe truyện chữ và nhập sách EPUB."),
     GOAL("Bạn muốn bắt đầu thế nào?", "Chọn cách dùng chính của bạn."),
     SOURCES("Thêm nguồn truyện", "Chọn nguồn trực tuyến từ Kho tiện ích hoặc mở sách EPUB trên thiết bị."),
     VOICE("Nghe thử giọng đọc", "Bạn có thể đổi giọng đọc sau trong Cài đặt."),
@@ -69,7 +68,7 @@ private enum class QuickStartStep(val title: String, val description: String) {
 @Composable
 internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(QuickStartStep.WELCOME) }
-    var goal by rememberSaveable { mutableStateOf(QuickStartGoal.TEXT) }
+    var goal by rememberSaveable { mutableStateOf(QuickStartGoal.AUDIO) }
     var catalogOpen by rememberSaveable { mutableStateOf(false) }
     var importExtensionOpen by rememberSaveable { mutableStateOf(false) }
     var previewRequested by rememberSaveable { mutableStateOf(false) }
@@ -93,12 +92,8 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
             vm.setTab(Tab.HOME)
             return
         }
-        val comic = goal == QuickStartGoal.COMIC
         val matchingSources = ui.novelbook.installed.asSequence()
-            .filter { extension ->
-                val type = extension.metadata.type
-                extension.enabled && NovelBookExtensionPolicy.isComicType(type) == comic
-            }
+            .filter { it.enabled && NovelBookExtensionPolicy.isComicType(it.metadata.type) }
             .map(NovelBookExtensionStore::searchKeyFor)
             .filter { it in ui.webSearchSources }
             .toList()
