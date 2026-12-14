@@ -19,7 +19,7 @@ env:
 
 jobs:
   debug-ota:
-    if: ${{ github.ref == 'refs/heads/release/debug-ota' }}
+    if: ${{ github.ref == 'refs/heads/release/debug-ota' && !contains(github.event.head_commit.message, '[wallpaper-test-only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

@@ -7,12 +7,12 @@ reports=${1:-wallpaper-frames}
 mkdir -p "$reports"
 adb shell wm size 720x1520
 adb shell wm density 280
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
 adb shell settings put system screen_off_timeout 600000
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 
-settings_tab=""
 run_case() {
     local name=$1 kind=$2 enabled=$3 animated=$4
     adb shell am force-stop "$package"
@@ -25,28 +25,12 @@ run_case() {
         adb shell "run-as $package sh -c 'cat > shared_prefs/app_updates.xml'"
     adb logcat -c
     adb shell am start -W -n "$activity" > "$reports/$name-start.txt"
-    sleep 4
-    if [[ -z "$settings_tab" ]]; then
-        adb shell uiautomator dump /sdcard/wallpaper-check.xml >/dev/null
-        adb pull /sdcard/wallpaper-check.xml "$reports/baseline-layout.xml" >/dev/null
-        settings_tab=$(python3 - "$reports/baseline-layout.xml" <<'PY'
-import re
-import sys
-import xml.etree.ElementTree as ET
-
-for node in ET.parse(sys.argv[1]).iter("node"):
-    if "Cài đặt" in (node.get("text"), node.get("content-desc")):
-        left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
-        print((left + right) // 2, (top + bottom) // 2)
-        break
-else:
-    sys.exit("Could not find the Settings navigation item")
-PY
-)
-    fi
-    local tab_x tab_y
-    read -r tab_x tab_y <<< "$settings_tab"
-    adb shell input tap "$tab_x" "$tab_y"
+    cat "$reports/$name-start.txt"
+    grep -F 'Status: ok' "$reports/$name-start.txt"
+    sleep 5
+    adb exec-out screencap -p > "$reports/$name-home.png"
+    # The portrait 720×1520 fixture places Settings in the third dock slot.
+    adb shell input tap 440 1433
     sleep 2
     adb exec-out screencap -p > "$reports/$name.png"
     adb shell dumpsys gfxinfo "$package" reset >/dev/null
