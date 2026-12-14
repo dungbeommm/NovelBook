@@ -185,7 +185,7 @@ uniform vec2 uResolution;
             // Soft Two-Tone Pastel Sky ("淡一点的两个颜色"):
             // Top: Soft Periwinkle-Azure (#6E96E6) -> Bottom: Soft Lavender-Mist (#C8BBE8)
             vec3 cLightTop = mix(vec3(0.44, 0.60, 0.88), uPrimaryColor * 0.22 + vec3(0.42, 0.58, 0.86), 0.14);
-            vec3 cLightBot = mix(vec3(0.78, 0.73, 0.90), uSurfaceColor, 0.16);
+            vec3 cLightBot = vec3(0.78, 0.73, 0.90);
             float waveY = clamp(uv.y + warp.x * 0.10, 0.0, 1.0);
             skyColor = mix(cLightBot, cLightTop, smoothstep(0.04, 0.92, waveY));
         }

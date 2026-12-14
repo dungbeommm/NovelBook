@@ -27,8 +27,8 @@ internal object BgEffectConfig {
         colors2 = OS2_PHONE_LIGHT_COLORS,
         colors3 = OS2_PHONE_LIGHT_COLORS,
         colorInterpPeriod = 100f,
-        lightOffset = 0.1f,
-        saturateOffset = 0.2f,
+        lightOffset = 0f,
+        saturateOffset = 0f,
         pointOffset = 0.1f,
     )
 
@@ -55,7 +55,7 @@ internal object BgEffectConfig {
         colors2 = OS2_PAD_LIGHT_COLORS,
         colors3 = OS2_PAD_LIGHT_COLORS,
         colorInterpPeriod = 100f,
-        lightOffset = 0.1f,
+        lightOffset = 0f,
         saturateOffset = 0f,
         pointOffset = 0.1f,
     )
@@ -82,8 +82,8 @@ internal object BgEffectConfig {
         colors2 = floatArrayOf(0.58f, 0.74f, 1.0f, 1.0f, 1.0f, 0.9f, 0.93f, 1.0f, 0.74f, 0.76f, 1.0f, 1.0f, 0.97f, 0.77f, 0.84f, 1.0f),
         colors3 = floatArrayOf(0.98f, 0.86f, 0.9f, 1.0f, 0.6f, 0.73f, 0.98f, 1.0f, 0.92f, 0.93f, 1.0f, 1.0f, 0.56f, 0.69f, 1.0f, 1.0f),
         colorInterpPeriod = 5.0f,
-        lightOffset = 0.1f,
-        saturateOffset = 0.2f,
+        lightOffset = 0f,
+        saturateOffset = 0f,
         pointOffset = 0.2f,
     )
 
@@ -104,8 +104,8 @@ internal object BgEffectConfig {
         colors2 = floatArrayOf(0.66f, 0.75f, 1.0f, 1.0f, 1.0f, 0.86f, 0.91f, 1.0f, 0.74f, 0.76f, 1.0f, 1.0f, 0.97f, 0.77f, 0.84f, 1.0f),
         colors3 = floatArrayOf(0.97f, 0.79f, 0.85f, 1.0f, 0.65f, 0.68f, 0.98f, 1.0f, 0.66f, 0.77f, 1.0f, 1.0f, 0.72f, 0.73f, 0.98f, 1.0f),
         colorInterpPeriod = 7.0f,
-        lightOffset = 0.1f,
-        saturateOffset = 0.2f,
+        lightOffset = 0f,
+        saturateOffset = 0f,
         pointOffset = 0.2f,
     )
 

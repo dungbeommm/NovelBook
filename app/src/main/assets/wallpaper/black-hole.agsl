@@ -472,7 +472,7 @@ uniform vec2 uResolution;
             vec3 cTopBlue     = mix(vec3(0.40, 0.58, 0.86), uPrimaryColor * 0.24 + vec3(0.38, 0.56, 0.84), 0.15);
             vec3 cUpperSky    = mix(vec3(0.55, 0.67, 0.89), uPrimaryColor * 0.18 + vec3(0.53, 0.65, 0.87), 0.14);
             vec3 cLowerMist   = vec3(0.73, 0.76, 0.90);
-            vec3 cBotHorizon  = mix(vec3(0.84, 0.81, 0.90), uSurfaceColor, 0.18);
+            vec3 cBotHorizon  = vec3(0.84, 0.81, 0.90);
 
             float waveY = clamp(sY - skyScreen.x * 0.14 + (nDust1 - 0.5) * 0.10, 0.0, 1.0);
             skyColor = mix(cBotHorizon, cLowerMist, smoothstep(0.00, 0.38, waveY));

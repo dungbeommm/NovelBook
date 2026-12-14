@@ -229,7 +229,7 @@ uniform vec2 uResolution;
             vec3 cTopBlue     = mix(vec3(0.38, 0.56, 0.82), uPrimaryColor * 0.25 + vec3(0.36, 0.54, 0.80), 0.15);
             vec3 cUpperLav    = mix(vec3(0.52, 0.64, 0.86), uPrimaryColor * 0.20 + vec3(0.50, 0.62, 0.84), 0.15);
             vec3 cLowerSakura = vec3(0.68, 0.72, 0.88);
-            vec3 cBotApricot  = mix(vec3(0.82, 0.76, 0.88), uSurfaceColor, 0.15);
+            vec3 cBotApricot  = vec3(0.82, 0.76, 0.88);
 
             // Diagonal wave (`+ p.x * 0.22`) so the warm lavender/sakura dawn layer rises gently on the left
             // (aligned with the left-high galaxy wing) while the cool cerulean sky dips on the right!
