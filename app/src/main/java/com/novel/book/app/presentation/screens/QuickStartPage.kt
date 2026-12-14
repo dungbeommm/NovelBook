@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
@@ -41,29 +42,30 @@ import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
+import com.novel.book.app.presentation.useMiuixGlass
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class QuickStartGoal(val label: String) {
-    COMIC("Đọc truyện tranh"),
-    AUDIO("Nghe truyện chữ"),
+private enum class QuickStartGoal(val label: String, val description: String) {
+    COMIC("Đọc truyện tranh", "Thêm nguồn truyện tranh, tìm truyện rồi mở chương để đọc."),
+    AUDIO("Nghe truyện chữ", "Thêm nguồn truyện chữ hoặc mở tệp EPUB, rồi nghe bằng giọng đọc của ứng dụng."),
 }
 
 private enum class QuickStartStep(val title: String, val description: String) {
     WELCOME("NovelBook", "Đọc truyện tranh, nghe truyện chữ và mở sách EPUB."),
-    GOAL("Chọn cách bắt đầu", "Bạn có thể đọc hoặc nghe bất cứ lúc nào."),
-    SOURCES("Thêm nguồn truyện", "Chọn nguồn trong Kho tiện ích hoặc nhập một cuốn EPUB."),
-    VOICE("Thử giọng đọc", "Bạn có thể đổi giọng trong Cài đặt."),
-    READY("Đã sẵn sàng", "Bạn có thể mở lại phần này trong Cài đặt."),
+    GOAL("Chọn cách bắt đầu", "Chọn việc bạn muốn làm trước. Sau khi vào app, bạn vẫn có thể đọc và nghe."),
+    SOURCES("Thêm nguồn truyện", "Thêm nguồn để tìm truyện chữ trực tuyến, hoặc nhập tệp EPUB nếu bạn đã có sách."),
+    VOICE("Thử giọng đọc", "Bấm Nghe thử để nghe một đoạn bằng giọng hiện tại. Bạn có thể đổi giọng trong tùy chọn trình phát."),
+    READY("Đã sẵn sàng", "Bấm Bắt đầu để vào app. Bạn có thể mở lại hướng dẫn này từ Cài đặt > Bắt đầu nhanh."),
 }
 
 @Composable
@@ -164,25 +166,21 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (step != QuickStartStep.WELCOME) {
-                        IconButton(onClick = ::goBack) {
-                            Icon(ReaderIcons.Back, contentDescription = "Quay lại")
-                        }
-                    }
-                    if (step == QuickStartStep.GOAL) {
-                        TextButton(text = "Bỏ qua", onClick = onClose)
+                        val canSkip = step == QuickStartStep.GOAL
+                        TextButton(
+                            text = if (canSkip) "Bỏ qua" else "Quay lại",
+                            onClick = if (canSkip) onClose else ::goBack,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     TextButton(
                         text = if (step == QuickStartStep.READY) "Bắt đầu" else "Tiếp tục",
                         onClick = ::goForward,
-                        modifier = if (step == QuickStartStep.WELCOME || step == QuickStartStep.READY) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier
-                        },
+                        modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
@@ -249,7 +247,7 @@ private fun QuickStartStepContent(
                     textAlign = if (hero) TextAlign.Center else TextAlign.Start,
                 )
                 val description = if (step == QuickStartStep.SOURCES && goal == QuickStartGoal.COMIC) {
-                    "Cài nguồn truyện tranh để tìm và đọc truyện."
+                    "Mở Kho tiện ích, cài một nguồn truyện tranh rồi quay lại đây để tiếp tục."
                 } else {
                     step.description
                 }
@@ -264,10 +262,11 @@ private fun QuickStartStepContent(
         when (step) {
             QuickStartStep.WELCOME -> Unit
             QuickStartStep.GOAL -> item("goal") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                QuickStartCard {
                     QuickStartGoal.entries.forEach { option ->
                         RadioButtonPreference(
                             title = option.label,
+                            summary = option.description,
                             selected = goal == option,
                             onClick = { onGoalChange(option) },
                         )
@@ -275,17 +274,17 @@ private fun QuickStartStepContent(
                 }
             }
             QuickStartStep.SOURCES -> item("sources") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                QuickStartCard {
                     ArrowPreference(
                         title = "Mở kho tiện ích",
-                        summary = "Cài nguồn để tìm truyện trực tuyến",
+                        summary = "Chọn tiện ích của trang truyện bạn muốn dùng và cài đặt. Sau đó, bạn có thể chọn nguồn đó trong Tìm kiếm.",
                         startAction = { Icon(ReaderIcons.Download, null, Modifier.size(24.dp)) },
                         onClick = onOpenCatalog,
                     )
                     if (goal == QuickStartGoal.AUDIO) {
                         ArrowPreference(
                             title = "Nhập EPUB",
-                            summary = "Mở sách trên thiết bị trong Thư viện",
+                            summary = "Chọn tệp .epub trên thiết bị. NovelBook sẽ nhập sách và mở Thư viện.",
                             startAction = { Icon(ReaderIcons.Import, null, Modifier.size(24.dp)) },
                             onClick = onPickEpub,
                         )
@@ -295,10 +294,10 @@ private fun QuickStartStepContent(
             QuickStartStep.VOICE -> item("voice") {
                 val voiceName = ui.voiceGroups.asSequence().flatMap { it.voices.asSequence() }
                     .firstOrNull { it.id == ui.selectedVoice }?.label ?: "Giọng đọc Android mặc định"
-                Card(modifier = Modifier.fillMaxWidth()) {
+                QuickStartCard {
                     BasicComponent(
                         title = "Nghe thử",
-                        summary = voiceName,
+                        summary = "Giọng hiện tại: $voiceName",
                         startAction = { Icon(ReaderIcons.Play, null, Modifier.size(24.dp)) },
                         onClick = {
                             onPreviewRequested()
@@ -316,10 +315,10 @@ private fun QuickStartStepContent(
                 }
             }
             QuickStartStep.READY -> item("guide") {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                QuickStartCard {
                     BasicComponent(
                         title = "Tìm hoặc mở truyện",
-                        summary = "Chọn nguồn trong Tìm kiếm hoặc dán liên kết ở Trang chủ.",
+                        summary = "Vào Tìm kiếm, chọn nguồn đã cài rồi nhập tên truyện. Nếu có sẵn liên kết, dùng nút liên kết ở Trang chủ để dán.",
                         startAction = { Icon(ReaderIcons.Search, null, Modifier.size(24.dp)) },
                     )
                     val comic = goal == QuickStartGoal.COMIC
@@ -334,11 +333,21 @@ private fun QuickStartStepContent(
                     )
                     BasicComponent(
                         title = "Lưu và xem tiếp",
-                        summary = "Bấm Lưu trong Chi tiết truyện để mở lại từ Thư viện.",
+                        summary = "Bấm Lưu ở màn Chi tiết truyện. Để xem tiếp, mở lại truyện từ Thư viện hoặc mục Đọc và nghe tiếp ở Trang chủ.",
                         startAction = { Icon(ReaderIcons.AddBookmark, null, Modifier.size(24.dp)) },
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickStartCard(content: @Composable ColumnScope.() -> Unit) {
+    val modifier = Modifier.fillMaxWidth()
+    if (useMiuixGlass()) {
+        GlassCard(modifier = modifier, content = content)
+    } else {
+        Card(modifier = modifier, content = content)
     }
 }
