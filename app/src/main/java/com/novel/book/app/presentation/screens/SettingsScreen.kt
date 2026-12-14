@@ -79,6 +79,7 @@ import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
+import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.updateLocalProfile
 import java.io.File
@@ -332,7 +333,8 @@ internal fun SettingsScreen(
         if (canNavigate && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
-            selectedId = nextId
+            if (nextId == SettingsRoute.QUICK_START) vm.openSettingsRoute(nextId)
+            else selectedId = nextId
         }
     }
 
@@ -414,6 +416,10 @@ internal fun SettingsScreen(
                 SettingsExtensionsPage(vm, ui, onBack = navigateBack)
                 return@SettingsNavigationHost
             }
+            if (route == SettingsRoute.QUICK_START) {
+                QuickStartPage(vm, ui, onClose = navigateBack)
+                return@SettingsNavigationHost
+            }
             val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
@@ -470,7 +476,6 @@ internal fun SettingsScreen(
                         onNavigate = navigateTo,
                     )
                     SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
-                    SettingsRoute.QUICK_START -> QuickStartPage(vm, ui, onClose = navigateBack)
                     SettingsRoute.ACCOUNT -> SettingsAccountPage(
                         vm = vm,
                         ui = ui,

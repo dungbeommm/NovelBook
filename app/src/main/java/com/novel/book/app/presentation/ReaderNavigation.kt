@@ -106,6 +106,7 @@ import com.novel.book.app.presentation.screens.ComicReaderScreen
 import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
+import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.screens.SettingsScreen
 import com.novel.book.app.presentation.screens.StoryDetailScreen
 import com.novel.book.app.presentation.screens.VinylPlatter
@@ -244,6 +245,7 @@ private fun ReaderNavigationContent(
 
     val previewTarget = when {
         ui.sheet != null || ui.pasteOpen || ui.novelbook.exploreExt != null -> null
+        ui.standaloneSettingsRoute == SettingsRoute.QUICK_START -> null
         ui.standaloneSettingsRoute != null -> BackPreviewTarget.STANDALONE_SETTINGS
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL

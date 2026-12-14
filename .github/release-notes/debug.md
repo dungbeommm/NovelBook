@@ -1,4 +1,4 @@
-## Bắt đầu nhanh
-- Màn thiết lập lần đầu cho người dùng mới, dùng giao diện Miuix.
-- Chọn đọc truyện chữ, đọc truyện tranh hoặc nghe truyện. Có nút mở kho tiện ích, nhập EPUB, nghe thử giọng và Bỏ qua.
-- Có thể mở lại Bắt đầu nhanh trong Cài đặt.
+## Thiết lập lần đầu
+- Bắt đầu nhanh chuyển sang giao diện toàn màn hình, mỗi bước một trang.
+- Chọn cách dùng, thêm nguồn hoặc nhập EPUB, rồi nghe thử giọng trước khi vào ứng dụng.
+- Có thể quay lại bước trước, bỏ qua hoặc mở lại từ Cài đặt.
