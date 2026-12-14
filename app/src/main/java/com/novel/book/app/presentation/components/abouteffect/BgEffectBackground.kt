@@ -126,9 +126,10 @@ private fun FloatArray.withOverrides(overrides: List<Color?>): FloatArray = copy
         if (color != null) {
             val offset = index * 4
             // Keep some of the original shade so light/dark presets and color transitions remain distinct.
-            colors[offset] = colors[offset] * 0.25f + color.red * 0.75f
-            colors[offset + 1] = colors[offset + 1] * 0.25f + color.green * 0.75f
-            colors[offset + 2] = colors[offset + 2] * 0.25f + color.blue * 0.75f
+            val strength = color.alpha * 0.75f
+            colors[offset] += (color.red - colors[offset]) * strength
+            colors[offset + 1] += (color.green - colors[offset + 1]) * strength
+            colors[offset + 2] += (color.blue - colors[offset + 2]) * strength
         }
     }
 }

@@ -8,13 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
@@ -38,6 +40,7 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -199,18 +202,22 @@ internal fun SettingsWallpaperPage() {
     }
 }
 
-private val wallpaperColorPresets = listOf(
-    "Trắng" to 0xFFFFFFFF.toInt(),
-    "Vàng" to 0xFFFFCD76.toInt(),
-    "Cam" to 0xFFFF9560.toInt(),
-    "Hồng" to 0xFFFF91B7.toInt(),
-    "Tím" to 0xFFBDA3F9.toInt(),
-    "Lam" to 0xFF79B5FF.toInt(),
-    "Lục" to 0xFF85EAB6.toInt(),
-)
+private fun Int.toWallpaperHex(): String {
+    val argb = toUInt()
+    return if (argb shr 24 == 0xFFu) {
+        "#" + (argb and 0xFFFFFFu).toString(16).padStart(6, '0').uppercase()
+    } else {
+        "#" + argb.toString(16).padStart(8, '0').uppercase()
+    }
+}
 
-private fun Int.toWallpaperHex(): String = "#" + (this and 0xFFFFFF)
-    .toString(16).padStart(6, '0').uppercase()
+private fun String.toWallpaperArgb(): Int? {
+    val digits = trim().removePrefix("#")
+    if (digits.length != 6 && digits.length != 8) return null
+    if (digits.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
+    val value = digits.toUInt(16)
+    return (if (digits.length == 6) value or 0xFF000000u else value).toInt()
+}
 
 @Composable
 private fun WallpaperColorDialog(
@@ -220,28 +227,23 @@ private fun WallpaperColorDialog(
     onSave: (Int) -> Unit,
 ) {
     var hex by remember(title, current) { mutableStateOf(current?.toWallpaperHex().orEmpty()) }
-    val rgb = hex.trim().removePrefix("#")
-    val selected = rgb.toIntOrNull(16)?.takeIf { rgb.length == 6 && it in 0..0xFFFFFF }
-        ?.or(0xFF000000.toInt())
+    val selected = hex.toWallpaperArgb()
+    val paletteColor = selected?.let(::Color) ?: MiuixTheme.colorScheme.primary
     ReaderDialog(show = true, title = title, onDismissRequest = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for ((name, argb) in wallpaperColorPresets) {
-                    TextButton(
-                        text = name,
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        onClick = { hex = argb.toWallpaperHex() },
-                    )
-                }
-            }
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ColorPalette(
+                color = paletteColor,
+                onColorChanged = { color -> hex = color.toArgb().toWallpaperHex() },
+                modifier = Modifier.fillMaxWidth(),
+                showPreview = false,
+            )
             TextField(
                 value = hex,
                 onValueChange = { hex = it },
-                label = "Mã màu HEX (ví dụ #79B5FF)",
+                label = "Mã màu HEX (#RRGGBB hoặc #AARRGGBB)",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

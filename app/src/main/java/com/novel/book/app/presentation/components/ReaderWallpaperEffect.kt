@@ -164,7 +164,7 @@ internal fun BoxScope.ReaderWallpaperEffect(
                 if (tint == Color.Unspecified) {
                     shader.setFloatUniform(uniform, 0f, 0f, 0f, 0f)
                 } else {
-                    shader.setFloatUniform(uniform, tint.red, tint.green, tint.blue, 1f)
+                    shader.setFloatUniform(uniform, tint.red, tint.green, tint.blue, tint.alpha)
                 }
             }
             onDrawBehind {

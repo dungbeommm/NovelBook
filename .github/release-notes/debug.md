@@ -1,4 +1,3 @@
 ## Màu hình nền
-- Chọn màu sao, quầng sáng và lõi theo từng kiểu nền.
-- Chỉnh riêng bốn màu chuyển của nền Miuix bằng màu có sẵn hoặc mã HEX.
-- Đặt lại màu mặc định của kiểu nền đang chọn.
+- Dùng bảng màu ColorPalette của Miuix để chọn màu và chỉnh mức pha màu.
+- Nhập mã HEX và lưu màu riêng cho từng kiểu nền. Có nút về màu mặc định.
