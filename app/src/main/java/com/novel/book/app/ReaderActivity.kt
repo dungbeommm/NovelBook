@@ -32,9 +32,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.novel.book.app.model.FrameRateMode
+import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.ReaderNavigation
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.openSettingsRoute
+import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.motion.HapticConfig
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
@@ -43,9 +46,12 @@ import com.novel.book.app.presentation.motion.rememberThemeRevealState
 import com.novel.book.app.presentation.screens.rememberPlayerBackdropColors
 import com.novel.book.app.presentation.theme.ReaderTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReaderActivity : ComponentActivity() {
 
@@ -59,20 +65,6 @@ class ReaderActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            // Cho frame Compose dau tien duoc ve xong roi moi mo dialog he thong;
-            // tranh chen viec WindowManager vao cold-start tren Android 16.
-            window.decorView.post {
-                if (!isFinishing && !isDestroyed) {
-                    ActivityCompat.requestPermissions(
-                        this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001
-                    )
-                }
-            }
-        }
 
         setContent {
             // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
@@ -156,7 +148,43 @@ class ReaderActivity : ComponentActivity() {
             }
         }
 
+        val openedFromLauncher = intent?.action == Intent.ACTION_MAIN
         handleMediaIntent(intent)
+        lifecycleScope.launch {
+            if (openedFromLauncher && shouldShowQuickStart() &&
+                vm.ui.value.currentTab == Tab.HOME &&
+                vm.ui.value.standaloneSettingsRoute == null && !vm.ui.value.isPlayerOpen
+            ) {
+                getSharedPreferences("quick_start", MODE_PRIVATE).edit().putBoolean("shown", true).apply()
+                vm.openSettingsRoute(SettingsRoute.QUICK_START)
+            }
+            vm.ui.first { it.standaloneSettingsRoute != SettingsRoute.QUICK_START }
+            requestNotificationPermission()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun shouldShowQuickStart(): Boolean = withContext(Dispatchers.IO) {
+        if (getSharedPreferences("quick_start", MODE_PRIVATE).getBoolean("shown", false)) return@withContext false
+        val info = packageManager.getPackageInfo(packageName, 0)
+        // A user updating an already installed build can open Quick Start from Settings.
+        info.firstInstallTime == info.lastUpdateTime
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Cho frame Compose dau tien duoc ve xong roi moi mo dialog he thong;
+            // tranh chen viec WindowManager vao cold-start tren Android 16.
+            window.decorView.post {
+                if (!isFinishing && !isDestroyed) {
+                    ActivityCompat.requestPermissions(
+                        this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001
+                    )
+                }
+            }
+        }
     }
 
     /** Che do khung hinh dang ap dung -- dat lai moi lan cua so lay lai focus. */

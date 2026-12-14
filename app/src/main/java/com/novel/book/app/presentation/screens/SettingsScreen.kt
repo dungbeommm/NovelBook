@@ -113,6 +113,7 @@ internal val SettingsCardPadding = 16.dp
 
 internal object SettingsRoute {
     const val SEARCH = "settings_search"
+    const val QUICK_START = "quick_start"
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
     const val APPEARANCE_WALLPAPER = "appearance_wallpaper"
@@ -200,6 +201,11 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
         title = "Thông tin",
         items = listOf(
             SettingsCategory(
+                SettingsRoute.QUICK_START,
+                "Bắt đầu nhanh",
+                "Chọn cách đọc, thêm nguồn truyện và nghe thử giọng",
+            ),
+            SettingsCategory(
                 SettingsRoute.UPDATE,
                 "Cập nhật ứng dụng",
                 "Kiểm tra và cài đặt phiên bản mới",
@@ -254,6 +260,7 @@ private fun parentRoute(route: String?): String? = when (route) {
 private fun routeTitle(route: String?): String = when (route) {
     null -> "Cài đặt"
     SettingsRoute.SEARCH -> "Tìm cài đặt"
+    SettingsRoute.QUICK_START -> "Bắt đầu nhanh"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
     SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền màn hình chính"
@@ -463,6 +470,7 @@ internal fun SettingsScreen(
                         onNavigate = navigateTo,
                     )
                     SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
+                    SettingsRoute.QUICK_START -> QuickStartPage(vm, ui, onClose = navigateBack)
                     SettingsRoute.ACCOUNT -> SettingsAccountPage(
                         vm = vm,
                         ui = ui,
