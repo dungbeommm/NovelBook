@@ -46,6 +46,31 @@ internal enum class WallpaperKind(val label: String, val asset: String? = null) 
     BLACK_HOLE("Hố đen", "black-hole.agsl"),
 }
 
+internal enum class WallpaperColorSlot(val label: String, val uniform: String? = null) {
+    STARS("Màu sao", "uStarsTint"),
+    GLOW("Màu quầng sáng", "uGlowTint"),
+    CORE("Màu lõi", "uCoreTint"),
+    MIUIX_FIRST("Màu chuyển thứ nhất"),
+    MIUIX_SECOND("Màu chuyển thứ hai"),
+    MIUIX_THIRD("Màu chuyển thứ ba"),
+    MIUIX_FOURTH("Màu chuyển thứ tư"),
+}
+
+internal val WallpaperKind.colorSlots: List<WallpaperColorSlot>
+    get() = when (this) {
+        WallpaperKind.IMAGE -> emptyList()
+        WallpaperKind.MIUIX -> miuixWallpaperColorSlots
+        WallpaperKind.AURORA -> auroraColorSlots
+        WallpaperKind.MILKY_WAY, WallpaperKind.BLACK_HOLE -> galaxyColorSlots
+    }
+
+private val miuixWallpaperColorSlots = listOf(
+    WallpaperColorSlot.MIUIX_FIRST, WallpaperColorSlot.MIUIX_SECOND,
+    WallpaperColorSlot.MIUIX_THIRD, WallpaperColorSlot.MIUIX_FOURTH,
+)
+private val auroraColorSlots = listOf(WallpaperColorSlot.STARS, WallpaperColorSlot.GLOW)
+private val galaxyColorSlots = auroraColorSlots + WallpaperColorSlot.CORE
+
 private const val WALLPAPER_FPS = 24
 private const val MAX_EFFECT_PIXELS = 540
 
@@ -71,7 +96,11 @@ internal fun staticWallpaper(kind: WallpaperKind, surface: Color, accent: Color)
 
 @Composable
 @RequiresApi(33)
-internal fun BoxScope.ReaderWallpaperEffect(kind: WallpaperKind, animated: Boolean) {
+internal fun BoxScope.ReaderWallpaperEffect(
+    kind: WallpaperKind,
+    animated: Boolean,
+    palette: Map<WallpaperColorSlot, Int>,
+) {
     val modifier = Modifier.matchParentSize().limitWallpaperResolution()
     if (kind == WallpaperKind.MIUIX) {
         BgEffectBackground(
@@ -79,6 +108,7 @@ internal fun BoxScope.ReaderWallpaperEffect(kind: WallpaperKind, animated: Boole
             dynamicBackground = animated,
             isFullSize = true,
             maxFrameRate = WALLPAPER_FPS,
+            colorOverrides = remember(palette) { kind.colorSlots.map { palette[it]?.let(::Color) } },
         ) {}
         return
     }
@@ -128,6 +158,15 @@ internal fun BoxScope.ReaderWallpaperEffect(kind: WallpaperKind, animated: Boole
     Box(modifier) {
         Box(Modifier.fillMaxSize().drawWithCache {
             shader.setFloatUniform("uResolution", size.width, size.height)
+            for (slot in kind.colorSlots) {
+                val uniform = checkNotNull(slot.uniform)
+                val tint = palette[slot]?.let(::Color) ?: Color.Unspecified
+                if (tint == Color.Unspecified) {
+                    shader.setFloatUniform(uniform, 0f, 0f, 0f, 0f)
+                } else {
+                    shader.setFloatUniform(uniform, tint.red, tint.green, tint.blue, 1f)
+                }
+            }
             onDrawBehind {
                 shader.setFloatUniform("uAnimTime", seconds)
                 drawRect(brush)

@@ -1,4 +1,4 @@
-## Hình nền ứng dụng
-- Thêm Sắc màu Miuix, Dải Ngân Hà, Cực quang và Hố đen.
-- Chọn nền chung cho giao diện ứng dụng và bật hoặc tắt chuyển động riêng.
-- Tiếp tục hỗ trợ ảnh từ thư viện và điều chỉnh độ mờ của nền, thẻ.
+## Màu hình nền
+- Chọn màu sao, quầng sáng và lõi theo từng kiểu nền.
+- Chỉnh riêng bốn màu chuyển của nền Miuix bằng màu có sẵn hoặc mã HEX.
+- Đặt lại màu mặc định của kiểu nền đang chọn.

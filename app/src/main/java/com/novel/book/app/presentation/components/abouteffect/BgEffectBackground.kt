@@ -23,6 +23,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.novel.book.app.presentation.useReaderWideLayout
 import kotlinx.coroutines.delay
@@ -40,6 +41,7 @@ internal fun BgEffectBackground(
     isOs3Effect: Boolean = true,
     alpha: () -> Float = { 1f },
     maxFrameRate: Int = 60,
+    colorOverrides: List<Color?> = emptyList(),
     content: @Composable (BoxScope.() -> Unit),
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -58,8 +60,13 @@ internal fun BgEffectBackground(
         val isDarkTheme = surface.luminance() < 0.5f
         val painter = remember(isOs3Effect) { BgEffectPainter(isOs3Effect) }
 
-        val preset = remember(deviceType, isDarkTheme, isOs3Effect) {
-            BgEffectConfig.get(deviceType, isDarkTheme, isOs3Effect)
+        val preset = remember(deviceType, isDarkTheme, isOs3Effect, colorOverrides) {
+            val original = BgEffectConfig.get(deviceType, isDarkTheme, isOs3Effect)
+            if (colorOverrides.all { it == null }) original else original.copy(
+                colors1 = original.colors1.withOverrides(colorOverrides),
+                colors2 = original.colors2.withOverrides(colorOverrides),
+                colors3 = original.colors3.withOverrides(colorOverrides),
+            )
         }
 
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,5 +118,17 @@ internal fun BgEffectBackground(
                 ),
         )
         content()
+    }
+}
+
+private fun FloatArray.withOverrides(overrides: List<Color?>): FloatArray = copyOf().also { colors ->
+    overrides.forEachIndexed { index, color ->
+        if (color != null) {
+            val offset = index * 4
+            // Keep some of the original shade so light/dark presets and color transitions remain distinct.
+            colors[offset] = colors[offset] * 0.25f + color.red * 0.75f
+            colors[offset + 1] = colors[offset + 1] * 0.25f + color.green * 0.75f
+            colors[offset + 2] = colors[offset + 2] * 0.25f + color.blue * 0.75f
+        }
     }
 }

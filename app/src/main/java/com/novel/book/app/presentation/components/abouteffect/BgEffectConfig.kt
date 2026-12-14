@@ -5,7 +5,7 @@ package com.novel.book.app.presentation.components.abouteffect
 
 internal object BgEffectConfig {
 
-    internal class Config(
+    internal data class Config(
         val points: FloatArray,
         val colors1: FloatArray,
         val colors2: FloatArray,

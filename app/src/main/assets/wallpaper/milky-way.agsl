@@ -4,6 +4,15 @@ uniform vec2 uResolution;
     uniform float uIsDark;
     uniform vec3 uSurfaceColor;
     uniform vec3 uPrimaryColor;
+    uniform vec4 uStarsTint;
+    uniform vec4 uGlowTint;
+    uniform vec4 uCoreTint;
+
+    vec3 applyTint(vec3 source, vec4 tint) {
+        float intensity = max(source.r, max(source.g, source.b));
+        return mix(source, tint.rgb * intensity, tint.a * 0.85);
+    }
+
 
     float hash12(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -391,7 +400,7 @@ uniform vec2 uResolution;
             float satM110  = (exp(-(m110Core * sqrt(m110Core))) * 1.12 + exp(-(m110Halo * m110Halo)) * 0.42) * haloFade;
 
             if (uIsDark > 0.5) {
-                vec3 cNucleus    = vec3(1.00, 0.99, 0.95);
+                vec3 cNucleus    = applyTint(vec3(1.00, 0.99, 0.95), uCoreTint);
                 vec3 cBulgeIvory = vec3(0.98, 0.90, 0.80);
                 vec3 cBulgeRose  = vec3(0.88, 0.70, 0.74);
                 vec3 cLilacArm   = vec3(0.74, 0.64, 0.90);
@@ -421,11 +430,11 @@ uniform vec2 uResolution;
                 float m110Pin  = rM110 / 0.010;
                 vec3 satLight  = cSat * (satM32 + satM110) + cNucleus * (exp(-(m32Pin * m32Pin)) * 0.85 + exp(-(m110Pin * m110Pin)) * 0.68) * haloFade;
 
-                skyColor += galExt + core3dTop + satLight;
+                skyColor += applyTint(galExt, uGlowTint) + core3dTop + satLight;
                 skyColor = skyColor / (vec3(1.0) + max(skyColor - vec3(0.82), vec3(0.0)) * 0.65);
             } else {
                 // Harmonious Dawn-Sky Galaxy Blending (浅色晨曦星河融洽混色):
-                vec3 cNucleus    = vec3(1.00, 0.99, 0.96);
+                vec3 cNucleus    = applyTint(vec3(1.00, 0.99, 0.96), uCoreTint);
                 vec3 cBulgeIvory = vec3(1.00, 0.92, 0.85);
                 vec3 cBulgeRose  = vec3(0.96, 0.76, 0.88);
                 vec3 cLilacArm   = vec3(0.84, 0.74, 0.96);
@@ -455,7 +464,7 @@ uniform vec2 uResolution;
                 vec3 core3dTop = cNucleus * (bulgeNucleus * (0.58 + 0.24 * eTauHalf));
                 vec3 satLight  = cSat * ((satM32 + satM110) * 0.58);
 
-                vec3 galTotal = galExt * 0.78 + core3dTop + satLight;
+                vec3 galTotal = applyTint(galExt, uGlowTint) * 0.78 + core3dTop + satLight;
                 skyColor = skyBase + galTotal * (vec3(1.0) - skyBase * 0.46);
                 skyColor = skyColor / (vec3(1.0) + max(skyColor - vec3(0.85), vec3(0.0)) * 0.65);
             }
@@ -481,7 +490,7 @@ uniform vec2 uResolution;
 
         float bgStarScale = (uIsDark > 0.5) ? 1.00 : 0.32;
         vec3 bgStarRgb = (sb1.rgb * 0.78 + sb2.rgb * 0.96 + sb3.rgb * 1.16) * (0.76 + 0.32 * starTrans) * bgStarScale;
-        vec3 totalStarRgb = galStarRgb + bgStarRgb;
+        vec3 totalStarRgb = applyTint(galStarRgb + bgStarRgb, uStarsTint);
         float starSoften = (uIsDark > 0.5) ? 0.38 : 0.65;
         skyColor = skyColor + totalStarRgb * (vec3(1.0) - skyColor * starSoften);
         skyColor = clamp(skyColor + (4.0 / 255.0) * gradientNoise(fragCoord.xy) - (2.0 / 255.0), 0.0, 1.0);

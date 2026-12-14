@@ -4,6 +4,15 @@ uniform vec2 uResolution;
     uniform float uIsDark;
     uniform vec3 uSurfaceColor;
     uniform vec3 uPrimaryColor;
+    uniform vec4 uStarsTint;
+    uniform vec4 uGlowTint;
+    uniform vec4 uCoreTint;
+
+    vec3 applyTint(vec3 source, vec4 tint) {
+        float intensity = max(source.r, max(source.g, source.b));
+        return mix(source, tint.rgb * intensity, tint.a * 0.85);
+    }
+
 
     const float PI = 3.14159265;
     const float CAM_DIST = 27.5;
@@ -494,7 +503,7 @@ uniform vec2 uResolution;
             float starScale = isDark > 0.5 ? 1.05 : 0.58;
             float starSoften = isDark > 0.5 ? 0.28 : 0.36;
             float ringFade = smoothstep(bCrit, bCrit + 0.45, b);
-            skyColor += (st * starScale * ringFade) * (vec3(1.0) - skyColor * starSoften);
+            skyColor += (applyTint(st, uStarsTint) * starScale * ringFade) * (vec3(1.0) - skyColor * starSoften);
         }
 
         // =========================================================================
@@ -645,8 +654,8 @@ uniform vec2 uResolution;
 
         // Filmic 70mm IMAX HDR tone curve: preserves glowing warm golden midtones & overexposed cream-white inner core
         float lum = dot(accumLight, vec3(0.2126, 0.7152, 0.0722));
-        vec3 coreCream = vec3(1.00, 0.985, 0.945) * lum;
-        vec3 desatDisk = mix(accumLight, coreCream, clamp((lum - 1.35) / (lum + 2.25), 0.0, 0.78));
+        vec3 coreCream = applyTint(vec3(1.00, 0.985, 0.945), uCoreTint) * lum;
+        vec3 desatDisk = mix(applyTint(accumLight, uGlowTint), coreCream, clamp((lum - 1.35) / (lum + 2.25), 0.0, 0.78));
         vec3 diskMapped = (desatDisk * (vec3(1.0) + desatDisk * 0.22)) / (vec3(1.0) + desatDisk * 0.85);
 
         vec3 horizonVoid = isDark > 0.5
@@ -663,7 +672,8 @@ uniform vec2 uResolution;
         // while keeping the deep Event Horizon core abyssal!
         float cuspShadowKiss = exp(-rCusp * 4.6) * 0.38;
         float outsideVoid = max(max(shadowAA, cuspShadowKiss), 1.0 - transmittance);
-        vec3 halationCol = isDark > 0.5 ? vec3(0.98, 0.64, 0.26) : vec3(1.00, 0.78, 0.40);
+        vec3 halationCol = applyTint(
+            isDark > 0.5 ? vec3(0.98, 0.64, 0.26) : vec3(1.00, 0.78, 0.40), uGlowTint);
 
         vec3 finalRgb = base * baseTrans
                       + diskMapped

@@ -108,6 +108,32 @@ internal class ReaderWallpaperState(private val context: Context) {
     var imageRevision by mutableIntStateOf(0)
         private set
 
+    var palettes by mutableStateOf(
+        WallpaperKind.entries.associateWith { kind ->
+            kind.colorSlots.mapNotNull { slot ->
+                preferences.getString(colorPreferenceKey(kind, slot), null)
+                    ?.toIntOrNull()?.let { slot to it }
+            }.toMap()
+        },
+    )
+        private set
+
+    fun setWallpaperColor(kind: WallpaperKind, slot: WallpaperColorSlot, argb: Int) {
+        require(slot in kind.colorSlots)
+        preferences.edit().putString(colorPreferenceKey(kind, slot), argb.toString()).apply()
+        palettes = palettes + (kind to (palettes[kind].orEmpty() + (slot to argb)))
+    }
+
+    fun resetWallpaperColors(kind: WallpaperKind) {
+        preferences.edit().apply {
+            for (slot in kind.colorSlots) remove(colorPreferenceKey(kind, slot))
+        }.apply()
+        palettes = palettes - kind
+    }
+
+    private fun colorPreferenceKey(kind: WallpaperKind, slot: WallpaperColorSlot): String =
+        "color_${kind.name}_${slot.name}"
+
     fun update(change: (WallpaperOptions) -> WallpaperOptions) {
         val updated = change(options)
         val next = updated.copy(cardOpacity = updated.cardOpacity.coerceIn(0, MAX_WALLPAPER_CARD_OPACITY))
@@ -288,7 +314,9 @@ private fun BoxScope.FixedReaderWallpaper(modifier: Modifier, effect: WallpaperK
                 },
         ) {
             if (effect != null && isRuntimeShaderSupported()) {
-                key(effect) { ReaderWallpaperEffect(effect, animate) }
+                key(effect) {
+                    ReaderWallpaperEffect(effect, animate, scene.state.palettes[effect].orEmpty())
+                }
             }
         }
         if (blurSource != null) {

@@ -4,6 +4,14 @@ uniform vec2 uResolution;
     uniform float uIsDark;
     uniform vec3 uSurfaceColor;
     uniform vec3 uPrimaryColor;
+    uniform vec4 uStarsTint;
+    uniform vec4 uGlowTint;
+
+    vec3 applyTint(vec3 source, vec4 tint) {
+        float intensity = max(source.r, max(source.g, source.b));
+        return mix(source, tint.rgb * intensity, tint.a * 0.85);
+    }
+
 
     float hash12(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -279,13 +287,13 @@ uniform vec2 uResolution;
             if (uIsDark > 0.5) {
                 accRgb += vec3(0.06, 0.72, 0.66) * (haloEmerald * 0.24);
                 accRgb += vec3(0.68, 0.28, 0.90) * (haloViolet * 0.26);
-                accRgb *= bandFade;
+                accRgb = applyTint(accRgb, uGlowTint) * bandFade;
                 vec3 auroraMapped = accRgb / (vec3(1.0) + accRgb * 0.42);
                 skyColor = skyColor + auroraMapped * (vec3(1.0) - skyColor * 0.20);
             } else {
                 accRgb += vec3(0.12, 0.80, 0.74) * (haloEmerald * 0.18);
                 accRgb += vec3(0.76, 0.40, 0.94) * (haloViolet * 0.20);
-                accRgb *= bandFade;
+                accRgb = applyTint(accRgb, uGlowTint) * bandFade;
                 vec3 auroraMapped = accRgb / (vec3(1.0) + accRgb * 0.50);
                 skyColor = skyColor + auroraMapped * (vec3(1.0) - skyColor * 0.42);
             }
@@ -314,7 +322,7 @@ uniform vec2 uResolution;
 
         float auroraStarScale  = (uIsDark > 0.5) ? 0.96 : 1.25;
         float auroraStarSoften = (uIsDark > 0.5) ? 0.38 : 0.30;
-        skyColor = skyColor + (totalStarRgb * auroraStarScale) * (vec3(1.0) - skyColor * auroraStarSoften);
+        skyColor = skyColor + (applyTint(totalStarRgb, uStarsTint) * auroraStarScale) * (vec3(1.0) - skyColor * auroraStarSoften);
         skyColor = clamp(skyColor + (4.0 / 255.0) * gradientNoise(fragCoord.xy) - (2.0 / 255.0), 0.0, 1.0);
 
         float finalAlpha = clamp(uAlphaMulti, 0.0, 1.0);
