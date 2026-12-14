@@ -27,9 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -50,6 +55,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
@@ -61,7 +73,7 @@ private enum class QuickStartGoal(val label: String, val description: String) {
 }
 
 private enum class QuickStartStep(val title: String, val description: String) {
-    WELCOME("NovelBook", "Đọc truyện tranh, nghe truyện chữ và mở sách EPUB."),
+    WELCOME("NovelBook", "Chọn cách đọc hoặc nghe để thiết lập trong vài bước."),
     GOAL("Chọn cách bắt đầu", "Chọn việc bạn muốn làm trước. Sau khi vào app, bạn vẫn có thể đọc và nghe."),
     SOURCES("Thêm nguồn truyện", "Thêm nguồn để tìm truyện chữ trực tuyến, hoặc nhập tệp EPUB nếu bạn đã có sách."),
     VOICE("Thử giọng đọc", "Bấm Nghe thử để nghe một đoạn bằng giọng hiện tại. Bạn có thể đổi giọng trong tùy chọn trình phát."),
@@ -122,9 +134,11 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     }
     BackHandler(enabled = !catalogOpen && !importExtensionOpen, onBack = ::goBack)
 
+    val logoBackdrop = if (useMiuixGlass()) rememberLayerBackdrop() else null
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
         BgEffectBackground(
             modifier = Modifier.fillMaxSize(),
+            bgModifier = if (logoBackdrop != null) Modifier.layerBackdrop(logoBackdrop) else Modifier,
             dynamicBackground = ui.smoothAnimations &&
                 ui.standaloneSettingsRoute == SettingsRoute.QUICK_START,
             isFullSize = true,
@@ -142,7 +156,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                     QuickStartStepContent(
                         current, goal, { goal = it }, ::openCatalog,
                         { epubPicker.launch(arrayOf("application/epub+zip", "application/zip")) },
-                        vm, ui, previewRequested, { previewRequested = true },
+                        vm, ui, previewRequested, { previewRequested = true }, logoBackdrop,
                     )
                 }
                 if (ui.smoothAnimations) {
@@ -215,6 +229,7 @@ private fun QuickStartStepContent(
     ui: UiState,
     previewRequested: Boolean,
     onPreviewRequested: () -> Unit,
+    logoBackdrop: LayerBackdrop?,
 ) {
     val colors = MiuixTheme.colorScheme
     val hero = step == QuickStartStep.WELCOME || step == QuickStartStep.READY
@@ -232,7 +247,7 @@ private fun QuickStartStepContent(
                 horizontalAlignment = if (hero) Alignment.CenterHorizontally else Alignment.Start,
             ) {
                 when (step) {
-                    QuickStartStep.WELCOME -> AppLogo(Modifier.size(80.dp), tint = colors.primary)
+                    QuickStartStep.WELCOME -> QuickStartWelcomeLogo(logoBackdrop)
                     QuickStartStep.READY -> Icon(
                         ReaderIcons.AuthenticityCheck,
                         contentDescription = null,
@@ -260,7 +275,25 @@ private fun QuickStartStepContent(
             }
         }
         when (step) {
-            QuickStartStep.WELCOME -> Unit
+            QuickStartStep.WELCOME -> item("welcome_features") {
+                QuickStartCard {
+                    BasicComponent(
+                        title = "Đọc truyện tranh",
+                        summary = "Thêm nguồn từ Kho tiện ích, tìm truyện rồi chọn chương để đọc.",
+                        startAction = { Icon(ReaderIcons.Book, null, Modifier.size(24.dp)) },
+                    )
+                    BasicComponent(
+                        title = "Nghe truyện chữ",
+                        summary = "Chọn chương để nghe bằng giọng đọc tự động. Bạn có thể đổi giọng và tốc độ trong trình phát.",
+                        startAction = { Icon(ReaderIcons.Earphones, null, Modifier.size(24.dp)) },
+                    )
+                    BasicComponent(
+                        title = "Mở sách EPUB",
+                        summary = "Nhập tệp .epub có sẵn trên máy để mở lại từ Thư viện.",
+                        startAction = { Icon(ReaderIcons.Import, null, Modifier.size(24.dp)) },
+                    )
+                }
+            }
             QuickStartStep.GOAL -> item("goal") {
                 QuickStartCard {
                     QuickStartGoal.entries.forEach { option ->
@@ -340,6 +373,45 @@ private fun QuickStartStepContent(
             }
         }
     }
+}
+
+@Composable
+private fun QuickStartWelcomeLogo(backdrop: LayerBackdrop?) {
+    val colors = MiuixTheme.colorScheme
+    val modifier = Modifier.size(80.dp)
+    if (backdrop == null) {
+        AppLogo(modifier, tint = colors.primary)
+        return
+    }
+
+    val dark = colors.surface.luminance() < 0.5f
+    // Use the light and dark Logo Blend recipes from the Miuix Foreground Blur sample.
+    val logoBlend = remember(dark) {
+        if (dark) {
+            listOf(
+                BlendColorEntry(Color(0xe6a1a1a1), BlurBlendMode.ColorDodge),
+                BlendColorEntry(Color(0x4de6e6e6), BlurBlendMode.LinearLight),
+                BlendColorEntry(Color(0xff1af500), BlurBlendMode.Lab),
+            )
+        } else {
+            listOf(
+                BlendColorEntry(Color(0xcc4a4a4a), BlurBlendMode.ColorBurn),
+                BlendColorEntry(Color(0xff4f4f4f), BlurBlendMode.LinearLight),
+                BlendColorEntry(Color(0xff1af200), BlurBlendMode.Lab),
+            )
+        }
+    }
+    AppLogo(
+        modifier.textureBlur(
+            backdrop = backdrop,
+            shape = RectangleShape,
+            blurRadiusX = 100f,
+            blurRadiusY = 100f,
+            colors = BlurDefaults.blurColors(blendColors = logoBlend),
+            contentBlendMode = BlendMode.DstIn,
+        ),
+        tint = colors.onBackground,
+    )
 }
 
 @Composable
