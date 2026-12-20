@@ -116,12 +116,13 @@ fun PlayerViewModel.setNovelBookCatalogFilter(query: String) {
     updateUiState { it.copy(novelbook = it.novelbook.copy(catalogFilterQuery = query)) }
 }
 
-fun PlayerViewModel.openSettingsRoute(route: String) {
+fun PlayerViewModel.openSettingsRoute(route: String, requireQuickStart: Boolean = false) {
     updateUiState {
         it.copy(
             sheet = null,
             pasteOpen = false,
             standaloneSettingsRoute = route,
+            quickStartRequired = requireQuickStart,
         )
     }
 }

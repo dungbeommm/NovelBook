@@ -93,7 +93,7 @@ data class PersistedSettings(
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
     val comicHideStatusBar: Boolean = false,
-    val autoOpenClipboardLink: Boolean = true,
+    val autoOpenClipboardLink: Boolean = false,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -245,7 +245,7 @@ class SettingsStore(private val context: Context) {
                 runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
             } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
-            autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: true,
+            autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),

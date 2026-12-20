@@ -170,8 +170,7 @@ class ReaderActivity : ComponentActivity() {
                 vm.ui.value.currentTab == Tab.HOME &&
                 vm.ui.value.standaloneSettingsRoute == null && !vm.ui.value.isPlayerOpen
             ) {
-                getSharedPreferences("quick_start", MODE_PRIVATE).edit().putBoolean("shown", true).apply()
-                vm.openSettingsRoute(SettingsRoute.QUICK_START)
+                vm.openSettingsRoute(SettingsRoute.QUICK_START, requireQuickStart = true)
             }
             vm.ui.first { it.standaloneSettingsRoute != SettingsRoute.QUICK_START }
             requestNotificationPermission()

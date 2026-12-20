@@ -244,7 +244,8 @@ data class UiState(
     val comicImageSpacingDp: Int = 0,
     val comicHideStatusBar: Boolean = false,
     val settingsLoaded: Boolean = false,
-    val autoOpenClipboardLink: Boolean = true,
+    val autoOpenClipboardLink: Boolean = false,
+    val quickStartRequired: Boolean = false,
 )
 
 internal val UiState.comicChapterLabel: String
