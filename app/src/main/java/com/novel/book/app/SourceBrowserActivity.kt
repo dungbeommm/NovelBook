@@ -706,7 +706,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             BrowserIconButton(ReaderIcons.ChevronForward, "Tiến trang", canGoForwardState) { goForwardPage() }
             BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ trình duyệt", true) { openBrowserHome() }
             BrowserIconButton(ReaderIcons.Refresh, "Tải lại trang", currentUrl.isNotBlank()) { reloadPage() }
-            if (preparingChapter) {
+            if (intent.getBooleanExtra(EXTRA_RETURN_TO_COMIC, false)) {
+                BrowserIconButton(ReaderIcons.Close1, "Về trang đọc truyện tranh", true, tint = cs.primary) { finish() }
+            } else if (preparingChapter) {
                 Box(
                     Modifier.size(44.dp).semantics { contentDescription = "Đang tải chương" },
                     contentAlignment = Alignment.Center,
@@ -1146,13 +1148,20 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         const val EXTRA_URL = "browser_open_url"
         private const val EXTRA_COVER_URL = "browser_cover_url"
         private const val EXTRA_COVER_SEED = "browser_cover_seed"
+        private const val EXTRA_RETURN_TO_COMIC = "browser_return_to_comic"
 
-        internal fun createIntent(context: Context, url: String, vm: PlayerViewModel): Intent {
+        internal fun createIntent(
+            context: Context,
+            url: String,
+            vm: PlayerViewModel,
+            returnToComic: Boolean = false,
+        ): Intent {
             val story = vm.ui.value.activeStory?.takeIf { it.id != placeholderStory.id }
             return Intent(context, SourceBrowserActivity::class.java)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_COVER_URL, story?.coverUrl)
                 .putExtra(EXTRA_COVER_SEED, vm.currentSeedColor().toArgb())
+                .putExtra(EXTRA_RETURN_TO_COMIC, returnToComic)
         }
 
         private val BrowserHomeCategories = listOf(

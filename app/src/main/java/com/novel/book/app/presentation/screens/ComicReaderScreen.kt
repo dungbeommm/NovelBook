@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -84,6 +87,8 @@ import com.novel.book.app.model.ComicPageImage
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.model.ComicScreenOrientation
 import com.novel.book.app.NovelBookApplication
+import com.novel.book.app.SourceBrowserActivity
+import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
@@ -148,6 +153,8 @@ private fun comicImageReferer(chapterReferer: String?, policy: String?): String?
     return URI(uri.scheme, null, uri.host, uri.port, "/", null, null).toASCIIString()
 }
 
+private val Story.imageLoginKey: String get() = "$id\n$chapterUrl"
+
 private val COMIC_CLOCK_FMT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
@@ -178,7 +185,30 @@ fun ComicReaderScreen(
     var showSettings by remember { mutableStateOf(false) }
     var autoScrollActive by remember(story.chapterUrl) { mutableStateOf(false) }
     var autoScrollPaused by remember(story.chapterUrl) { mutableStateOf(false) }
-    var reloadAllNonce by remember(story.chapterUrl) { mutableIntStateOf(0) }
+    var reloadAllNonce by remember(story.id, story.chapterUrl) { mutableIntStateOf(0) }
+    val sourceUrl = remember(story.chapterUrl, story.storyUrl) {
+        BrowserOpenPolicy.resolve(chapterUrl = story.chapterUrl, storyUrl = story.storyUrl)
+            .takeUnless { it == BrowserOpenPolicy.HOME }
+    }
+    var browserChapter by rememberSaveable { mutableStateOf<String?>(null) }
+    val browserLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val openedChapter = browserChapter
+        browserChapter = null
+        val current = vm.ui.value
+        val activeStory = current.activeStory
+        if (current.isPlayerOpen && activeStory != null && openedChapter == activeStory.imageLoginKey) {
+            ComicScriptImageCache.invalidate(current.comicImages)
+            reloadAllNonce++
+        }
+    }
+    val openSourceForLogin: (() -> Unit)? = sourceUrl?.let { url ->
+        {
+            if (browserChapter == null) {
+                browserChapter = story.imageLoginKey
+                browserLauncher.launch(SourceBrowserActivity.createIntent(context, url, vm, returnToComic = true))
+            }
+        }
+    }
     var clockText by remember { mutableStateOf("") }
 
     // Live clock for the unobtrusive bottom reading status pill.
@@ -374,6 +404,7 @@ fun ComicReaderScreen(
                             referer = referer,
                             reloadAllNonce = reloadAllNonce,
                             dimOverlayAlpha = dimOverlayAlpha,
+                            onOpenSourceForLogin = openSourceForLogin,
                             onToggleHud = { hudVisible = !hudVisible },
                             onPrevChapter = { vm.prevChapter() },
                             onNextChapter = { vm.nextChapter() },
@@ -393,6 +424,7 @@ fun ComicReaderScreen(
                             referer = referer,
                             reloadAllNonce = reloadAllNonce,
                             dimOverlayAlpha = dimOverlayAlpha,
+                            onOpenSourceForLogin = openSourceForLogin,
                             onToggleHud = { hudVisible = !hudVisible },
                             onTurnPage = { delta ->
                                 val nextIdx = pagerState.currentPage + delta
@@ -571,6 +603,7 @@ private fun WebtoonViewport(
     referer: String?,
     reloadAllNonce: Int,
     dimOverlayAlpha: Float,
+    onOpenSourceForLogin: (() -> Unit)?,
     onToggleHud: () -> Unit,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
@@ -650,6 +683,7 @@ private fun WebtoonViewport(
                     isWebtoon = true,
                     reloadAllNonce = reloadAllNonce,
                     dimOverlayAlpha = dimOverlayAlpha,
+                    onOpenSourceForLogin = onOpenSourceForLogin,
                 )
             }
 
@@ -678,6 +712,7 @@ private fun PagedComicViewport(
     referer: String?,
     reloadAllNonce: Int,
     dimOverlayAlpha: Float,
+    onOpenSourceForLogin: (() -> Unit)?,
     onToggleHud: () -> Unit,
     onTurnPage: (Int) -> Unit,
 ) {
@@ -768,8 +803,20 @@ private fun PagedComicViewport(
                 isWebtoon = false,
                 reloadAllNonce = reloadAllNonce,
                 dimOverlayAlpha = dimOverlayAlpha,
+                onOpenSourceForLogin = onOpenSourceForLogin,
             )
         }
+    }
+}
+
+@Composable
+private fun ComicImageErrorActions(
+    onRetry: () -> Unit,
+    onOpenSourceForLogin: (() -> Unit)?,
+) {
+    TextButton(text = "Thử lại", onClick = onRetry)
+    if (onOpenSourceForLogin != null) {
+        TextButton(text = "Mở web nguồn để đăng nhập", onClick = onOpenSourceForLogin)
     }
 }
 
@@ -780,6 +827,18 @@ private object ComicScriptImageCache {
     private const val MAX_BYTES = 64L * 1024 * 1024
     private val entries = LinkedHashMap<String, ByteArray>(16, 0.75f, true)
     private var totalBytes = 0L
+
+    fun key(image: ComicPageImage): String? = image.script?.takeIf { it.isNotBlank() }?.let {
+        "${image.extensionId.orEmpty()}|$it|${image.url}"
+    }
+
+    @Synchronized
+    fun invalidate(images: List<ComicPageImage>) {
+        images.forEach { image ->
+            val key = key(image) ?: return@forEach
+            totalBytes -= entries.remove(key)?.size ?: 0
+        }
+    }
 
     @Synchronized
     fun get(key: String): ByteArray? = entries[key]
@@ -809,6 +868,7 @@ private fun ComicImagePage(
     isWebtoon: Boolean,
     reloadAllNonce: Int,
     dimOverlayAlpha: Float,
+    onOpenSourceForLogin: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
@@ -826,13 +886,13 @@ private fun ComicImagePage(
     // when the page is composed; fallbacks (plain URLs) skip the script.
     val pageScript = image.script?.takeIf { it.isNotBlank() && requestedIndex == 0 }
     val scriptCacheKey = remember(image, pageScript) {
-        pageScript?.let { "${image.extensionId.orEmpty()}|$it|${image.url}" }
+        if (pageScript == null) null else ComicScriptImageCache.key(image)
     }
-    var scriptBytes by remember(scriptCacheKey, retryNonce) {
+    var scriptBytes by remember(scriptCacheKey, reloadAllNonce, retryNonce) {
         mutableStateOf(scriptCacheKey?.let { ComicScriptImageCache.get(it) })
     }
-    var scriptFailed by remember(scriptCacheKey, retryNonce) { mutableStateOf(false) }
-    LaunchedEffect(scriptCacheKey, retryNonce) {
+    var scriptFailed by remember(scriptCacheKey, reloadAllNonce, retryNonce) { mutableStateOf(false) }
+    LaunchedEffect(scriptCacheKey, reloadAllNonce, retryNonce) {
         val key = scriptCacheKey ?: return@LaunchedEffect
         if (scriptBytes != null) return@LaunchedEffect
         scriptFailed = false
@@ -921,9 +981,9 @@ private fun ComicImagePage(
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                         )
-                        TextButton(
-                            text = "Thử lại",
-                            onClick = { retryNonce++ },
+                        ComicImageErrorActions(
+                            onRetry = { retryNonce++ },
+                            onOpenSourceForLogin = onOpenSourceForLogin,
                         )
                     }
                 } else {
@@ -1005,12 +1065,12 @@ private fun ComicImagePage(
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                             )
-                            TextButton(
-                                text = "Thử lại",
-                                onClick = {
+                            ComicImageErrorActions(
+                                onRetry = {
                                     loadState = 0
                                     retryNonce++
                                 },
+                                onOpenSourceForLogin = onOpenSourceForLogin,
                             )
                         }
                     }
