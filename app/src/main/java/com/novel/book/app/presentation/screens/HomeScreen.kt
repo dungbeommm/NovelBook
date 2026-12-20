@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,6 @@ import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
-import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -99,8 +99,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
@@ -128,14 +126,16 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
     }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var clipboardLink by remember { mutableStateOf<String?>(null) }
-    var dismissedLink by remember { mutableStateOf<String?>(null) }
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused, ui.currentTab) {
-        if (windowFocused && ui.currentTab == Tab.HOME) {
-            val link = clipboard.getText()?.text?.trim()?.takeIf { UrlPolicy.isHttpOrHttpsAllowed(it) }
-            clipboardLink = link?.takeUnless { it == dismissedLink }
-            if (link != null && link != dismissedLink) dismissedLink = null
+    val windowInfo = LocalWindowInfo.current
+    val windowFocused = windowInfo.isWindowFocused
+    LaunchedEffect(windowFocused, ui.currentTab, ui.standaloneSettingsRoute) {
+        if (!windowFocused || ui.currentTab != Tab.HOME || ui.standaloneSettingsRoute != null) {
+            return@LaunchedEffect
+        }
+        // Android only gives the app clipboard access once its window has focus.
+        withFrameNanos {}
+        if (windowInfo.isWindowFocused) {
+            clipboard.getText()?.text?.let(vm::offerClipboardLink)
         }
     }
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
@@ -152,23 +152,8 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
                     title = "Trang chủ",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        ReaderGlassHeaderButton(onClick = {
-                            val copiedLink = clipboardLink
-                            if (copiedLink == null) {
-                                vm.openPaste()
-                            } else {
-                                dismissedLink = copiedLink
-                                clipboardLink = null
-                                vm.analyzeFromSearch(copiedLink)
-                            }
-                        }) {
-                            val hasCopiedLink = clipboardLink != null
-                            BadgedBox(badge = { if (hasCopiedLink) Badge() }) {
-                                Icon(
-                                    ReaderIcons.Link,
-                                    if (hasCopiedLink) "Mở liên kết đã sao chép" else "Mở truyện từ liên kết",
-                                )
-                            }
+                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                            Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
                         }
                         ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
                             Icon(ReaderIcons.Profile, "Quản lý tài khoản")

@@ -1310,6 +1310,12 @@ private fun ComicReaderSettingsSheet(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     SwitchPreference(
+                        title = "Ẩn thanh trạng thái",
+                        summary = "Ẩn giờ, pin và sóng khi đọc truyện tranh",
+                        checked = ui.comicHideStatusBar,
+                        onCheckedChange = vm::setComicHideStatusBar,
+                    )
+                    SwitchPreference(
                         title = "Độ sáng tự động theo hệ thống",
                         checked = autoBrightness,
                         onCheckedChange = { useAuto ->

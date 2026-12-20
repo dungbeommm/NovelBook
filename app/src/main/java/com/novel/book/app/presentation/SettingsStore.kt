@@ -92,6 +92,7 @@ data class PersistedSettings(
     val comicBrightness: Float = -1f,
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
+    val comicHideStatusBar: Boolean = false,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -170,6 +171,7 @@ class SettingsStore(private val context: Context) {
         val comicScaleMode = stringPreferencesKey("comicScaleMode")
         val comicDimNightImages = booleanPreferencesKey("comicDimNightImages")
         val comicKeepScreenOn = booleanPreferencesKey("comicKeepScreenOn")
+        val comicHideStatusBar = booleanPreferencesKey("comicHideStatusBar")
         val comicShowProgress = booleanPreferencesKey("comicShowProgress")
         val comicDoubleTapZoom = booleanPreferencesKey("comicDoubleTapZoom")
         val comicAutoScrollSpeed = floatPreferencesKey("comicAutoScrollSpeed")
@@ -269,6 +271,7 @@ class SettingsStore(private val context: Context) {
             comicScaleMode = com.novel.book.app.model.ComicImageScaleMode.fromId(p[Keys.comicScaleMode]),
             comicDimNightImages = p[Keys.comicDimNightImages] ?: true,
             comicKeepScreenOn = p[Keys.comicKeepScreenOn] ?: true,
+            comicHideStatusBar = p[Keys.comicHideStatusBar] ?: false,
             comicShowProgress = p[Keys.comicShowProgress] ?: true,
             comicDoubleTapZoom = p[Keys.comicDoubleTapZoom] ?: true,
             comicAutoScrollSpeed = (p[Keys.comicAutoScrollSpeed] ?: 1.0f).coerceIn(0.4f, 3.0f),
@@ -341,6 +344,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.comicScaleMode] = s.comicScaleMode.id
             e[Keys.comicDimNightImages] = s.comicDimNightImages
             e[Keys.comicKeepScreenOn] = s.comicKeepScreenOn
+            e[Keys.comicHideStatusBar] = s.comicHideStatusBar
             e[Keys.comicShowProgress] = s.comicShowProgress
             e[Keys.comicDoubleTapZoom] = s.comicDoubleTapZoom
             e[Keys.comicAutoScrollSpeed] = s.comicAutoScrollSpeed.coerceIn(0.4f, 3.0f)

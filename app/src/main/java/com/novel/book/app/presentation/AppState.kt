@@ -240,6 +240,8 @@ data class UiState(
     val comicBrightness: Float = -1f,
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
+    val comicHideStatusBar: Boolean = false,
+    val settingsLoaded: Boolean = false,
 )
 
 internal val UiState.comicChapterLabel: String

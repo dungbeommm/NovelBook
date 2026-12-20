@@ -1,5 +1,6 @@
 package com.novel.book.app
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -59,9 +61,12 @@ class ReaderActivity : ComponentActivity() {
         (application as NovelBookApplication).getPlayerViewModel()
     }
 
+    private var comicStatusBarHidden = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
@@ -70,8 +75,18 @@ class ReaderActivity : ComponentActivity() {
             // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
             // seed Monet lấy từ cài đặt (currentSeedColor), KHÔNG bị story.color ghi đè.
             val ui by vm.contentUi.collectAsStateSafe()
+            if (!ui.settingsLoaded) return@setContent
             val activeStory = ui.activeStory?.takeIf { story ->
                 story.id != com.novel.book.app.model.placeholderStory.id
+            }
+            val hideComicStatusBar = ui.comicHideStatusBar && ui.isPlayerOpen &&
+                ui.standaloneSettingsRoute == null && activeStory != null &&
+                (activeStory.isComic || ui.comicImages.isNotEmpty())
+            DisposableEffect(hideComicStatusBar) {
+                if (hideComicStatusBar) setComicStatusBarHidden(true)
+                onDispose {
+                    if (hideComicStatusBar) setComicStatusBarHidden(false)
+                }
             }
             val followCover = ui.colorMode == com.novel.book.app.model.ColorMode.COVER_ART &&
                 activeStory != null
@@ -306,8 +321,16 @@ class ReaderActivity : ComponentActivity() {
         // khoa man hinh) -> dat lai moi lan quay tro lai.
         if (hasFocus) {
             window.applyReaderEdgeToEdge()
+            if (comicStatusBarHidden) setComicStatusBarHidden(true)
             applyFrameRate(frameRateMode)
         }
+    }
+
+    private fun setComicStatusBarHidden(hidden: Boolean) {
+        comicStatusBarHidden = hidden
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val statusBars = WindowInsetsCompat.Type.statusBars()
+        if (hidden) controller.hide(statusBars) else controller.show(statusBars)
     }
 
     private fun setKeepScreenOn(on: Boolean) = runOnUiThread {

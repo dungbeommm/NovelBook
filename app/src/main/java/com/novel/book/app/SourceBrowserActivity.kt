@@ -39,8 +39,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -169,6 +170,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var listenJob: Job? = null
     private var preparingChapter by mutableStateOf(false)
 
+    private var browserSettingsLoaded by mutableStateOf(false)
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
     private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
@@ -180,7 +182,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val transparent = android.graphics.Color.TRANSPARENT
-        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(transparent, transparent))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(transparent),
+            navigationBarStyle = SystemBarStyle.dark(transparent),
+        )
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
 
@@ -214,6 +219,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     settings.browserAdBlockEnabled,
                 )
             }
+            browserSettingsLoaded = true
             if (isFreshLaunch) {
                 val restoreTabs = loadedSettings?.browserRestoreTabs ?: BrowserSession.shouldRestoreTabs()
                 val target = withContext(Dispatchers.IO) {
@@ -239,6 +245,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         })
 
         setContent {
+            if (!browserSettingsLoaded) return@setContent
             val systemDark = rememberSystemNightMode()
             val isDarkTheme = when (uiTheme) {
                 UiTheme.DARK -> true
@@ -293,8 +300,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     @Composable
     private fun BrowserScreen(dark: Boolean) {
         val cs = MiuixTheme.colorScheme
-        val density = LocalDensity.current
-        val statusInset = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
+        val browserInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val webPalette = mapOf(
             "--bg" to cs.surface.toCss(),
             "--surface-lowest" to cs.surfaceContainer.toCss(),
@@ -308,7 +314,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             "--on-surface" to cs.onSurface.toCss(),
             "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
             "--outline-variant" to cs.dividerLine.toCss(),
-            "--top-inset" to "${statusInset}px",
         )
         val pageBackground = cs.surface.toArgb()
         LaunchedEffect(webPalette, dark, pageBackground) {
@@ -343,13 +348,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         Surface(Modifier.fillMaxSize(), color = cs.surface) {
             Column(
                 Modifier.fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Horizontal))
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.weight(1f).fillMaxWidth().background(cs.background)) {
                     AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Vertical)),
                         factory = { context ->
                             BrowserFrame(context) { hidden -> controlsHidden = hidden }.also { frame ->
                                 webContainer = frame
@@ -383,7 +389,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     if (blurDock && !editPopupAddress) {
                         if (!overlayOpen) {
                             // A separate window keeps the dock out of the source used by PixelCopy.
-                            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth()) {
+                            Box(
+                                Modifier.align(Alignment.BottomCenter)
+                                    .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom))
+                                    .fillMaxWidth(),
+                            ) {
                                 Spacer(Modifier.height(1.dp))
                                 val touchFlags = if (dockVisible) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
                                 Popup(
@@ -414,7 +424,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         BrowserDock(
                             visible = dockVisible || editPopupAddress,
                             keyboardVisible = keyboardVisible || editPopupAddress,
-                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom)),
                             onMenu = { menuOpen = true },
                             address = { addressModifier ->
                                 BrowserAddressField(

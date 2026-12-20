@@ -31,6 +31,7 @@ import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.engine.speech.TtsVoicePolicy
 import com.novel.book.app.engine.speech.NovelBookTtsRuntime
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -226,6 +227,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var openFirstChapterJob: Job? = null
     private var voicePreviewJob: Job? = null
     private var analyzeLinkJob: Job? = null
+    private var lastOfferedClipboardLink: String? = null
     private var importEpubJob: Job? = null
     internal var storyDetailJob: Job? = null
     internal var exploreJob: Job? = null
@@ -284,9 +286,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- persistence ----------
     private fun loadPersisted() = viewModelScope.launch {
-        val p = store.load()
+        val p = try {
+            store.load()
+        } catch (error: IOException) {
+            AppLogger.w("Settings", "Không đọc được cài đặt khi mở ứng dụng", error)
+            _ui.update { it.copy(settingsLoaded = true) }
+            return@launch
+        }
         _ui.update {
             it.copy(
+                settingsLoaded = true,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
                 monetTheme = true,
@@ -343,6 +352,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 comicScaleMode = p.comicScaleMode,
                 comicDimNightImages = p.comicDimNightImages,
                 comicKeepScreenOn = p.comicKeepScreenOn,
+                comicHideStatusBar = p.comicHideStatusBar,
                 comicShowProgress = p.comicShowProgress,
                 comicDoubleTapZoom = p.comicDoubleTapZoom,
                 comicAutoScrollSpeed = p.comicAutoScrollSpeed,
@@ -3373,6 +3383,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    fun setComicHideStatusBar(enabled: Boolean) {
+        _ui.update { it.copy(comicHideStatusBar = enabled) }
+        persist()
+    }
+
     fun setComicShowProgress(enabled: Boolean) {
         _ui.update { it.copy(comicShowProgress = enabled) }
         persist()
@@ -4753,6 +4768,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- paste ----------
+    internal fun offerClipboardLink(text: String) {
+        val url = UrlPolicy.normalizeHttpOrHttps(text) ?: return
+        if (url == lastOfferedClipboardLink || s.currentTab != Tab.HOME || s.pasteOpen ||
+            s.isPlayerOpen || s.storyDetail.isOpen || s.standaloneSettingsRoute != null ||
+            s.sheet != null || s.novelbook.exploreExt != null
+        ) return
+
+        lastOfferedClipboardLink = url
+        _ui.update { it.copy(pasteOpen = true, paste = PasteState(url = url)) }
+    }
+
     fun openPaste() = _ui.update { it.copy(pasteOpen = true, paste = PasteState()) }
     fun closePaste() = _ui.update { it.copy(pasteOpen = false) }
     fun setPasteUrl(u: String) = _ui.update { it.copy(paste = it.paste.copy(url = u, clipErr = false, error = null)) }
