@@ -726,7 +726,7 @@ object NovelBookJsEngine {
         val externalUrl = (raw.dataJson as? JsonObject)
             ?.let { it.optStr("externalUrl").ifBlank { it.optStr("external_url") } }
             ?.takeIf { it.isNotBlank() }
-            ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, targetUrl).ifBlank { it } }
+            ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, fallbackBase).ifBlank { it } }
             .orEmpty()
         return NovelBookChapterResult(
             content = if (isComic && extractedImages.isNotEmpty()) "" else content,
