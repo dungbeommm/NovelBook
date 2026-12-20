@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.novel.book.app.LocalHomeLaunchFallback
+import com.novel.book.app.LocalHomeLaunchReady
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
@@ -143,6 +145,15 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
     val audio = suggestions.audio
     val comics = suggestions.comics
+    val reportHomeReady = LocalHomeLaunchReady.current
+    val homeReady = suggestions.loaded && audio.initialContentReady && comics.initialContentReady
+    LaunchedEffect(reportHomeReady, homeReady) {
+        if (homeReady && reportHomeReady != null) {
+            withFrameNanos { }
+            withFrameNanos { }
+            reportHomeReady()
+        }
+    }
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
@@ -354,6 +365,7 @@ internal data class HomeRecommendationShelf(
 internal data class HomeRecommendationsState(
     val loading: Boolean = false,
     val shelf: HomeRecommendationShelf? = null,
+    val completedSourceIds: List<String>? = null,
 )
 
 internal data class HomeRecommendationFeed(
@@ -363,6 +375,7 @@ internal data class HomeRecommendationFeed(
     val categoryId: String?,
     val sourceConfig: Map<String, Map<String, String>>,
     val state: HomeRecommendationsState,
+    val initialContentReady: Boolean,
     val retry: () -> Unit,
 ) {
     val unavailableSelection: Boolean get() = selectedId != null && !hasSource
@@ -401,7 +414,7 @@ internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationC
     val comicSources = remember(sources) {
         sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
     }
-    val loaded = preferences != null
+    val loaded = preferences != null && ui.novelbook.installedLoaded
     val categories = preferences?.categoryBySource.orEmpty()
     val config = ui.novelbook.configValues
     val audioId = preferences?.audioId
@@ -432,7 +445,12 @@ private fun rememberRecommendationFeed(
     }
     var retry by remember { mutableIntStateOf(0) }
     val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry)
-    return HomeRecommendationFeed(sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state) { retry++ }
+    val initialContentReady = activeSources.isEmpty() ||
+        state.shelf?.let { shelf -> shelf.categoryId == categoryId && activeSources.any { it.id == shelf.source.id } } == true ||
+        state.completedSourceIds == activeSources.map { it.id }
+    return HomeRecommendationFeed(
+        sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state, initialContentReady,
+    ) { retry++ }
 }
 
 @Composable
@@ -471,7 +489,7 @@ private fun rememberHomeRecommendations(
             }
             null
         }
-        value = HomeRecommendationsState(shelf = shelf ?: existing)
+        value = HomeRecommendationsState(shelf = shelf ?: existing, completedSourceIds = sources.map { it.id })
     }
     return state
 }
@@ -547,7 +565,7 @@ private fun HomeRecommendations(
                     }
                 }
             }
-        } else if (recommendations.loading && hasSource) {
+        } else if (recommendations.loading && hasSource && !LocalHomeLaunchFallback.current) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -558,17 +576,18 @@ private fun HomeRecommendations(
             Card(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
                 ArrowPreference(
                     title = when {
-                        unavailableSelection -> "Đổi nguồn đề xuất"
+                        unavailableSelection || recommendations.loading -> "Đổi nguồn đề xuất"
                         hasSource -> "Tải lại đề xuất"
                         else -> "Chọn nguồn truyện"
                     },
                     summary = when {
                         unavailableSelection -> "Nguồn đã chọn không khả dụng"
+                        recommendations.loading -> "Nguồn hiện tại đang tải đề xuất"
                         hasSource -> "Danh mục chưa trả về truyện"
                         else -> "Bật tiện ích có danh mục khám phá"
                     },
                     onClick = when {
-                        unavailableSelection -> onSettings
+                        unavailableSelection || recommendations.loading -> onSettings
                         hasSource -> onRetry
                         else -> onBrowseSources
                     },

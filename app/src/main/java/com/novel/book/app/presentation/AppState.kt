@@ -37,6 +37,7 @@ data class NovelBookUiState(
     val exploreError: String? = null,
     val catalogRepoUrl: String = "",
     val catalogFilterQuery: String = "",
+    val installedLoaded: Boolean = false,
 )
 
 /**

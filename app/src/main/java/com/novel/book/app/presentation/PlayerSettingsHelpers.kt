@@ -678,6 +678,7 @@ fun PlayerViewModel.refreshExtensionStatus() {
                 ),
                 novelbook = it.novelbook.copy(
                     installed = novelbookSnap.installed,
+                    installedLoaded = true,
                     repos = novelbookSnap.repos,
                     repoItems = novelbookSnap.repoItems,
                     configValues = novelbookSnap.configValues,
