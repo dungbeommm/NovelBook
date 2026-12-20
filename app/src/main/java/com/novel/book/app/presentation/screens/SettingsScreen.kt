@@ -240,7 +240,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 private val settingsSearchKeywords = mapOf(
     SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
     SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
-    SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt",
+    SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt clipboard tự dán link hộp thoại dán liên kết sao chép",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
     SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",
     SettingsRoute.UPDATE to "ota apk phiên bản nâng cấp",

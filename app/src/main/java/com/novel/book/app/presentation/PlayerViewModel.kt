@@ -326,6 +326,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 backPreviewStyle = p.backPreviewStyle,
                 miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
+                autoOpenClipboardLink = p.autoOpenClipboardLink,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
@@ -4768,7 +4769,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- paste ----------
+    fun setAutoOpenClipboardLink(enabled: Boolean) {
+        _ui.update { it.copy(autoOpenClipboardLink = enabled) }
+        persist()
+    }
+
     internal fun offerClipboardLink(text: String) {
+        if (!s.autoOpenClipboardLink) return
         val url = UrlPolicy.normalizeHttpOrHttps(text) ?: return
         if (url == lastOfferedClipboardLink || s.currentTab != Tab.HOME || s.pasteOpen ||
             s.isPlayerOpen || s.storyDetail.isOpen || s.standaloneSettingsRoute != null ||

@@ -128,8 +128,10 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val windowInfo = LocalWindowInfo.current
     val windowFocused = windowInfo.isWindowFocused
-    LaunchedEffect(windowFocused, ui.currentTab, ui.standaloneSettingsRoute) {
-        if (!windowFocused || ui.currentTab != Tab.HOME || ui.standaloneSettingsRoute != null) {
+    LaunchedEffect(windowFocused, ui.currentTab, ui.standaloneSettingsRoute, ui.autoOpenClipboardLink) {
+        if (!ui.autoOpenClipboardLink || !windowFocused ||
+            ui.currentTab != Tab.HOME || ui.standaloneSettingsRoute != null
+        ) {
             return@LaunchedEffect
         }
         // Android only gives the app clipboard access once its window has focus.

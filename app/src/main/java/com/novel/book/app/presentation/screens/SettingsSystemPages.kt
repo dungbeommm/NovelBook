@@ -552,6 +552,13 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         onCheckedChange = { vm.setBrowserRestoreTabs(it) },
                         shape = RectangleShape,
                     )
+                    SettingsToggleTile(
+                        title = "Tự mở hộp thoại dán liên kết",
+                        subtitle = "Phát hiện liên kết đã sao chép khi về Trang chủ",
+                        checked = ui.autoOpenClipboardLink,
+                        onCheckedChange = vm::setAutoOpenClipboardLink,
+                        shape = RectangleShape,
+                    )
                 }
             }
         }

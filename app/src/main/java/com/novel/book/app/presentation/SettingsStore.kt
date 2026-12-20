@@ -93,6 +93,7 @@ data class PersistedSettings(
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
     val comicHideStatusBar: Boolean = false,
+    val autoOpenClipboardLink: Boolean = true,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -143,6 +144,7 @@ class SettingsStore(private val context: Context) {
         val backPreviewStyle = stringPreferencesKey("backPreviewStyle")
         val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
+        val autoOpenClipboardLink = booleanPreferencesKey("autoOpenClipboardLink")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val dynamicFlowColorMode = stringPreferencesKey("dynamicFlowColorMode")
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
@@ -243,6 +245,7 @@ class SettingsStore(private val context: Context) {
                 runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
             } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
+            autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: true,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
@@ -310,6 +313,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.backPreviewStyle] = s.backPreviewStyle.name
             e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
+            e[Keys.autoOpenClipboardLink] = s.autoOpenClipboardLink
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.dynamicFlowColorMode] = s.dynamicFlowColorMode.id
             e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id

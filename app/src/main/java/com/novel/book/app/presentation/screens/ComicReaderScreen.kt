@@ -384,7 +384,6 @@ fun ComicReaderScreen(
                             onRetry = { vm.reloadCurrentComicChapter() },
                             onOpenChapters = { vm.openSheet("chapters") },
                             onBack = { vm.closePlayer() },
-                            onOpenSourceWebsite = openSourceForLogin,
                         )
                     }
                     images.isEmpty() -> {
@@ -393,7 +392,6 @@ fun ComicReaderScreen(
                             onRetry = { vm.reloadCurrentComicChapter() },
                             onOpenChapters = { vm.openSheet("chapters") },
                             onBack = { vm.closePlayer() },
-                            onOpenSourceWebsite = openSourceForLogin,
                         )
                     }
                     ui.comicReadingMode == ComicReadingMode.WEBTOON -> {
@@ -1477,7 +1475,6 @@ private fun ComicErrorState(
     onRetry: () -> Unit,
     onOpenChapters: () -> Unit,
     onBack: () -> Unit,
-    onOpenSourceWebsite: (() -> Unit)?,
 ) {
     val cs = MiuixTheme.colorScheme
     Box(
@@ -1492,7 +1489,6 @@ private fun ComicErrorState(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
             ) {
                 Icon(
@@ -1526,13 +1522,6 @@ private fun ComicErrorState(
                         text = "Mục lục",
                         onClick = onOpenChapters,
                         modifier = Modifier.weight(1f),
-                    )
-                }
-                if (onOpenSourceWebsite != null) {
-                    TextButton(
-                        text = "Mở chương trên web",
-                        onClick = onOpenSourceWebsite,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 TextButton(
