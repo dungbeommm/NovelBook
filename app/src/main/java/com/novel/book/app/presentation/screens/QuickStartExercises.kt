@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.presentation.PlayerViewModel
@@ -43,10 +45,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -311,15 +314,28 @@ internal fun QuickStartPractice(ui: UiState, onOpenCatalog: () -> Unit) {
                 onQueryChange = { demoLink = it },
                 label = "Liên kết truyện",
             )
-            TextButton(text = "Dán liên kết mẫu", onClick = { demoLink = "https://example.org/truyen-mau" })
-            TextButton(
-                text = "Phân tích",
-                enabled = demoLink.isNotBlank(),
-                onClick = {
-                    pasted = true
-                    pasteOpen = false
-                },
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                Button(
+                    onClick = { demoLink = "https://example.org/truyen-mau" },
+                    modifier = Modifier.weight(1f),
+                    insideMargin = buttonPadding,
+                ) {
+                    Text("Dán liên kết mẫu", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = {
+                        pasted = true
+                        pasteOpen = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = demoLink.isNotBlank(),
+                    insideMargin = buttonPadding,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text("Phân tích", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

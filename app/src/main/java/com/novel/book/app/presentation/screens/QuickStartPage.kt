@@ -201,14 +201,17 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
         }
     }
 
+    fun goToPreviousStep() {
+        if (restore.busy) return
+        val previous = steps.getOrNull(stepIndex - 1) ?: return
+        forward = false
+        step = previous
+    }
+
     fun goBack() {
         if (restore.busy) return
-        val previous = steps.getOrNull(stepIndex - 1)
         when {
-            previous != null -> {
-                forward = false
-                step = previous
-            }
+            stepIndex > 0 -> goToPreviousStep()
             ui.quickStartRequired -> (context as? Activity)?.finish()
             else -> onClose()
         }
@@ -239,6 +242,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                         playEntrance = animate && (complete || !welcomePlayed),
                         insets = insets,
                         onContinue = ::goForward,
+                        onPreviousStep = if (complete) ::goToPreviousStep else null,
                     )
                 }
                 QuickStartScene.STEPS -> Box(
@@ -254,17 +258,11 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                             .fillMaxSize()
                             .padding(horizontal = 22.dp),
                     ) {
-                        IconButton(
-                            onClick = ::goBack,
+                        QuickStartBackButton(
+                            onClick = ::goToPreviousStep,
                             enabled = scene == QuickStartScene.STEPS && !restore.busy,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                            backgroundColor = colors.surfaceContainerHigh,
-                            cornerRadius = 25.dp,
-                            minHeight = 46.dp,
-                            minWidth = 46.dp,
-                        ) {
-                            Icon(ReaderIcons.ChevronBackward, "Quay lại", Modifier.size(23.dp), tint = colors.onSurface)
-                        }
+                        )
 
                         val visibleStep = step.coerceIn(QuickStartStep.RESTORE, QuickStartStep.PRACTICE)
                         val body: @Composable (QuickStartStep) -> Unit = { current ->
@@ -351,6 +349,7 @@ private fun QuickStartHero(
     playEntrance: Boolean,
     insets: PaddingValues,
     onContinue: () -> Unit,
+    onPreviousStep: (() -> Unit)?,
 ) {
     val colors = MiuixTheme.colorScheme
     val backdrop = if (useMiuixGlass()) rememberLayerBackdrop() else null
@@ -452,6 +451,31 @@ private fun QuickStartHero(
                 }
             }
         }
+        if (onPreviousStep != null) {
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .padding(insets).widthIn(max = 490.dp).fillMaxWidth()
+                    .padding(start = 22.dp, top = 8.dp),
+            ) {
+                QuickStartBackButton(onClick = onPreviousStep, enabled = active)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickStartBackButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val colors = MiuixTheme.colorScheme
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        backgroundColor = colors.surfaceContainerHigh,
+        cornerRadius = 25.dp,
+        minHeight = 46.dp,
+        minWidth = 46.dp,
+    ) {
+        Icon(ReaderIcons.ChevronBackward, "Quay lại bước trước", Modifier.size(23.dp), tint = colors.onSurface)
     }
 }
 
