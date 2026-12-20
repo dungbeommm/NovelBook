@@ -209,6 +209,25 @@ fun ComicReaderScreen(
             }
         }
     }
+    // Official-reader chapters (chap.js {externalUrl}): auto-open the source reader
+    // in the in-app browser once per chapter; returning does not relaunch it, the
+    // placeholder state below offers a manual reopen button instead.
+    val externalUrl = ui.chapterExternalUrl?.takeIf { it.isNotBlank() && images.isEmpty() }
+    var externalOpenedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val openExternalReader: () -> Unit = {
+        externalUrl?.let { url ->
+            externalOpenedKey = story.id + "|" + story.chapterUrl + "|" + url
+            browserLauncher.launch(SourceBrowserActivity.createIntent(context, url, vm, returnToComic = true))
+        }
+    }
+    LaunchedEffect(story.id, story.chapterUrl, externalUrl) {
+        val url = externalUrl ?: return@LaunchedEffect
+        val key = story.id + "|" + story.chapterUrl + "|" + url
+        if (externalOpenedKey != key) {
+            externalOpenedKey = key
+            browserLauncher.launch(SourceBrowserActivity.createIntent(context, url, vm, returnToComic = true))
+        }
+    }
     var clockText by remember { mutableStateOf("") }
 
     // Live clock for the unobtrusive bottom reading status pill.
@@ -382,6 +401,14 @@ fun ComicReaderScreen(
                         ComicErrorState(
                             errorMessage = ui.chapterLoadError,
                             onRetry = { vm.reloadCurrentComicChapter() },
+                            onOpenChapters = { vm.openSheet("chapters") },
+                            onBack = { vm.closePlayer() },
+                        )
+                    }
+                    externalUrl != null -> {
+                        ComicExternalReaderState(
+                            chapterTitle = ui.chapterTitle,
+                            onOpenReader = openExternalReader,
                             onOpenChapters = { vm.openSheet("chapters") },
                             onBack = { vm.closePlayer() },
                         )
@@ -1530,6 +1557,73 @@ private fun ComicErrorState(
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ComicExternalReaderState(
+    chapterTitle: String,
+    onOpenReader: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+    ) {
+        Card(modifier = Modifier.widthIn(max = 360.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+            ) {
+                Icon(
+                    imageVector = ReaderIcons.Photos,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariantSummary,
+                    modifier = Modifier.size(32.dp),
+                )
+                Text(
+                    text = chapterTitle.ifBlank { "Chương truyện" },
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Nguồn này chỉ cho đọc bằng trình đọc chính thức của trang. Chương đã được mở trong trình duyệt của ứng dụng.",
+                    style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(
+                    text = "Mở trình đọc chính thức",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onOpenReader,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(
+                        text = "Quay lại",
+                        onClick = onBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = "Mục lục",
+                        onClick = onOpenChapters,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

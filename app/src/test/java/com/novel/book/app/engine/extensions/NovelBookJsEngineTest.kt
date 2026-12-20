@@ -761,6 +761,36 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun chapExternalUrlOpensOfficialReaderInsteadOfImages() = runBlocking {
+        val extension = installFixture(
+            """{"metadata":{"name":"External fixture","source":"https://moe.example","type":"comic"},
+                "script":{"chap":"chap.js","detail":"detail.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/chap.js" to """
+                    function execute(url) {
+                        if (url.endsWith("/relative")) {
+                            return Response.success({external_url: "/manga/demo/chapters/2"}, "Chương 2");
+                        }
+                        return Response.success(
+                            {externalUrl: "https://moe.example/manga/demo/chapters/1"}, "Chương 1");
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        val chapter = NovelBookJsEngine.chap(extension, "https://moe.example/manga/demo/chapters/1")
+        assertTrue(chapter.isComic)
+        assertEquals("Chương 1", chapter.title)
+        assertEquals("https://moe.example/manga/demo/chapters/1", chapter.externalUrl)
+        assertTrue(chapter.images.isEmpty())
+        assertEquals("", chapter.content)
+
+        val relative = NovelBookJsEngine.chap(extension, "https://moe.example/manga/demo/chapters/relative")
+        assertEquals("https://moe.example/manga/demo/chapters/2", relative.externalUrl)
+    }
+
+    @Test
     fun readsBareComicArraysAndJsonWrappedByResponse() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic payloads","source":"https://comic.example","type":"comic"},

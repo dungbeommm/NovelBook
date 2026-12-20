@@ -54,7 +54,7 @@ class NovelBookSiteAdapter(
         val resolvedChapUrl = NovelBookUrlNormalizer.resolveExtensionUrl(url, baseUrl).ifBlank { url.trim() }
         val isComic = chapRes.isComic || chapRes.images.isNotEmpty() ||
             NovelBookExtensionPolicy.isComicType(extension.metadata.type)
-        if (isComic && chapRes.images.isEmpty()) {
+        if (isComic && chapRes.images.isEmpty() && chapRes.externalUrl.isBlank()) {
             throw ApiError(422, "Tiện ích ${extension.metadata.name} không trả hình ảnh chương truyện tranh")
         }
         return ChapterData(
@@ -63,6 +63,7 @@ class NovelBookSiteAdapter(
             chapterUrl = resolvedChapUrl,
             images = chapRes.images,
             isComic = isComic,
+            externalUrl = chapRes.externalUrl,
         )
     }
 

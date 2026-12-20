@@ -17,6 +17,8 @@ data class ChapterData(
     val storyTitle: String = "",
     val images: List<ComicPageImage> = emptyList(),
     val isComic: Boolean = false,
+    /** Official-reader URL from chap.js {externalUrl}; content/images may be empty. */
+    val externalUrl: String = "",
 )
 
 data class StoryMeta(

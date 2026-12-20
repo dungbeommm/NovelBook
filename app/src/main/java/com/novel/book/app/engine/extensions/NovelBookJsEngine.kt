@@ -663,6 +663,10 @@ object NovelBookJsEngine {
             toc = tocList,
             tocIndex = obj.optIntVal("tocIndex", obj.optIntVal("toc_index", 0)),
             totalChapters = obj.optIntVal("totalChapters", obj.optIntVal("total_chapters", tocList.size)),
+            externalUrl = obj.optStr("externalUrl").ifBlank { obj.optStr("external_url") }
+                .takeIf { it.isNotBlank() }
+                ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, baseHost).ifBlank { it } }
+                .orEmpty(),
         )
     }
 
@@ -716,11 +720,20 @@ object NovelBookJsEngine {
             (raw.dataJson as? JsonObject)?.optStr("title").orEmpty()
         }
         val isComic = isComicExt || extractedImages.isNotEmpty()
+        // chap.js may return {externalUrl: "<official chapter URL>"} for sources that
+        // only allow reading in their own reader UI; the app opens it in the in-app
+        // browser instead of expecting content/images.
+        val externalUrl = (raw.dataJson as? JsonObject)
+            ?.let { it.optStr("externalUrl").ifBlank { it.optStr("external_url") } }
+            ?.takeIf { it.isNotBlank() }
+            ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, targetUrl).ifBlank { it } }
+            .orEmpty()
         return NovelBookChapterResult(
             content = if (isComic && extractedImages.isNotEmpty()) "" else content,
             title = title,
             images = extractedImages,
             isComic = isComic,
+            externalUrl = externalUrl,
         )
     }
 

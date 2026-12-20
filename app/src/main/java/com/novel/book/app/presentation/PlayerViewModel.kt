@@ -957,6 +957,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 ttsFallbackReason = null,
                 errorMessage = null,
                 chapterLoadError = null,
+                chapterExternalUrl = null,
                 sleepMode = if (disarmSentenceSleep) SleepMode.OFF else it.sleepMode,
             )
         }
@@ -992,9 +993,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { ComicPageImage(it) }
                     }
                 }.orEmpty()
+                val externalUrl = res.optString("external_url", "").trim()
+                    .takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+                // External-reader chapters render through the comic reader shell, which
+                // auto-opens the official reader in the in-app browser.
                 val isComicChapter = res.optBoolean("is_comic", false) || comicImages.isNotEmpty() ||
-                    requestedStory?.isComic == true
-                if (isComicChapter && comicImages.isEmpty()) {
+                    requestedStory?.isComic == true || externalUrl.isNotBlank()
+                if (isComicChapter && comicImages.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương truyện tranh không có hình ảnh để hiển thị")
                 }
 
@@ -1010,7 +1015,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val preEffectiveVoice = preProfile?.first?.let { availableSavedVoice(it) } ?: s.selectedVoice
                 val chunks = if (isComicChapter) emptyList() else splitIntoChunks(content, voiceId = preEffectiveVoice)
                 val chapterParagraphEnds = if (isComicChapter) emptySet() else SpeechAudioPolicy.paragraphEndIndices(content, chunks)
-                if (!isComicChapter && chunks.isEmpty()) {
+                if (!isComicChapter && chunks.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương không có nội dung để đọc")
                 }
                 val chapterId = StoryIds.chapterId(chapterUrl)
@@ -1119,6 +1124,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         sentences = chunks,
                         activeSentenceIndex = startIdx,
                         comicImages = if (isComicChapter) comicImages else emptyList(),
+                        chapterExternalUrl = externalUrl.takeIf { it.isNotBlank() },
                         comicPageIndex = if (isComicChapter) startIdx else 0,
                         progress = initialProgress,
                         positionMs = 0L,
@@ -1133,7 +1139,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (isComicChapter) {
                     publishPlayback()
-                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = false)
+                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = externalUrl.isNotBlank())
                     loadToc(story)
                 } else {
                     // Fix B: dung dung loadToken.
@@ -3945,7 +3951,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             retryChapterLoad = null
             openFirstChapterJob?.cancel()
             stopFromMedia()
-            _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null,
+            _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null, chapterExternalUrl = null,
                 sentences = emptyList(), comicImages = emptyList(), comicPageIndex = 0,
                 tocUrls = emptyList(), tocTitles = emptyList(),
                 chapterItems = emptyList(), chapterTitle = "", chapterNumber = 1,

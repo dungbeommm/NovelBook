@@ -171,6 +171,8 @@ data class UiState(
     val prefetchStatus: String? = null,
     val errorMessage: String? = null,
     val chapterLoadError: String? = null,
+    /** Official-reader URL for the current chapter (chap.js {externalUrl}); opened in the in-app browser. */
+    val chapterExternalUrl: String? = null,
     val progress: Float = 0f,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
