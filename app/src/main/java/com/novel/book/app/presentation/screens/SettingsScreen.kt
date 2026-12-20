@@ -1,9 +1,9 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.WallpaperSurface
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1099,15 +1099,11 @@ internal fun SettingsStatusToastEffect(
     isError: Boolean = false,
     onShown: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
     LaunchedEffect(message, isError) {
         val text = message?.trim().orEmpty()
         if (text.isNotEmpty()) {
-            Toast.makeText(
-                context,
-                text,
-                if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
-            ).show()
+            showMessage(text, isError)
             onShown?.invoke()
         }
     }

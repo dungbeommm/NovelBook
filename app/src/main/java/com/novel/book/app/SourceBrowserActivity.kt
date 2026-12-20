@@ -11,7 +11,6 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -23,7 +22,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,10 +109,14 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
+import com.novel.book.app.presentation.ReaderMessageHost
+import com.novel.book.app.presentation.showReaderMessage
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.ReaderTheme
+import com.novel.book.app.presentation.theme.rememberSystemNightMode
 import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -152,6 +154,7 @@ internal object BrowserReaderPalette {
 
 /** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
+    private val messages = SnackbarHostState()
     private var currentUrl by mutableStateOf("")
     private var homeQuery by mutableStateOf("")
     private var homeCategory by mutableIntStateOf(0)
@@ -236,7 +239,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         })
 
         setContent {
-            val systemDark = isSystemInDarkTheme()
+            val systemDark = rememberSystemNightMode()
             val isDarkTheme = when (uiTheme) {
                 UiTheme.DARK -> true
                 UiTheme.LIGHT -> false
@@ -267,7 +270,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
                     }
                     // WebView renders directly to the window, outside Compose backdrop recording.
-                    ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
+                    ReaderOverlayHost(blurEnabled = false) {
+                        ReaderMessageHost(state = messages, bottomClearance = if (controlsHidden) 0.dp else 70.dp) {
+                            BrowserScreen(isDarkTheme)
+                        }
+                    }
                 }
             }
         }
@@ -1001,7 +1008,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private fun listenCurrentChapter() {
         val url = browserUrl()
         if (!UrlPolicy.isHttpOrHttpsAllowed(url)) {
-            Toast.makeText(this, "Hãy mở một trang truyện hoặc trang chương hợp lệ trước", Toast.LENGTH_SHORT).show()
+            showBrowserMessage("Hãy mở một trang truyện hoặc trang chương hợp lệ trước")
             return
         }
         if (listenJob?.isActive == true) return
@@ -1015,21 +1022,21 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(
-                    this@SourceBrowserActivity,
-                    error.message ?: "Không lấy được nội dung chương",
-                    Toast.LENGTH_LONG,
-                ).show()
+                showBrowserMessage(error.message ?: "Không lấy được nội dung chương", isError = true)
             } finally {
                 preparingChapter = false
             }
         }
     }
 
+    private fun showBrowserMessage(message: String, isError: Boolean = false) {
+        lifecycleScope.launch { messages.showReaderMessage(message, isError) }
+    }
+
     private fun copyUrl() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("URL", browserUrl()))
-        Toast.makeText(this, "Đã sao chép liên kết", Toast.LENGTH_SHORT).show()
+        showBrowserMessage("Đã sao chép liên kết")
     }
 
     private fun shareUrl() {
@@ -1040,13 +1047,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 putExtra(Intent.EXTRA_TEXT, browserUrl())
             }, "Chia sẻ trang"))
         }.onFailure {
-            Toast.makeText(this, "Không tìm thấy ứng dụng để chia sẻ", Toast.LENGTH_SHORT).show()
+            showBrowserMessage("Không tìm thấy ứng dụng để chia sẻ")
         }
     }
 
     private fun openExternal() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(browserUrl()))) }
-            .onFailure { Toast.makeText(this, "Không tìm thấy trình duyệt khác", Toast.LENGTH_SHORT).show() }
+            .onFailure { showBrowserMessage("Không tìm thấy trình duyệt khác") }
     }
 
     private fun openUrl(url: String) {

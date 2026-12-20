@@ -1,12 +1,20 @@
 package com.novel.book.app.presentation.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
@@ -47,6 +58,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -155,6 +167,7 @@ internal fun SettingsFeedbackPage() {
 
     SettingsStatusToastEffect(message = status, onShown = { status = null })
     InformationPageList {
+        item("crash_log") { CrashLogCard() }
         item("feedback_form") {
             SettingsPreferenceGroup {
                 ReaderDropdownPreference(
@@ -210,6 +223,78 @@ internal fun SettingsFeedbackPage() {
                     ) {
                         Text("Gửi phản hồi")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CrashLogCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showLog by rememberSaveable { mutableStateOf(false) }
+    var crash by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(showLog) {
+        if (showLog) {
+            crash = withContext(Dispatchers.IO) { AppLogger.readLastCrash() }
+            if (crash == null) {
+                showLog = false
+                status = "Chưa có log sự cố ứng dụng."
+            }
+        }
+    }
+    val saveLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val report = AppLogger.readLastCrash() ?: return@runCatching false
+                        val output = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                        output.bufferedWriter().use { it.write(report) }
+                        true
+                    }.getOrDefault(false)
+                }
+                status = if (saved) "Đã lưu log sự cố." else "Không lưu được log sự cố."
+            }
+        }
+    }
+
+    SettingsStatusToastEffect(message = status, onShown = { status = null })
+    InformationCard {
+        ArrowPreference(
+            title = "Log sự cố ứng dụng",
+            summary = "Xem, sao chép hoặc lưu thông tin lỗi gần nhất thành tệp .txt.",
+            onClick = { showLog = true },
+        )
+    }
+    crash?.let { report ->
+        ReaderDialog(show = showLog, title = "Log sự cố ứng dụng", onDismissRequest = { showLog = false }) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SelectionContainer(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    Text(report, style = MiuixTheme.textStyles.footnote1)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        text = "Sao chép",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            context.getSystemService(ClipboardManager::class.java)
+                                ?.setPrimaryClip(ClipData.newPlainText("NovelBook crash", report))
+                            showLog = false
+                            status = "Đã sao chép log sự cố."
+                        },
+                    )
+                    TextButton(
+                        text = "Lưu tệp",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            showLog = false
+                            saveLog.launch("novelbook-crash.txt")
+                        },
+                    )
                 }
             }
         }

@@ -5,7 +5,6 @@ package com.novel.book.app.presentation.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.UrlPolicy
@@ -878,6 +878,7 @@ private fun StoryActionPreferences(vm: PlayerViewModel, ui: UiState) {
 @Composable
 private fun PlayerLinkInfoRow(label: String, url: String, vm: PlayerViewModel) {
     val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
     BasicComponent(
         title = label,
         summary = url,
@@ -885,7 +886,7 @@ private fun PlayerLinkInfoRow(label: String, url: String, vm: PlayerViewModel) {
             IconButton(onClick = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
-                Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
+                showMessage("Đã sao chép $label", false)
             }) {
                 Icon(ReaderIcons.Copy, "Sao chép $label", modifier = Modifier.size(18.dp))
             }

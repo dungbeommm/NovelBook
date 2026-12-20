@@ -4,7 +4,7 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-def miuixVersion = "0.9.5-rc05"
+def miuixVersion = "0.9.5-rc06"
 
 def otaTestVersionCode = providers.gradleProperty("otaTestVersionCode").map { it.toInteger() }.orNull
 

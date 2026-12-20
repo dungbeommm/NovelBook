@@ -786,7 +786,6 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backupStatus = "Đã khôi phục mặc định giao diện",
         )
     }
-    syncApplicationNightMode(com.novel.book.app.model.UiTheme.SYSTEM)
     ReadingPreferences.update("AUTO", "SMART")
     persist()
 }

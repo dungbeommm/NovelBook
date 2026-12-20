@@ -22,6 +22,7 @@ import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.ReadingMediaBridge
 import com.novel.book.app.ReadingPlaybackService
 import com.novel.book.app.engine.ApiError
+import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.engine.Cleaner
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.ReadingPreferences
@@ -41,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -281,24 +283,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- persistence ----------
-    internal fun syncApplicationNightMode(theme: UiTheme) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            runCatching {
-                val uiMode = getApplication<Application>()
-                    .getSystemService(android.app.UiModeManager::class.java)
-                val target = when (theme) {
-                    UiTheme.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
-                    UiTheme.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
-                    UiTheme.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
-                }
-                uiMode?.setApplicationNightMode(target)
-            }
-        }
-    }
-
     private fun loadPersisted() = viewModelScope.launch {
         val p = store.load()
-        syncApplicationNightMode(p.uiTheme)
         _ui.update {
             it.copy(
                 uiTheme = p.uiTheme,
@@ -3481,7 +3467,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- settings ----------
     fun setUiTheme(t: UiTheme) {
         _ui.update { it.copy(uiTheme = t) }
-        syncApplicationNightMode(t)
         persist()
     }
     fun setColorMode(mode: ColorMode) {
@@ -4045,17 +4030,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Load the configured source list without prewarming/requesting every website. */
-    fun prepareWebSearchSources() {
-        if (s.webSearchSources.isEmpty()) {
-            reloadWebSearchSources()
+    /** Prefer the saved home recommendation for the current source type when Search opens. */
+    suspend fun prepareWebSearchSources() {
+        ensureReady()
+        val sources = s.webSearchSources.ifEmpty {
+            withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
+        }
+        val saved = try {
+            store.homeRecommendationSources.first()
+        } catch (error: java.io.IOException) {
+            AppLogger.w("Search", "Không đọc được nguồn đề xuất đã lưu", error)
+            HomeRecommendationSources()
+        }
+        val current = s.selectedWebSearchSource
+        val comic = s.novelbook.installed.any {
+            NovelBookExtensionStore.searchKeyFor(it).equals(current, ignoreCase = true) &&
+                NovelBookExtensionPolicy.isComicType(it.metadata.type)
+        }
+        val sourceIds = if (comic) listOf(saved.comicId, saved.audioId) else listOf(saved.audioId, saved.comicId)
+        val preferred = sourceIds.filterNotNull().firstNotNullOfOrNull { id ->
+            val key = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}$id"
+            sources.firstOrNull { it.equals(key, ignoreCase = true) }
+        }
+        val selected = preferred ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+            ?: sources.firstOrNull().orEmpty()
+        _ui.update { it.copy(webSearchSources = sources) }
+        if (selected.isBlank()) return
+        if (selected != current) {
+            selectWebSearchSource(selected)
             return
         }
-        val selected = s.selectedWebSearchSource
+
         val explore = s.searchExplore
-        if (selected.isNotBlank() &&
-            !explore.loadingTabs &&
-            !explore.loadingItems &&
+        if (!explore.loadingTabs && !explore.loadingItems &&
             (explore.sourceKey != selected || (explore.homeTabs.isEmpty() && explore.genreTabs.isEmpty() && explore.error == null))
         ) {
             loadSearchExplore(selected)

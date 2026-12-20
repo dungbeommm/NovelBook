@@ -64,6 +64,13 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
         super.onCreate()
         appContext = applicationContext
         AppLogger.init(applicationContext)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            // Clear the override used by earlier builds. Compose applies the app theme.
+            runCatching {
+                getSystemService(android.app.UiModeManager::class.java)
+                    ?.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_AUTO)
+            }.onFailure { AppLogger.w("Theme", "Không đặt lại được chế độ giao diện Android", it) }
+        }
         AppDns.init(applicationContext)
         thread(isDaemon = true, name = "reader-core-init") { initCore() }
     }

@@ -3,7 +3,6 @@ package com.novel.book.app.presentation.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.R
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
@@ -119,6 +119,7 @@ fun StoryDetailScreen(
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
     val detail = ui.storyDetail
     val story = detail.story ?: return
     val coverCorner = rememberCoverCornerDp()
@@ -164,7 +165,7 @@ fun StoryDetailScreen(
         if (url.isBlank()) return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, url))
-        Toast.makeText(context, "Đã sao chép $label", Toast.LENGTH_SHORT).show()
+        showMessage("Đã sao chép $label", false)
     }
 
     fun openInBrowser(url: String) {
