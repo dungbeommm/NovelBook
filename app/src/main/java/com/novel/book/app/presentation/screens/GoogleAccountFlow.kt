@@ -80,6 +80,8 @@ internal fun rememberGoogleAccountFlow(
     val scope = rememberCoroutineScope()
     val latestOnFeedback by rememberUpdatedState(onFeedback)
     val latestUi by rememberUpdatedState(ui)
+    fun shouldSyncAfterSignIn() = latestUi.driveAutoSync &&
+        latestUi.standaloneSettingsRoute != SettingsRoute.QUICK_START
 
     var signOutEmail by rememberSaveable { mutableStateOf<String?>(null) }
     var restoreEmail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -284,7 +286,7 @@ internal fun rememberGoogleAccountFlow(
                         if (!msg.isNullOrBlank()) {
                             latestOnFeedback(msg)
                         }
-                        if (fallbackOutcome is GoogleSignInOutcome.SignedIn && latestUi.driveAutoSync) {
+                        if (fallbackOutcome is GoogleSignInOutcome.SignedIn && shouldSyncAfterSignIn()) {
                             val token = fallbackOutcome.accessToken
                             if (token.isNotBlank()) {
                                 executeDriveAction(DrivePendingAction.SYNC, token, fallbackOutcome.email)
@@ -298,7 +300,7 @@ internal fun rememberGoogleAccountFlow(
                     if (!msg.isNullOrBlank()) {
                         latestOnFeedback(msg)
                     }
-                    if (nativeOutcome is GoogleSignInOutcome.SignedIn && latestUi.driveAutoSync) {
+                    if (nativeOutcome is GoogleSignInOutcome.SignedIn && shouldSyncAfterSignIn()) {
                         requestDriveAction(DrivePendingAction.SYNC, preferredEmail = nativeOutcome.email)
                     }
                 }
@@ -311,7 +313,7 @@ internal fun rememberGoogleAccountFlow(
                     if (!msg.isNullOrBlank()) {
                         latestOnFeedback(msg)
                     }
-                    if (outcome is GoogleSignInOutcome.SignedIn && latestUi.driveAutoSync) {
+                    if (outcome is GoogleSignInOutcome.SignedIn && shouldSyncAfterSignIn()) {
                         val token = outcome.accessToken
                         if (token.isNotBlank()) {
                             executeDriveAction(DrivePendingAction.SYNC, token, outcome.email)

@@ -3430,12 +3430,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun clearError() = _ui.update { it.copy(errorMessage = null) }
 
     /** Generate and play a short sample without changing the selected story voice. */
-    fun previewVoice(voiceId: String) {
+    fun previewVoice(voiceId: String) = previewVoice(voiceId, 1f)
+
+    internal fun previewVoice(voiceId: String, speed: Float) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
         voicePreviewJob = viewModelScope.launch(Dispatchers.IO) {
             val bytes = try {
-                TtsManager.synthesize("Xin chào, đây là giọng đọc thử của NovelBook.", voiceId, 1.0, 1.0)
+                TtsManager.synthesize("Xin chào, đây là giọng đọc thử của NovelBook.", voiceId, speed.coerceIn(0.5f, 3f).toDouble(), 1.0)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

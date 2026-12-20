@@ -435,7 +435,7 @@ private data class SearchSource(
 )
 
 @Composable
-private fun SearchSourcePreference(
+internal fun SearchSourcePreference(
     sources: List<String>,
     ui: UiState,
     onSelect: (String) -> Unit,

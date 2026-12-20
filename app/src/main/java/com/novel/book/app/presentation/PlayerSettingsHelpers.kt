@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.screens.SettingsRoute
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import java.io.File
@@ -301,7 +302,7 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
 
 fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
     val st = ui.value
-    if (!st.googleProfile.signedIn || !st.driveAutoSync) return
+    if (!st.googleProfile.signedIn || !st.driveAutoSync || st.standaloneSettingsRoute == SettingsRoute.QUICK_START) return
     val now = System.currentTimeMillis()
     val prev = lastAutoDriveSyncAt.get()
     if (now - prev < AUTO_DRIVE_SYNC_MIN_INTERVAL_MS) return
@@ -318,6 +319,10 @@ fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
                 accountEmail = st.googleProfile.email,
             )
             if (token.isNullOrBlank()) {
+                lastAutoDriveSyncAt.compareAndSet(now, prev)
+                return@launchIo
+            }
+            if (currentUi().standaloneSettingsRoute == SettingsRoute.QUICK_START) {
                 lastAutoDriveSyncAt.compareAndSet(now, prev)
                 return@launchIo
             }

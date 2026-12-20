@@ -4,8 +4,6 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -48,17 +46,19 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -97,15 +97,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class QuickStartGoal(val label: String, val description: String) {
     COMIC("Đọc truyện tranh", "Thêm nguồn truyện tranh, tìm truyện rồi mở chương để đọc."),
-    AUDIO("Nghe truyện chữ", "Thêm nguồn truyện chữ hoặc mở tệp EPUB, rồi nghe bằng giọng đọc của ứng dụng."),
+    AUDIO("Nghe truyện chữ", "Chọn nguồn truyện chữ và nghe bằng giọng đọc của ứng dụng."),
 }
 
 private enum class QuickStartStep(val title: String, val description: String) {
     WELCOME("NovelBook", "Đọc truyện tranh, nghe truyện chữ và mở sách EPUB."),
+    RESTORE("Khôi phục dữ liệu", "Chuyển thư viện và tiến độ từ bản sao lưu trước khi bắt đầu."),
     GOAL("Chọn cách bắt đầu", "Chọn nội dung bạn muốn dùng trước."),
     SOURCES("Thêm nguồn truyện", "Cài ít nhất một tiện ích nguồn để tiếp tục."),
-    VOICE("Thử giọng đọc", "Nghe một đoạn để kiểm tra giọng hiện tại. Bạn có thể đổi giọng trong trình phát."),
+    READING("Thiết lập đọc và nghe", ""),
     THEME("Chọn giao diện", "Giao diện sẽ đổi ngay khi bạn chọn."),
+    PRACTICE("Làm quen với NovelBook", "Bấm thử các nút tìm truyện, dán liên kết và lưu truyện."),
     READY("Thiết lập hoàn tất", "Bạn có thể tìm truyện từ nguồn vừa cài hoặc mở liên kết từ Trang chủ."),
 }
 
@@ -129,11 +131,25 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     var goal by rememberSaveable { mutableStateOf(QuickStartGoal.AUDIO) }
     var catalogOpen by rememberSaveable { mutableStateOf(false) }
     var importExtensionOpen by rememberSaveable { mutableStateOf(false) }
-    var previewRequested by rememberSaveable { mutableStateOf(false) }
-    val enabledSources = ui.novelbook.installed.count { it.enabled }
-    val steps = QuickStartStep.entries.filter { goal == QuickStartGoal.AUDIO || it != QuickStartStep.VOICE }
+    val restore = rememberQuickStartRestore(vm, ui)
+    val enabled = ui.novelbook.installed.filter { it.enabled }
+    val enabledSources = enabled.size
+    var installationBaseline by remember { mutableStateOf<Set<String>?>(null) }
+    var latestInstalledName by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(enabled, installationBaseline) {
+        val baseline = installationBaseline ?: return@LaunchedEffect
+        enabled.firstOrNull { it.id !in baseline }?.let { extension ->
+            latestInstalledName = extension.metadata.name
+            installationBaseline = enabled.map { it.id }.toSet()
+        }
+    }
+    val sourceName = latestInstalledName?.takeIf { name -> enabled.any { it.metadata.name == name } }
+        ?: enabled.firstOrNull {
+            NovelBookExtensionPolicy.isComicType(it.metadata.type) == (goal == QuickStartGoal.COMIC)
+        }?.metadata?.name ?: enabled.firstOrNull()?.metadata?.name
+    val steps = QuickStartStep.entries
     val stepIndex = steps.indexOf(step)
-    val canContinue = step != QuickStartStep.SOURCES || enabledSources > 0
+    val canContinue = !restore.busy && (step != QuickStartStep.SOURCES || enabledSources > 0)
     var welcomePlayed by rememberSaveable { mutableStateOf(false) }
     var forward by remember { mutableStateOf(true) }
     val animate = remember { ValueAnimator.areAnimatorsEnabled() }
@@ -155,14 +171,8 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
         return true
     }
 
-    val epubPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && completeSetup()) {
-            vm.setTab(Tab.LIBRARY)
-            vm.importEpub(uri)
-        }
-    }
-
     fun openCatalog() {
+        installationBaseline = enabled.map { it.id }.toSet()
         vm.selectNovelBookCatalogRepo(
             if (goal == QuickStartGoal.COMIC) NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL
             else NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
@@ -192,6 +202,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     }
 
     fun goBack() {
+        if (restore.busy) return
         val previous = steps.getOrNull(stepIndex - 1)
         when {
             previous != null -> {
@@ -228,9 +239,6 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                         playEntrance = animate && (complete || !welcomePlayed),
                         insets = insets,
                         onContinue = ::goForward,
-                        onPickEpub = if (complete && goal == QuickStartGoal.AUDIO && enabledSources > 0) {
-                            { epubPicker.launch(arrayOf("application/epub+zip", "application/zip")) }
-                        } else null,
                     )
                 }
                 QuickStartScene.STEPS -> Box(
@@ -248,7 +256,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                     ) {
                         IconButton(
                             onClick = ::goBack,
-                            enabled = scene == QuickStartScene.STEPS,
+                            enabled = scene == QuickStartScene.STEPS && !restore.busy,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                             backgroundColor = colors.surfaceContainerHigh,
                             cornerRadius = 25.dp,
@@ -258,7 +266,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                             Icon(ReaderIcons.ChevronBackward, "Quay lại", Modifier.size(23.dp), tint = colors.onSurface)
                         }
 
-                        val visibleStep = step.coerceIn(QuickStartStep.GOAL, QuickStartStep.THEME)
+                        val visibleStep = step.coerceIn(QuickStartStep.RESTORE, QuickStartStep.PRACTICE)
                         val body: @Composable (QuickStartStep) -> Unit = { current ->
                             Column(Modifier.fillMaxSize()) {
                                 QuickStartStepContent(
@@ -266,18 +274,21 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                                     goal = goal,
                                     onGoalChange = { goal = it },
                                     onOpenCatalog = ::openCatalog,
-                                    onImportExtension = { importExtensionOpen = true },
+                                    onImportExtension = {
+                                        installationBaseline = enabled.map { it.id }.toSet()
+                                        importExtensionOpen = true
+                                    },
                                     vm = vm,
                                     ui = ui,
-                                    previewRequested = previewRequested,
-                                    onPreviewRequested = { previewRequested = true },
+                                    restore = restore,
                                     enabledSources = enabledSources,
+                                    sourceName = sourceName,
                                     animate = animate,
                                     forward = forward,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
-                                    text = "Tiếp tục",
+                                    text = if (current == QuickStartStep.RESTORE && restore.feedback == null) "Thiết lập mới" else "Tiếp tục",
                                     onClick = ::goForward,
                                     enabled = current == step && canContinue,
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
@@ -340,7 +351,6 @@ private fun QuickStartHero(
     playEntrance: Boolean,
     insets: PaddingValues,
     onContinue: () -> Unit,
-    onPickEpub: (() -> Unit)?,
 ) {
     val colors = MiuixTheme.colorScheme
     val backdrop = if (useMiuixGlass()) rememberLayerBackdrop() else null
@@ -408,35 +418,18 @@ private fun QuickStartHero(
                 scaleY = scaleX
             }
             if (complete) {
-                Column(
-                    actionMotion.fillMaxWidth().padding(bottom = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (onPickEpub != null) {
-                        TextButton(
-                            text = "Nhập EPUB",
-                            onClick = onPickEpub,
-                            enabled = active && action.value > 0.75f,
-                            colors = ButtonDefaults.textButtonColors(
-                                color = Color.Transparent,
-                                textColor = colors.onSurface,
-                            ),
-                        )
-                    }
-                    TextButton(
-                        text = "Bắt đầu",
-                        onClick = onContinue,
-                        enabled = active && action.value > 0.75f,
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 52.dp,
-                        cornerRadius = 17.dp,
-                        colors = ButtonDefaults.textButtonColors(
-                            color = colors.surface,
-                            textColor = colors.onSurface,
-                        ),
-                    )
-                }
+                TextButton(
+                    text = "Bắt đầu",
+                    onClick = onContinue,
+                    enabled = active && action.value > 0.75f,
+                    modifier = actionMotion.fillMaxWidth().padding(bottom = 22.dp),
+                    minHeight = 52.dp,
+                    cornerRadius = 17.dp,
+                    colors = ButtonDefaults.textButtonColors(
+                        color = colors.surface,
+                        textColor = colors.onSurface,
+                    ),
+                )
             } else {
                 IconButton(
                     onClick = onContinue,
@@ -447,12 +440,15 @@ private fun QuickStartHero(
                     minHeight = if (isCompact) 64.dp else 82.dp,
                     minWidth = if (isCompact) 64.dp else 82.dp,
                 ) {
-                    Icon(
-                        ReaderIcons.ArrowDown,
-                        "Bắt đầu thiết lập",
-                        Modifier.size(31.dp).rotate(-90f),
-                        tint = colors.onSurface,
-                    )
+                    Canvas(Modifier.size(30.dp).semantics { contentDescription = "Bắt đầu thiết lập" }) {
+                        val start = Offset(size.width * 0.14f, center.y)
+                        val tip = Offset(size.width * 0.86f, center.y)
+                        val head = size.width * 0.24f
+                        val stroke = 2.dp.toPx()
+                        drawLine(colors.onSurface, start, tip, stroke, StrokeCap.Round)
+                        drawLine(colors.onSurface, tip, tip - Offset(head, head), stroke, StrokeCap.Round)
+                        drawLine(colors.onSurface, tip, tip - Offset(head, -head), stroke, StrokeCap.Round)
+                    }
                 }
             }
         }
@@ -515,9 +511,9 @@ private fun QuickStartStepContent(
     onImportExtension: () -> Unit,
     vm: PlayerViewModel,
     ui: UiState,
-    previewRequested: Boolean,
-    onPreviewRequested: () -> Unit,
+    restore: QuickStartRestoreActions,
     enabledSources: Int,
+    sourceName: String?,
     animate: Boolean,
     forward: Boolean,
     modifier: Modifier = Modifier,
@@ -545,15 +541,25 @@ private fun QuickStartStepContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val icon = when (step) {
+                    QuickStartStep.RESTORE -> ReaderIcons.Backup
                     QuickStartStep.SOURCES -> ReaderIcons.Download
-                    QuickStartStep.VOICE -> ReaderIcons.Earphones
+                    QuickStartStep.READING -> if (goal == QuickStartGoal.COMIC) ReaderIcons.Book else ReaderIcons.Earphones
                     QuickStartStep.THEME -> ReaderIcons.Tune
+                    QuickStartStep.PRACTICE -> ReaderIcons.Search
                     else -> ReaderIcons.Book
                 }
                 Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = colors.primary)
-                Text(step.title, style = MiuixTheme.textStyles.headline1, textAlign = TextAlign.Center)
+                val reading = step == QuickStartStep.READING
+                val comic = goal == QuickStartGoal.COMIC
+                val title = if (!reading) step.title else if (comic) "Thiết lập đọc truyện" else "Thiết lập giọng đọc"
+                val description = if (!reading) step.description else if (comic) {
+                    "Chọn kiểu cuộn hoặc lật trang, rồi vuốt thử ngay."
+                } else {
+                    "Chọn giọng, chỉnh tốc độ và nghe thử trước khi bắt đầu."
+                }
+                Text(title, style = MiuixTheme.textStyles.headline1, textAlign = TextAlign.Center)
                 Text(
-                    step.description,
+                    description,
                     style = MiuixTheme.textStyles.body1,
                     color = colors.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
@@ -562,6 +568,26 @@ private fun QuickStartStepContent(
         }
         when (step) {
             QuickStartStep.WELCOME -> Unit
+            QuickStartStep.RESTORE -> item("restore") {
+                QuickStartCard {
+                    ArrowPreference(
+                        title = if (ui.googleProfile.signedIn) "Khôi phục từ Google Drive" else "Đăng nhập Google để khôi phục",
+                        summary = ui.googleProfile.email.takeIf { ui.googleProfile.signedIn }
+                            ?: "Sau khi đăng nhập, chọn Khôi phục từ Google Drive.",
+                        enabled = !restore.busy,
+                        startAction = { Icon(ReaderIcons.CloudFill, null, Modifier.size(24.dp)) },
+                        onClick = restore.openDrive,
+                    )
+                    ArrowPreference(
+                        title = "Khôi phục từ tệp sao lưu",
+                        summary = "Chọn tệp JSON đã xuất từ NovelBook.",
+                        enabled = !restore.busy,
+                        startAction = { Icon(ReaderIcons.Import, null, Modifier.size(24.dp)) },
+                        onClick = restore.openBackupFile,
+                    )
+                    restore.feedback?.let { BasicComponent(summary = it) }
+                }
+            }
             QuickStartStep.GOAL -> item("goal") {
                 QuickStartCard {
                     QuickStartGoal.entries.forEach { option ->
@@ -597,7 +623,8 @@ private fun QuickStartStepContent(
                     if (enabledSources > 0) {
                         QuickStartCard {
                             BasicComponent(
-                                title = "Đã bật $enabledSources tiện ích",
+                                title = sourceName ?: "Đã cài nguồn truyện",
+                                summary = "Đã bật $enabledSources tiện ích",
                                 startAction = {
                                     Icon(ReaderIcons.AuthenticityCheck, null, Modifier.size(24.dp), tint = colors.primary)
                                 },
@@ -606,27 +633,9 @@ private fun QuickStartStepContent(
                     }
                 }
             }
-            QuickStartStep.VOICE -> item("voice") {
-                val voiceName = ui.voiceGroups.asSequence().flatMap { it.voices.asSequence() }
-                    .firstOrNull { it.id == ui.selectedVoice }?.label ?: "Giọng đọc Android mặc định"
-                QuickStartCard {
-                    BasicComponent(
-                        title = "Nghe thử",
-                        summary = "Giọng hiện tại: $voiceName",
-                        startAction = { Icon(ReaderIcons.Play, null, Modifier.size(24.dp)) },
-                        onClick = {
-                            onPreviewRequested()
-                            vm.previewVoice(ui.selectedVoice)
-                        },
-                    )
-                }
-                if (previewRequested) ui.voiceActionStatus?.let {
-                    Text(
-                        it,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colors.onSurfaceVariantSummary,
-                    )
+            QuickStartStep.READING -> item("reading") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickStartReadingControls(vm, ui, comic = goal == QuickStartGoal.COMIC)
                 }
             }
             QuickStartStep.THEME -> item("theme") {
@@ -639,6 +648,11 @@ private fun QuickStartStepContent(
                                 onClick = { vm.setUiTheme(theme) },
                             )
                         }
+                }
+            }
+            QuickStartStep.PRACTICE -> item("practice") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickStartPractice(ui, onOpenCatalog)
                 }
             }
             QuickStartStep.READY -> Unit
@@ -686,7 +700,7 @@ private fun QuickStartWelcomeLogo(backdrop: LayerBackdrop?) {
 }
 
 @Composable
-private fun QuickStartCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun QuickStartCard(content: @Composable ColumnScope.() -> Unit) {
     val modifier = Modifier.fillMaxWidth()
     if (useMiuixGlass()) {
         GlassCard(modifier = modifier, content = content)

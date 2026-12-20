@@ -791,7 +791,7 @@ private fun DetailLoadingRow(label: String) {
 }
 
 @Composable
-private fun DetailAction(
+internal fun DetailAction(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
