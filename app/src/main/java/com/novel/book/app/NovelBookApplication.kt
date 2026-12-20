@@ -24,9 +24,12 @@ import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.network.ProxyManager
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.engine.sources.BrowserHistoryManager
+import com.novel.book.app.engine.sources.BrowserSession
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.PlayerViewModel
+import okhttp3.CookieJar
+import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -96,31 +99,39 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
         runCatching { Coil.imageLoader(this).memoryCache?.clear() }
     }
 
-    override fun newImageLoader(): ImageLoader {
+    internal val comicImageLoader: ImageLoader by lazy {
+        Coil.imageLoader(this).newBuilder()
+            .okHttpClient { newImageHttpClient(BrowserSession.comicImageCookieJar) }
+            .respectCacheHeaders(true)
+            .build()
+    }
+
+    private fun newImageHttpClient(cookieJar: CookieJar? = null): OkHttpClient {
         // Tăng số luồng đồng thời trên cùng host (mặc định OkHttp chỉ 5) để tải nhanh
         // hàng loạt icon tiện ích / ảnh bìa từ cùng CDN (Hugging Face / GitHub) qua HTTP/2.
         val imageDispatcher = okhttp3.Dispatcher().apply {
             maxRequests = 64
             maxRequestsPerHost = 16
         }
-        val ok = try {
+        val builder = try {
             HttpClient.sharedClient.newBuilder()
-                .dispatcher(imageDispatcher)
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
         } catch (_: Exception) {
             AppDns.clientBuilder()
-                .dispatcher(imageDispatcher)
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
         }
+        if (cookieJar != null) builder.cookieJar(cookieJar)
+        return builder
+            .dispatcher(imageDispatcher)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+    }
+
+    override fun newImageLoader(): ImageLoader {
         val isLowRamDevice = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)
             ?.isLowRamDevice == true
         val memoryCachePercent = if (isLowRamDevice) 0.08 else 0.16
         return ImageLoader.Builder(this)
-            .okHttpClient(ok)
+            .okHttpClient(newImageHttpClient())
             // Tắt crossfade mặc định toàn cục để tránh tạo lớp alpha thừa trên cell danh sách;
             // ảnh hero lớn tự bật crossfade trong CoverArt.
             .crossfade(false)

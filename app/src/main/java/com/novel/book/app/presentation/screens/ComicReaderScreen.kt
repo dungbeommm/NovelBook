@@ -75,12 +75,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.novel.book.app.model.ComicImageScaleMode
 import com.novel.book.app.model.ComicPageImage
 import com.novel.book.app.model.ComicReadingMode
 import com.novel.book.app.model.ComicScreenOrientation
+import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
@@ -809,6 +812,9 @@ private fun ComicImagePage(
 ) {
     val context = LocalContext.current
     val cs = MiuixTheme.colorScheme
+    val imageLoader = remember(context) {
+        (context.applicationContext as? NovelBookApplication)?.comicImageLoader ?: Coil.imageLoader(context)
+    }
     var retryNonce by remember(image, referer, reloadAllNonce) { mutableIntStateOf(0) }
     var candidateIndex by remember(image, referer, reloadAllNonce, retryNonce) { mutableIntStateOf(0) }
     val requestedIndex = candidateIndex
@@ -867,6 +873,11 @@ private fun ComicImagePage(
                     addHeader("User-Agent", COMIC_MOBILE_USER_AGENT)
                     if (imageReferer != null && !imageUrl.startsWith("data:", ignoreCase = true)) {
                         addHeader("Referer", imageReferer)
+                    }
+                    diskCacheKey("comic-page:$imageUrl")
+                    if (reloadAllNonce != 0 || retryNonce != 0) {
+                        diskCachePolicy(CachePolicy.WRITE_ONLY)
+                        memoryCachePolicy(CachePolicy.WRITE_ONLY)
                     }
                 }
                 setParameter("retry_nonce", "${reloadAllNonce}_$retryNonce", memoryCacheKey = null)
@@ -933,6 +944,7 @@ private fun ComicImagePage(
             var loadState by remember(request) { mutableIntStateOf(0) } // 0=loading, 1=success, 2=error
             AsyncImage(
                 model = request,
+                imageLoader = imageLoader,
                 contentDescription = "Trang ${pageIndex + 1}/$totalPages",
                 contentScale = contentScale,
                 modifier = imageModifier,
