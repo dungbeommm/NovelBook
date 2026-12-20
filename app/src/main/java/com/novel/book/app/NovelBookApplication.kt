@@ -18,6 +18,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import com.novel.book.app.engine.AppLogger
+import com.novel.book.app.engine.SystemExitReports
 import com.novel.book.app.engine.Config
 import com.novel.book.app.engine.HttpClient
 import com.novel.book.app.engine.ReadingEngine
@@ -67,6 +68,11 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
         super.onCreate()
         appContext = applicationContext
         AppLogger.init(applicationContext)
+        if (Build.VERSION.SDK_INT >= 30) {
+            thread(isDaemon = true, name = "system-exit-reports") {
+                SystemExitReports.refresh(applicationContext)
+            }
+        }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             // Clear the override used by earlier builds. Compose applies the app theme.
             runCatching {

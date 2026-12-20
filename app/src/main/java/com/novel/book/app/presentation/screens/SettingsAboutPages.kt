@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.AppLogger
+import com.novel.book.app.engine.CrashReport
+import com.novel.book.app.engine.CrashReportKind
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -48,6 +51,7 @@ import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.AppLogo
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -234,26 +238,33 @@ private fun CrashLogCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showLog by rememberSaveable { mutableStateOf(false) }
-    var crash by remember { mutableStateOf<String?>(null) }
+    var reports by remember { mutableStateOf(emptyList<CrashReport>()) }
+    var selectedKind by rememberSaveable { mutableStateOf<CrashReportKind?>(null) }
+    var savingKind by rememberSaveable { mutableStateOf<CrashReportKind?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(showLog) {
         if (showLog) {
-            crash = withContext(Dispatchers.IO) { AppLogger.readLastCrash() }
-            if (crash == null) {
+            reports = withContext(Dispatchers.IO) { AppLogger.readCrashReports(context) }
+            selectedKind = reports.firstOrNull()?.kind
+            if (reports.isEmpty()) {
                 showLog = false
                 status = "Chưa có log sự cố ứng dụng."
             }
         }
     }
     val saveLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) {
+        val kind = savingKind
+        savingKind = null
+        if (uri != null && kind != null) {
+            val current = reports.firstOrNull { it.kind == kind }
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
-                        val report = AppLogger.readLastCrash() ?: return@runCatching false
+                        val report = current ?: AppLogger.readCrashReports(context).firstOrNull { it.kind == kind }
+                            ?: return@runCatching false
                         val output = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
-                        output.bufferedWriter().use { it.write(report) }
+                        output.bufferedWriter().use { it.write(report.text) }
                         true
                     }.getOrDefault(false)
                 }
@@ -266,15 +277,26 @@ private fun CrashLogCard() {
     InformationCard {
         ArrowPreference(
             title = "Log sự cố ứng dụng",
-            summary = "Xem, sao chép hoặc lưu thông tin lỗi gần nhất thành tệp .txt.",
+            summary = "Xem hoặc lưu báo cáo Java/Kotlin, crash native và ANR gần nhất.",
             onClick = { showLog = true },
         )
     }
-    crash?.let { report ->
+    val selected = reports.firstOrNull { it.kind == selectedKind } ?: reports.firstOrNull()
+    if (selected != null) {
         ReaderDialog(show = showLog, title = "Log sự cố ứng dụng", onDismissRequest = { showLog = false }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SelectionContainer(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Text(report, style = MiuixTheme.textStyles.footnote1)
+                if (reports.size > 1) {
+                    ReaderFilterTabs(
+                        tabs = reports.map { it.kind.label },
+                        selectedTabIndex = reports.indexOf(selected),
+                        onTabSelected = { selectedKind = reports[it].kind },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                key(selected.kind) {
+                    SelectionContainer(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                        Text(selected.text, style = MiuixTheme.textStyles.footnote1)
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
@@ -282,7 +304,7 @@ private fun CrashLogCard() {
                         modifier = Modifier.weight(1f),
                         onClick = {
                             context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("NovelBook crash", report))
+                                ?.setPrimaryClip(ClipData.newPlainText("NovelBook ${selected.kind.label}", selected.text))
                             showLog = false
                             status = "Đã sao chép log sự cố."
                         },
@@ -291,8 +313,10 @@ private fun CrashLogCard() {
                         text = "Lưu tệp",
                         modifier = Modifier.weight(1f),
                         onClick = {
+                            savingKind = selected.kind
                             showLog = false
-                            saveLog.launch("novelbook-crash.txt")
+                            val suffix = selected.kind.name.lowercase()
+                            saveLog.launch("novelbook-$suffix.txt")
                         },
                     )
                 }

@@ -102,6 +102,20 @@ object AppLogger {
         null
     }
 
+    internal fun readCrashReports(context: Context): List<CrashReport> {
+        val systemReports = SystemExitReports.refresh(context)
+        val javaReport = readLastCrash()?.let { report ->
+            val firstLine = report.lineSequence().firstOrNull().orEmpty()
+            val timestamp = runCatching {
+                synchronized(timeFormat) {
+                    timeFormat.parse(firstLine.substringAfter(" • ").take(23))?.time ?: 0L
+                }
+            }.getOrDefault(0L)
+            CrashReport(CrashReportKind.JAVA, timestamp, report)
+        }
+        return (systemReports + listOfNotNull(javaReport)).sortedByDescending { it.timestamp }
+    }
+
     fun d(tag: String, message: String) = append("D", tag, message, null)
     fun i(tag: String, message: String) = append("I", tag, message, null)
     fun w(tag: String, message: String, throwable: Throwable? = null) = append("W", tag, message, throwable)
@@ -185,10 +199,14 @@ object AppLogger {
 
     fun lineCount(): Int = synchronized(lock) { memoryLines.size }
 
-    fun clear() = synchronized(lock) {
-        memoryLines.clear()
-        runCatching { logFile?.delete() }
-        runCatching { backupFile?.delete() }
-        runCatching { crashFile?.delete() }
+    fun clear() {
+        val directory = synchronized(lock) {
+            memoryLines.clear()
+            runCatching { logFile?.delete() }
+            runCatching { backupFile?.delete() }
+            runCatching { crashFile?.delete() }
+            crashFile?.baseFile?.parentFile
+        }
+        directory?.let(SystemExitReports::clear)
     }
 }

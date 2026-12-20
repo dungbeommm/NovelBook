@@ -178,6 +178,7 @@ dependencies {
     implementation "androidx.media:media:1.7.0"            // MediaSession / thong bao dieu khien
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.0.15"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
