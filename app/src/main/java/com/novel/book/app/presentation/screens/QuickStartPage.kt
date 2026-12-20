@@ -19,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,11 +51,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -355,16 +359,21 @@ private fun QuickStartHero(
     val entranceReady = LocalQuickStartEntranceReady.current
     LaunchedEffect(entranceReady) {
         if (!playEntrance || !entranceReady) return@LaunchedEffect
-        launch { glow.animateTo(1f, tween(950, easing = LinearOutSlowInEasing)) }
+        launch { glow.animateTo(1f, tween(860, easing = LinearOutSlowInEasing)) }
         launch {
-            delay(90)
-            title.animateTo(1f, tween(650, easing = LinearOutSlowInEasing))
+            delay(if (complete) 90L else 190L)
+            title.animateTo(1f, tween(if (complete) 930 else 630, easing = LinearOutSlowInEasing))
         }
-        delay(550)
+        delay(if (complete) 850L else 570L)
         action.animateTo(1f, tween(370, easing = LinearOutSlowInEasing))
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val isCompact = maxHeight < 540.dp
+        val welcomeBottom = if (isCompact) 20.dp else maxHeight * 0.15f
         QuickStartGlow(
             animate = animate && entranceReady,
             strength = { glow.value },
@@ -393,7 +402,7 @@ private fun QuickStartHero(
                     Text("NovelBook", style = MiuixTheme.textStyles.headline1, textAlign = TextAlign.Center)
                     Text(
                         text = if (complete) QuickStartStep.READY.title else QuickStartStep.WELCOME.description,
-                        style = MiuixTheme.textStyles.title3,
+                        style = if (complete) MiuixTheme.textStyles.title3 else MiuixTheme.textStyles.body1,
                         color = colors.onSurface,
                         textAlign = TextAlign.Center,
                     )
@@ -406,18 +415,40 @@ private fun QuickStartHero(
                 scaleX = 0.88f + 0.12f * shown
                 scaleY = scaleX
             }
-            TextButton(
-                text = if (complete) "Bắt đầu" else "Bắt đầu thiết lập",
-                onClick = onContinue,
-                enabled = active && action.value > 0.75f,
-                modifier = actionMotion.fillMaxWidth().padding(bottom = 22.dp),
-                minHeight = 52.dp,
-                cornerRadius = 17.dp,
-                colors = ButtonDefaults.textButtonColors(
-                    color = colors.surface,
-                    textColor = colors.onSurface,
-                ),
-            )
+            if (complete) {
+                TextButton(
+                    text = "Bắt đầu",
+                    onClick = onContinue,
+                    enabled = active && action.value > 0.75f,
+                    modifier = actionMotion.fillMaxWidth().padding(bottom = 22.dp),
+                    minHeight = 52.dp,
+                    cornerRadius = 17.dp,
+                    colors = ButtonDefaults.textButtonColors(
+                        color = colors.surface,
+                        textColor = colors.onSurface,
+                    ),
+                )
+            } else {
+                IconButton(
+                    onClick = onContinue,
+                    enabled = active && action.value > 0.75f,
+                    modifier = Modifier.padding(bottom = welcomeBottom).then(actionMotion),
+                    backgroundColor = colors.surface.copy(alpha = 0.78f),
+                    cornerRadius = 44.dp,
+                    minHeight = if (isCompact) 64.dp else 82.dp,
+                    minWidth = if (isCompact) 64.dp else 82.dp,
+                ) {
+                    Canvas(Modifier.size(30.dp).semantics { contentDescription = "Bắt đầu thiết lập" }) {
+                        val start = Offset(size.width * 0.14f, center.y)
+                        val tip = Offset(size.width * 0.86f, center.y)
+                        val head = size.width * 0.24f
+                        val stroke = 2.dp.toPx()
+                        drawLine(colors.onSurface, start, tip, stroke, StrokeCap.Round)
+                        drawLine(colors.onSurface, tip, tip - Offset(head, head), stroke, StrokeCap.Round)
+                        drawLine(colors.onSurface, tip, tip - Offset(head, -head), stroke, StrokeCap.Round)
+                    }
+                }
+            }
         }
     }
 }
