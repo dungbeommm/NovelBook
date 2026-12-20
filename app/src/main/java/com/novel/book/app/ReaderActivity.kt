@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -14,12 +15,14 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -27,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -56,6 +60,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ReaderActivity : ComponentActivity() {
 
@@ -67,6 +72,8 @@ class ReaderActivity : ComponentActivity() {
 
     private val launchRouteReady = mutableStateOf(false)
     private val launchAnimationFinished = mutableStateOf(false)
+    private var startupContentReady = false
+    private var animateSplashExit = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -76,76 +83,76 @@ class ReaderActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
 
-        val showLaunchMotion = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        val freshLauncherEntry = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        val hasPlatformSplash = freshLauncherEntry && Build.VERSION.SDK_INT >= 31
+        if (Build.VERSION.SDK_INT >= 31 && hasPlatformSplash) preparePlatformSplash()
         setContent {
-            // Theme chỉ theo dõi field màu/giao diện — không dính positionMs.
-            // seed Monet lấy từ cài đặt (currentSeedColor), KHÔNG bị story.color ghi đè.
             val ui by vm.contentUi.collectAsStateSafe()
-            val ready = ui.settingsLoaded && (launchRouteReady.value || !showLaunchMotion)
-            NovelBookLaunchFrame(
-                enabled = showLaunchMotion,
-                ready = ready,
-                smoothAnimations = ui.smoothAnimations,
-                onFinished = { launchAnimationFinished.value = true },
-            ) {
-                if (!ready) return@NovelBookLaunchFrame
-                val activeStory = ui.activeStory?.takeIf { story ->
-                    story.id != com.novel.book.app.model.placeholderStory.id
+            val ready = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
+            if (!ready) {
+                if (freshLauncherEntry) Box(Modifier.fillMaxSize().background(ComposeColor(0xFF171A20)))
+                return@setContent
+            }
+            SideEffect {
+                animateSplashExit = ui.smoothAnimations
+                startupContentReady = true
+            }
+            val activeStory = ui.activeStory?.takeIf { story ->
+                story.id != com.novel.book.app.model.placeholderStory.id
+            }
+            val hideComicStatusBar = ui.comicHideStatusBar && ui.isPlayerOpen &&
+                ui.standaloneSettingsRoute == null && activeStory != null &&
+                (activeStory.isComic || ui.comicImages.isNotEmpty())
+            DisposableEffect(hideComicStatusBar) {
+                if (hideComicStatusBar) setComicStatusBarHidden(true)
+                onDispose {
+                    if (hideComicStatusBar) setComicStatusBarHidden(false)
                 }
-                val hideComicStatusBar = ui.comicHideStatusBar && ui.isPlayerOpen &&
-                    ui.standaloneSettingsRoute == null && activeStory != null &&
-                    (activeStory.isComic || ui.comicImages.isNotEmpty())
-                DisposableEffect(hideComicStatusBar) {
-                    if (hideComicStatusBar) setComicStatusBarHidden(true)
-                    onDispose {
-                        if (hideComicStatusBar) setComicStatusBarHidden(false)
+            }
+            val followCover = ui.colorMode == com.novel.book.app.model.ColorMode.COVER_ART &&
+                activeStory != null
+            val themeReveal = rememberThemeRevealState()
+            CompositionLocalProvider(LocalThemeRevealState provides themeReveal) {
+                ReaderTheme(
+                    uiTheme = ui.uiTheme,
+                    colorMode = ui.colorMode,
+                    seedColor = vm.currentSeedColor(),
+                    followActiveCover = followCover,
+                    coverImageUrl = if (followCover) activeStory?.coverUrl else null,
+                    uiStyle = ui.uiStyle,
+                    amoledDark = ui.amoledDark,
+                    coverRadius = ui.coverRadius,
+                    smoothAnimations = ui.smoothAnimations,
+                    appBlurDp = ui.appBlur,
+                    appearance = ui.miuixAppearance,
+                ) {
+                    val readerColors = MiuixTheme.colorScheme
+                    SideEffect { BrowserReaderPalette.colors = readerColors }
+                    val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
+                        rememberPlayerBackdropColors(activeStory)
+                    } else null
+                    LaunchedEffect(readerColors.surface, playerBackdrop) {
+                        val backdrop = if (playerBackdrop != null) {
+                            GradientDrawable(
+                                GradientDrawable.Orientation.TOP_BOTTOM,
+                                playerBackdrop.map { it.toArgb() }.toIntArray(),
+                            )
+                        } else ColorDrawable(readerColors.surface.toArgb())
+                        window.setBackgroundDrawable(backdrop)
                     }
-                }
-                val followCover = ui.colorMode == com.novel.book.app.model.ColorMode.COVER_ART &&
-                    activeStory != null
-                val themeReveal = rememberThemeRevealState()
-                CompositionLocalProvider(LocalThemeRevealState provides themeReveal) {
-                    ReaderTheme(
-                        uiTheme = ui.uiTheme,
-                        colorMode = ui.colorMode,
-                        seedColor = vm.currentSeedColor(),
-                        followActiveCover = followCover,
-                        coverImageUrl = if (followCover) activeStory?.coverUrl else null,
-                        uiStyle = ui.uiStyle,
-                        amoledDark = ui.amoledDark,
-                        coverRadius = ui.coverRadius,
-                        smoothAnimations = ui.smoothAnimations,
-                        appBlurDp = ui.appBlur,
-                        appearance = ui.miuixAppearance,
+                    CompositionLocalProvider(
+                        LocalHapticConfig provides HapticConfig(
+                            enabled = ui.hapticEnabled,
+                            intensity = ui.hapticIntensity,
+                        ),
                     ) {
-                        val readerColors = MiuixTheme.colorScheme
-                        SideEffect { BrowserReaderPalette.colors = readerColors }
-                        val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
-                            rememberPlayerBackdropColors(activeStory)
-                        } else null
-                        LaunchedEffect(readerColors.surface, playerBackdrop) {
-                            val backdrop = if (playerBackdrop != null) {
-                                GradientDrawable(
-                                    GradientDrawable.Orientation.TOP_BOTTOM,
-                                    playerBackdrop.map { it.toArgb() }.toIntArray(),
-                                )
-                            } else ColorDrawable(readerColors.surface.toArgb())
-                            window.setBackgroundDrawable(backdrop)
-                        }
-                        CompositionLocalProvider(
-                            LocalHapticConfig provides HapticConfig(
-                                enabled = ui.hapticEnabled,
-                                intensity = ui.hapticIntensity,
-                            ),
-                        ) {
-                            Box(Modifier.fillMaxSize().background(readerColors.surface)) {
-                                ReaderNavigation(vm) { dark ->
-                                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                                    controller.isAppearanceLightStatusBars = !dark
-                                    controller.isAppearanceLightNavigationBars = !dark
-                                }
-                                ThemeRevealOverlay(themeReveal)
+                        Box(Modifier.fillMaxSize().background(readerColors.surface)) {
+                            ReaderNavigation(vm) { dark ->
+                                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                                controller.isAppearanceLightStatusBars = !dark
+                                controller.isAppearanceLightNavigationBars = !dark
                             }
+                            ThemeRevealOverlay(themeReveal)
                         }
                     }
                 }
@@ -188,8 +195,34 @@ class ReaderActivity : ComponentActivity() {
             }
             launchRouteReady.value = true
             vm.ui.first { it.standaloneSettingsRoute != SettingsRoute.QUICK_START }
-            if (showLaunchMotion) snapshotFlow { launchAnimationFinished.value }.first { it }
+            if (hasPlatformSplash) withTimeoutOrNull(2_000) {
+                snapshotFlow { launchAnimationFinished.value }.first { it }
+            }
             requestNotificationPermission()
+        }
+    }
+
+    @RequiresApi(31)
+    private fun preparePlatformSplash() {
+        val decor = window.decorView
+        val deadline = android.os.SystemClock.uptimeMillis() + 1_500
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!startupContentReady && android.os.SystemClock.uptimeMillis() < deadline) return false
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+        splashScreen.setOnExitAnimationListener { splash ->
+            if (startupContentReady && animateSplashExit && ValueAnimator.areAnimatorsEnabled()) {
+                splash.animate().alpha(0f).setDuration(180).withEndAction {
+                    splash.remove()
+                    launchAnimationFinished.value = true
+                }.start()
+            } else {
+                splash.remove()
+                launchAnimationFinished.value = true
+            }
         }
     }
 

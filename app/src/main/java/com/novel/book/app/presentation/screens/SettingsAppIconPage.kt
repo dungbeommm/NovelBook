@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -193,7 +195,7 @@ private fun LauncherIconChoice(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            Modifier.size(62.dp).then(
+            Modifier.widthIn(max = 62.dp).fillMaxWidth().aspectRatio(1f).then(
                 if (selected) Modifier.border(2.dp, colors.primary, RoundedCornerShape(18.dp)) else Modifier,
             ).padding(4.dp),
         ) {
@@ -212,6 +214,8 @@ private fun LauncherIconChoice(
             style = MiuixTheme.textStyles.footnote1,
             color = if (selected) colors.primary else colors.onSurface,
             textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
         )
     }
 }
