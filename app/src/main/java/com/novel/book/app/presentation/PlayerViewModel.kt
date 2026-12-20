@@ -298,7 +298,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 settingsLoaded = true,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
-                monetTheme = true,
+                monetTheme = p.colorMode != ColorMode.MIUIX_DEFAULT,
                 monetSeed = p.monetSeed,
                 accentColor = p.accentColor,
                 selectedVoice = availableSavedVoice(p.selectedVoice),
@@ -3494,7 +3494,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
     fun setColorMode(mode: ColorMode) {
-        _ui.update { it.copy(colorMode = mode, monetTheme = true) }
+        _ui.update { it.copy(colorMode = mode, monetTheme = mode != ColorMode.MIUIX_DEFAULT) }
         persist()
     }
     @Deprecated("Use setColorMode") fun toggleMonet() {

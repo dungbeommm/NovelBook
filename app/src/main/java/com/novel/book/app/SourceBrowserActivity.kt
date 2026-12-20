@@ -172,7 +172,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private var browserSettingsLoaded by mutableStateOf(false)
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
-    private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
+    private var colorMode by mutableStateOf(ColorMode.MIUIX_DEFAULT)
     private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
     private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)

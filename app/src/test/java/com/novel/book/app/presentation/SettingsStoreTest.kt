@@ -6,6 +6,14 @@ import org.junit.Test
 
 class SettingsStoreTest {
     @Test
+    fun missingColorPreferenceDefaultsToMiuix() {
+        assertEquals(
+            ColorMode.MIUIX_DEFAULT,
+            resolveColorMode(storedName = null, legacyMonet = false),
+        )
+    }
+
+    @Test
     fun legacyDefaultMigratesToSystemWallpaper() {
         assertEquals(
             ColorMode.SYSTEM_WALLPAPER,
