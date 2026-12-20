@@ -49,7 +49,7 @@ import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.presentation.components.AppLogo
+import com.novel.book.app.NovelBookLogo
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import java.io.File
@@ -87,20 +87,26 @@ private fun AboutInformationPage(listState: LazyListState, versionSummary: Strin
                     cornerRadius = 24.dp,
                     insideMargin = PaddingValues(0.dp),
                 ) {
-                    val logoTint = Color(0xFFFFF2ED)
+                    val logoTint = Color(0xFFFAF8F1)
                     ReaderForegroundArtwork(
                         modifier = Modifier.fillMaxSize(),
                         background = Brush.linearGradient(
-                            listOf(Color(0xFFFFC494), Color(0xFFF47B82), Color(0xFFD94087)),
+                            listOf(Color(0xFF187F75), Color(0xFF154760)),
                         ),
                         tint = logoTint,
                     ) { foreground ->
-                        AppLogo(foreground.size(60.dp), tint = logoTint)
+                        NovelBookLogo(foreground.size(60.dp), tint = logoTint)
                     }
                 }
                 Text("NovelBook Android", style = MiuixTheme.textStyles.title1, textAlign = TextAlign.Center)
                 Text(
                     versionSummary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "Đọc truyện tranh, nghe truyện chữ và mở sách EPUB.",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
@@ -127,8 +133,8 @@ private fun AboutInformationPage(listState: LazyListState, versionSummary: Strin
                     )
                     ArrowPreference(
                         title = "Miuix",
-                        summary = "Thư viện giao diện Jetpack Compose",
-                        onClick = { uri.openUri("https://github.com/miuix-kotlin-multiplatform/miuix") },
+                        summary = "compose-miuix-ui · Thư viện giao diện Compose Multiplatform",
+                        onClick = { uri.openUri("https://github.com/compose-miuix-ui/miuix") },
                     )
                     ArrowPreference(
                         title = "Melox",

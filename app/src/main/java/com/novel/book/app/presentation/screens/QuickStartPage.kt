@@ -69,7 +69,7 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.AppLogo
+import com.novel.book.app.NovelBookLogo
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
 import com.novel.book.app.presentation.useMiuixGlass
@@ -202,14 +202,14 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     }
 
     fun goToPreviousStep() {
-        if (restore.busy) return
+        if (restore.busy || step == QuickStartStep.READY) return
         val previous = steps.getOrNull(stepIndex - 1) ?: return
         forward = false
         step = previous
     }
 
     fun goBack() {
-        if (restore.busy) return
+        if (restore.busy || step == QuickStartStep.READY) return
         when {
             stepIndex > 0 -> goToPreviousStep()
             ui.quickStartRequired -> (context as? Activity)?.finish()
@@ -242,7 +242,6 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                         playEntrance = animate && (complete || !welcomePlayed),
                         insets = insets,
                         onContinue = ::goForward,
-                        onPreviousStep = if (complete) ::goToPreviousStep else null,
                     )
                 }
                 QuickStartScene.STEPS -> Box(
@@ -349,7 +348,6 @@ private fun QuickStartHero(
     playEntrance: Boolean,
     insets: PaddingValues,
     onContinue: () -> Unit,
-    onPreviousStep: (() -> Unit)?,
 ) {
     val colors = MiuixTheme.colorScheme
     val backdrop = if (useMiuixGlass()) rememberLayerBackdrop() else null
@@ -449,15 +447,6 @@ private fun QuickStartHero(
                         drawLine(colors.onSurface, tip, tip - Offset(head, -head), stroke, StrokeCap.Round)
                     }
                 }
-            }
-        }
-        if (onPreviousStep != null) {
-            Box(
-                Modifier.align(Alignment.TopCenter)
-                    .padding(insets).widthIn(max = 490.dp).fillMaxWidth()
-                    .padding(start = 22.dp, top = 8.dp),
-            ) {
-                QuickStartBackButton(onClick = onPreviousStep, enabled = active)
             }
         }
     }
@@ -689,7 +678,7 @@ private fun QuickStartWelcomeLogo(backdrop: LayerBackdrop?) {
     val colors = MiuixTheme.colorScheme
     val modifier = Modifier.size(80.dp)
     if (backdrop == null) {
-        AppLogo(modifier, tint = colors.primary)
+        NovelBookLogo(modifier, tint = colors.primary)
         return
     }
 
@@ -710,7 +699,7 @@ private fun QuickStartWelcomeLogo(backdrop: LayerBackdrop?) {
             )
         }
     }
-    AppLogo(
+    NovelBookLogo(
         modifier.textureBlur(
             backdrop = backdrop,
             shape = RectangleShape,

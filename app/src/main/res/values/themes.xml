@@ -7,4 +7,5 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
+    <style name="Theme.NovelBook.Starting" parent="Theme.NovelBook" />
 </resources>
