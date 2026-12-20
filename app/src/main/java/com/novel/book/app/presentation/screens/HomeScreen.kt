@@ -146,7 +146,8 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
     val audio = suggestions.audio
     val comics = suggestions.comics
     val reportHomeReady = LocalHomeLaunchReady.current
-    val homeReady = suggestions.loaded && audio.initialContentReady && comics.initialContentReady
+    val homeReady = LocalHomeLaunchFallback.current ||
+        (suggestions.loaded && audio.initialContentReady && comics.initialContentReady)
     LaunchedEffect(reportHomeReady, homeReady) {
         if (homeReady && reportHomeReady != null) {
             withFrameNanos { }

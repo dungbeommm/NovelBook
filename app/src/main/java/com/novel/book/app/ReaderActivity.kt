@@ -177,7 +177,7 @@ class ReaderActivity : ComponentActivity() {
                 if (splashVisible) {
                     ReaderLaunchSplash(
                         platformReleased = platformSplashReleased.value,
-                        readyToReveal = mainReady && (!waitingForHome || homeLaunchFallback.value),
+                        readyToReveal = mainReady && !waitingForHome,
                         smoothAnimations = !ui.settingsLoaded || ui.smoothAnimations,
                         onFinished = { launchAnimationFinished.value = true },
                     )
