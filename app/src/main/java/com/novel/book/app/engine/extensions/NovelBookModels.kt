@@ -390,6 +390,8 @@ data class NovelBookChapterResult(
     val title: String = "",
     val images: List<ComicPageImage> = emptyList(),
     val isComic: Boolean = false,
+    /** Official-reader URL: chap.js returned {externalUrl} instead of content/images. */
+    val externalUrl: String = "",
 )
 
 @Immutable
@@ -407,4 +409,6 @@ data class NovelBookOpenResult(
     val toc: List<NovelBookChapterRef> = emptyList(),
     val tocIndex: Int = 0,
     val totalChapters: Int = 0,
+    /** Official-reader URL when open.js asks the app to open the chapter on the source site. */
+    val externalUrl: String = "",
 )

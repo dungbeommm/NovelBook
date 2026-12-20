@@ -2,7 +2,6 @@ package com.novel.book.app.presentation.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -100,6 +99,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.R
 import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
@@ -608,6 +608,7 @@ private fun KaraokeLyricsList(
     }
 
     val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
     val haptics = rememberHaptics()
     var menuSentenceIndex by remember { mutableStateOf<Int?>(null) }
     val smooth = styleConfig.smoothAnimations
@@ -676,7 +677,7 @@ private fun KaraokeLyricsList(
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
-                            Toast.makeText(context, "Đã sao chép câu", Toast.LENGTH_SHORT).show()
+                            showMessage("Đã sao chép câu", false)
                         },
                         startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
                     )
@@ -686,7 +687,7 @@ private fun KaraokeLyricsList(
                             menuSentenceIndex = null
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
-                            Toast.makeText(context, "Đã sao chép câu — mở Quy tắc phát âm", Toast.LENGTH_SHORT).show()
+                            showMessage("Đã sao chép câu. Hãy thêm câu vào Quy tắc phát âm.", false)
                             vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
                         },
                         startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },

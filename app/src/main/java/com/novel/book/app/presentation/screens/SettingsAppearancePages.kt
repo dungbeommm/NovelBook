@@ -97,6 +97,7 @@ internal fun SettingsAppearancePage(
     ui: UiState,
     onOpenLayout: () -> Unit,
     onOpenFont: () -> Unit,
+    onOpenIcon: () -> Unit,
     onOpenWallpaper: (() -> Unit)?,
 ) {
     val cs = MiuixTheme.colorScheme
@@ -384,6 +385,11 @@ internal fun SettingsAppearancePage(
                             onClick = onOpenWallpaper,
                         )
                     }
+                    ArrowPreference(
+                        title = "Biểu tượng ứng dụng",
+                        summary = "Đổi icon trên màn hình chính",
+                        onClick = onOpenIcon,
+                    )
                     ArrowPreference(
                         title = "Phông chữ",
                         summary = "Chọn hoặc nhập phông cho ứng dụng",

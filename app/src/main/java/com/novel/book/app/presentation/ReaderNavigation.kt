@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
 import android.graphics.Bitmap
@@ -121,8 +122,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
@@ -205,11 +204,18 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, playerSheetDark, content) },
     ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
-            if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
-                ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
-            ) {
-                SettingsUpdateNotice(updates)
+            val wide = useReaderWideLayout()
+            val dockVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null
+            val bottomClearance = if (dockVisible) {
+                (if (wide) 0.dp else 66.dp) + ui.miniPlayerInset(wide)
+            } else 0.dp
+            ReaderMessageHost(bottomClearance = bottomClearance) {
+                ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
+                if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
+                    ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
+                ) {
+                    SettingsUpdateNotice(updates)
+                }
             }
         }
     }
@@ -234,11 +240,11 @@ private fun ReaderNavigationContent(
             vm.setTab(tab)
         }
     }
-    val snackbar = remember { SnackbarHostState() }
+    val showMessage = LocalReaderMessage.current
     val reveal = remember { PlayerRevealState() }
     LaunchedEffect(ui.errorMessage) {
         ui.errorMessage?.let {
-            snackbar.showSnackbar(it, actionLabel = "Đóng")
+            showMessage(it, true)
             vm.clearError()
         }
     }
@@ -382,7 +388,7 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = {}) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     ReaderTabs(
                         vm, ui, pager, navigationTarget, settingsRoute,
@@ -445,7 +451,7 @@ private fun ReaderNavigationContent(
                         Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
                             .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
                     ) {
-                        val selectedRoute = remember(route) { mutableStateOf<String?>(route) }
+                        val selectedRoute = rememberSaveable(route) { mutableStateOf<String?>(route) }
                         SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
                     }
                 }
@@ -487,6 +493,9 @@ private fun ReaderTabs(
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
     val searchOpen = ui.currentTab == Tab.SEARCH
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) vm.prepareWebSearchSources()
+    }
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&

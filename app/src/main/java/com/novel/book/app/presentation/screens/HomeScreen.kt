@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,11 +47,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.novel.book.app.LocalHomeLaunchFallback
+import com.novel.book.app.LocalHomeLaunchReady
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
-import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
@@ -99,8 +101,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
@@ -128,19 +128,32 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
     }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    var clipboardLink by remember { mutableStateOf<String?>(null) }
-    var dismissedLink by remember { mutableStateOf<String?>(null) }
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused, ui.currentTab) {
-        if (windowFocused && ui.currentTab == Tab.HOME) {
-            val link = clipboard.getText()?.text?.trim()?.takeIf { UrlPolicy.isHttpOrHttpsAllowed(it) }
-            clipboardLink = link?.takeUnless { it == dismissedLink }
-            if (link != null && link != dismissedLink) dismissedLink = null
+    val windowInfo = LocalWindowInfo.current
+    val windowFocused = windowInfo.isWindowFocused
+    LaunchedEffect(windowFocused, ui.currentTab, ui.standaloneSettingsRoute, ui.autoOpenClipboardLink) {
+        if (!ui.autoOpenClipboardLink || !windowFocused ||
+            ui.currentTab != Tab.HOME || ui.standaloneSettingsRoute != null
+        ) {
+            return@LaunchedEffect
+        }
+        // Android only gives the app clipboard access once its window has focus.
+        withFrameNanos {}
+        if (windowInfo.isWindowFocused) {
+            clipboard.getText()?.text?.let(vm::offerClipboardLink)
         }
     }
     var showRecommendationSettings by rememberSaveable { mutableStateOf(false) }
     val audio = suggestions.audio
     val comics = suggestions.comics
+    val reportHomeReady = LocalHomeLaunchReady.current
+    val homeReady = suggestions.loaded && audio.initialContentReady && comics.initialContentReady
+    LaunchedEffect(reportHomeReady, homeReady) {
+        if (homeReady && reportHomeReady != null) {
+            withFrameNanos { }
+            withFrameNanos { }
+            reportHomeReady()
+        }
+    }
     val scrollBehavior = MiuixScrollBehavior()
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
@@ -152,23 +165,8 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
                     title = "Trang chủ",
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        ReaderGlassHeaderButton(onClick = {
-                            val copiedLink = clipboardLink
-                            if (copiedLink == null) {
-                                vm.openPaste()
-                            } else {
-                                dismissedLink = copiedLink
-                                clipboardLink = null
-                                vm.analyzeFromSearch(copiedLink)
-                            }
-                        }) {
-                            val hasCopiedLink = clipboardLink != null
-                            BadgedBox(badge = { if (hasCopiedLink) Badge() }) {
-                                Icon(
-                                    ReaderIcons.Link,
-                                    if (hasCopiedLink) "Mở liên kết đã sao chép" else "Mở truyện từ liên kết",
-                                )
-                            }
+                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                            Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
                         }
                         ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
                             Icon(ReaderIcons.Profile, "Quản lý tài khoản")
@@ -367,6 +365,7 @@ internal data class HomeRecommendationShelf(
 internal data class HomeRecommendationsState(
     val loading: Boolean = false,
     val shelf: HomeRecommendationShelf? = null,
+    val completedSourceIds: List<String>? = null,
 )
 
 internal data class HomeRecommendationFeed(
@@ -376,6 +375,7 @@ internal data class HomeRecommendationFeed(
     val categoryId: String?,
     val sourceConfig: Map<String, Map<String, String>>,
     val state: HomeRecommendationsState,
+    val initialContentReady: Boolean,
     val retry: () -> Unit,
 ) {
     val unavailableSelection: Boolean get() = selectedId != null && !hasSource
@@ -414,7 +414,7 @@ internal fun rememberHomeRecommendationContent(ui: UiState): HomeRecommendationC
     val comicSources = remember(sources) {
         sources.filter { NovelBookExtensionPolicy.isComicType(it.metadata.type) }
     }
-    val loaded = preferences != null
+    val loaded = preferences != null && ui.novelbook.installedLoaded
     val categories = preferences?.categoryBySource.orEmpty()
     val config = ui.novelbook.configValues
     val audioId = preferences?.audioId
@@ -445,7 +445,12 @@ private fun rememberRecommendationFeed(
     }
     var retry by remember { mutableIntStateOf(0) }
     val state = rememberHomeRecommendations(activeSources, activeConfig, categoryId, foreground, retry)
-    return HomeRecommendationFeed(sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state) { retry++ }
+    val initialContentReady = activeSources.isEmpty() ||
+        state.shelf?.let { shelf -> shelf.categoryId == categoryId && activeSources.any { it.id == shelf.source.id } } == true ||
+        state.completedSourceIds == activeSources.map { it.id }
+    return HomeRecommendationFeed(
+        sources, selectedId, activeSources.isNotEmpty(), categoryId, activeConfig, state, initialContentReady,
+    ) { retry++ }
 }
 
 @Composable
@@ -484,7 +489,7 @@ private fun rememberHomeRecommendations(
             }
             null
         }
-        value = HomeRecommendationsState(shelf = shelf ?: existing)
+        value = HomeRecommendationsState(shelf = shelf ?: existing, completedSourceIds = sources.map { it.id })
     }
     return state
 }
@@ -560,7 +565,7 @@ private fun HomeRecommendations(
                     }
                 }
             }
-        } else if (recommendations.loading && hasSource) {
+        } else if (recommendations.loading && hasSource && !LocalHomeLaunchFallback.current) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -571,17 +576,18 @@ private fun HomeRecommendations(
             Card(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
                 ArrowPreference(
                     title = when {
-                        unavailableSelection -> "Đổi nguồn đề xuất"
+                        unavailableSelection || recommendations.loading -> "Đổi nguồn đề xuất"
                         hasSource -> "Tải lại đề xuất"
                         else -> "Chọn nguồn truyện"
                     },
                     summary = when {
                         unavailableSelection -> "Nguồn đã chọn không khả dụng"
+                        recommendations.loading -> "Nguồn hiện tại đang tải đề xuất"
                         hasSource -> "Danh mục chưa trả về truyện"
                         else -> "Bật tiện ích có danh mục khám phá"
                     },
                     onClick = when {
-                        unavailableSelection -> onSettings
+                        unavailableSelection || recommendations.loading -> onSettings
                         hasSource -> onRetry
                         else -> onBrowseSources
                     },

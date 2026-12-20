@@ -190,6 +190,10 @@ jobs:
             fi
           fi
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          notes=".github/release-notes/${tag}.md"
+          if [[ -f "$notes" ]]; then
+            printf 'notes=%s\n' "$notes" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build signed release APK
         if: ${{ steps.official.outputs.tag != '' }}
@@ -230,6 +234,11 @@ jobs:
             "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$base_apk" |
               grep -F "package: name='com.novel.book.app' versionCode='121' versionName='0.25.1'"
           fi
+          if [[ "$GITHUB_REPOSITORY" == "dungbeommm/NovelBook" && "$OFFICIAL_TAG" == "v0.29" ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 669e08f5328f75fcde87baefd2bdb29f84c6de9e184a7fb8af732a24180de69a' <<< "$signer_report"
+            "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$base_apk" |
+              grep -F "package: name='com.novel.book.app' versionCode='127' versionName='0.29'"
+          fi
 
       - name: Create update metadata
         if: ${{ steps.official.outputs.tag != '' }}
@@ -248,7 +257,8 @@ jobs:
         with:
           tag_name: ${{ steps.official.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          body_path: ${{ steps.official.outputs.notes }}
+          generate_release_notes: ${{ steps.official.outputs.notes == '' }}
           fail_on_unmatched_files: true
           files: |
             NovelBook-${{ steps.official.outputs.tag }}.apk

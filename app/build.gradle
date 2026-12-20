@@ -4,7 +4,7 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-def miuixVersion = "0.9.5-rc05"
+def miuixVersion = "0.9.5-rc06"
 
 def otaTestVersionCode = providers.gradleProperty("otaTestVersionCode").map { it.toInteger() }.orNull
 
@@ -57,9 +57,9 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 126
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 127
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.28" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.29" : "0.0-ota-${otaTestVersionCode}")
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
@@ -178,6 +178,7 @@ dependencies {
     implementation "androidx.media:media:1.7.0"            // MediaSession / thong bao dieu khien
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.0.15"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"

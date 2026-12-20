@@ -25,6 +25,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import org.json.JSONObject
 import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.engine.Config
@@ -80,6 +83,23 @@ object BrowserSession {
     private var loadingMainFrame = false
     private var homePaletteScript: String? = null
     private var pageBackgroundColor: Int? = null
+
+    internal val comicImageCookieJar: CookieJar = object : CookieJar {
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            if (!allowCookies) return emptyList()
+            val cookies = runCatching { CookieManager.getInstance().getCookie(url.toString()) }
+                .getOrNull() ?: return emptyList()
+            return cookies.split(';').mapNotNull { Cookie.parse(url, it.trim()) }
+        }
+
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            if (!allowCookies || cookies.isEmpty()) return
+            runCatching {
+                val manager = CookieManager.getInstance()
+                cookies.forEach { manager.setCookie(url.toString(), it.toString()) }
+            }
+        }
+    }
 
     class ChapterSnapshot internal constructor(
         val url: String,

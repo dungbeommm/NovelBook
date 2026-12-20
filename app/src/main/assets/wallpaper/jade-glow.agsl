@@ -1,0 +1,24 @@
+uniform float2 uResolution;
+uniform float uAnimTime;
+uniform float uIsDark;
+uniform float3 uSurfaceColor;
+uniform float3 uPrimaryColor;
+uniform float uAlphaMulti;
+uniform float4 uGlowTint;
+uniform float4 uBlueTint;
+
+half4 main(float2 pixel) {
+    float phase = (1.0 - cos(uAnimTime * 0.507 + 1.15)) * 0.5;
+    float extent = max(uResolution.x, uResolution.y);
+    float2 upper = uResolution * float2(0.23 + 0.46 * phase, 0.22 + 0.11 * phase);
+    float2 lower = uResolution * float2(0.86 - 0.65 * phase, 0.66 + 0.12 * phase);
+    float greenAmount = max(0.0, 1.0 - distance(pixel, upper) / (extent * 0.48));
+    float blueAmount = max(0.0, 1.0 - distance(pixel, lower) / (extent * 0.45));
+    float strength = mix(0.68, 0.60, uIsDark);
+    float3 greenBase = mix(float3(0.286, 0.725, 0.682), uPrimaryColor, 0.04);
+    float3 green = mix(greenBase, uGlowTint.rgb, uGlowTint.a);
+    float3 blue = mix(float3(0.259, 0.541, 0.796), uBlueTint.rgb, uBlueTint.a);
+    float3 color = mix(uSurfaceColor, green, greenAmount * strength);
+    color = mix(color, blue, blueAmount * strength);
+    return half4(half3(color), half(uAlphaMulti));
+}

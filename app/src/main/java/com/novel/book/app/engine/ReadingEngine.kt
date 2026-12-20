@@ -736,7 +736,7 @@ object ReadingEngine {
             val cleanedContent = Cleaner.cleanExtractedText(
                 if (opened.content.contains('<')) Cleaner.cleanChapterContent(opened.content) else Cleaner.cleanChapterText(opened.content),
             )
-            if (cleanedContent.none(Char::isLetterOrDigit)) {
+            if (cleanedContent.none(Char::isLetterOrDigit) && opened.externalUrl.isBlank()) {
                 throw ApiError(422, "Extension không trả về nội dung chương.")
             }
             val meta = StoryMeta(
@@ -777,6 +777,7 @@ object ReadingEngine {
                 put("story_url", meta.storyUrl)
                 put("cover_url", opened.cover)
                 put("extension_id", ext.id)
+                if (opened.externalUrl.isNotBlank()) put("external_url", opened.externalUrl)
                 if (opened.tocIndex > 0) put("toc_index", opened.tocIndex)
                 if (opened.totalChapters > 0) put("total_chapters", opened.totalChapters)
             }.toString()
@@ -825,6 +826,7 @@ object ReadingEngine {
             listOf("images", "comic_pages").forEach { key ->
                 chapJson[key]?.let { put(key, it) }
             }
+            chapJson["external_url"]?.let { put("external_url", it) }
             put("story_title", storyTitle)
             put("author", meta.author.ifBlank { chapJson.optStr("author") })
             put("next_url", nextUrl)
@@ -895,10 +897,12 @@ object ReadingEngine {
         val isComic = chapter.isComic || chapter.images.isNotEmpty()
         val content = chapter.content.lineSequence().filterNot { it.startsWith("[ảnh]", ignoreCase = true) }
             .joinToString("\n").trim()
-        if (isComic) {
-            if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
-        } else if (content.none(Char::isLetterOrDigit)) {
-            throw ApiError(422, "Nguồn không trả nội dung chương")
+        if (chapter.externalUrl.isBlank()) {
+            if (isComic) {
+                if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
+            } else if (content.none(Char::isLetterOrDigit)) {
+                throw ApiError(422, "Nguồn không trả nội dung chương")
+            }
         }
         val storyTitle = listOf(chapter.storyTitle, meta.title)
             .asSequence()
@@ -908,6 +912,7 @@ object ReadingEngine {
             put("title", chapter.title)
             put("content", content)
             put("is_comic", isComic)
+            if (chapter.externalUrl.isNotBlank()) put("external_url", chapter.externalUrl)
             if (chapter.images.isNotEmpty()) {
                 put("images", JsonArray(chapter.images.map { JsonPrimitive(it.url) }))
                 put("comic_pages", JsonArray(chapter.images.map { json.encodeToJsonElement(com.novel.book.app.model.ComicPageImage.serializer(), it) }))

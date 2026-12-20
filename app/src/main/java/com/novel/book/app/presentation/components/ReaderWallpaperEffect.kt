@@ -44,12 +44,14 @@ internal enum class WallpaperKind(val label: String, val asset: String? = null) 
     MILKY_WAY("Dải Ngân Hà", "milky-way.agsl"),
     AURORA("Cực quang", "dreamy-aurora.agsl"),
     BLACK_HOLE("Hố đen", "black-hole.agsl"),
+    JADE("Xanh ngọc", "jade-glow.agsl"),
 }
 
 internal enum class WallpaperColorSlot(val label: String, val uniform: String? = null) {
     STARS("Màu sao", "uStarsTint"),
     GLOW("Màu quầng sáng", "uGlowTint"),
     CORE("Màu lõi", "uCoreTint"),
+    JADE_BLUE("Màu quầng xanh lam", "uBlueTint"),
     MIUIX_FIRST("Màu chuyển thứ nhất"),
     MIUIX_SECOND("Màu chuyển thứ hai"),
     MIUIX_THIRD("Màu chuyển thứ ba"),
@@ -61,6 +63,7 @@ internal val WallpaperKind.colorSlots: List<WallpaperColorSlot>
         WallpaperKind.IMAGE -> emptyList()
         WallpaperKind.MIUIX -> miuixWallpaperColorSlots
         WallpaperKind.AURORA -> auroraColorSlots
+        WallpaperKind.JADE -> jadeColorSlots
         WallpaperKind.MILKY_WAY, WallpaperKind.BLACK_HOLE -> galaxyColorSlots
     }
 
@@ -68,6 +71,7 @@ private val miuixWallpaperColorSlots = listOf(
     WallpaperColorSlot.MIUIX_FIRST, WallpaperColorSlot.MIUIX_SECOND,
     WallpaperColorSlot.MIUIX_THIRD, WallpaperColorSlot.MIUIX_FOURTH,
 )
+private val jadeColorSlots = listOf(WallpaperColorSlot.GLOW, WallpaperColorSlot.JADE_BLUE)
 private val auroraColorSlots = listOf(WallpaperColorSlot.STARS, WallpaperColorSlot.GLOW)
 private val galaxyColorSlots = auroraColorSlots + WallpaperColorSlot.CORE
 
@@ -80,6 +84,10 @@ internal fun staticWallpaper(kind: WallpaperKind, surface: Color, accent: Color)
         WallpaperKind.MILKY_WAY -> intArrayOf(0xFF788ED0.toInt(), 0xFFC2BBEC.toInt(), 0xFF181F41.toInt())
         WallpaperKind.AURORA -> intArrayOf(0xFF45889A.toInt(), 0xFFA7DCD9.toInt(), 0xFF12283B.toInt())
         WallpaperKind.BLACK_HOLE -> intArrayOf(0xFFB27D61.toInt(), 0xFFF3BC95.toInt(), 0xFF2F2330.toInt())
+        WallpaperKind.JADE -> intArrayOf(
+            if (dark) 0xFF24605C.toInt() else 0xFF95D7CE.toInt(),
+            0xFFA4CBE9.toInt(), 0xFF193747.toInt(),
+        )
         else -> intArrayOf(accent.toArgb(), surface.toArgb(), surface.toArgb())
     }
     val bitmap = Bitmap.createBitmap(240, 360, Bitmap.Config.ARGB_8888)

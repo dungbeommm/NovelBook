@@ -22,6 +22,7 @@ import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.ReadingMediaBridge
 import com.novel.book.app.ReadingPlaybackService
 import com.novel.book.app.engine.ApiError
+import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.engine.Cleaner
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.engine.ReadingPreferences
@@ -30,6 +31,7 @@ import com.novel.book.app.engine.UrlPolicy
 import com.novel.book.app.engine.speech.TtsManager
 import com.novel.book.app.engine.speech.TtsVoicePolicy
 import com.novel.book.app.engine.speech.NovelBookTtsRuntime
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -41,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -224,6 +227,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var openFirstChapterJob: Job? = null
     private var voicePreviewJob: Job? = null
     private var analyzeLinkJob: Job? = null
+    private var lastOfferedClipboardLink: String? = null
     private var importEpubJob: Job? = null
     internal var storyDetailJob: Job? = null
     internal var exploreJob: Job? = null
@@ -281,26 +285,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- persistence ----------
-    internal fun syncApplicationNightMode(theme: UiTheme) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            runCatching {
-                val uiMode = getApplication<Application>()
-                    .getSystemService(android.app.UiModeManager::class.java)
-                val target = when (theme) {
-                    UiTheme.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
-                    UiTheme.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
-                    UiTheme.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
-                }
-                uiMode?.setApplicationNightMode(target)
-            }
-        }
-    }
-
     private fun loadPersisted() = viewModelScope.launch {
-        val p = store.load()
-        syncApplicationNightMode(p.uiTheme)
+        val p = try {
+            store.load()
+        } catch (error: IOException) {
+            AppLogger.w("Settings", "Không đọc được cài đặt khi mở ứng dụng", error)
+            _ui.update { it.copy(settingsLoaded = true) }
+            return@launch
+        }
         _ui.update {
             it.copy(
+                settingsLoaded = true,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
                 monetTheme = true,
@@ -331,6 +326,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 backPreviewStyle = p.backPreviewStyle,
                 miuixAppearance = p.miuixAppearance,
                 keepScreenAwake = p.keepScreenAwake,
+                autoOpenClipboardLink = p.autoOpenClipboardLink,
                 playerLayoutStyle = p.playerLayoutStyle,
                 playerSeekStyle = p.playerSeekStyle,
                 playerBackdropStyle = p.playerBackdropStyle,
@@ -357,6 +353,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 comicScaleMode = p.comicScaleMode,
                 comicDimNightImages = p.comicDimNightImages,
                 comicKeepScreenOn = p.comicKeepScreenOn,
+                comicHideStatusBar = p.comicHideStatusBar,
                 comicShowProgress = p.comicShowProgress,
                 comicDoubleTapZoom = p.comicDoubleTapZoom,
                 comicAutoScrollSpeed = p.comicAutoScrollSpeed,
@@ -960,6 +957,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 ttsFallbackReason = null,
                 errorMessage = null,
                 chapterLoadError = null,
+                chapterExternalUrl = null,
                 sleepMode = if (disarmSentenceSleep) SleepMode.OFF else it.sleepMode,
             )
         }
@@ -995,9 +993,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { ComicPageImage(it) }
                     }
                 }.orEmpty()
+                val externalUrl = res.optString("external_url", "").trim()
+                    .takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+                // External-reader chapters render through the comic reader shell, which
+                // auto-opens the official reader in the in-app browser.
                 val isComicChapter = res.optBoolean("is_comic", false) || comicImages.isNotEmpty() ||
-                    requestedStory?.isComic == true
-                if (isComicChapter && comicImages.isEmpty()) {
+                    requestedStory?.isComic == true || externalUrl.isNotBlank()
+                if (isComicChapter && comicImages.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương truyện tranh không có hình ảnh để hiển thị")
                 }
 
@@ -1013,7 +1015,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val preEffectiveVoice = preProfile?.first?.let { availableSavedVoice(it) } ?: s.selectedVoice
                 val chunks = if (isComicChapter) emptyList() else splitIntoChunks(content, voiceId = preEffectiveVoice)
                 val chapterParagraphEnds = if (isComicChapter) emptySet() else SpeechAudioPolicy.paragraphEndIndices(content, chunks)
-                if (!isComicChapter && chunks.isEmpty()) {
+                if (!isComicChapter && chunks.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương không có nội dung để đọc")
                 }
                 val chapterId = StoryIds.chapterId(chapterUrl)
@@ -1122,6 +1124,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         sentences = chunks,
                         activeSentenceIndex = startIdx,
                         comicImages = if (isComicChapter) comicImages else emptyList(),
+                        chapterExternalUrl = externalUrl.takeIf { it.isNotBlank() },
                         comicPageIndex = if (isComicChapter) startIdx else 0,
                         progress = initialProgress,
                         positionMs = 0L,
@@ -1136,7 +1139,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (isComicChapter) {
                     publishPlayback()
-                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = false)
+                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = externalUrl.isNotBlank())
                     loadToc(story)
                 } else {
                     // Fix B: dung dung loadToken.
@@ -3387,6 +3390,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    fun setComicHideStatusBar(enabled: Boolean) {
+        _ui.update { it.copy(comicHideStatusBar = enabled) }
+        persist()
+    }
+
     fun setComicShowProgress(enabled: Boolean) {
         _ui.update { it.copy(comicShowProgress = enabled) }
         persist()
@@ -3422,12 +3430,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun clearError() = _ui.update { it.copy(errorMessage = null) }
 
     /** Generate and play a short sample without changing the selected story voice. */
-    fun previewVoice(voiceId: String) {
+    fun previewVoice(voiceId: String) = previewVoice(voiceId, 1f)
+
+    internal fun previewVoice(voiceId: String, speed: Float) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
         voicePreviewJob = viewModelScope.launch(Dispatchers.IO) {
             val bytes = try {
-                TtsManager.synthesize("Xin chào, đây là giọng đọc thử của NovelBook.", voiceId, 1.0, 1.0)
+                TtsManager.synthesize("Xin chào, đây là giọng đọc thử của NovelBook.", voiceId, speed.coerceIn(0.5f, 3f).toDouble(), 1.0)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -3481,7 +3491,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- settings ----------
     fun setUiTheme(t: UiTheme) {
         _ui.update { it.copy(uiTheme = t) }
-        syncApplicationNightMode(t)
         persist()
     }
     fun setColorMode(mode: ColorMode) {
@@ -3944,7 +3953,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             retryChapterLoad = null
             openFirstChapterJob?.cancel()
             stopFromMedia()
-            _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null,
+            _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null, chapterExternalUrl = null,
                 sentences = emptyList(), comicImages = emptyList(), comicPageIndex = 0,
                 tocUrls = emptyList(), tocTitles = emptyList(),
                 chapterItems = emptyList(), chapterTitle = "", chapterNumber = 1,
@@ -4045,17 +4054,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Load the configured source list without prewarming/requesting every website. */
-    fun prepareWebSearchSources() {
-        if (s.webSearchSources.isEmpty()) {
-            reloadWebSearchSources()
+    /** Prefer the saved home recommendation for the current source type when Search opens. */
+    suspend fun prepareWebSearchSources() {
+        ensureReady()
+        val sources = s.webSearchSources.ifEmpty {
+            withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
+        }
+        val saved = try {
+            store.homeRecommendationSources.first()
+        } catch (error: java.io.IOException) {
+            AppLogger.w("Search", "Không đọc được nguồn đề xuất đã lưu", error)
+            HomeRecommendationSources()
+        }
+        val current = s.selectedWebSearchSource
+        val comic = s.novelbook.installed.any {
+            NovelBookExtensionStore.searchKeyFor(it).equals(current, ignoreCase = true) &&
+                NovelBookExtensionPolicy.isComicType(it.metadata.type)
+        }
+        val sourceIds = if (comic) listOf(saved.comicId, saved.audioId) else listOf(saved.audioId, saved.comicId)
+        val preferred = sourceIds.filterNotNull().firstNotNullOfOrNull { id ->
+            val key = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}$id"
+            sources.firstOrNull { it.equals(key, ignoreCase = true) }
+        }
+        val selected = preferred ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+            ?: sources.firstOrNull().orEmpty()
+        _ui.update { it.copy(webSearchSources = sources) }
+        if (selected.isBlank()) return
+        if (selected != current) {
+            selectWebSearchSource(selected)
             return
         }
-        val selected = s.selectedWebSearchSource
+
         val explore = s.searchExplore
-        if (selected.isNotBlank() &&
-            !explore.loadingTabs &&
-            !explore.loadingItems &&
+        if (!explore.loadingTabs && !explore.loadingItems &&
             (explore.sourceKey != selected || (explore.homeTabs.isEmpty() && explore.genreTabs.isEmpty() && explore.error == null))
         ) {
             loadSearchExplore(selected)
@@ -4746,6 +4777,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- paste ----------
+    fun setAutoOpenClipboardLink(enabled: Boolean) {
+        _ui.update { it.copy(autoOpenClipboardLink = enabled) }
+        persist()
+    }
+
+    internal fun offerClipboardLink(text: String) {
+        if (!s.autoOpenClipboardLink) return
+        val url = UrlPolicy.normalizeHttpOrHttps(text) ?: return
+        if (url == lastOfferedClipboardLink || s.currentTab != Tab.HOME || s.pasteOpen ||
+            s.isPlayerOpen || s.storyDetail.isOpen || s.standaloneSettingsRoute != null ||
+            s.sheet != null || s.novelbook.exploreExt != null
+        ) return
+
+        lastOfferedClipboardLink = url
+        _ui.update { it.copy(pasteOpen = true, paste = PasteState(url = url)) }
+    }
+
     fun openPaste() = _ui.update { it.copy(pasteOpen = true, paste = PasteState()) }
     fun closePaste() = _ui.update { it.copy(pasteOpen = false) }
     fun setPasteUrl(u: String) = _ui.update { it.copy(paste = it.paste.copy(url = u, clipErr = false, error = null)) }

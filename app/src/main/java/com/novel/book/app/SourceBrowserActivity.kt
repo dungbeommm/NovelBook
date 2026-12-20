@@ -11,7 +11,6 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager.LayoutParams
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -23,7 +22,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +39,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -111,10 +110,14 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
+import com.novel.book.app.presentation.ReaderMessageHost
+import com.novel.book.app.presentation.showReaderMessage
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.ReaderTheme
+import com.novel.book.app.presentation.theme.rememberSystemNightMode
 import com.novel.book.app.presentation.theme.hex
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -152,6 +155,7 @@ internal object BrowserReaderPalette {
 
 /** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
+    private val messages = SnackbarHostState()
     private var currentUrl by mutableStateOf("")
     private var homeQuery by mutableStateOf("")
     private var homeCategory by mutableIntStateOf(0)
@@ -166,6 +170,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private var listenJob: Job? = null
     private var preparingChapter by mutableStateOf(false)
 
+    private var browserSettingsLoaded by mutableStateOf(false)
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
     private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
     private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
@@ -177,7 +182,10 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val transparent = android.graphics.Color.TRANSPARENT
-        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(transparent, transparent))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(transparent),
+            navigationBarStyle = SystemBarStyle.dark(transparent),
+        )
         super.onCreate(savedInstanceState)
         window.applyReaderEdgeToEdge()
 
@@ -211,6 +219,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     settings.browserAdBlockEnabled,
                 )
             }
+            browserSettingsLoaded = true
             if (isFreshLaunch) {
                 val restoreTabs = loadedSettings?.browserRestoreTabs ?: BrowserSession.shouldRestoreTabs()
                 val target = withContext(Dispatchers.IO) {
@@ -236,7 +245,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         })
 
         setContent {
-            val systemDark = isSystemInDarkTheme()
+            if (!browserSettingsLoaded) return@setContent
+            val systemDark = rememberSystemNightMode()
             val isDarkTheme = when (uiTheme) {
                 UiTheme.DARK -> true
                 UiTheme.LIGHT -> false
@@ -267,7 +277,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
                     }
                     // WebView renders directly to the window, outside Compose backdrop recording.
-                    ReaderOverlayHost(blurEnabled = false) { BrowserScreen(isDarkTheme) }
+                    ReaderOverlayHost(blurEnabled = false) {
+                        ReaderMessageHost(state = messages, bottomClearance = if (controlsHidden) 0.dp else 70.dp) {
+                            BrowserScreen(isDarkTheme)
+                        }
+                    }
                 }
             }
         }
@@ -286,8 +300,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     @Composable
     private fun BrowserScreen(dark: Boolean) {
         val cs = MiuixTheme.colorScheme
-        val density = LocalDensity.current
-        val statusInset = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
+        val browserInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val webPalette = mapOf(
             "--bg" to cs.surface.toCss(),
             "--surface-lowest" to cs.surfaceContainer.toCss(),
@@ -301,7 +314,6 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             "--on-surface" to cs.onSurface.toCss(),
             "--on-surface-variant" to cs.onSurfaceVariantSummary.toCss(),
             "--outline-variant" to cs.dividerLine.toCss(),
-            "--top-inset" to "${statusInset}px",
         )
         val pageBackground = cs.surface.toArgb()
         LaunchedEffect(webPalette, dark, pageBackground) {
@@ -336,13 +348,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         Surface(Modifier.fillMaxSize(), color = cs.surface) {
             Column(
                 Modifier.fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Horizontal))
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.weight(1f).fillMaxWidth().background(cs.background)) {
                     AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Vertical)),
                         factory = { context ->
                             BrowserFrame(context) { hidden -> controlsHidden = hidden }.also { frame ->
                                 webContainer = frame
@@ -376,7 +389,11 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     if (blurDock && !editPopupAddress) {
                         if (!overlayOpen) {
                             // A separate window keeps the dock out of the source used by PixelCopy.
-                            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth()) {
+                            Box(
+                                Modifier.align(Alignment.BottomCenter)
+                                    .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom))
+                                    .fillMaxWidth(),
+                            ) {
                                 Spacer(Modifier.height(1.dp))
                                 val touchFlags = if (dockVisible) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
                                 Popup(
@@ -407,7 +424,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         BrowserDock(
                             visible = dockVisible || editPopupAddress,
                             keyboardVisible = keyboardVisible || editPopupAddress,
-                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom)),
                             onMenu = { menuOpen = true },
                             address = { addressModifier ->
                                 BrowserAddressField(
@@ -688,7 +706,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             BrowserIconButton(ReaderIcons.ChevronForward, "Tiến trang", canGoForwardState) { goForwardPage() }
             BrowserIconButton(ReaderIcons.HomeScreen, "Trang chủ trình duyệt", true) { openBrowserHome() }
             BrowserIconButton(ReaderIcons.Refresh, "Tải lại trang", currentUrl.isNotBlank()) { reloadPage() }
-            if (preparingChapter) {
+            if (intent.getBooleanExtra(EXTRA_RETURN_TO_COMIC, false)) {
+                BrowserIconButton(ReaderIcons.Close1, "Về trang đọc truyện tranh", true, tint = cs.primary) { finish() }
+            } else if (preparingChapter) {
                 Box(
                     Modifier.size(44.dp).semantics { contentDescription = "Đang tải chương" },
                     contentAlignment = Alignment.Center,
@@ -1001,7 +1021,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     private fun listenCurrentChapter() {
         val url = browserUrl()
         if (!UrlPolicy.isHttpOrHttpsAllowed(url)) {
-            Toast.makeText(this, "Hãy mở một trang truyện hoặc trang chương hợp lệ trước", Toast.LENGTH_SHORT).show()
+            showBrowserMessage("Hãy mở một trang truyện hoặc trang chương hợp lệ trước")
             return
         }
         if (listenJob?.isActive == true) return
@@ -1015,21 +1035,21 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(
-                    this@SourceBrowserActivity,
-                    error.message ?: "Không lấy được nội dung chương",
-                    Toast.LENGTH_LONG,
-                ).show()
+                showBrowserMessage(error.message ?: "Không lấy được nội dung chương", isError = true)
             } finally {
                 preparingChapter = false
             }
         }
     }
 
+    private fun showBrowserMessage(message: String, isError: Boolean = false) {
+        lifecycleScope.launch { messages.showReaderMessage(message, isError) }
+    }
+
     private fun copyUrl() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("URL", browserUrl()))
-        Toast.makeText(this, "Đã sao chép liên kết", Toast.LENGTH_SHORT).show()
+        showBrowserMessage("Đã sao chép liên kết")
     }
 
     private fun shareUrl() {
@@ -1040,13 +1060,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 putExtra(Intent.EXTRA_TEXT, browserUrl())
             }, "Chia sẻ trang"))
         }.onFailure {
-            Toast.makeText(this, "Không tìm thấy ứng dụng để chia sẻ", Toast.LENGTH_SHORT).show()
+            showBrowserMessage("Không tìm thấy ứng dụng để chia sẻ")
         }
     }
 
     private fun openExternal() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(browserUrl()))) }
-            .onFailure { Toast.makeText(this, "Không tìm thấy trình duyệt khác", Toast.LENGTH_SHORT).show() }
+            .onFailure { showBrowserMessage("Không tìm thấy trình duyệt khác") }
     }
 
     private fun openUrl(url: String) {
@@ -1128,13 +1148,20 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         const val EXTRA_URL = "browser_open_url"
         private const val EXTRA_COVER_URL = "browser_cover_url"
         private const val EXTRA_COVER_SEED = "browser_cover_seed"
+        private const val EXTRA_RETURN_TO_COMIC = "browser_return_to_comic"
 
-        internal fun createIntent(context: Context, url: String, vm: PlayerViewModel): Intent {
+        internal fun createIntent(
+            context: Context,
+            url: String,
+            vm: PlayerViewModel,
+            returnToComic: Boolean = false,
+        ): Intent {
             val story = vm.ui.value.activeStory?.takeIf { it.id != placeholderStory.id }
             return Intent(context, SourceBrowserActivity::class.java)
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_COVER_URL, story?.coverUrl)
                 .putExtra(EXTRA_COVER_SEED, vm.currentSeedColor().toArgb())
+                .putExtra(EXTRA_RETURN_TO_COMIC, returnToComic)
         }
 
         private val BrowserHomeCategories = listOf(

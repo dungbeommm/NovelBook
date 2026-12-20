@@ -1,9 +1,9 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.WallpaperSurface
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,6 +118,7 @@ internal object SettingsRoute {
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
     const val APPEARANCE_WALLPAPER = "appearance_wallpaper"
+    const val APPEARANCE_ICON = "appearance_icon"
     const val APPEARANCE_FONT = "appearance_font"
     const val APPEARANCE_LAYOUT = "appearance_layout"
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
@@ -228,6 +229,7 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
     SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ"),
     SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động, độ mờ và độ đục của thẻ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
@@ -240,7 +242,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 private val settingsSearchKeywords = mapOf(
     SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
     SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
-    SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt",
+    SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt clipboard tự dán link hộp thoại dán liên kết sao chép",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
     SettingsRoute.EXTENSIONS to "extension plugin nguồn truyện kho tiện ích zip",
     SettingsRoute.UPDATE to "ota apk phiên bản nâng cấp",
@@ -250,6 +252,7 @@ private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
     SettingsRoute.APPEARANCE_FONT,
+    SettingsRoute.APPEARANCE_ICON,
     SettingsRoute.APPEARANCE_WALLPAPER,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
     SettingsRoute.VOICE_MODELS,
@@ -266,6 +269,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE -> "Giao diện"
     SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền ứng dụng"
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
+    SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
@@ -488,12 +492,14 @@ internal fun SettingsScreen(
                         ui = ui,
                         onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
                         onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
+                        onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
                         onOpenWallpaper = if (LocalReaderWallpaper.current != null) {
                             { navigateTo(SettingsRoute.APPEARANCE_WALLPAPER) }
                         } else null,
                     )
                     SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
                     SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
+                    SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
                     SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
                         vm = vm,
                         ui = ui,
@@ -1099,15 +1105,11 @@ internal fun SettingsStatusToastEffect(
     isError: Boolean = false,
     onShown: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
     LaunchedEffect(message, isError) {
         val text = message?.trim().orEmpty()
         if (text.isNotEmpty()) {
-            Toast.makeText(
-                context,
-                text,
-                if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
-            ).show()
+            showMessage(text, isError)
             onShown?.invoke()
         }
     }

@@ -92,6 +92,8 @@ data class PersistedSettings(
     val comicBrightness: Float = -1f,
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
+    val comicHideStatusBar: Boolean = false,
+    val autoOpenClipboardLink: Boolean = false,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -142,6 +144,7 @@ class SettingsStore(private val context: Context) {
         val backPreviewStyle = stringPreferencesKey("backPreviewStyle")
         val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
+        val autoOpenClipboardLink = booleanPreferencesKey("autoOpenClipboardLink")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val dynamicFlowColorMode = stringPreferencesKey("dynamicFlowColorMode")
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
@@ -170,6 +173,7 @@ class SettingsStore(private val context: Context) {
         val comicScaleMode = stringPreferencesKey("comicScaleMode")
         val comicDimNightImages = booleanPreferencesKey("comicDimNightImages")
         val comicKeepScreenOn = booleanPreferencesKey("comicKeepScreenOn")
+        val comicHideStatusBar = booleanPreferencesKey("comicHideStatusBar")
         val comicShowProgress = booleanPreferencesKey("comicShowProgress")
         val comicDoubleTapZoom = booleanPreferencesKey("comicDoubleTapZoom")
         val comicAutoScrollSpeed = floatPreferencesKey("comicAutoScrollSpeed")
@@ -241,6 +245,7 @@ class SettingsStore(private val context: Context) {
                 runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
             } ?: MiuixAppearance(),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
+            autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
@@ -269,6 +274,7 @@ class SettingsStore(private val context: Context) {
             comicScaleMode = com.novel.book.app.model.ComicImageScaleMode.fromId(p[Keys.comicScaleMode]),
             comicDimNightImages = p[Keys.comicDimNightImages] ?: true,
             comicKeepScreenOn = p[Keys.comicKeepScreenOn] ?: true,
+            comicHideStatusBar = p[Keys.comicHideStatusBar] ?: false,
             comicShowProgress = p[Keys.comicShowProgress] ?: true,
             comicDoubleTapZoom = p[Keys.comicDoubleTapZoom] ?: true,
             comicAutoScrollSpeed = (p[Keys.comicAutoScrollSpeed] ?: 1.0f).coerceIn(0.4f, 3.0f),
@@ -307,6 +313,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.backPreviewStyle] = s.backPreviewStyle.name
             e[Keys.miuixAppearance] = s.miuixAppearance.toJson().toString()
             e[Keys.keepScreenAwake] = s.keepScreenAwake
+            e[Keys.autoOpenClipboardLink] = s.autoOpenClipboardLink
             e[Keys.playerLayoutStyle] = s.playerLayoutStyle.id
             e[Keys.dynamicFlowColorMode] = s.dynamicFlowColorMode.id
             e[Keys.playerBackdropStyle] = s.playerBackdropStyle.id
@@ -341,6 +348,7 @@ class SettingsStore(private val context: Context) {
             e[Keys.comicScaleMode] = s.comicScaleMode.id
             e[Keys.comicDimNightImages] = s.comicDimNightImages
             e[Keys.comicKeepScreenOn] = s.comicKeepScreenOn
+            e[Keys.comicHideStatusBar] = s.comicHideStatusBar
             e[Keys.comicShowProgress] = s.comicShowProgress
             e[Keys.comicDoubleTapZoom] = s.comicDoubleTapZoom
             e[Keys.comicAutoScrollSpeed] = s.comicAutoScrollSpeed.coerceIn(0.4f, 3.0f)

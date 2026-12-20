@@ -154,8 +154,6 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
         if (vm.isLinkQuery(value)) vm.analyzeFromSearch(value) else vm.searchWeb(value)
     }
 
-    LaunchedEffect(Unit) { vm.prepareWebSearchSources() }
-
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
@@ -437,7 +435,7 @@ private data class SearchSource(
 )
 
 @Composable
-private fun SearchSourcePreference(
+internal fun SearchSourcePreference(
     sources: List<String>,
     ui: UiState,
     onSelect: (String) -> Unit,

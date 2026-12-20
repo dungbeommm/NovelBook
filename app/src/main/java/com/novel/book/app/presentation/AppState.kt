@@ -37,6 +37,7 @@ data class NovelBookUiState(
     val exploreError: String? = null,
     val catalogRepoUrl: String = "",
     val catalogFilterQuery: String = "",
+    val installedLoaded: Boolean = false,
 )
 
 /**
@@ -171,6 +172,8 @@ data class UiState(
     val prefetchStatus: String? = null,
     val errorMessage: String? = null,
     val chapterLoadError: String? = null,
+    /** Official-reader URL for the current chapter (chap.js {externalUrl}); opened in the in-app browser. */
+    val chapterExternalUrl: String? = null,
     val progress: Float = 0f,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -240,6 +243,10 @@ data class UiState(
     val comicBrightness: Float = -1f,
     val comicOrientation: com.novel.book.app.model.ComicScreenOrientation = com.novel.book.app.model.ComicScreenOrientation.AUTO,
     val comicImageSpacingDp: Int = 0,
+    val comicHideStatusBar: Boolean = false,
+    val settingsLoaded: Boolean = false,
+    val autoOpenClipboardLink: Boolean = false,
+    val quickStartRequired: Boolean = false,
 )
 
 internal val UiState.comicChapterLabel: String

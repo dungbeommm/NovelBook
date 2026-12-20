@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.content.res.Resources
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -56,7 +55,7 @@ fun ReaderTheme(
     val dark = when (uiTheme) {
         UiTheme.DARK -> true
         UiTheme.LIGHT -> false
-        UiTheme.SYSTEM -> isSystemInDarkTheme()
+        UiTheme.SYSTEM -> rememberSystemNightMode()
     }
     val useAmoled = amoledDark && dark
 
@@ -107,11 +106,8 @@ fun ReaderTheme(
         LocalDensity provides scaledDensity,
     ) {
         MiuixTheme(controller = controller, textStyles = textStyles) {
-            if (useAmoled) {
-                MiuixTheme(colors = MiuixTheme.colorScheme.withAmoledSurfaces(), content = content)
-            } else {
-                content()
-            }
+            val colors = MiuixTheme.colorScheme
+            MiuixTheme(colors = if (useAmoled) colors.withAmoledSurfaces() else colors, content = content)
         }
     }
 }
