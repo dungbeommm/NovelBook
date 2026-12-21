@@ -7,6 +7,7 @@ import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,9 +54,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -113,6 +110,7 @@ import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
@@ -163,17 +161,17 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.APPEARANCE,
                 "Giao diện",
-                "Chủ đề, màu sắc, hiệu ứng",
+                "Chủ đề, phông chữ, hình nền và cử chỉ",
             ),
             SettingsCategory(
                 SettingsRoute.READER_VOICE,
                 "Trình đọc & giọng AI",
-                "Cỡ chữ lời truyện, giọng đọc và phát âm",
+                "Cỡ chữ lời truyện, nguồn giọng đọc và quy tắc phát âm",
             ),
             SettingsCategory(
                 SettingsRoute.STATS,
                 "Thống kê",
-                "Số chương đã đọc, đã nghe và thời gian nghe",
+                "Tiến độ đọc truyện tranh và thống kê nghe truyện chữ",
             ),
         ),
     ),
@@ -183,12 +181,12 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.STORAGE,
                 "Lưu trữ",
-                "Ngoại tuyến, bộ nhớ đệm, Google Drive",
+                "Dung lượng mô hình giọng, bộ nhớ đệm và dữ liệu trình duyệt",
             ),
             SettingsCategory(
                 SettingsRoute.BACKUP,
                 "Đồng bộ & sao lưu",
-                "Sao lưu & khôi phục Google Drive",
+                "Google Drive, bản sao lưu trên máy và tệp JSON",
             ),
         ),
     ),
@@ -198,12 +196,12 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.BROWSER,
                 "Trình duyệt & kết nối",
-                "Chặn quảng cáo, DNS, WARP",
+                "Tab, chặn quảng cáo, quyền trang web và DNS",
             ),
             SettingsCategory(
                 SettingsRoute.EXTENSIONS,
                 "Tiện ích mở rộng",
-                "Kho extension truyện chữ NovelBook",
+                "Cài và cập nhật nguồn truyện, giọng đọc và tiện ích khác",
             ),
         ),
     ),
@@ -213,38 +211,38 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
             SettingsCategory(
                 SettingsRoute.QUICK_START,
                 "Bắt đầu nhanh",
-                "Chọn cách đọc, thêm nguồn truyện và nghe thử giọng",
+                "Thêm nguồn truyện và thiết lập đọc truyện tranh hoặc nghe truyện chữ",
             ),
             SettingsCategory(
                 SettingsRoute.UPDATE,
                 "Cập nhật ứng dụng",
-                "Kiểm tra và cài đặt phiên bản mới",
+                "Kiểm tra, tải và cài đặt bản cập nhật",
             ),
             SettingsCategory(
                 SettingsRoute.ABOUT,
                 "Giới thiệu",
-                "Phiên bản, tính năng và ghi công",
+                "Phiên bản, mã nguồn và ghi công",
             ),
             SettingsCategory(
                 SettingsRoute.FEEDBACK,
                 "Báo lỗi & góp ý",
-                "Báo sự cố hoặc đề xuất tính năng",
+                "Xem log sự cố, báo lỗi và gửi góp ý",
             ),
         ),
     ),
 )
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
-    SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, Google, đăng nhập và đồng bộ"),
+    SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, tài khoản Google và phiên đăng nhập web"),
     SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động, độ mờ và độ đục của thẻ"),
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Bo góc bìa, kiểu giao diện"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Kiểu thanh phát, nền trình phát và tiến độ trên bìa truyện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Trình phát toàn màn hình và đĩa than"),
-    SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải giọng AI ngoại tuyến"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Bố cục, nền và ảnh bìa của trình phát toàn màn hình"),
+    SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải mô hình giọng ngoại tuyến và nhân bản giọng"),
     SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
-    SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Từ điển và cách đọc"),
+    SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Thay cách đọc tên riêng, từ viết tắt và thuật ngữ"),
 )
 
 private val settingsSearchKeywords = mapOf(
@@ -425,7 +423,7 @@ internal fun SettingsScreen(
         ) { route ->
             val foregroundRoute = route == routes.lastOrNull()
             if (route == SettingsRoute.EXTENSIONS) {
-                SettingsExtensionsPage(vm, ui, onBack = navigateBack, captureHeader = foregroundRoute)
+                SettingsExtensionsPage(vm, ui, onBack = navigateBack)
                 return@SettingsNavigationHost
             }
             if (route == SettingsRoute.QUICK_START) {
@@ -434,7 +432,6 @@ internal fun SettingsScreen(
                 }
                 return@SettingsNavigationHost
             }
-            val aboutListState = if (route == SettingsRoute.ABOUT) rememberLazyListState() else null
             var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
             var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
             val comicStats = statsCategory == StoryCategory.COMICS
@@ -442,14 +439,13 @@ internal fun SettingsScreen(
             val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
                 (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
             SettingsPageFrame(
-                title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
+                title = routeTitle(route),
                 containerColor = cs.surface,
                 colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
                 animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
-                captureHeader = foregroundRoute,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
-                expandable = route != SettingsRoute.ABOUT,
+                expandable = true,
                 actions = {
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(
@@ -533,7 +529,7 @@ internal fun SettingsScreen(
                     })
                     SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
                     SettingsRoute.UPDATE -> SettingsUpdatePage()
-                    SettingsRoute.ABOUT -> SettingsAboutPage(checkNotNull(aboutListState))
+                    SettingsRoute.ABOUT -> SettingsAboutPage()
                     SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                     else -> Unit
                 }
@@ -570,33 +566,16 @@ internal fun SettingsPageFrame(
     containerColor: Color = MiuixTheme.colorScheme.surface,
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
-    captureHeader: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val topNavigationHeight = readerTopNavigationHeight()
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
-    val headerScroll = remember(scrollBehavior, expandable) {
-        val miuixScroll = scrollBehavior.nestedScrollConnection
-        object : NestedScrollConnection by miuixScroll {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (expandable && available.y > 0f && scrollState.heightOffset < 0f) {
-                    val oldOffset = scrollState.heightOffset
-                    scrollState.heightOffset += available.y
-                    return Offset(0f, scrollState.heightOffset - oldOffset)
-                }
-                return miuixScroll.onPreScroll(available, source)
-            }
-        }
+    val reportOverscroll = remember(scrollState) {
+        { offset: Float -> scrollState.overscrollOffset = offset }
     }
-    val headerOverlapsContent by remember(scrollState) {
-        derivedStateOf { scrollState.heightOffset < -1f || scrollState.contentOffset < -1f }
-    }
-    ReaderPageBackdrop(
-        captureHeader = captureHeader && headerOverlapsContent,
-        reuseWallpaperBackdrop = true,
-    ) { backdropModifier ->
+    ReaderPageBackdrop(reuseWallpaperBackdrop = true) { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = wallpaperSurfaceColor(containerColor),
@@ -628,8 +607,13 @@ internal fun SettingsPageFrame(
                         isFullSize = true,
                     ) {}
                 }
-                Box(Modifier.fillMaxSize().nestedScroll(headerScroll)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .overScrollVertical(onOffsetChanged = reportOverscroll)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                ) {
                     CompositionLocalProvider(
+                        LocalOverscrollFactory provides null,
                         LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
                     ) {
                         content()
@@ -789,7 +773,7 @@ private fun SettingsProfileHeroCard(
     ) {
         ArrowPreference(
             title = title,
-            summary = "Hồ sơ và quản lý tài khoản",
+            summary = "Hồ sơ, tài khoản Google và phiên đăng nhập web",
             startAction = {
                 Box(
                     modifier = Modifier.size(52.dp).clip(CircleShape).background(colors.primaryContainer),

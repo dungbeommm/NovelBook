@@ -68,8 +68,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun SettingsAboutPage(listState: LazyListState) {
-    AboutInformationPage(listState, LocalAppUpdateState.current.versionSummary)
+internal fun SettingsAboutPage() {
+    AboutInformationPage(rememberLazyListState(), LocalAppUpdateState.current.versionSummary)
 }
 
 @Composable
