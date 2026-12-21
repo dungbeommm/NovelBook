@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -293,7 +292,7 @@ internal fun ReaderSearchField(
         outsideEndAction = {
             Text(
                 text = "Huỷ",
-                modifier = Modifier.clickable {
+                modifier = Modifier.readerPressClick {
                     collapse()
                     if (clearOnCancel) updateInput(TextFieldValue())
                 }.padding(start = 12.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),

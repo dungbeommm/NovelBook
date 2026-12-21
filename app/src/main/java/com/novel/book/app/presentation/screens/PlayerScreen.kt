@@ -402,7 +402,7 @@ private fun PlayerModeContent(
                 CoverArt(
                     story,
                     modifier = Modifier.size(56.dp).then(sharedArtwork).clip(nbControlShape(12.dp))
-                        .clickable { vm.openStoryDetail(story) },
+                        .readerPressClick { vm.openStoryDetail(story) },
                     corner = 12.dp,
                     sizeHintPx = 640,
                 )
@@ -461,7 +461,7 @@ private fun PlayerModeContent(
 @Composable
 private fun PlayerTitle(vm: PlayerViewModel, ui: UiState, story: Story, modifier: Modifier) {
     Column(
-        modifier.clickable { vm.openStoryDetail(story) },
+        modifier.readerPressClick { vm.openStoryDetail(story) },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(

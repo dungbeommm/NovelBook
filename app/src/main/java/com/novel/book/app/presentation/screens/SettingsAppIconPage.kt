@@ -1,5 +1,8 @@
 package com.novel.book.app.presentation.screens
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import top.yukonga.miuix.kmp.glass.glassPress
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -211,9 +214,18 @@ private fun LauncherIconChoice(
     onClick: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .glassPress(source, enabled)
+            .selectable(
+                selected = selected,
+                interactionSource = source,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -371,7 +371,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             .fillMaxWidth()
                             .clip(nbControlShape(12.dp))
                             .background(rowBg)
-                            .clickable { vm.setChapter(item.index) },
+                            .readerPressClick { vm.setChapter(item.index) },
                     ) {
                         Row(
                             modifier = Modifier
