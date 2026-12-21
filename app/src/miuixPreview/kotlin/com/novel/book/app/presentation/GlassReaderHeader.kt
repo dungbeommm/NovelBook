@@ -108,9 +108,11 @@ internal fun GlassReaderPageBackdrop(
             wallpaperBackdrop != null -> Modifier.onGloballyPositioned { listCoordinates = it }.layerBackdrop(backdrop)
             else -> Modifier.layerBackdrop(backdrop)
         }
+        val pageInsets = LocalReaderPageHorizontalInsets.current
+        val pageModifier = if (pageInsets == null) scene else scene.windowInsetsPadding(pageInsets)
         Box(Modifier.fillMaxSize()) {
             ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
-            content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
+            content((if (scrollFeedback) pageModifier.scrollEndHaptic() else pageModifier).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
     }
@@ -139,13 +141,13 @@ internal fun GlassReaderTopAppBar(
     val rail = LocalReaderNavigationRail.current
     val sharesNavigationRow = rail != null &&
         (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
-    val contentInsets = if (wide) {
-        WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
-            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    val contentModifier = if (wide) {
+        val safeInsets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+        val horizontalInsets = LocalReaderPageHorizontalInsets.current ?: safeInsets.only(WindowInsetsSides.Horizontal)
+        Modifier.windowInsetsPadding(horizontalInsets).windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top))
     } else {
-        WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+        Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
     }
-    val contentModifier = Modifier.windowInsetsPadding(contentInsets)
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
         val bandColor = if (wide) MiuixTheme.colorScheme.surface else color

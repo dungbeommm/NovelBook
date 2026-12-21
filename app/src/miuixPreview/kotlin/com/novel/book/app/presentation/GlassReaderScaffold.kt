@@ -4,6 +4,13 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,6 +65,7 @@ internal val landscapeNavigationItems = glassNavigationItems +
     GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
 
 internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigationRailState?> { null }
+internal val LocalReaderPageHorizontalInsets = staticCompositionLocalOf<WindowInsets?> { null }
 
 @Composable
 @RequiresApi(33)
@@ -77,6 +86,22 @@ internal fun GlassReaderScaffold(
     val rail = rememberGlassNavigationRailState()
     val showRail = wide && navigationVisible
     val railPadding = remember(showRail, rail) { ReaderRailPadding(showRail, rail) }
+    val safeInsets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Horizontal)
+    val pageInsets = remember(safeInsets, railPadding) {
+        object : WindowInsets {
+            override fun getLeft(density: Density, layoutDirection: LayoutDirection): Int =
+                safeInsets.getLeft(density, layoutDirection) +
+                    with(density) { railPadding.calculateLeftPadding(layoutDirection).roundToPx() }
+
+            override fun getRight(density: Density, layoutDirection: LayoutDirection): Int =
+                safeInsets.getRight(density, layoutDirection) +
+                    with(density) { railPadding.calculateRightPadding(layoutDirection).roundToPx() }
+
+            override fun getTop(density: Density): Int = 0
+            override fun getBottom(density: Density): Int = 0
+        }
+    }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
@@ -136,8 +161,12 @@ internal fun GlassReaderScaffold(
                     CompositionLocalProvider(
                         LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
                         LocalReaderNavigationRail provides rail.takeIf { showRail },
+                        LocalReaderPageHorizontalInsets provides pageInsets.takeIf { wide },
                     ) {
-                        Box(Modifier.fillMaxSize().padding(railPadding)) { content(windowPadding) }
+                        // The page records a full-width backdrop before applying the rail and safe insets.
+                        Box(Modifier.fillMaxSize()) {
+                            content(if (wide) PaddingValues(0.dp) else windowPadding)
+                        }
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {

@@ -627,9 +627,9 @@ internal fun SettingsPageFrame(
             val headerInset = padding.calculateTopPadding()
             CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
                 if (onBack == null) {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
                         content(
-                            Modifier.fillMaxSize().then(backdropModifier).consumeWindowInsets(padding)
+                            Modifier.fillMaxSize().consumeWindowInsets(padding)
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                         )
                     }
@@ -823,7 +823,11 @@ private fun SettingsCategoryIcon(route: String) {
     }
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val ink = if (dark) lerp(accent, Color.White, 0.45f) else accent
+    val ink = when {
+        MiuixTheme.isDynamicColor -> colors.primary
+        dark -> lerp(accent, Color.White, 0.45f)
+        else -> accent
+    }
     val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier.size(36.dp)
