@@ -6,7 +6,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -24,7 +23,8 @@ import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
-import top.yukonga.miuix.kmp.nav.core.navBackStackOf
+import top.yukonga.miuix.kmp.nav.core.NavController
+import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
@@ -32,7 +32,8 @@ import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
-private data class SettingsPageKey(val route: String?) : NavKey
+@Serializable
+internal data class SettingsPageKey(val route: String?) : NavKey
 
 private fun settingsAospTransition(cornerClip: Boolean) = navGraphicsTransition(
     motion = NavTransitions.MiuixDefault.motion,
@@ -66,7 +67,7 @@ private fun settingsAospTransition(cornerClip: Boolean) = navGraphicsTransition(
 
 @Composable
 internal fun SettingsNavigationHost(
-    routes: List<String?>,
+    navigator: NavController,
     previewStyle: BackPreviewStyle,
     appearance: MiuixAppearance,
     backEnabled: Boolean,
@@ -75,17 +76,6 @@ internal fun SettingsNavigationHost(
     modifier: Modifier = Modifier,
     content: @Composable (String?) -> Unit,
 ) {
-    val keys = remember(routes) { routes.map(::SettingsPageKey) }
-    val stack = remember { navBackStackOf(*keys.toTypedArray()) }
-    SideEffect {
-        if (stack.toList() != keys) {
-            Snapshot.withMutableSnapshot {
-                val common = stack.zip(keys).takeWhile { (current, next) -> current == next }.size
-                while (stack.size > common) stack.removeAt(stack.lastIndex)
-                stack.addAll(keys.drop(common))
-            }
-        }
-    }
     val owner = LocalNavigationEventDispatcherOwner.current
     val navOwner = remember(owner) {
         object : NavigationEventDispatcherOwner {
@@ -103,14 +93,6 @@ internal fun SettingsNavigationHost(
         !swipeEnabled || !hasPreview -> NavSwipeDirection.None
         rtl -> NavSwipeDirection.RightToLeft
         else -> NavSwipeDirection.LeftToRight
-    }
-    val popPage: () -> Unit = {
-        if (backEnabled && stack.size > 1 && stack.lastOrNull() == keys.lastOrNull()) {
-            Snapshot.withMutableSnapshot {
-                stack.removeAt(stack.lastIndex)
-            }
-            onBack()
-        }
     }
     SideEffect {
         navDispatcher.isEnabled = backEnabled && hasPreview
@@ -130,12 +112,12 @@ internal fun SettingsNavigationHost(
         LocalNavigationEventDispatcherOwner provides navOwner,
     ) {
         NavDisplay(
-            backStack = stack,
+            backStack = navigator.backStack,
             modifier = modifier.readerSwipeBack(
                 enabled = swipeEnabled && !hasPreview,
-                onBack = popPage,
+                onBack = onBack,
             ),
-            onBack = popPage,
+            onBack = onBack,
             transition = transition,
             effects = NavDisplayEffects(
                 backdropColor = background,

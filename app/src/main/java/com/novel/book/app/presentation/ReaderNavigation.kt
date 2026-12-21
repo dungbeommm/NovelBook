@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,7 +48,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -123,6 +121,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.core.NavController
+import top.yukonga.miuix.kmp.nav.core.rememberNavController
+import com.novel.book.app.presentation.screens.SettingsPageKey
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -168,7 +169,10 @@ internal class PlayerRevealState {
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> Unit) {
     val ui by vm.contentUi.collectAsStateSafe()
-    val settingsRoute = rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsNavigator = rememberNavController(SettingsPageKey(null))
+    LaunchedEffect(ui.currentTab) {
+        if (ui.currentTab != Tab.SETTINGS) settingsNavigator.popUntil { it == SettingsPageKey(null) }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -210,7 +214,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
                 (if (wide) 0.dp else 66.dp) + ui.miniPlayerInset(wide)
             } else 0.dp
             ReaderMessageHost(bottomClearance = bottomClearance) {
-                ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
+                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark)
                 if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
@@ -225,7 +229,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
 private fun ReaderNavigationContent(
     vm: PlayerViewModel,
     ui: UiState,
-    settingsRoute: MutableState<String?>,
+    settingsNavigator: NavController,
     artwork: Bitmap?,
     flowDark: Boolean?,
     playerSheetDark: Boolean?,
@@ -389,11 +393,11 @@ private fun ReaderNavigationContent(
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
             val navigationVisible = ui.standaloneSettingsRoute == null &&
-                !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
+                !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
             ReaderScaffold(vm, ui, selectedPage, selectPage, navigationVisible, snackbarHost = {}) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     ReaderTabs(
-                        vm, ui, pager, navigationTarget, settingsRoute,
+                        vm, ui, pager, navigationTarget, settingsNavigator,
                         Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                     )
                 }
@@ -453,8 +457,10 @@ private fun ReaderNavigationContent(
                         Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
                             .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
                     ) {
-                        val selectedRoute = rememberSaveable(route) { mutableStateOf<String?>(route) }
-                        SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
+                        key(route) {
+                            val navigator = rememberNavController(SettingsPageKey(route))
+                            SettingsScreen(vm, ui, navigator, standaloneRoot = route)
+                        }
                     }
                 }
             }
@@ -489,7 +495,7 @@ private fun ReaderTabs(
     ui: UiState,
     pager: PagerState,
     navigationTarget: MutableIntState,
-    settingsRoute: MutableState<String?>,
+    settingsNavigator: NavController,
     searchPreview: Modifier,
 ) {
     val pageState = rememberSaveableStateHolder()
@@ -503,7 +509,7 @@ private fun ReaderTabs(
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
-        !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
+        !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -569,7 +575,7 @@ private fun ReaderTabs(
                 when (tab) {
                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
                     Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
+                    Tab.SETTINGS -> SettingsScreen(vm, ui, settingsNavigator)
                     Tab.SEARCH -> Unit
                 }
             }

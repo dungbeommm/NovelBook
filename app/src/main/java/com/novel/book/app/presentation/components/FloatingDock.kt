@@ -3,9 +3,10 @@ package com.novel.book.app.presentation.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -47,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
@@ -123,7 +122,7 @@ fun NbFloatingDock(
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
                     val modifier = Modifier.fillMaxWidth()
-                        .padding(bottom = if (navigation != null && navigationVisible) 8.dp else 0.dp)
+                        .padding(bottom = if (navigation != null && (navigationHandlesSwipe || navigationVisible)) 8.dp else 0.dp)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = { ReaderMiniPlayer(vm, ui, story, openPlayer, wide) }
                     if (useMiuixGlass()) {
@@ -145,24 +144,14 @@ fun NbFloatingDock(
             }
             if (navigation == null) return@dock
             if (navigationHandlesSwipe) {
-                // Keep Miuix's visibility animatable alive between settings destinations.
-                Box(
-                    Modifier.layout { measurable, constraints ->
-                        val bar = measurable.measure(constraints)
-                        layout(bar.width, if (navigationVisible) bar.height else 0) {
-                            bar.placeRelative(0, if (navigationVisible) 0 else -bar.height)
-                        }
-                    }.then(if (navigationVisible) Modifier else Modifier.clearAndSetSemantics {}),
-                ) {
-                    navigation()
-                }
+                navigation()
                 return@dock
             }
             val animate = ui.smoothAnimations
             AnimatedVisibility(
                 visible = navigationVisible,
-                enter = if (animate) fadeIn(tween(220)) else EnterTransition.None,
-                exit = if (animate) fadeOut(tween(180)) else ExitTransition.None,
+                enter = if (animate) fadeIn() + expandVertically() else EnterTransition.None,
+                exit = if (animate) fadeOut() + shrinkVertically() else ExitTransition.None,
             ) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
@@ -190,7 +179,7 @@ fun NbFloatingDock(
     }
 }
 
-private fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
+internal fun UiState.miniPlayerStory(): Story? = activeStory?.takeIf {
     it.id != placeholderStory.id && it.id != hiddenMiniPlayerStoryId
 }
 

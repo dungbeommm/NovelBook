@@ -11,6 +11,11 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,10 +39,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +84,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.miniPlayerStory
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -105,6 +112,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.nav.core.NavController
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
@@ -297,14 +305,14 @@ private fun routeTitle(route: String?): String = when (route) {
 internal fun SettingsScreen(
     vm: PlayerViewModel,
     ui: UiState,
-    selectedRoute: MutableState<String?>,
+    navigator: NavController,
     standaloneRoot: String? = null,
 ) {
     val cs = MiuixTheme.colorScheme
     val context = LocalContext.current
     val haptics = rememberHaptics()
 
-    var selectedId by selectedRoute
+    val selectedId = (navigator.backStack.lastOrNull() as? SettingsPageKey)?.route
     var pronMenuOpen by remember { mutableStateOf(false) }
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var profilePopupOpen by remember { mutableStateOf(false) }
@@ -314,11 +322,16 @@ internal fun SettingsScreen(
         val pending = ui.pendingSettingsRoute
         if (standaloneRoot != null) return@LaunchedEffect
         if (!settingsSelected) {
-            selectedId = null
             pronMenuOpen = false
             profilePopupOpen = false
         } else if (!pending.isNullOrBlank()) {
-            selectedId = pending.takeUnless { it == SETTINGS_HOME_ROUTE }
+            val destination = pending.takeUnless { it == SETTINGS_HOME_ROUTE }
+            Snapshot.withMutableSnapshot {
+                navigator.popUntil { it == SettingsPageKey(null) }
+                generateSequence(destination, ::parentRoute).toList().asReversed().forEach {
+                    navigator.push(SettingsPageKey(it))
+                }
+            }
             vm.consumePendingSettingsRoute()
         }
     }
@@ -329,21 +342,17 @@ internal fun SettingsScreen(
         settingsSelected && ui.standaloneSettingsRoute == null && !ui.isPlayerOpen && !ui.storyDetail.isOpen
     }
     val canNavigate = navigationActive && ui.sheet == null && !ui.pasteOpen && ui.novelbook.exploreExt == null
-    val routes = remember(selectedId, standaloneRoot) {
-        val parents = generateSequence(selectedId, ::parentRoute)
-        listOf(standaloneRoot) + if (standaloneRoot == null) {
-            parents.toList().asReversed()
-        } else {
-            parents.takeWhile { it != standaloneRoot }.toList().asReversed()
-        }
-    }
 
     val navigateTo: (String) -> Unit = { nextId ->
         if (canNavigate && selectedId != nextId) {
             haptics.tap()
             pronMenuOpen = false
-            if (nextId == SettingsRoute.QUICK_START) vm.openSettingsRoute(nextId)
-            else selectedId = nextId
+            val key = SettingsPageKey(nextId)
+            when {
+                nextId == SettingsRoute.QUICK_START -> vm.openSettingsRoute(nextId)
+                key in navigator.backStack -> Snapshot.withMutableSnapshot { navigator.popUntil { it == key } }
+                else -> navigator.push(key)
+            }
         }
     }
 
@@ -351,15 +360,11 @@ internal fun SettingsScreen(
         if (canNavigate) {
             haptics.back()
             pronMenuOpen = false
-            if (selectedId == standaloneRoot) {
-                vm.goBack()
-            } else {
-                selectedId = routes.getOrNull(routes.lastIndex - 1)
-            }
+            if (!navigator.pop()) vm.goBack()
         }
     }
 
-    val pageCanGoBack = canNavigate && selectedId != standaloneRoot && !pronMenuOpen
+    val pageCanGoBack = canNavigate && navigator.backStack.size > 1 && !pronMenuOpen
     BackHandler(enabled = pageCanGoBack && ui.backPreviewStyle == BackPreviewStyle.OFF, onBack = navigateBack)
 
     val pronScope = rememberCoroutineScope()
@@ -413,7 +418,7 @@ internal fun SettingsScreen(
             .background(wallpaperSurfaceColor(cs.surface)),
     ) {
         SettingsNavigationHost(
-            routes = routes,
+            navigator = navigator,
             previewStyle = ui.backPreviewStyle,
             appearance = ui.miuixAppearance,
             backEnabled = pageCanGoBack,
@@ -421,117 +426,123 @@ internal fun SettingsScreen(
             modifier = Modifier.fillMaxSize().clipToBounds(),
             onBack = navigateBack,
         ) { route ->
-            val foregroundRoute = route == routes.lastOrNull()
-            if (route == SettingsRoute.EXTENSIONS) {
-                SettingsExtensionsPage(vm, ui, onBack = navigateBack)
-                return@SettingsNavigationHost
-            }
-            if (route == SettingsRoute.QUICK_START) {
-                CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                    QuickStartPage(vm, ui, onClose = navigateBack)
+            val bottomInset = if (route != null && standaloneRoot == null && useMiuixGlass() && ui.miniPlayerStory() == null) {
+                WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+                    .asPaddingValues().calculateBottomPadding() + 8.dp
+            } else LocalBottomBarInset.current
+            CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
+                val foregroundRoute = route == selectedId
+                if (route == SettingsRoute.EXTENSIONS) {
+                    SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                    return@CompositionLocalProvider
                 }
-                return@SettingsNavigationHost
-            }
-            var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
-            var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
-            val comicStats = statsCategory == StoryCategory.COMICS
-            val showColorfulBg = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE
-            val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
-                (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
-            SettingsPageFrame(
-                title = routeTitle(route),
-                containerColor = cs.surface,
-                colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
-                animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
-                onBack = if (route != null) navigateBack else null,
-                navigationEnabled = canNavigate,
-                expandable = true,
-                actions = {
-                    if (route == SettingsRoute.PRONUNCIATION) {
-                        ReaderOverflowMenu(
-                            description = "Tuỳ chọn quy tắc phát âm",
-                            show = pronMenuOpen,
-                            onShowChange = { pronMenuOpen = it },
-                            actions = listOf(
-                                ReaderMenuAction("Nhập JSON", ReaderIcons.Download) {
-                                    pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                },
-                                ReaderMenuAction("Xuất JSON", ReaderIcons.Import) {
-                                    pronExportLauncher.launch("novelbook-pronunciation.json")
-                                },
-                            ),
-                        )
+                if (route == SettingsRoute.QUICK_START) {
+                    CompositionLocalProvider(LocalReaderWallpaper provides null) {
+                        QuickStartPage(vm, ui, onClose = navigateBack)
                     }
-                    if (route == SettingsRoute.STATS) {
-                        if (!comicStats) ListeningMetricMenu(listeningMetric) { listeningMetric = it }
-                        StatsFilterMenu(
+                    return@CompositionLocalProvider
+                }
+                var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
+                var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
+                val comicStats = statsCategory == StoryCategory.COMICS
+                val showColorfulBg = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE
+                val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
+                    (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
+                SettingsPageFrame(
+                    title = routeTitle(route),
+                    containerColor = cs.surface,
+                    colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
+                    animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
+                    onBack = if (route != null) navigateBack else null,
+                    navigationEnabled = canNavigate,
+                    expandable = true,
+                    actions = {
+                        if (route == SettingsRoute.PRONUNCIATION) {
+                            ReaderOverflowMenu(
+                                description = "Tuỳ chọn quy tắc phát âm",
+                                show = pronMenuOpen,
+                                onShowChange = { pronMenuOpen = it },
+                                actions = listOf(
+                                    ReaderMenuAction("Nhập JSON", ReaderIcons.Download) {
+                                        pronImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    },
+                                    ReaderMenuAction("Xuất JSON", ReaderIcons.Import) {
+                                        pronExportLauncher.launch("novelbook-pronunciation.json")
+                                    },
+                                ),
+                            )
+                        }
+                        if (route == SettingsRoute.STATS) {
+                            if (!comicStats) ListeningMetricMenu(listeningMetric) { listeningMetric = it }
+                            StatsFilterMenu(
+                                comic = comicStats,
+                                onCategoryChange = { statsCategory = it },
+                            )
+                        }
+                    },
+                ) {
+                    when (route) {
+                        null -> SettingsRootPage(
+                            profile = ui.googleProfile,
+                            onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
+                            onNavigate = navigateTo,
+                        )
+                        SettingsRoute.ACCOUNT -> SettingsAccountPage(
+                            vm = vm,
+                            ui = ui,
+                            onEditProfile = { profilePopupOpen = true },
+                        )
+                        SettingsRoute.APPEARANCE -> SettingsAppearancePage(
+                            vm = vm,
+                            ui = ui,
+                            onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
+                            onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
+                            onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
+                            onOpenWallpaper = if (LocalReaderWallpaper.current != null) {
+                                { navigateTo(SettingsRoute.APPEARANCE_WALLPAPER) }
+                            } else null,
+                        )
+                        SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
+                        SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
+                        SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
+                        SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
+                            vm = vm,
+                            ui = ui,
+                            onNavigate = navigateTo,
+                        )
+                        SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
+                        SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
+                        SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
+                            vm = vm,
+                            ui = ui,
+                            onNavigate = navigateTo,
+                        )
+                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
+                        SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
+                        SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
+                            vm = vm,
+                            ui = ui,
+                            externalFeedback = pronFeedback,
+                            onClearExternalFeedback = { pronFeedback = null },
+                        )
+                        SettingsRoute.STATS -> SettingsStatsPage(
+                            ui = ui,
+                            tracker = vm.listeningTime,
+                            metric = if (comicStats) ListeningMetric.CHAPTERS else listeningMetric,
                             comic = comicStats,
-                            onCategoryChange = { statsCategory = it },
                         )
+                        SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
+                            navigateTo(SettingsRoute.VOICE_MODELS)
+                        })
+                        SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui, onManageAccount = {
+                            navigateTo(SettingsRoute.ACCOUNT)
+                        })
+                        SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
+                        SettingsRoute.UPDATE -> SettingsUpdatePage()
+                        SettingsRoute.ABOUT -> SettingsAboutPage()
+                        SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
+                        else -> Unit
                     }
-                },
-            ) {
-                when (route) {
-                    null -> SettingsRootPage(
-                        profile = ui.googleProfile,
-                        onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
-                        onNavigate = navigateTo,
-                    )
-                    SettingsRoute.ACCOUNT -> SettingsAccountPage(
-                        vm = vm,
-                        ui = ui,
-                        onEditProfile = { profilePopupOpen = true },
-                    )
-                    SettingsRoute.APPEARANCE -> SettingsAppearancePage(
-                        vm = vm,
-                        ui = ui,
-                        onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
-                        onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
-                        onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
-                        onOpenWallpaper = if (LocalReaderWallpaper.current != null) {
-                            { navigateTo(SettingsRoute.APPEARANCE_WALLPAPER) }
-                        } else null,
-                    )
-                    SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
-                    SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
-                    SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
-                    SettingsRoute.APPEARANCE_LAYOUT -> SettingsAppearanceLayoutPage(
-                        vm = vm,
-                        ui = ui,
-                        onNavigate = navigateTo,
-                    )
-                    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
-                    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
-                    SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
-                        vm = vm,
-                        ui = ui,
-                        onNavigate = navigateTo,
-                    )
-                    SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                    SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
-                    SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
-                        vm = vm,
-                        ui = ui,
-                        externalFeedback = pronFeedback,
-                        onClearExternalFeedback = { pronFeedback = null },
-                    )
-                    SettingsRoute.STATS -> SettingsStatsPage(
-                        ui = ui,
-                        tracker = vm.listeningTime,
-                        metric = if (comicStats) ListeningMetric.CHAPTERS else listeningMetric,
-                        comic = comicStats,
-                    )
-                    SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
-                        navigateTo(SettingsRoute.VOICE_MODELS)
-                    })
-                    SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui, onManageAccount = {
-                        navigateTo(SettingsRoute.ACCOUNT)
-                    })
-                    SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
-                    SettingsRoute.UPDATE -> SettingsUpdatePage()
-                    SettingsRoute.ABOUT -> SettingsAboutPage()
-                    SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
-                    else -> Unit
                 }
             }
         }
