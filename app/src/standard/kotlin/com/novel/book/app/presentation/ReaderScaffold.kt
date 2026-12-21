@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
@@ -43,15 +44,17 @@ internal fun ReaderScaffold(
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
     navigationVisible: Boolean,
+    dockVisible: Boolean = navigationVisible,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, snackbarHost, content)
+        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, dockVisible, snackbarHost, content)
         return
     }
     val wide = useReaderWideLayout()
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
     val dockHeight = 54.dp
     val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -87,9 +90,14 @@ internal fun ReaderScaffold(
                 containerColor = MiuixTheme.colorScheme.surface,
                 bottomBar = {
                     if (wide) {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
                     } else {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, navigationVisible = navigationVisible) {
+                        NbFloatingDock(
+                            vm, ui,
+                            fixedPlayerColor = dockColor,
+                            navigationVisible = dockVisible,
+                            miniPlayerVisibility = miniPlayerVisibility,
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -141,7 +149,7 @@ internal fun ReaderScaffold(
                             end = padding.calculateEndPadding(direction),
                         ))
                     }
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor)
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor, visibilityModifier = miniPlayerVisibility)
                 }
             }
         }

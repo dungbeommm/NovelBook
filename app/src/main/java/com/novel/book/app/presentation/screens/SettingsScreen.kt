@@ -89,7 +89,6 @@ import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.SETTINGS_HOME_ROUTE
 import com.novel.book.app.presentation.consumePendingSettingsRoute
-import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.updateLocalProfile
 import java.io.File
@@ -348,7 +347,6 @@ internal fun SettingsScreen(
             pronMenuOpen = false
             val key = SettingsPageKey(nextId)
             when {
-                nextId == SettingsRoute.QUICK_START -> vm.openSettingsRoute(nextId)
                 key in navigator.backStack -> Snapshot.withMutableSnapshot { navigator.popUntil { it == key } }
                 else -> navigator.push(key)
             }
@@ -363,7 +361,8 @@ internal fun SettingsScreen(
         }
     }
 
-    val pageCanGoBack = canNavigate && navigator.backStack.size > 1 && !pronMenuOpen
+    val pageCanGoBack = canNavigate && navigator.backStack.size > 1 &&
+        selectedId != SettingsRoute.QUICK_START && !pronMenuOpen
     BackHandler(enabled = pageCanGoBack && ui.backPreviewStyle == BackPreviewStyle.OFF, onBack = navigateBack)
 
     val pronScope = rememberCoroutineScope()

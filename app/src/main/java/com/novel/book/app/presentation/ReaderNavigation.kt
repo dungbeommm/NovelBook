@@ -396,6 +396,7 @@ private fun ReaderNavigationContent(
                 ReaderScaffold(
                     vm, ui, selectedPage, selectPage,
                     navigationVisible = ui.standaloneSettingsRoute == null,
+                    dockVisible = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1,
                     snackbarHost = {},
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {

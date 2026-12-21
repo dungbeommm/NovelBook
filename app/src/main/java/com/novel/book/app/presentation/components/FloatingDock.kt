@@ -2,6 +2,7 @@ package com.novel.book.app.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -75,6 +78,8 @@ import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -96,6 +101,27 @@ internal val readerNavigationItems = listOf(
 )
 
 @Composable
+internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): Modifier {
+    if (ui.miniPlayerStory() == null) return Modifier
+    val progress = remember { Animatable(if (visible) 1f else 0f) }
+    LaunchedEffect(visible, ui.smoothAnimations) {
+        val target = if (visible) 1f else 0f
+        if (ui.smoothAnimations) {
+            if (visible) delay(GlassMotion.NAV_SHOW_DELAY_MS)
+            progress.animateTo(target, GlassMotion.navShowHide())
+        } else {
+            progress.snapTo(target)
+        }
+    }
+    return Modifier.graphicsLayer {
+        val shown = progress.value.coerceIn(0f, 1f)
+        alpha = shown
+        scaleX = GlassMotion.NAV_HIDE_SCALE + (1f - GlassMotion.NAV_HIDE_SCALE) * shown
+        scaleY = scaleX
+    }
+}
+
+@Composable
 fun NbFloatingDock(
     vm: PlayerViewModel,
     ui: UiState,
@@ -103,6 +129,7 @@ fun NbFloatingDock(
     fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     navigationHandlesSwipe: Boolean = false,
     navigationVisible: Boolean = true,
+    miniPlayerVisibility: Modifier = Modifier,
     maxWidth: Dp = 440.dp,
     navigation: (@Composable () -> Unit)? = null,
 ) {
@@ -122,7 +149,8 @@ fun NbFloatingDock(
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
                     val modifier = Modifier.fillMaxWidth()
-                        .padding(bottom = if (navigation != null && (navigationHandlesSwipe || navigationVisible)) 8.dp else 0.dp)
+                        .padding(bottom = if (navigation != null) 8.dp else 0.dp)
+                        .then(miniPlayerVisibility)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = { ReaderMiniPlayer(vm, ui, story, openPlayer, wide) }
                     if (useMiuixGlass()) {
@@ -212,6 +240,7 @@ internal fun ReaderFloatingMiniPlayer(
     bottomInset: Dp,
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
+    visibilityModifier: Modifier = Modifier,
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
@@ -257,6 +286,7 @@ internal fun ReaderFloatingMiniPlayer(
                     )
                 }
                 .width(width)
+                .then(visibilityModifier)
                 .onSizeChanged { toolbarHeight = it.height }
                 .semantics {
                     customActions = listOf(CustomAccessibilityAction("Đặt lại vị trí trình phát thu nhỏ", resetPosition))

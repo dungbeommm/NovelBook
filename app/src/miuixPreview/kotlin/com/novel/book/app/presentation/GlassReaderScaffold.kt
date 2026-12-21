@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import com.novel.book.app.presentation.components.miniPlayerInset
@@ -63,6 +64,7 @@ internal fun GlassReaderScaffold(
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
     navigationVisible: Boolean,
+    dockVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -85,6 +87,7 @@ internal fun GlassReaderScaffold(
             shadow = GlassShadows.Float,
         )
     } else Modifier
+    val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -93,16 +96,17 @@ internal fun GlassReaderScaffold(
             bottomBar = {
                 if (wide) {
                     Box(Modifier.fillMaxWidth().padding(railPadding)) {
-                        NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
                     }
                 } else {
                     NbFloatingDock(
                         vm, ui, miniPlayerGlass, playerColor,
                         navigationHandlesSwipe = true,
-                        navigationVisible = navigationVisible,
+                        navigationVisible = dockVisible,
+                        miniPlayerVisibility = miniPlayerVisibility,
                     ) {
                         ReaderGlassBottomNavigation(
-                            selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, navigationVisible,
+                            selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, dockVisible,
                         )
                     }
                 }
@@ -132,7 +136,7 @@ internal fun GlassReaderScaffold(
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, miniPlayerGlass, playerColor)
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, miniPlayerGlass, playerColor, miniPlayerVisibility)
                 }
             }
         }
