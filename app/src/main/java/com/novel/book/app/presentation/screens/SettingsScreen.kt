@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -589,7 +590,13 @@ internal fun SettingsPageFrame(
             }
         }
     }
-    ReaderPageBackdrop(captureHeader = captureHeader) { backdropModifier ->
+    val headerOverlapsContent by remember(scrollState) {
+        derivedStateOf { scrollState.heightOffset < -1f || scrollState.contentOffset < -1f }
+    }
+    ReaderPageBackdrop(
+        captureHeader = captureHeader && headerOverlapsContent,
+        reuseWallpaperBackdrop = true,
+    ) { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = wallpaperSurfaceColor(containerColor),
@@ -599,6 +606,7 @@ internal fun SettingsPageFrame(
                     title = title,
                     hideTitleWithTopNavigation = true,
                     expandable = expandable,
+                    retainGlassStyle = true,
                     color = containerColor,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {

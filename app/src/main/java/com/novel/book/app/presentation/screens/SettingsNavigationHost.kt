@@ -34,25 +34,25 @@ import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 
 private data class SettingsPageKey(val route: String?) : NavKey
 
-private fun readerPageTransition(style: BackPreviewStyle, cornerClip: Boolean) = navGraphicsTransition(
+private fun settingsAospTransition(cornerClip: Boolean) = navGraphicsTransition(
     motion = NavTransitions.MiuixDefault.motion,
 ) { scope ->
     val gesture = scope.gesture
     val depth = scope.relativeDepth
     val rtl = scope.layoutDirection == LayoutDirection.Rtl
     if (gesture == null) {
-        translationX = size.width * readerPageOffsetFraction(style, depth, rtl)
+        translationX = size.width * readerPageOffsetFraction(BackPreviewStyle.AOSP, depth, rtl)
     } else {
         val committing = scope.settle?.phase == NavSettlePhase.Commit
         if (committing && depth == 0f) return@navGraphicsTransition
         val covered = depth > 0f
         val travel = (if (covered) 1f - depth else -depth).coerceIn(0f, 1f)
-        val aospCommit = style == BackPreviewStyle.AOSP && committing
+        val aospCommit = committing
         val settled = if (aospCommit) {
             ((travel - gesture.progress) / (1f - gesture.progress).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
         } else 0f
         applyReaderBackPose(
-            style = style,
+            style = BackPreviewStyle.AOSP,
             progress = if (aospCommit) gesture.progress else travel,
             rtl = rtl,
             fromRight = gesture.swipeEdge == NavSwipeEdge.Right,
@@ -120,8 +120,11 @@ internal fun SettingsNavigationHost(
     }
     val currentContent = rememberUpdatedState(content)
     val transition = remember(previewStyle, appearance.cornerClip) {
-        if (previewStyle == BackPreviewStyle.OFF) NavTransitions.None
-        else readerPageTransition(previewStyle, appearance.cornerClip)
+        when (previewStyle) {
+            BackPreviewStyle.MIUIX -> NavTransitions.MiuixDefault
+            BackPreviewStyle.AOSP -> settingsAospTransition(appearance.cornerClip)
+            BackPreviewStyle.OFF -> NavTransitions.None
+        }
     }
     CompositionLocalProvider(
         LocalNavigationEventDispatcherOwner provides navOwner,

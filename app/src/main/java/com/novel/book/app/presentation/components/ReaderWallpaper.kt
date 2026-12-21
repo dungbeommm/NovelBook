@@ -211,7 +211,7 @@ internal class WallpaperViewport {
 
 internal val LocalReaderWallpaper = staticCompositionLocalOf<WallpaperScene?> { null }
 internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-private val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 @Composable
