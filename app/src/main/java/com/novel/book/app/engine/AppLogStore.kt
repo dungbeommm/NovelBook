@@ -7,7 +7,7 @@ import android.os.Build
 import android.os.Process
 import java.io.File
 import java.time.Instant
-import com.novel.book.app.BuildConfig
+import androidx.core.content.pm.PackageInfoCompat
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
@@ -75,18 +75,21 @@ object AppLogStore {
 
   /** Runs on IO. Each returned ZIP keeps its own name and contents for subsequent sharing. */
   fun export(context: Context, since: Long, until: Long = System.currentTimeMillis()): File {
-    val environment = exportEnvironment(context)
+    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    val versionName = packageInfo.versionName.orEmpty()
+    val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
+    val environment = exportEnvironment(context, versionName, versionCode)
     val crashes = AppLogger.readCrashReports(context).filter { it.timestamp in since..until }
       .associate { it.kind.name.lowercase(java.util.Locale.ROOT) to it.text }
-    return exports.export(File(context.cacheDir, "app-log-exports"), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) { target ->
+    return exports.export(File(context.cacheDir, "app-log-exports"), versionName, versionCode.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) { target ->
       writer.access({ archiveDirectory(context) }) { archive -> archive.export(since, until, target, environment, crashes) }
     }
   }
 
-  private fun exportEnvironment(context: Context): String = buildString {
+  private fun exportEnvironment(context: Context, versionName: String, versionCode: Long): String = buildString {
     appendLine("Exported: ${Instant.now()}")
     appendLine("Package: ${context.packageName}")
-    appendLine("Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    appendLine("Version: $versionName ($versionCode)")
     appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
     appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
     appendLine("Build: ${Build.DISPLAY}")
