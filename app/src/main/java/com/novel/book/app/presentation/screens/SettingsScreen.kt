@@ -161,11 +161,9 @@ internal object SettingsRoute {
     const val EXTENSIONS = "extensions"
     const val UPDATE = "update"
     const val ABOUT = "about"
-    const val ABOUT_NOTICES = "about_notices"
     const val ABOUT_CREDITS = "about_credits"
     const val ABOUT_ENVIRONMENT = "about_environment"
     const val LOGS = "app_logs"
-    const val FEEDBACK = "feedback"
 }
 
 private data class SettingsCategory(
@@ -249,11 +247,6 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
                 "Phiên bản, mã nguồn và ghi công",
             ),
             SettingsCategory(
-                SettingsRoute.FEEDBACK,
-                "Báo lỗi & góp ý",
-                "Báo lỗi và gửi góp ý",
-            ),
-            SettingsCategory(
                 SettingsRoute.LOGS,
                 "Nhật ký ứng dụng",
                 "Xem dung lượng, lọc theo thời gian và xuất nhật ký ZIP",
@@ -291,7 +284,7 @@ private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_ICON,
     SettingsRoute.APPEARANCE_WALLPAPER,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
-    SettingsRoute.ABOUT_NOTICES, SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
+    SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
     SettingsRoute.PRONUNCIATION -> SettingsRoute.READER_VOICE
@@ -320,11 +313,9 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
     SettingsRoute.UPDATE -> "Cập nhật ứng dụng"
     SettingsRoute.ABOUT -> "Giới thiệu"
-    SettingsRoute.ABOUT_NOTICES -> "Thông báo mã nguồn mở"
     SettingsRoute.ABOUT_CREDITS -> "Ghi công"
     SettingsRoute.ABOUT_ENVIRONMENT -> "Thiết bị và phiên bản"
     SettingsRoute.LOGS -> "Nhật ký ứng dụng"
-    SettingsRoute.FEEDBACK -> "Báo lỗi & góp ý"
     else -> "Cài đặt"
 }
 
@@ -486,8 +477,6 @@ internal fun SettingsScreen(
                 if (route == SettingsRoute.ABOUT) {
                     SettingsAboutPage(
                         onBack = navigateBack,
-                        onOpenUpdate = { navigateTo(SettingsRoute.UPDATE) },
-                        onOpenNotices = { navigateTo(SettingsRoute.ABOUT_NOTICES) },
                         onOpenCredits = { navigateTo(SettingsRoute.ABOUT_CREDITS) },
                         onOpenEnvironment = { navigateTo(SettingsRoute.ABOUT_ENVIRONMENT) },
                         animateBackground = foregroundRoute && ui.smoothAnimations && !ui.isPlayerOpen && !ui.storyDetail.isOpen,
@@ -609,10 +598,8 @@ internal fun SettingsScreen(
                         })
                         SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
                         SettingsRoute.UPDATE -> SettingsUpdatePage()
-                        SettingsRoute.ABOUT_NOTICES -> SettingsAboutNoticesPage()
                         SettingsRoute.ABOUT_CREDITS -> SettingsAboutCreditsPage()
                         SettingsRoute.LOGS -> SettingsLogsPage()
-                        SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
                         else -> Unit
                     }
                 }
@@ -865,6 +852,13 @@ private fun SettingsCategorySection(
 }
 
 @Composable
+internal fun settingsIconTint(light: Color, dark: Color = lerp(light, Color.White, 0.45f)): Color = when {
+    MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.primary
+    MiuixTheme.colorScheme.surface.luminance() < 0.5f -> dark
+    else -> light
+}
+
+@Composable
 private fun SettingsCategoryIcon(route: String) {
     val (icon, accent) = when (route) {
         SettingsRoute.APPEARANCE -> ReaderIcons.Theme to Color(0xFFAB2971)
@@ -876,17 +870,12 @@ private fun SettingsCategoryIcon(route: String) {
         SettingsRoute.EXTENSIONS -> ReaderIcons.ThirdPartyAppsData to Color(0xFF10757E)
         SettingsRoute.QUICK_START -> ReaderIcons.Book to Color(0xFF6549BD)
         SettingsRoute.UPDATE -> ReaderIcons.Update to Color(0xFF3959B8)
-        SettingsRoute.FEEDBACK -> ReaderIcons.Notes to Color(0xFF187760)
         SettingsRoute.LOGS -> ReaderIcons.Log to Color(0xFF5B38C8)
         else -> ReaderIcons.Info to Color(0xFF2262B9)
     }
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val ink = when {
-        MiuixTheme.isDynamicColor -> colors.primary
-        dark -> lerp(accent, Color.White, 0.45f)
-        else -> accent
-    }
+    val ink = settingsIconTint(accent)
     val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier.size(36.dp)

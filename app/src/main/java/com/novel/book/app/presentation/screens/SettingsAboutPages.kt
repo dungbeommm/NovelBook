@@ -33,8 +33,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +43,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -56,8 +53,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
@@ -71,21 +66,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
-import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -95,8 +82,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun SettingsAboutPage(
     onBack: () -> Unit,
-    onOpenUpdate: () -> Unit,
-    onOpenNotices: () -> Unit,
     onOpenCredits: () -> Unit,
     onOpenEnvironment: () -> Unit,
     animateBackground: Boolean,
@@ -205,9 +190,9 @@ internal fun SettingsAboutPage(
                             uri.openUri("https://github.com/dungbeommm/NovelBook")
                         }
                         AboutDivider(60.dp)
-                        AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, onClick = onOpenUpdate)
-                        AboutDivider(60.dp)
-                        AboutRow("Thông báo mã nguồn mở", ReaderIcons.Log, AboutIconColor.Teal, onClick = onOpenNotices)
+                        AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, trailing = "Telegram", external = true) {
+                            uri.openUri("https://t.me/novelbook_app")
+                        }
                         AboutDivider(60.dp)
                         AboutRow("Ghi công", ReaderIcons.Info, AboutIconColor.Pink, onClick = onOpenCredits)
                     }
@@ -230,7 +215,6 @@ internal fun SettingsAboutPage(
 private enum class AboutIconColor(val light: Color, val dark: Color) {
     Indigo(Color(0xFF374EC2), Color(0xFF88A2FF)),
     Blue(Color(0xFF0D5BD9), Color(0xFF56A8FF)),
-    Teal(Color(0xFF0B6B65), Color(0xFF42D4CA)),
     Pink(Color(0xFFB81D52), Color(0xFFF3749E)),
     Purple(Color(0xFF5B38C8), Color(0xFFA68BFF)),
 }
@@ -247,7 +231,7 @@ private fun AboutRow(
 ) {
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    val tint = if (dark) accent.dark else accent.light
+    val tint = settingsIconTint(accent.light, accent.dark)
     val press = remember { MutableInteractionSource() }
     BasicComponent(
         title = title,
@@ -411,32 +395,6 @@ private fun EnvironmentRow(title: String, value: String, detail: String? = null,
 }
 
 @Composable
-internal fun SettingsAboutNoticesPage() {
-    val uri = LocalUriHandler.current
-    InformationPageList {
-        item("libraries") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AboutSectionTitle("Thư viện và mã nguồn")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    AboutRow("Miuix", ReaderIcons.Log, AboutIconColor.Teal, summary = "Thư viện giao diện Compose Multiplatform", external = true) {
-                        uri.openUri("https://github.com/compose-miuix-ui/miuix")
-                    }
-                    AboutDivider(60.dp)
-                    AboutRow("KeiHome", ReaderIcons.Log, AboutIconColor.Indigo, summary = "Apache 2.0", external = true) {
-                        uri.openUri("https://github.com/hosizoraru/KeiHome")
-                    }
-                    AboutDivider(60.dp)
-                    BasicComponent(
-                        title = "Thành phần mã nguồn mở khác",
-                        summary = "Jetpack Compose, QuickJS, Piper, ViFast, VieNeu và Korva",
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SettingsAboutCreditsPage() {
     val uri = LocalUriHandler.current
     InformationPageList {
@@ -471,80 +429,6 @@ internal fun InformationCard(content: @Composable ColumnScope.() -> Unit) {
         )
     } else {
         SettingsPreferenceGroup(content)
-    }
-}
-
-private val feedbackCategories = listOf("Giọng đọc", "Tải chương", "Giao diện")
-
-@Composable
-internal fun SettingsFeedbackPage() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var categoryIndex by rememberSaveable { mutableIntStateOf(0) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    SettingsStatusToastEffect(message = status, onShown = { status = null })
-    InformationPageList {
-        item("feedback_form") {
-            SettingsPreferenceGroup {
-                ReaderDropdownPreference(
-                    title = "Chủ đề",
-                    items = feedbackCategories,
-                    selectedIndex = categoryIndex,
-                    enabled = !saving,
-                    onSelectedIndexChange = { categoryIndex = it },
-                )
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    TextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        enabled = !saving,
-                        minLines = 4,
-                        maxLines = 8,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "Mô tả lỗi hoặc góp ý",
-                        useLabelAsPlaceholder = true,
-                    )
-                    Button(
-                        onClick = {
-                            val content = description.trim()
-                            val category = feedbackCategories[categoryIndex]
-                            val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@novelbook.app")).apply {
-                                putExtra(Intent.EXTRA_SUBJECT, "[NovelBook] $category")
-                                putExtra(Intent.EXTRA_TEXT, content)
-                            }
-                            saving = true
-                            val openedMail = runCatching { context.startActivity(mail) }.isSuccess
-                            scope.launch {
-                                val saved = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        File(context.filesDir, "feedback_log.txt")
-                                            .appendText("[${System.currentTimeMillis()}] [$category] $content\n")
-                                    }.isSuccess
-                                }
-                                if (openedMail || saved) description = ""
-                                status = when {
-                                    openedMail -> "Đã mở ứng dụng email để gửi phản hồi."
-                                    saved -> "Đã lưu phản hồi trên thiết bị."
-                                    else -> "Không thể mở email hoặc lưu phản hồi. Nội dung vẫn còn trong biểu mẫu."
-                                }
-                                saving = false
-                            }
-                        },
-                        enabled = description.isNotBlank() && !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Text("Gửi phản hồi")
-                    }
-                }
-            }
-        }
     }
 }
 
