@@ -27,6 +27,7 @@ import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -53,6 +54,8 @@ internal fun ReaderScaffold(
         return
     }
     val wide = useReaderWideLayout()
+    val surface = MiuixTheme.colorScheme.surface
+    val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
     val dockHeight = 54.dp
@@ -61,7 +64,7 @@ internal fun ReaderScaffold(
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {
         if (wide && navigationVisible) {
-            NavigationRail(expanded = windowWidth >= 1200.dp) {
+            NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
                 readerNavigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,
@@ -87,7 +90,7 @@ internal fun ReaderScaffold(
         Box(Modifier.weight(1f)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MiuixTheme.colorScheme.surface,
+                containerColor = pageSurface,
                 bottomBar = {
                     if (wide) {
                         NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)

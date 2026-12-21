@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.ReaderWallpaperLayer
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerMiniPlayerCorner
@@ -71,6 +73,7 @@ internal fun GlassReaderScaffold(
     val colors = MiuixTheme.colorScheme
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
+    val pageSurface = if (wide) wallpaperSurfaceColor(colors.surface) else colors.surface
     val rail = rememberGlassNavigationRailState()
     val showRail = wide && navigationVisible
     val railPadding = remember(showRail, rail) { ReaderRailPadding(showRail, rail) }
@@ -92,7 +95,7 @@ internal fun GlassReaderScaffold(
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = colors.surface,
+            containerColor = pageSurface,
             bottomBar = {
                 if (wide) {
                     Box(Modifier.fillMaxWidth().padding(railPadding)) {
@@ -118,8 +121,10 @@ internal fun GlassReaderScaffold(
                 Box(
                     Modifier.fillMaxSize()
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                        .background(colors.surface),
+                        .background(pageSurface),
                 ) {
+                    // Record the fixed wallpaper behind the rail and the page's safe insets.
+                    if (wide && backdrop != null) ReaderWallpaperLayer()
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp

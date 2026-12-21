@@ -3,6 +3,7 @@ package com.novel.book.app.presentation
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -504,6 +505,8 @@ private fun ReaderTabs(
     settingsRoot: @Composable () -> Unit,
     searchPreview: Modifier,
 ) {
+    val surface = MiuixTheme.colorScheme.surface
+    val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -598,7 +601,7 @@ private fun ReaderTabs(
                         clip = true
                     }
                     .then(searchPreview)
-                    .background(MiuixTheme.colorScheme.surface),
+                    .background(searchSurface),
             ) {
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
                     SearchScreen(vm, ui, onBack = vm::goBack)

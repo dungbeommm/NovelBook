@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -25,6 +26,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +36,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,6 +70,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +87,7 @@ import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.readerTopNavigationHeight
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -120,6 +129,10 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
+private val SettingsSingleColumnMaxWidth = 600.dp
+private val SettingsTwoColumnMaxWidth = 960.dp
+private val SettingsMinColumnWidth = 288.dp
+private val SettingsColumnGap = 16.dp
 internal val LocalSettingsHeaderInset = compositionLocalOf { 0.dp }
 private val LocalSettingsGroupWallpaper = staticCompositionLocalOf { false }
 internal val SettingsCardPadding = 16.dp
@@ -584,6 +597,7 @@ internal fun SettingsPageFrame(
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val topNavigationHeight = readerTopNavigationHeight()
+    val wide = useReaderWideLayout()
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
@@ -622,7 +636,10 @@ internal fun SettingsPageFrame(
                         )
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().then(backdropModifier),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                         if (colorfulBackground) {
                             BgEffectBackground(
                                 modifier = Modifier.matchParentSize(),
@@ -630,8 +647,12 @@ internal fun SettingsPageFrame(
                                 isFullSize = true,
                             ) {}
                         }
+                        val contentWidth = if (wide) {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                .widthIn(max = SettingsSingleColumnMaxWidth)
+                        } else Modifier
                         Box(
-                            Modifier.fillMaxSize()
+                            contentWidth.fillMaxSize()
                                 .overScrollVertical(onOffsetChanged = reportOverscroll)
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                         ) {
@@ -683,71 +704,105 @@ private fun SettingsRootPage(
         focus.clearFocus(force = true)
         query = ""
     }
-    LazyColumn(
-        state = rememberLazyListState(),
-        modifier = modifier.imePadding(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "root_settings_search") {
-            ReaderSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                label = "Tìm kiếm cài đặt",
-                modifier = Modifier.fillMaxWidth(),
-            )
+    val wide = useReaderWideLayout()
+    val listState = rememberLazyListState()
+    val minimumColumnWidth = SettingsMinColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val availableWidth = (maxWidth - SettingsOuterPadding * 2).coerceAtLeast(0.dp)
+        val twoColumnWidth = minOf(availableWidth, SettingsTwoColumnMaxWidth)
+        val twoColumns = wide && twoColumnWidth >= minimumColumnWidth * 2 + SettingsColumnGap
+        val contentWidth = when {
+            twoColumns -> twoColumnWidth
+            wide -> minOf(availableWidth, SettingsSingleColumnMaxWidth)
+            else -> availableWidth
         }
-        if (query.isNotBlank()) {
-            if (matches.isEmpty()) {
-                item(key = "settings_empty") {
-                    SettingsPreferenceGroup { BasicComponent(title = "Không tìm thấy cài đặt phù hợp") }
-                }
+        val sidePadding = maxOf(SettingsOuterPadding, (maxWidth - contentWidth) / 2)
+        val groupRows = remember(twoColumns) { SETTINGS_CATEGORY_GROUPS.chunked(if (twoColumns) 2 else 1) }
+        LazyColumn(
+            state = listState,
+            modifier = modifier.imePadding(),
+            contentPadding = PaddingValues(
+                start = sidePadding,
+                top = LocalSettingsHeaderInset.current + 4.dp,
+                end = sidePadding,
+                bottom = 28.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "root_settings_search") {
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    label = "Tìm kiếm cài đặt",
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            items(matches, key = { "match_${it.id}" }) { entry ->
-                SettingsPreferenceGroup {
-                    ArrowPreference(
-                        title = entry.title,
-                        summary = entry.subtitle,
-                        onClick = {
-                            closeSearch()
-                            onNavigate(entry.id)
-                        },
-                    )
-                }
-            }
-            return@LazyColumn
-        }
-        item(key = "root_profile_hero") {
-            SettingsProfileHeroCard(
-                profile = profile,
-                onClick = onEditProfile,
-            )
-        }
-        SETTINGS_CATEGORY_GROUPS.forEach { group ->
-            item(key = "group_${group.title}") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SettingsSubHeader(group.title)
-                    SettingsPreferenceGroup {
-                        group.items.forEachIndexed { index, category ->
-                            if (index > 0) {
-                                HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp))
-                            }
-                            ArrowPreference(
-                                startAction = { SettingsCategoryIcon(category.id) },
-                                title = category.title,
-                                summary = if (category.id == SettingsRoute.UPDATE && updateTag != null) {
-                                    "Có phiên bản $updateTag"
-                                } else category.subtitle,
-                                onClick = { onNavigate(category.id) },
-                            )
-                        }
+            if (query.isNotBlank()) {
+                if (matches.isEmpty()) {
+                    item(key = "settings_empty") {
+                        SettingsPreferenceGroup { BasicComponent(title = "Không tìm thấy cài đặt phù hợp") }
                     }
                 }
+                items(matches, key = { "match_${it.id}" }) { entry ->
+                    SettingsPreferenceGroup {
+                        ArrowPreference(
+                            title = entry.title,
+                            summary = entry.subtitle,
+                            onClick = {
+                                closeSearch()
+                                onNavigate(entry.id)
+                            },
+                        )
+                    }
+                }
+                return@LazyColumn
+            }
+            item(key = "root_profile_hero") {
+                SettingsProfileHeroCard(
+                    profile = profile,
+                    onClick = onEditProfile,
+                )
+            }
+            groupRows.forEach { groups ->
+                item(key = "group_${groups.first().title}") {
+                    if (twoColumns) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsColumnGap)) {
+                            groups.forEach { group ->
+                                SettingsCategorySection(group, updateTag, onNavigate, Modifier.weight(1f))
+                            }
+                            if (groups.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    } else {
+                        SettingsCategorySection(groups.single(), updateTag, onNavigate, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategorySection(
+    group: SettingsCategoryGroup,
+    updateTag: String?,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        SettingsSubHeader(group.title)
+        SettingsPreferenceGroup {
+            group.items.forEachIndexed { index, category ->
+                if (index > 0) {
+                    HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp))
+                }
+                ArrowPreference(
+                    startAction = { SettingsCategoryIcon(category.id) },
+                    title = category.title,
+                    summary = if (category.id == SettingsRoute.UPDATE && updateTag != null) {
+                        "Có phiên bản $updateTag"
+                    } else category.subtitle,
+                    onClick = { onNavigate(category.id) },
+                )
             }
         }
     }
