@@ -171,9 +171,9 @@ internal fun GlassReaderTopAppBar(
             if (gaussian) {
                 val surface = MiuixTheme.colorScheme.surface
                 val alpha = if (LocalUiStyleConfig.current.isDark) 0.8f else 0.88f
-                val blurColors = remember(surface, alpha) {
-                    BlurDefaults.blurColors(blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))))
-                }
+                val blurColors = BlurDefaults.blurColors(
+                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))),
+                )
                 Box(
                     Modifier.matchParentSize().textureBlur(
                         backdrop = backdrop,
