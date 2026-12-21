@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ReaderControlSink
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -11,6 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -97,33 +105,35 @@ internal fun ReaderDropdownPreference(
         )
         return
     }
-    if (LocalInsideReaderWindow.current) {
-        // Dialogs and sheets are separate windows above the screen's overlay host.
-        WindowDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelectedIndexChange,
-            modifier = modifier,
-            enabled = enabled,
-            showValue = showValue,
-            summary = summary,
-            insideMargin = insideMargin,
-            maxHeight = 432.dp,
-        )
-    } else {
-        OverlayDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelectedIndexChange,
-            modifier = modifier,
-            enabled = enabled,
-            showValue = showValue,
-            summary = summary,
-            insideMargin = insideMargin,
-            maxHeight = 432.dp,
-        )
+    ReaderControlSink {
+        if (LocalInsideReaderWindow.current) {
+            // Dialogs and sheets are separate windows above the screen's overlay host.
+            WindowDropdownPreference(
+                title = title,
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelectedIndexChange = onSelectedIndexChange,
+                modifier = modifier,
+                enabled = enabled,
+                showValue = showValue,
+                summary = summary,
+                insideMargin = insideMargin,
+                maxHeight = 432.dp,
+            )
+        } else {
+            OverlayDropdownPreference(
+                title = title,
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelectedIndexChange = onSelectedIndexChange,
+                modifier = modifier,
+                enabled = enabled,
+                showValue = showValue,
+                summary = summary,
+                insideMargin = insideMargin,
+                maxHeight = 432.dp,
+            )
+        }
     }
 }
 
@@ -134,10 +144,12 @@ internal fun ReaderSourceDropdownPreference(title: String, options: List<ReaderM
         return
     }
     val entry = DropdownEntry(options.map { it.toDropdownItem {} })
-    if (LocalInsideReaderWindow.current) {
-        WindowDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
-    } else {
-        OverlayDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+    ReaderControlSink {
+        if (LocalInsideReaderWindow.current) {
+            WindowDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+        } else {
+            OverlayDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+        }
     }
 }
 
@@ -183,17 +195,23 @@ internal fun ReaderBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
+    val safeMargin = DpSize(insideMargin.width, maxOf(insideMargin.height, 12.dp))
+    // Consume the inset once here so a sheet's own footer can still request it safely.
+    val safeContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets)) { content() }
+    }
     if (useMiuixGlass()) {
         GlassReaderBottomSheet(
             show,
             onDismissRequest,
             title,
             startAction,
-            insideMargin,
+            safeMargin,
             defaultWindowInsetsPadding,
             sheetMaxWidth,
             modifier,
-            content,
+            safeContent,
         )
         return
     }
@@ -204,12 +222,12 @@ internal fun ReaderBottomSheet(
         startAction = startAction,
         onDismissRequest = onDismissRequest,
         backgroundColor = readerSheetBackground(),
-        insideMargin = insideMargin,
+        insideMargin = safeMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         sheetMaxWidth = sheetMaxWidth,
     ) {
         ReaderDialogSystemBars()
-        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = safeContent)
     }
 }
 

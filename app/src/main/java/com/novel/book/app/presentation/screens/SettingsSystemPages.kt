@@ -2,6 +2,8 @@ package com.novel.book.app.presentation.screens
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import java.text.DateFormat
+import java.util.Date
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -48,11 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
@@ -86,20 +91,19 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -108,6 +112,9 @@ import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
 
 // =============================================================================
 // 2. Storage Page (`storage`, 14_luu_tru.png)
@@ -118,10 +125,29 @@ internal fun SettingsStoragePage(
     vm: PlayerViewModel,
     ui: UiState,
     onOpenVoiceModels: () -> Unit,
+    showReminderEditor: Boolean,
+    onDismissReminderEditor: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
     val storage = ui.storageStats
+    val reminderMiB = ui.miuixAppearance.storageReminderMiB
+    val bytesPerMiB = 1024L * 1024L
+    val threshold = reminderMiB * bytesPerMiB
+    val measured = storage.measuredAtMillis > 0L
+    val overThreshold = storage.totalLocalBytes >= threshold
+    val measuredTime = remember(storage.measuredAtMillis) {
+        if (measured) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(storage.measuredAtMillis)) else null
+    }
+    val entries = listOf(
+        ReaderStorageBand("Truyện và sách EPUB", "${ui.readingStats.epubCount} EPUB ngoại tuyến", storage.epubBytes),
+        ReaderStorageBand("Mô hình giọng AI", "Gói giọng đọc ngoại tuyến", storage.voiceModelBytes),
+        ReaderStorageBand("Âm thanh và cache khác", "Âm thanh đã tổng hợp và các tệp tạm của ứng dụng", storage.audioCacheBytes),
+        ReaderStorageBand("Ảnh bìa", "Bộ nhớ đệm ảnh bìa đã tải", storage.coverCacheBytes),
+        ReaderStorageBand("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes),
+        ReaderStorageBand("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes),
+    )
+    var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
     SettingsStatusToastEffect(message = message, onShown = { message = null })
@@ -137,33 +163,44 @@ internal fun SettingsStoragePage(
     ) {
         item("storage_summary") {
             SettingsPreferenceGroup {
-                BasicComponent(
-                    title = "Bộ nhớ ứng dụng",
-                    endActions = {
-                        Text(formatByteSize(storage.totalLocalBytes), color = cs.onSurfaceVariantActions)
-                    },
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Dung lượng ứng dụng", color = colors.onSurfaceVariantSummary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (measured) formatByteSize(storage.totalLocalBytes) else "—",
+                            modifier = Modifier.weight(1f),
+                            style = MiuixTheme.textStyles.title2,
+                        )
+                        if (measured) {
+                            val accent = if (overThreshold) colors.error else colors.primary
+                            Text(
+                                if (overThreshold) "Đã tới ngưỡng nhắc" else "Dưới ngưỡng nhắc",
+                                modifier = Modifier.background(accent.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                color = accent,
+                                style = MiuixTheme.textStyles.body2,
+                            )
+                        }
+                    }
+                    Text(
+                        "Ngưỡng nhắc ${formatByteSize(threshold)}" +
+                            (measuredTime?.let { " · Đo lúc $it" } ?: " · Đang đo"),
+                        color = colors.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                }
             }
         }
-        item("storage_items") {
-            Column {
-                SettingsSubHeader("Dung lượng sử dụng")
-                SettingsPreferenceGroup {
-                    StorageUsagePreference(
-                        "Truyện và sách EPUB",
-                        "${ui.readingStats.epubCount} EPUB ngoại tuyến",
-                        storage.epubBytes,
-                    )
-                    ArrowPreference(
-                        title = "Mô hình giọng AI",
-                        summary = "Gói giọng đọc ngoại tuyến · ${formatByteSize(storage.voiceModelBytes)}",
-                        onClick = onOpenVoiceModels,
-                    )
-                    StorageUsagePreference("Bộ nhớ đệm âm thanh", "Âm thanh đã tổng hợp", storage.audioCacheBytes)
-                    StorageUsagePreference("Bộ nhớ đệm ảnh bìa", "Ảnh bìa đã tải", storage.coverCacheBytes)
-                    StorageUsagePreference("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes)
-                    StorageUsagePreference("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes)
-                }
+        item("storage_chart") {
+            ReaderStorageChart(entries, threshold, measured) { index ->
+                if (index == 1) onOpenVoiceModels() else selectedBand = index
             }
         }
         item("storage_actions") {
@@ -172,44 +209,69 @@ internal fun SettingsStoragePage(
                 SettingsPreferenceGroup {
                     BasicComponent(
                         title = "Xoá bộ nhớ đệm",
-                        summary = "Âm thanh và ảnh bìa",
-                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        summary = "Âm thanh, ảnh bìa và các tệp tạm",
+                        titleColor = BasicComponentDefaults.titleColor(color = colors.error),
                         enabled = storage.audioCacheBytes > 0L || storage.coverCacheBytes > 0L,
-                        onClick = {
-                            vm.clearAudioAndCoverCache()
-                            message = "Đã dọn bộ nhớ đệm âm thanh và ảnh bìa"
-                        },
+                        onClick = vm::clearAudioAndCoverCache,
                     )
                     BasicComponent(
                         title = "Xoá dữ liệu trình duyệt",
                         summary = "Lịch sử, cookie và bộ nhớ đệm",
-                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        titleColor = BasicComponentDefaults.titleColor(color = colors.error),
                         enabled = storage.browserDataBytes > 0L,
                         onClick = {
                             vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
                             message = "Đã xoá dữ liệu trình duyệt"
                         },
                     )
-                    BasicComponent(
-                        title = "Cập nhật dung lượng",
-                        onClick = { vm.refreshStatsAndStorage() },
-                    )
                 }
             }
         }
-
     }
-}
-
-@Composable
-private fun StorageUsagePreference(title: String, summary: String, bytes: Long) {
-    BasicComponent(
-        title = title,
-        summary = summary,
-        endActions = {
-            Text(formatByteSize(bytes), color = MiuixTheme.colorScheme.onSurfaceVariantActions)
-        },
-    )
+    val info = selectedBand?.let(entries::getOrNull)
+    ReaderBottomSheet(
+        show = info != null,
+        title = info?.label,
+        onDismissRequest = { selectedBand = null },
+    ) {
+        if (info != null) {
+            Text(info.description, Modifier.padding(bottom = 8.dp), color = colors.onSurfaceVariantSummary)
+            Text("Dung lượng: ${if (measured) formatByteSize(info.bytes) else "Đang đo"}")
+        }
+    }
+    var draft by remember(reminderMiB, showReminderEditor) { mutableFloatStateOf(reminderMiB.toFloat()) }
+    val range = MiuixAppearance.storageReminderRange
+    ReaderBottomSheet(
+        show = showReminderEditor,
+        title = "Ngưỡng nhắc dung lượng",
+        onDismissRequest = onDismissReminderEditor,
+    ) {
+        Column(
+            modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
+            SliderPreference(
+                title = "Nhắc khi sử dụng",
+                valueText = formatByteSize(draft.roundToInt() * bytesPerMiB),
+                value = draft,
+                onValueChange = { draft = it },
+                valueRange = range.first.toFloat()..range.last.toFloat(),
+                steps = 62,
+                showKeyPoints = false,
+            )
+            Button(
+                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    vm.updateMiuixAppearance { it.copy(storageReminderMiB = draft.roundToInt().coerceIn(range)) }
+                    onDismissReminderEditor()
+                },
+            ) {
+                Text("Lưu")
+            }
+        }
+    }
 }
 
 // =============================================================================
@@ -265,7 +327,6 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
     ) { uri ->
         if (uri != null) {
             backupScope.launch {
-                localMsg = "Đang khôi phục dữ liệu từ tệp…"
                 val readRes = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -281,7 +342,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
         }
     }
 
-    SettingsStatusToastEffect(message = localMsg ?: ui.backupStatus)
+    SettingsStatusToastEffect(message = localMsg, onShown = { localMsg = null })
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -397,6 +458,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Huỷ",
                         onClick = { exportDialogOpen = false },
                     )
@@ -406,7 +468,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                             exportLauncher.launch("NovelBook-backup.json")
                         },
                         enabled = anySelected,
-                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                     ) { Text("Xuất file") }
             }
         }
@@ -447,7 +509,10 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                                         vm.restoreLocalBackup(entry.id) { localMsg = it }
                                     },
                                     endActions = {
-                                        IconButton(onClick = { vm.deleteLocalBackup(entry.id) }) {
+                                        IconButton(onClick = {
+                                            vm.deleteLocalBackup(entry.id)
+                                            localMsg = "Đã xoá bản sao lưu cục bộ"
+                                        }) {
                                             Icon(ReaderIcons.Delete, "Xoá", tint = cs.onSurfaceVariantActions)
                                         }
                                     },
@@ -496,14 +561,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         else -> "Google"
     }
 
-    SettingsStatusToastEffect(message = privacyMsg)
+    SettingsStatusToastEffect(message = privacyMsg, onShown = { privacyMsg = null })
     LazyColumn(
-        modifier = Modifier.fillMaxSize()
-            .padding(top = LocalSettingsHeaderInset.current)
-            .clipToBounds(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
@@ -773,7 +836,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                 privacyMsg = "Đã xoá dữ liệu duyệt web đã chọn"
                             },
                             enabled = clrHistory || clrCookies || clrCache,
-                            colors = readerDestructiveButtonColors(),
+                            colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Text("Xoá dữ liệu đã chọn")
@@ -795,6 +858,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             TextButton(
+                                colors = readerModalTextButtonColors(),
                                 text = "Mở cài đặt DNS riêng tư Android",
                                 onClick = {
                                     activeSheet = null
@@ -813,13 +877,47 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // 5. Extensions Page (`extensions`, 17_tien_ich_mo_rong.png)
 // =============================================================================
 
+private data class InstalledExtensionIndex(
+    val installed: List<NovelBookExtension>,
+    val repos: Map<String, List<NovelBookRepoItem>>,
+    val matches: Map<String, NovelBookRepoItem>,
+    val updates: List<NovelBookRepoItem>,
+    val groups: Map<InstalledExtensionCategory, List<NovelBookExtension>>,
+)
+
+private fun indexInstalledExtensions(
+    installed: List<NovelBookExtension>,
+    repos: Map<String, List<NovelBookRepoItem>>,
+): InstalledExtensionIndex {
+    val items = repos.values.flatten()
+    val matches = mutableMapOf<String, NovelBookRepoItem>()
+    val updates = buildList {
+        for (extension in installed) {
+            for (item in items) {
+                if (!NovelBookExtensionPolicy.matchesRepoItem(extension, item)) continue
+                matches.putIfAbsent(extension.id, item)
+                if (item.version > extension.metadata.version) {
+                    add(item)
+                    break
+                }
+            }
+        }
+    }
+    val groups = installed.sortedWith(
+        compareByDescending<NovelBookExtension> { extension ->
+            matches[extension.id]?.version?.let { it > extension.metadata.version } == true
+        }.thenBy { it.metadata.name.lowercase() },
+    ).groupBy { InstalledExtensionCategory.classify(it, matches[it.id]) }
+    return InstalledExtensionIndex(installed, repos, matches, updates, groups)
+}
+
 @Composable
 internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) {
         vm.refreshExtensionStatus()
-        vm.autoRefreshNovelBookRepos(force = true)
+        vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
@@ -832,21 +930,19 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     var showMoreMenu by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    val updatableItems = remember(novelbook.installed, novelbook.repoItems) {
-        val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-        novelbook.installed.mapNotNull { installed ->
-            allRepoItems.firstOrNull { repoItem ->
-                NovelBookExtensionPolicy.matchesRepoItem(installed, repoItem) &&
-                    repoItem.version > installed.metadata.version
-            }
+    val index by produceState<InstalledExtensionIndex?>(null, novelbook.installed, novelbook.repoItems) {
+        value = withContext(Dispatchers.Default) {
+            indexInstalledExtensions(novelbook.installed, novelbook.repoItems)
         }
     }
+    val currentIndex = index?.takeIf { it.installed == novelbook.installed && it.repos == novelbook.repoItems }
+    val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
-    SettingsStatusToastEffect(message = ui.backupStatus)
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
+        expandable = true,
         actions = {
             BadgedBox(
                 badge = {
@@ -882,7 +978,9 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                         if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
                         ReaderIcons.Download,
                     ) {
-                        if (updatableItems.isEmpty()) {
+                        if (currentIndex == null) {
+                            actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
+                        } else if (updatableItems.isEmpty()) {
                             actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         } else {
                             updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
@@ -893,23 +991,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             )
         },
     ) {
-        val matchedRepoByExtId = remember(novelbook.installed, novelbook.repoItems) {
-            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-            novelbook.installed.associate { ext ->
-                ext.id to allRepoItems.firstOrNull { repoItem ->
-                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
-                }
-            }
-        }
-        val byCategory = remember(novelbook.installed, matchedRepoByExtId) {
-            novelbook.installed.sortedWith(
-                compareByDescending<NovelBookExtension> { ext ->
-                    val repoItem = matchedRepoByExtId[ext.id]
-                    repoItem != null && repoItem.version > ext.metadata.version
-                }.thenBy { it.metadata.name.lowercase() }
-            ).groupBy { InstalledExtensionCategory.classify(it, matchedRepoByExtId[it.id]) }
-        }
-        val categoryItems = byCategory[category].orEmpty()
+        val matchedRepoByExtId = index?.matches.orEmpty()
+        val categoryItems = index?.groups?.get(category).orEmpty()
         val visibleItems = remember(categoryItems, searchQuery) {
             val q = searchQuery.trim()
             if (q.isEmpty()) categoryItems else categoryItems.filter { ext ->
@@ -917,20 +1000,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     ext.metadata.source.contains(q, ignoreCase = true) ||
                     ext.metadata.author.contains(q, ignoreCase = true) ||
                     ext.metadata.description.contains(q, ignoreCase = true)
-            }
-        }
-        val extPageContext = androidx.compose.ui.platform.LocalContext.current
-        LaunchedEffect(visibleItems, matchedRepoByExtId) {
-            if (visibleItems.isEmpty()) return@LaunchedEffect
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val loader = coil.Coil.imageLoader(extPageContext)
-                for (ext in visibleItems) {
-                    val fallbackUrl = matchedRepoByExtId[ext.id]?.icon.orEmpty()
-                    val model: Any = ext.localIconFileFast()
-                        ?: normalizeIconUrl(ext.iconUrl.ifBlank { fallbackUrl })
-                        ?: continue
-                    loader.enqueue(buildExtensionIconRequest(extPageContext, model))
-                }
             }
         }
         LazyColumn(
@@ -959,16 +1028,24 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            novelbookInstalledExtensionsItems(
-                vm = vm,
-                ui = ui,
-                searchQuery = searchQuery,
-                onOpenStore = { showCatalogSheet = true },
-                onOpenImport = { showImportSheet = true },
-                categoryCount = categoryItems.size,
-                installed = visibleItems,
-                repoMatches = matchedRepoByExtId,
-            )
+            if (index == null && novelbook.installed.isNotEmpty()) {
+                item("extension_list_loading") {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(size = 20.dp)
+                    }
+                }
+            } else {
+                novelbookInstalledExtensionsItems(
+                    vm = vm,
+                    ui = ui,
+                    searchQuery = searchQuery,
+                    onOpenStore = { showCatalogSheet = true },
+                    onOpenImport = { showImportSheet = true },
+                    categoryCount = categoryItems.size,
+                    installed = visibleItems,
+                    repoMatches = matchedRepoByExtId,
+                )
+            }
         }
 
         NovelBookImportExtensionDialog(

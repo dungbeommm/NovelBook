@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
@@ -40,9 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -52,12 +52,14 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
-import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -70,6 +72,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 internal val LocalPageMenus =
@@ -79,11 +82,16 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { nu
 
 @Composable
 @RequiresApi(33)
-internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+internal fun GlassReaderPageBackdrop(
+    captureHeader: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val wallpaper = LocalReaderWallpaper.current
-    val wallpaperBackdrop = if (wallpaper?.background != null && wallpaper.useShader) rememberLayerBackdrop() else null
+    val wallpaperBackdrop = if (wallpaper?.background != null && wallpaper.useShader) {
+        rememberLayerBackdrop()
+    } else null
     var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val underlay: DrawScope.() -> Unit = {
         val coordinates = listCoordinates?.takeIf { it.isAttached }
@@ -92,7 +100,7 @@ internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
             with(wallpaperBackdrop) { drawBackdrop(density = scope, coordinates = coordinates) }
         }
     }
-    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+    val backdrop = if (captureHeader && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surface, onDrawUnderlay = underlay.takeIf { wallpaperBackdrop != null })
     } else null
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
@@ -106,22 +114,14 @@ internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
             wallpaperBackdrop != null -> Modifier.onGloballyPositioned { listCoordinates = it }.layerBackdrop(backdrop)
             else -> Modifier.layerBackdrop(backdrop)
         }
+        val pageInsets = LocalReaderPageHorizontalInsets.current
+        val pageModifier = if (pageInsets == null) scene else scene.windowInsetsPadding(pageInsets)
         Box(Modifier.fillMaxSize()) {
             ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
-            content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
+            content((if (scrollFeedback) pageModifier.scrollEndHaptic() else pageModifier).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
     }
-}
-
-@Composable
-@RequiresApi(33)
-internal fun readerTopNavigationHeightWithGlass(): Dp {
-    if (LocalReaderNavigationRail.current?.expanded != false) return 0.dp
-    val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
-    return with(LocalDensity.current) {
-        insets.getTop(this).toDp()
-    } + GlassNavigationRailDefaults.CollapsedTop * 2 + GlassNavigationRailDefaults.CollapsedHeight
 }
 
 @Composable
@@ -147,34 +147,62 @@ internal fun GlassReaderTopAppBar(
     val rail = LocalReaderNavigationRail.current
     val sharesNavigationRow = rail != null &&
         (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
-    val headerTitle = if (sharesNavigationRow && rail?.expanded == false) "" else title
-    val navigationClearance = if (rail != null && !sharesNavigationRow) {
-        (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight) * (1f - rail.progress)
-    } else 0.dp
-    val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars
-    val statusInsets = topInsets.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    val contentModifier = if (wide) {
+        val safeInsets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+        val horizontalInsets = LocalReaderPageHorizontalInsets.current ?: safeInsets.only(WindowInsetsSides.Horizontal)
+        Modifier.windowInsetsPadding(horizontalInsets).windowInsetsPadding(safeInsets.only(WindowInsetsSides.Top))
+    } else {
+        Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+    }
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
-        GlassTopAppBar(
-            modifier = Modifier.padding(top = navigationClearance),
-            contentModifier = Modifier.windowInsetsPadding(statusInsets),
-            title = headerTitle,
-            expandable = expandable && !wide,
-            progressiveBlur = true,
-            backdrop = backdrop,
-            bandBrush = GlassTopAppBarDefaults.bandBrush(color),
-            bandOverhang = if (wide) 4.dp else GlassTopAppBarDefaults.BandOverhang,
-            backgroundAlpha = { if (wide) 0.74f else 1f },
-            scrollBehavior = scrollBehavior,
-            defaultWindowInsetsPadding = false,
-            navigationIcon = navigationIcon,
-            actions = spacedActions,
-            bottomContent = bottomContent,
-        )
+        val blurMode = LocalMiuixAppearance.current.backdropBlur
+        val gaussian = blurMode == MiuixBackdropBlur.GAUSSIAN
+        val bandColor = if (wide) MiuixTheme.colorScheme.surface else color
+        val bandBrush = remember(bandColor, gaussian) {
+            if (gaussian) SolidColor(Color.Transparent) else GlassTopAppBarDefaults.bandBrush(bandColor)
+        }
+        val centerObstructionStart = if (!sharesNavigationRow && rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) {
+            rail.collapsedStart
+        } else {
+            Dp.Unspecified
+        }
+        Box {
+            if (gaussian) {
+                val surface = MiuixTheme.colorScheme.surface
+                val alpha = if (LocalUiStyleConfig.current.isDark) 0.8f else 0.88f
+                val blurColors = BlurDefaults.blurColors(
+                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))),
+                )
+                Box(
+                    Modifier.matchParentSize().textureBlur(
+                        backdrop = backdrop,
+                        shape = RectangleShape,
+                        blurRadius = 10f,
+                        colors = blurColors,
+                    ),
+                )
+            }
+            GlassTopAppBar(
+                contentModifier = contentModifier,
+                title = title,
+                expandable = expandable && !wide,
+                progressiveBlur = blurMode == MiuixBackdropBlur.PROGRESSIVE,
+                backdrop = backdrop,
+                bandBrush = bandBrush,
+                scrollBehavior = scrollBehavior,
+                titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
+                centerObstructionStart = centerObstructionStart,
+                defaultWindowInsetsPadding = false,
+                navigationIcon = navigationIcon,
+                actions = spacedActions,
+                bottomContent = bottomContent,
+            )
+        }
     } else {
         TopAppBar(
-            modifier = Modifier.padding(top = navigationClearance).background(color).windowInsetsPadding(statusInsets),
-            title = headerTitle,
+            modifier = Modifier.background(color).then(contentModifier),
+            title = if (sharesNavigationRow && rail?.expanded == false) "" else title,
             color = color,
             expandable = expandable && !wide,
             defaultWindowInsetsPadding = false,

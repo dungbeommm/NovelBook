@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.components
 
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -211,7 +212,7 @@ internal class WallpaperViewport {
 
 internal val LocalReaderWallpaper = staticCompositionLocalOf<WallpaperScene?> { null }
 internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-private val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 @Composable
@@ -452,8 +453,13 @@ internal fun WallpaperCard(
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val pressFeedback = if (onClick != null || onLongPress != null) PressFeedbackType.Sink else PressFeedbackType.None
     if (LocalReaderWallpaper.current?.background == null || colors.color.alpha == 0f) {
-        Card(modifier, cornerRadius, insideMargin, colors, onClick = onClick, onLongPress = onLongPress, content = content)
+        Card(
+            modifier, cornerRadius, insideMargin, colors,
+            pressFeedbackType = pressFeedback,
+            onClick = onClick, onLongPress = onLongPress, content = content,
+        )
         return
     }
     Card(
@@ -461,6 +467,7 @@ internal fun WallpaperCard(
         cornerRadius = cornerRadius,
         insideMargin = PaddingValues(),
         colors = colors.copy(color = Color.Transparent),
+        pressFeedbackType = pressFeedback,
         onClick = onClick,
         onLongPress = onLongPress,
     ) {

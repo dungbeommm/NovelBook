@@ -1,150 +1,451 @@
 package com.novel.book.app.presentation.screens
 
+import android.os.Build
+import android.system.Os
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.sp
+import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
+import top.yukonga.miuix.kmp.basic.Icon
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.novel.book.app.engine.AppLogger
-import com.novel.book.app.engine.CrashReport
-import com.novel.book.app.engine.CrashReportKind
 import com.novel.book.app.presentation.LocalBottomBarInset
-import com.novel.book.app.presentation.ReaderDialog
-import com.novel.book.app.presentation.ReaderDropdownPreference
-import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.NovelBookLogo
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import com.novel.book.app.presentation.components.ReaderFilterTabs
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun SettingsAboutPage(listState: LazyListState) {
-    AboutInformationPage(listState, LocalAppUpdateState.current.versionSummary)
+internal fun SettingsAboutPage(
+    onBack: () -> Unit,
+    onOpenCredits: () -> Unit,
+    onOpenEnvironment: () -> Unit,
+    animateBackground: Boolean,
+) {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val version = LocalAppUpdateState.current.versionSummary
+    val scroll = rememberScrollState()
+    var heroHeight by remember { mutableIntStateOf(0) }
+    val progress = { if (heroHeight > 0) (scroll.value.toFloat() / heroHeight).coerceIn(0f, 1f) else 0f }
+    val showTitle by remember { derivedStateOf { heroHeight > 0 && scroll.value >= heroHeight * 0.45f } }
+    val heroCollapsed by remember { derivedStateOf { heroHeight > 0 && scroll.value >= heroHeight } }
+    val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(200), label = "About title")
+    val barAlpha by animateFloatAsState(if (heroCollapsed) 1f else 0f, tween(200), label = "About bar")
+    val colors = MiuixTheme.colorScheme
+    val heroBrush = Brush.linearGradient(
+        if (colors.surface.luminance() < 0.5f) listOf(Color(0xFF85DCEA), Color(0xFFA9A4FF))
+        else listOf(Color(0xFF155D7B), Color(0xFF5044A6)),
+    )
+    fun Modifier.heroFade(start: Float) = graphicsLayer {
+        val fraction = ((progress() - start) / 0.28f).coerceIn(0f, 1f)
+        alpha = 1f - fraction
+        scaleX = 1f - fraction * 0.05f
+        scaleY = scaleX
+    }
+    val bottomInset = LocalBottomBarInset.current
+    ReaderPageBackdrop { backdropModifier ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = wallpaperSurfaceColor(colors.surface),
+            topBar = {
+                Box(
+                    Modifier.fillMaxWidth().drawBehind { drawRect(colors.surface.copy(alpha = barAlpha)) }
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .height(56.dp).padding(horizontal = 12.dp),
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
+                        Icon(ReaderIcons.ChevronBackward, "Quay lại", Modifier.size(28.dp))
+                    }
+                    Text(
+                        "NovelBook",
+                        style = MiuixTheme.textStyles.title3,
+                        modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = titleAlpha },
+                    )
+                    IconButton(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        onClick = {
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                                ClipData.newPlainText("NovelBook", "NovelBook $version\n${context.packageName}"),
+                            )
+                        },
+                    ) {
+                        Icon(ReaderIcons.Copy, "Sao chép phiên bản")
+                    }
+                }
+            },
+        ) { insets ->
+            BoxWithConstraints(Modifier.fillMaxSize().then(backdropModifier), contentAlignment = Alignment.TopCenter) {
+                if (LocalReaderWallpaper.current?.background == null) {
+                    BgEffectBackground(
+                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = 1f - progress() },
+                        dynamicBackground = animateBackground,
+                        isFullSize = true,
+                    ) {}
+                }
+                val heroSize = (maxHeight * 0.36f).coerceIn(210.dp, 300.dp)
+                Column(
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .widthIn(max = 600.dp).fillMaxSize()
+                        .overScrollVertical()
+                        .verticalScroll(scroll, overscrollEffect = null)
+                        .padding(
+                            start = SettingsOuterPadding,
+                            end = SettingsOuterPadding,
+                            top = insets.calculateTopPadding(),
+                            bottom = bottomInset + 32.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(heroSize).onSizeChanged { heroHeight = it.height },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SelectedLauncherAppIcon(Modifier.size(96.dp).heroFade(0.32f))
+                            Text(
+                                "NovelBook",
+                                modifier = Modifier.heroFade(0.18f),
+                                style = MiuixTheme.textStyles.title1.copy(brush = heroBrush, fontSize = 36.sp),
+                            )
+                            Text(
+                                version,
+                                modifier = Modifier.heroFade(0.05f).padding(horizontal = 12.dp),
+                                color = colors.onSurfaceSecondary,
+                                style = MiuixTheme.textStyles.footnote1,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    InformationCard {
+                        AboutRow("Mã nguồn dự án", ReaderIcons.Link, AboutIconColor.Indigo, trailing = "GitHub", external = true) {
+                            uri.openUri("https://github.com/dungbeommm/NovelBook")
+                        }
+                        AboutDivider(60.dp)
+                        AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, trailing = "Telegram", external = true) {
+                            uri.openUri("https://t.me/novelbook_app")
+                        }
+                        AboutDivider(60.dp)
+                        AboutRow("Ghi công", ReaderIcons.Info, AboutIconColor.Pink, onClick = onOpenCredits)
+                    }
+                    InformationCard {
+                        AboutRow(
+                            "Thiết bị và phiên bản",
+                            ReaderIcons.Device,
+                            AboutIconColor.Purple,
+                            summary = "${Build.VERSION.INCREMENTAL.substringBeforeLast('.', Build.VERSION.INCREMENTAL)} · Android ${Build.VERSION.RELEASE}",
+                            onClick = onOpenEnvironment,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Light and dark badge colors from KeiHome's Apache-licensed Os4BadgePalette.
+private enum class AboutIconColor(val light: Color, val dark: Color) {
+    Indigo(Color(0xFF374EC2), Color(0xFF88A2FF)),
+    Blue(Color(0xFF0D5BD9), Color(0xFF56A8FF)),
+    Pink(Color(0xFFB81D52), Color(0xFFF3749E)),
+    Purple(Color(0xFF5B38C8), Color(0xFFA68BFF)),
 }
 
 @Composable
-private fun AboutInformationPage(listState: LazyListState, versionSummary: String) {
-    val uri = LocalUriHandler.current
-    InformationPageList(listState = listState) {
-        item("about_brand") {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun AboutRow(
+    title: String,
+    icon: ImageVector,
+    accent: AboutIconColor,
+    summary: String? = null,
+    trailing: String? = null,
+    external: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val dark = colors.surface.luminance() < 0.5f
+    val tint = settingsIconTint(accent.light, accent.dark)
+    BasicComponent(
+        title = title,
+        role = Role.Button,
+        summary = summary,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        startAction = {
+            Box(
+                Modifier.padding(end = 8.dp).size(32.dp)
+                    .squircleBackground(tint.copy(alpha = if (dark) 0.18f else 0.11f), 9.dp)
+                    .squircleBorder(0.5.dp, tint.copy(alpha = if (dark) 0.14f else 0.20f), 9.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Card(
-                    modifier = Modifier.size(88.dp),
-                    cornerRadius = 24.dp,
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    val logoTint = Color(0xFFFAF8F1)
-                    ReaderForegroundArtwork(
-                        modifier = Modifier.fillMaxSize(),
-                        background = Brush.linearGradient(
-                            listOf(Color(0xFF187F75), Color(0xFF154760)),
-                        ),
-                        tint = logoTint,
-                    ) { foreground ->
-                        NovelBookLogo(foreground.size(60.dp), tint = logoTint)
+                Icon(icon, null, Modifier.size(17.dp), tint = tint)
+            }
+        },
+        endActions = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (trailing != null) {
+                    Text(trailing, style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceSecondary)
+                }
+                Icon(
+                    if (external) ReaderIcons.OpenWithOtherApp else ReaderIcons.ChevronForward,
+                    null,
+                    Modifier.size(16.dp),
+                    tint = colors.onSurfaceVariantActions,
+                )
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun AboutDivider(start: Dp = 16.dp) {
+    HorizontalDivider(Modifier.padding(start = start, end = 16.dp))
+}
+
+private data class AboutDeviceInfo(
+    val device: String,
+    val deviceId: String,
+    val system: String,
+    val android: String,
+    val securityPatch: String,
+    val kernel: String,
+    val build: String,
+)
+
+private fun readAboutDeviceInfo() = AboutDeviceInfo(
+    device = listOf(Build.MANUFACTURER, Build.MODEL).filter(String::isNotBlank).distinct().joinToString(" "),
+    deviceId = listOf(Build.DEVICE, Build.MODEL).filter(String::isNotBlank).distinct().joinToString(" · "),
+    system = Build.VERSION.INCREMENTAL,
+    android = "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+    securityPatch = Build.VERSION.SECURITY_PATCH,
+    kernel = runCatching { Os.uname().release.substringBefore('-') }.getOrDefault(""),
+    build = Build.DISPLAY,
+)
+
+@Composable
+internal fun SettingsAboutEnvironmentScreen(onBack: () -> Unit, navigationEnabled: Boolean) {
+    val version = LocalAppUpdateState.current.versionSummary
+    val context = LocalContext.current
+    var device by remember { mutableStateOf(readAboutDeviceInfo()) }
+    SettingsPageFrame(
+        title = "Thiết bị và phiên bản",
+        onBack = onBack,
+        navigationEnabled = navigationEnabled,
+        expandable = true,
+        actions = {
+            ReaderGlassHeaderButton(onClick = { device = readAboutDeviceInfo() }) {
+                Icon(ReaderIcons.Refresh, "Làm mới thông tin")
+            }
+            ReaderGlassHeaderButton(onClick = {
+                val report = listOf(
+                    "NovelBook $version", context.packageName,
+                    "Thiết bị: ${device.device} (${device.deviceId})",
+                    "Hệ thống: ${device.system} · ${device.android}",
+                    "Bản vá bảo mật: ${device.securityPatch}",
+                    "Kernel: ${device.kernel}", "Bản dựng: ${device.build}",
+                ).joinToString("\n")
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("NovelBook", report))
+            }) {
+                Icon(ReaderIcons.Copy, "Sao chép thông tin thiết bị")
+            }
+        },
+    ) { modifier ->
+        InformationPageList(modifier) {
+            item("device") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AboutSectionTitle("Thiết bị & hệ thống")
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        EnvironmentRow("Thiết bị", device.device, device.deviceId)
+                        AboutDivider()
+                        EnvironmentRow("Phiên bản hệ thống", device.system, device.android)
+                        if (device.securityPatch.isNotBlank()) {
+                            AboutDivider()
+                            EnvironmentRow("Bản vá bảo mật", device.securityPatch)
+                        }
+                        if (device.kernel.isNotBlank()) {
+                            AboutDivider()
+                            EnvironmentRow("Kernel", device.kernel)
+                        }
+                        AboutDivider()
+                        EnvironmentRow("Bản dựng Android", device.build)
                     }
                 }
-                Text("NovelBook Android", style = MiuixTheme.textStyles.title1, textAlign = TextAlign.Center)
-                Text(
-                    versionSummary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    "Đọc truyện tranh, nghe truyện chữ và mở sách EPUB.",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
+            }
+            item("application") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AboutSectionTitle("Ứng dụng NovelBook")
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        EnvironmentRow("Phiên bản", version, stacked = true)
+                        AboutDivider()
+                        EnvironmentRow("Tên gói", context.packageName, stacked = true)
+                    }
+                }
             }
         }
-        item("about_source") {
-            InformationCard {
-                ArrowPreference(
-                    title = "Mã nguồn NovelBook",
-                    summary = "dungbeommm/NovelBook",
-                    onClick = { uri.openUri("https://github.com/dungbeommm/NovelBook") },
-                )
-            }
-        }
-        item("about_credits") {
-            Column {
-                SettingsSubHeader("Ghi công")
-                InformationCard {
-                    ArrowPreference(
-                        title = "vBook",
-                        summary = "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc",
-                        onClick = { uri.openUri("https://github.com/Darkrai9x/vbook-settings") },
+    }
+}
+
+@Composable
+private fun AboutSectionTitle(title: String) {
+    SmallTitle(text = title, insideMargin = PaddingValues(horizontal = 27.dp, vertical = 6.dp))
+}
+
+@Composable
+private fun EnvironmentRow(title: String, value: String, detail: String? = null, stacked: Boolean = false) {
+    val colors = MiuixTheme.colorScheme
+    if (stacked || LocalDensity.current.fontScale >= 1.3f || LocalConfiguration.current.screenWidthDp < 350) {
+        BasicComponent(title = title, summary = listOfNotNull(value, detail).joinToString("\n"))
+    } else {
+        BasicComponent(
+            title = title,
+            endActions = {
+                Column(
+                    modifier = Modifier.widthIn(max = 180.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        value,
+                        style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceSecondary,
+                        textAlign = TextAlign.End,
                     )
-                    ArrowPreference(
-                        title = "Miuix",
-                        summary = "compose-miuix-ui · Thư viện giao diện Compose Multiplatform",
-                        onClick = { uri.openUri("https://github.com/compose-miuix-ui/miuix") },
-                    )
-                    ArrowPreference(
-                        title = "Melox",
-                        summary = "Inefy-03 và các cộng tác viên · Biểu tượng trình phát",
-                        onClick = { uri.openUri("https://github.com/Inefy-03/Melox") },
-                    )
-                    BasicComponent(
-                        title = "Các dự án mã nguồn mở",
-                        summary = "Jetpack Compose, QuickJS, Piper, ViFast, VieNeu và Korva",
-                    )
+                    if (detail != null) {
+                        Text(
+                            detail,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = colors.onSurfaceVariantSummary,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+private data class ProjectCredit(val name: String, val summary: String, val url: String)
+
+private val projectCredits = listOf(
+    "Dự án và tác giả" to listOf(
+        ProjectCredit("NovelBook", "dungbeommm · Ứng dụng gốc", "https://github.com/dungbeommm/NovelBook"),
+        ProjectCredit("vBook", "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc", "https://github.com/Darkrai9x/vbook-settings"),
+        ProjectCredit("Miuix", "compose-miuix-ui · Component giao diện, biểu tượng và hiệu ứng nền Giới thiệu", "https://github.com/compose-miuix-ui/miuix"),
+        ProjectCredit("Melox", "Inefy-03 và các cộng tác viên · Biểu tượng trình phát, Dynamic Flow và hiệu ứng làm mờ", "https://github.com/Inefy-03/Melox"),
+        ProjectCredit("KeiHome", "hosizoraru và các cộng tác viên · Giao diện, phản hồi nhấn và lưu nhật ký", "https://github.com/hosizoraru/KeiHome"),
+        ProjectCredit("Android Liquid Glass", "Kyant · Thư viện backdrop cho hiệu ứng kính", "https://github.com/Kyant0/AndroidLiquidGlass"),
+    ),
+    "Bộ máy giọng đọc" to listOf(
+        ProjectCredit("Piper", "Bộ máy giọng đọc ngoại tuyến", "https://github.com/OHF-Voice/piper1-gpl"),
+        ProjectCredit("ViFastTTS", "vifast-oss · Giọng đọc tiếng Việt", "https://github.com/vifast-oss/ViFastTts"),
+        ProjectCredit("VieNeu-TTS và VieNeu Nano", "pnnbao97 và các cộng tác viên · Giọng đọc tiếng Việt", "https://github.com/pnnbao97/VieNeu-TTS"),
+        ProjectCredit("Supertonic", "Supertone · Bộ máy giọng đọc trên thiết bị", "https://github.com/supertone-oss-archive/supertonic"),
+        ProjectCredit("KorvaTTS", "Dogen · Giọng đọc tiếng Việt trên thiết bị", "https://github.com/dogenthq/KorvaTTS"),
+    ),
+    "Thư viện" to listOf(
+        ProjectCredit("Jetpack Compose và AndroidX", "Nền tảng giao diện, lưu trữ, điều hướng và tích hợp Android", "https://developer.android.com/jetpack/androidx"),
+        ProjectCredit("QuickJS", "Fabrice Bellard và Charlie Gordon · Bộ máy JavaScript", "https://bellard.org/quickjs/"),
+        ProjectCredit("quickjs-kt", "dokar3 · Tích hợp QuickJS với Kotlin", "https://github.com/dokar3/quickjs-kt"),
+        ProjectCredit("Kotlin Coroutines", "JetBrains · Xử lý bất đồng bộ", "https://github.com/Kotlin/kotlinx.coroutines"),
+        ProjectCredit("Kotlin Serialization", "JetBrains · Đọc và ghi dữ liệu", "https://github.com/Kotlin/kotlinx.serialization"),
+        ProjectCredit("OkHttp", "Square · Kết nối HTTP và DNS qua HTTPS", "https://github.com/square/okhttp"),
+        ProjectCredit("Cronet", "Chromium · Kết nối mạng", "https://developer.android.com/develop/connectivity/cronet"),
+        ProjectCredit("jsoup", "Jonathan Hedley và các cộng tác viên · Phân tích HTML", "https://jsoup.org/"),
+        ProjectCredit("Coil", "Thư viện tải ảnh", "https://github.com/coil-kt/coil"),
+        ProjectCredit("Dexmaker", "LinkedIn và các cộng tác viên · Tạo mã DEX cho Android", "https://github.com/linkedin/dexmaker"),
+        ProjectCredit("MNN", "Alibaba · Thư viện chạy mô hình trên thiết bị", "https://github.com/alibaba/MNN"),
+        ProjectCredit("ncnn", "Tencent · Thư viện suy luận mạng nơ-ron", "https://github.com/Tencent/ncnn"),
+        ProjectCredit("Google Identity và Google Play services", "Đăng nhập Google và tích hợp Google Drive", "https://developers.google.com/identity"),
+    ),
+    "Phông chữ" to listOf(
+        ProjectCredit("Be Vietnam Pro", "Phông chữ tiếng Việt đi kèm ứng dụng", "https://github.com/bettergui/BeVietnamPro"),
+        ProjectCredit("Source Serif 4", "Adobe · Phông chữ đi kèm ứng dụng", "https://github.com/adobe-fonts/source-serif"),
+    ),
+)
+
+@Composable
+internal fun SettingsAboutCreditsPage() {
+    val uri = LocalUriHandler.current
+    val accents = AboutIconColor.entries
+    InformationPageList {
+        projectCredits.forEach { (section, credits) ->
+            item(section) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AboutSectionTitle(section)
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        credits.forEachIndexed { index, credit ->
+                            if (index > 0) AboutDivider(60.dp)
+                            AboutRow(
+                                credit.name, ReaderIcons.Info, accents[index % accents.size],
+                                summary = credit.summary, external = true,
+                            ) { uri.openUri(credit.url) }
+                        }
+                    }
                 }
             }
         }
@@ -164,173 +465,6 @@ internal fun InformationCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-private val feedbackCategories = listOf("Giọng đọc", "Tải chương", "Giao diện")
-
-@Composable
-internal fun SettingsFeedbackPage() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var categoryIndex by rememberSaveable { mutableIntStateOf(0) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    SettingsStatusToastEffect(message = status, onShown = { status = null })
-    InformationPageList {
-        item("crash_log") { CrashLogCard() }
-        item("feedback_form") {
-            SettingsPreferenceGroup {
-                ReaderDropdownPreference(
-                    title = "Chủ đề",
-                    items = feedbackCategories,
-                    selectedIndex = categoryIndex,
-                    enabled = !saving,
-                    onSelectedIndexChange = { categoryIndex = it },
-                )
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    TextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        enabled = !saving,
-                        minLines = 4,
-                        maxLines = 8,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "Mô tả lỗi hoặc góp ý",
-                        useLabelAsPlaceholder = true,
-                    )
-                    Button(
-                        onClick = {
-                            val content = description.trim()
-                            val category = feedbackCategories[categoryIndex]
-                            val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@novelbook.app")).apply {
-                                putExtra(Intent.EXTRA_SUBJECT, "[NovelBook] $category")
-                                putExtra(Intent.EXTRA_TEXT, content)
-                            }
-                            saving = true
-                            val openedMail = runCatching { context.startActivity(mail) }.isSuccess
-                            scope.launch {
-                                val saved = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        File(context.filesDir, "feedback_log.txt")
-                                            .appendText("[${System.currentTimeMillis()}] [$category] $content\n")
-                                    }.isSuccess
-                                }
-                                if (openedMail || saved) description = ""
-                                status = when {
-                                    openedMail -> "Đã mở ứng dụng email để gửi phản hồi."
-                                    saved -> "Đã lưu phản hồi trên thiết bị."
-                                    else -> "Không thể mở email hoặc lưu phản hồi. Nội dung vẫn còn trong biểu mẫu."
-                                }
-                                saving = false
-                            }
-                        },
-                        enabled = description.isNotBlank() && !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Text("Gửi phản hồi")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CrashLogCard() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showLog by rememberSaveable { mutableStateOf(false) }
-    var reports by remember { mutableStateOf(emptyList<CrashReport>()) }
-    var selectedKind by rememberSaveable { mutableStateOf<CrashReportKind?>(null) }
-    var savingKind by rememberSaveable { mutableStateOf<CrashReportKind?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(showLog) {
-        if (showLog) {
-            reports = withContext(Dispatchers.IO) { AppLogger.readCrashReports(context) }
-            selectedKind = reports.firstOrNull()?.kind
-            if (reports.isEmpty()) {
-                showLog = false
-                status = "Chưa có log sự cố ứng dụng."
-            }
-        }
-    }
-    val saveLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val kind = savingKind
-        savingKind = null
-        if (uri != null && kind != null) {
-            val current = reports.firstOrNull { it.kind == kind }
-            scope.launch {
-                val saved = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val report = current ?: AppLogger.readCrashReports(context).firstOrNull { it.kind == kind }
-                            ?: return@runCatching false
-                        val output = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
-                        output.bufferedWriter().use { it.write(report.text) }
-                        true
-                    }.getOrDefault(false)
-                }
-                status = if (saved) "Đã lưu log sự cố." else "Không lưu được log sự cố."
-            }
-        }
-    }
-
-    SettingsStatusToastEffect(message = status, onShown = { status = null })
-    InformationCard {
-        ArrowPreference(
-            title = "Log sự cố ứng dụng",
-            summary = "Xem hoặc lưu báo cáo Java/Kotlin, crash native và ANR gần nhất.",
-            onClick = { showLog = true },
-        )
-    }
-    val selected = reports.firstOrNull { it.kind == selectedKind } ?: reports.firstOrNull()
-    if (selected != null) {
-        ReaderDialog(show = showLog, title = "Log sự cố ứng dụng", onDismissRequest = { showLog = false }) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (reports.size > 1) {
-                    ReaderFilterTabs(
-                        tabs = reports.map { it.kind.label },
-                        selectedTabIndex = reports.indexOf(selected),
-                        onTabSelected = { selectedKind = reports[it].kind },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                key(selected.kind) {
-                    SelectionContainer(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                        Text(selected.text, style = MiuixTheme.textStyles.footnote1)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        text = "Sao chép",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("NovelBook ${selected.kind.label}", selected.text))
-                            showLog = false
-                            status = "Đã sao chép log sự cố."
-                        },
-                    )
-                    TextButton(
-                        text = "Lưu tệp",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            savingKind = selected.kind
-                            showLog = false
-                            val suffix = selected.kind.name.lowercase()
-                            saveLog.launch("novelbook-$suffix.txt")
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun InformationPageList(
     modifier: Modifier = Modifier,
@@ -342,7 +476,7 @@ private fun InformationPageList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 8.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

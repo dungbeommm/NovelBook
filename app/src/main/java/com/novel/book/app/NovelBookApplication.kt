@@ -17,6 +17,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
+import com.novel.book.app.engine.AppLogStore
 import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.engine.SystemExitReports
 import com.novel.book.app.engine.Config
@@ -67,7 +68,9 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
     override fun onCreate() {
         super.onCreate()
         appContext = applicationContext
+        AppLogStore.start(applicationContext)
         AppLogger.init(applicationContext)
+        UpdateCacheCleanup.onStartup(this)
         if (Build.VERSION.SDK_INT >= 30) {
             thread(isDaemon = true, name = "system-exit-reports") {
                 SystemExitReports.refresh(applicationContext)

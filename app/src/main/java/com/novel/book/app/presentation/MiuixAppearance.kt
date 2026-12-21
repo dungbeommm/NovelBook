@@ -13,6 +13,18 @@ enum class MiuixPagerGesture(val label: String) {
     CROSS_AXIS("Chéo trục (Cross-Axis)"),
 }
 
+enum class MiuixDarkStyle(val label: String) {
+    ENHANCED("Đậm"),
+    MEDIUM("Vừa"),
+    GENTLE("Dịu"),
+}
+
+enum class MiuixBackdropBlur(val label: String) {
+    OFF("Tắt"),
+    GAUSSIAN("Gaussian"),
+    PROGRESSIVE("Làm mờ tăng dần"),
+}
+
 data class MiuixAppearance(
     val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
     val colorSpec: ThemeColorSpec = ThemeColorSpec.Spec2021,
@@ -26,6 +38,9 @@ data class MiuixAppearance(
     val blockInput: Boolean = true,
     val swipeBack: Boolean = true,
     val glass: Boolean = true,
+    val darkStyle: MiuixDarkStyle = MiuixDarkStyle.ENHANCED,
+    val backdropBlur: MiuixBackdropBlur = MiuixBackdropBlur.PROGRESSIVE,
+    val storageReminderMiB: Int = 512,
 ) {
     internal fun toJson(): JSONObject = JSONObject()
         .put("paletteStyle", paletteStyle.name)
@@ -40,9 +55,13 @@ data class MiuixAppearance(
         .put("blockInput", blockInput)
         .put("swipeBack", swipeBack)
         .put("glass", glass)
+        .put("darkStyle", darkStyle.name)
+        .put("backdropBlur", backdropBlur.name)
+        .put("storageReminderMiB", storageReminderMiB)
 
     companion object {
-        internal val scaleRange = 85..115
+        internal val scaleRange = 80..110
+        internal val storageReminderRange = 128..8192
 
         internal fun fromJson(json: JSONObject): MiuixAppearance {
             val defaults = MiuixAppearance()
@@ -59,6 +78,10 @@ data class MiuixAppearance(
                 blockInput = json.optBoolean("blockInput", defaults.blockInput),
                 swipeBack = json.optBoolean("swipeBack", defaults.swipeBack),
                 glass = json.optBoolean("glass", defaults.glass),
+                darkStyle = json.enumValue("darkStyle", defaults.darkStyle),
+                backdropBlur = json.enumValue("backdropBlur", defaults.backdropBlur),
+                storageReminderMiB = json.optInt("storageReminderMiB", defaults.storageReminderMiB)
+                    .coerceIn(storageReminderRange),
             )
         }
     }
@@ -69,6 +92,26 @@ private inline fun <reified T : Enum<T>> JSONObject.enumValue(key: String, fallb
 
 internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> MiuixAppearance) {
     updateUiState { it.copy(miuixAppearance = change(it.miuixAppearance)) }
+    persist()
+}
+
+internal fun PlayerViewModel.setMiuixDarkStyle(style: MiuixDarkStyle?) {
+    updateUiState {
+        it.copy(
+            amoledDark = style == null,
+            miuixAppearance = if (style == null) it.miuixAppearance else it.miuixAppearance.copy(darkStyle = style),
+        )
+    }
+    persist()
+}
+
+internal fun PlayerViewModel.setMiuixBackdropBlur(mode: MiuixBackdropBlur) {
+    updateUiState {
+        it.copy(
+            appBlur = if (mode == MiuixBackdropBlur.OFF) 0 else it.appBlur.takeIf { value -> value > 0 } ?: 16,
+            miuixAppearance = it.miuixAppearance.copy(backdropBlur = mode),
+        )
+    }
     persist()
 }
 

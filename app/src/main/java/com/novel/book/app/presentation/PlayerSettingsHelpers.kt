@@ -130,7 +130,6 @@ fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome)
                         avatarColor = st.googleProfile.avatarColor.ifBlank { "#1A73E8" },
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
-                    backupStatus = "Đã chọn tài khoản Google: ${outcome.email}",
                     lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
@@ -140,7 +139,6 @@ fun PlayerViewModel.completeGoogleAccountPick(outcome: GoogleAccountPickOutcome)
         }
         GoogleAccountPickOutcome.Cancelled -> null
         is GoogleAccountPickOutcome.Unavailable -> {
-            updateUiState { it.copy(backupStatus = outcome.message) }
             outcome.message
         }
     }
@@ -174,7 +172,6 @@ fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): St
                         avatarColor = st.googleProfile.avatarColor.ifBlank { "#1A73E8" },
                         lastSignedInAt = System.currentTimeMillis(),
                     ),
-                    backupStatus = "Đã đăng nhập Google: ${outcome.email}",
                     lastDriveSyncAt = if (st.googleProfile.email.equals(outcome.email, ignoreCase = true)) st.lastDriveSyncAt else 0L,
                 )
             }
@@ -184,7 +181,6 @@ fun PlayerViewModel.completeNativeGoogleSignIn(outcome: GoogleSignInOutcome): St
         }
         GoogleSignInOutcome.Cancelled -> null
         is GoogleSignInOutcome.Unavailable -> {
-            updateUiState { it.copy(backupStatus = outcome.message) }
             outcome.message
         }
     }
@@ -203,7 +199,6 @@ fun PlayerViewModel.syncDriveBackupWithToken(
         onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
-    updateUiState { it.copy(backupStatus = "Đang đồng bộ lên Google Drive…") }
     launchIo {
         var authorizationFailed = false
         val msg = try {
@@ -221,7 +216,6 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                         st.copy(
                             lastBackupAt = now,
                             lastDriveSyncAt = now,
-                            backupStatus = "Đã đồng bộ Google Drive (${result.fileName})",
                         )
                     }
                     persist()
@@ -230,7 +224,6 @@ fun PlayerViewModel.syncDriveBackupWithToken(
                 }
                 is DriveUploadResult.Error -> {
                     authorizationFailed = result.isAuthError
-                    updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
             }
@@ -251,7 +244,6 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
         onFinished("Đang thực hiện đồng bộ Google Drive, vui lòng đợi…", false)
         return
     }
-    updateUiState { it.copy(backupStatus = "Đang tải bản sao lưu từ Google Drive…") }
     launchIo {
         var authorizationFailed = false
         val msg = try {
@@ -268,7 +260,6 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
                             updateUiState {
                                 it.copy(
                                     lastBackupAt = now,
-                                    backupStatus = "Đã khôi phục từ Google Drive (${result.fileName})",
                                 )
                             }
                             persist()
@@ -282,12 +273,10 @@ fun PlayerViewModel.restoreDriveBackupWithToken(
                 }
                 DriveDownloadResult.NotFound -> {
                     val m = "Chưa có bản sao lưu nào trong Google Drive (appDataFolder)."
-                    updateUiState { it.copy(backupStatus = m) }
                     m
                 }
                 is DriveDownloadResult.Error -> {
                     authorizationFailed = result.isAuthError
-                    updateUiState { it.copy(backupStatus = result.message) }
                     result.message
                 }
             }
@@ -339,7 +328,6 @@ fun PlayerViewModel.triggerAutoDriveSyncIfEligible() {
                         cur.copy(
                             lastBackupAt = syncedAt,
                             lastDriveSyncAt = syncedAt,
-                            backupStatus = "Tự động đồng bộ Drive (${result.fileName})",
                         )
                     }
                     persist()
@@ -365,7 +353,6 @@ fun PlayerViewModel.signOutGoogle() {
         it.copy(
             googleProfile = GoogleProfile(),
             lastDriveSyncAt = 0L,
-            backupStatus = "Đã đăng xuất tài khoản Google",
         )
     }
     persist()
@@ -501,7 +488,6 @@ fun PlayerViewModel.saveLocalBackup(
         st.copy(
             driveBackups = merged.take(limit),
             lastBackupAt = stamp,
-            backupStatus = "Đã tạo bản sao lưu cục bộ: $displayName",
         )
     }
     prunedIds.forEach { SettingsStore.deleteBackupPayload(appCtx(), it) }
@@ -531,7 +517,6 @@ fun PlayerViewModel.restoreLocalBackup(
             }
         } else {
             val m = "Bản sao lưu này không có dữ liệu cục bộ để khôi phục."
-            updateUiState { it.copy(backupStatus = m) }
             m
         }
         withContext(Dispatchers.Main) {
@@ -545,7 +530,6 @@ fun PlayerViewModel.deleteLocalBackup(id: String) {
     updateUiState { st ->
         st.copy(
             driveBackups = st.driveBackups.filterNot { it.id == id },
-            backupStatus = "Đã xoá bản sao lưu cục bộ",
         )
     }
     persist()
@@ -690,14 +674,13 @@ fun PlayerViewModel.refreshExtensionStatus() {
 
 fun PlayerViewModel.installAdBlockExtensionBundle() {
     launchIo {
-        updateUiState { it.copy(backupStatus = "Đang tải gói chặn quảng cáo...") }
         runCatching {
             AdBlockExtensionInstaller.downloadAndInstall(appCtx())
         }.onSuccess {
             refreshExtensionStatus()
-            updateUiState { it.copy(backupStatus = "Đã cập nhật bộ lọc quảng cáo") }
+            postReaderNotice("Đã cập nhật bộ lọc quảng cáo")
         }.onFailure { err ->
-            updateUiState { it.copy(backupStatus = err.message ?: "Không tải được extension chặn quảng cáo") }
+            postReaderNotice(err.message ?: "Không tải được tiện ích chặn quảng cáo", isError = true)
         }
     }
 }
@@ -750,6 +733,7 @@ fun PlayerViewModel.refreshStatsAndStorage() {
                     browserDataBytes = webBytes,
                     databaseBytes = dbBytes,
                     driveUsedBytes = driveBytes,
+                    measuredAtMillis = System.currentTimeMillis(),
                 ),
             )
         }
@@ -758,11 +742,19 @@ fun PlayerViewModel.refreshStatsAndStorage() {
 
 fun PlayerViewModel.clearAudioAndCoverCache() {
     launchIo {
-        val ctx = appCtx()
-        clearTtsAudioCachesForSettings()
-        runCatching { ctx.cacheDir.listFiles()?.forEach { f -> if (f.name != "WebView") f.deleteRecursively() } }
+        val deleted = runCatching {
+            clearTtsAudioCachesForSettings()
+            appCtx().cacheDir.listFiles().orEmpty()
+                .filterNot { it.name == "WebView" }
+                .map { it.deleteRecursively() }
+                .all { it }
+        }.getOrDefault(false)
         refreshStatsAndStorage()
-        updateUiState { it.copy(backupStatus = "Đã dọn bộ nhớ đệm âm thanh & ảnh bìa") }
+        if (deleted) {
+            postReaderNotice("Đã dọn bộ nhớ đệm âm thanh và ảnh bìa")
+        } else {
+            postReaderNotice("Chưa dọn được toàn bộ bộ nhớ đệm", isError = true)
+        }
     }
 }
 
@@ -789,11 +781,11 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             karaokeAutoScroll = true,
             contentLanguage = "AUTO",
             contentExtractionMode = "SMART",
-            backupStatus = "Đã khôi phục mặc định giao diện",
         )
     }
     ReadingPreferences.update("AUTO", "SMART")
     persist()
+    postReaderNotice("Đã khôi phục mặc định giao diện")
 }
 
 private fun directorySizeBytes(file: File): Long {

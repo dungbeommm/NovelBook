@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
 import com.novel.book.app.model.StoryCategory
+import com.novel.book.app.model.Story
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ChapterActivity
 import com.novel.book.app.presentation.chapterActivity
@@ -56,10 +57,10 @@ import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -138,6 +139,12 @@ internal fun StatsFilterMenu(
     )
 }
 
+private data class ListeningPeriodData(
+    val counts: LongArray,
+    val previousTotal: Long,
+    val ranked: List<Pair<Story, Long>>,
+)
+
 @Composable
 internal fun SettingsStatsPage(
     ui: UiState,
@@ -189,43 +196,46 @@ internal fun SettingsStatsPage(
         ListeningPeriod.MONTH -> "Tháng ${start.format(monthFormat)}"
     }
 
-    val datedRecords = remember(records, zone) {
-        records.orEmpty().map { record ->
-            record to Instant.ofEpochMilli(record.timeMs).atZone(zone)
-        }
+    val bucketCount = when (period) {
+        ListeningPeriod.DAY -> 24
+        ListeningPeriod.WEEK -> 7
+        ListeningPeriod.MONTH -> start.lengthOfMonth()
     }
-    val current = remember(datedRecords, start, end) {
-        datedRecords.filter { (_, date) -> date.toLocalDate() >= start && date.toLocalDate() < end }
-    }
-    val previousTotal = remember(datedRecords, previous, start) {
-        datedRecords.filter { (_, date) -> date.toLocalDate() >= previous && date.toLocalDate() < start }
-            .sumOf { (record, _) -> record.value }
-    }
-    val counts = remember(current, period, start) {
-        val buckets = when (period) {
-            ListeningPeriod.DAY -> 24
-            ListeningPeriod.WEEK -> 7
-            ListeningPeriod.MONTH -> start.lengthOfMonth()
-        }
-        LongArray(buckets).apply {
-            current.forEach { (record, date) ->
-                val slot = when (period) {
-                    ListeningPeriod.DAY -> date.hour
-                    ListeningPeriod.WEEK -> date.dayOfWeek.value - 1
-                    ListeningPeriod.MONTH -> date.dayOfMonth - 1
+    val periodData by produceState<ListeningPeriodData?>(
+        null, records, zone, start, end, previous, period, ui.historyItems, ui.libraryItems,
+    ) {
+        value = null
+        val entries = records ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val counts = LongArray(bucketCount)
+            val totalsByStory = mutableMapOf<String, Long>()
+            var previousTotal = 0L
+            for (record in entries) {
+                val date = Instant.ofEpochMilli(record.timeMs).atZone(zone)
+                val day = date.toLocalDate()
+                if (day >= start && day < end) {
+                    val slot = when (period) {
+                        ListeningPeriod.DAY -> date.hour
+                        ListeningPeriod.WEEK -> date.dayOfWeek.value - 1
+                        ListeningPeriod.MONTH -> date.dayOfMonth - 1
+                    }
+                    counts[slot] += record.value
+                    totalsByStory[record.storyId] = (totalsByStory[record.storyId] ?: 0) + record.value
+                } else if (day >= previous && day < start) {
+                    previousTotal += record.value
                 }
-                this[slot] += record.value
             }
+            val stories = (ui.libraryItems + ui.historyItems)
+                .filterNot { it.id == placeholderStory.id }.associateBy { it.id }
+            val ranked = totalsByStory.entries.sortedByDescending { it.value }
+                .mapNotNull { (id, count) -> stories[id]?.let { it to count } }
+                .take(10)
+            ListeningPeriodData(counts, previousTotal, ranked)
         }
     }
-    val stories = remember(ui.historyItems, ui.libraryItems) {
-        (ui.libraryItems + ui.historyItems).filterNot { it.id == placeholderStory.id }.associateBy { it.id }
-    }
-    val ranked = remember(current, stories) {
-        current.groupingBy { it.first.storyId }.fold(0L) { total, (record, _) -> total + record.value }.entries
-            .sortedByDescending { it.value }
-            .mapNotNull { (id, count) -> stories[id]?.let { it to count } }
-    }
+    val counts = periodData?.counts ?: remember(bucketCount) { LongArray(bucketCount) }
+    val previousTotal = periodData?.previousTotal ?: 0L
+    val ranked = periodData?.ranked.orEmpty()
     val cs = MiuixTheme.colorScheme
     val total = counts.sum()
     val delta = total - previousTotal
@@ -277,7 +287,7 @@ internal fun SettingsStatsPage(
                         }
                     }
                     Text(
-                        if (records == null) "Đang tải…" else metric.format(total),
+                        if (periodData == null) "Đang tải…" else metric.format(total),
                         style = MiuixTheme.textStyles.title2,
                         fontWeight = FontWeight.Bold,
                     )
@@ -313,7 +323,7 @@ internal fun SettingsStatsPage(
                         if (ranked.isEmpty()) {
                             BasicComponent(title = "Chưa có truyện trong kỳ này")
                         }
-                        ranked.take(10).forEach { (story, count) ->
+                        ranked.forEach { (story, count) ->
                             BasicComponent(
                                 startAction = {
                                     CoverArt(story, modifier = Modifier.size(width = 40.dp, height = 50.dp), corner = 8.dp)

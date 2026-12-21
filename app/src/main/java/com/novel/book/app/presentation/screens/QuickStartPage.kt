@@ -69,20 +69,21 @@ import com.novel.book.app.model.Tab
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.LocalQuickStartEntranceReady
 import com.novel.book.app.NovelBookLogo
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.selectNovelBookCatalogRepo
 import com.novel.book.app.presentation.useMiuixGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -91,7 +92,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -152,7 +153,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     val canContinue = !restore.busy && (step != QuickStartStep.SOURCES || enabledSources > 0)
     var welcomePlayed by rememberSaveable { mutableStateOf(false) }
     var forward by remember { mutableStateOf(true) }
-    val animate = remember { ValueAnimator.areAnimatorsEnabled() }
+    val animate = ui.smoothAnimations && remember { ValueAnimator.areAnimatorsEnabled() }
     val scene = when (step) {
         QuickStartStep.WELCOME -> QuickStartScene.WELCOME
         QuickStartStep.READY -> QuickStartScene.READY
@@ -355,8 +356,9 @@ private fun QuickStartHero(
     val glow = remember { Animatable(initial) }
     val title = remember { Animatable(initial) }
     val action = remember { Animatable(initial) }
-    LaunchedEffect(Unit) {
-        if (!playEntrance) return@LaunchedEffect
+    val entranceReady = LocalQuickStartEntranceReady.current
+    LaunchedEffect(entranceReady) {
+        if (!playEntrance || !entranceReady) return@LaunchedEffect
         launch { glow.animateTo(1f, tween(860, easing = LinearOutSlowInEasing)) }
         launch {
             delay(if (complete) 90L else 190L)
@@ -373,8 +375,7 @@ private fun QuickStartHero(
         val isCompact = maxHeight < 540.dp
         val welcomeBottom = if (isCompact) 20.dp else maxHeight * 0.15f
         QuickStartGlow(
-            complete = complete,
-            animate = animate,
+            animate = animate && entranceReady,
             strength = { glow.value },
             modifier = Modifier.matchParentSize().then(
                 if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop),
@@ -470,7 +471,6 @@ private fun QuickStartBackButton(onClick: () -> Unit, enabled: Boolean, modifier
 
 @Composable
 private fun QuickStartGlow(
-    complete: Boolean,
     animate: Boolean,
     strength: () -> Float,
     modifier: Modifier = Modifier,
@@ -478,8 +478,8 @@ private fun QuickStartGlow(
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     val base = colors.surface
-    val tint = if (complete) Color(0xFF49B9AE) else Color(0xFF8586E8)
-    val accent = if (complete) Color(0xFF428ACB) else Color(0xFFD488B5)
+    val tint = Color(0xFF49B9AE)
+    val accent = Color(0xFF428ACB)
     val drift = if (animate) {
         val motion = rememberInfiniteTransition(label = "setupGlow")
         motion.animateFloat(
@@ -489,12 +489,12 @@ private fun QuickStartGlow(
             label = "setupGlowPhase",
         )
     } else {
-        remember { mutableStateOf(0.4f) }
+        remember { mutableStateOf(0f) }
     }
     Canvas(modifier) {
         val phase = drift.value
         val reveal = strength()
-        val amount = reveal * if (dark) 0.60f else 0.68f
+        val amount = (0.18f + 0.82f * reveal) * if (dark) 0.60f else 0.68f
         drawRect(base)
         val upper = Offset(size.width * (0.23f + 0.46f * phase), size.height * (0.22f + 0.11f * phase))
         val lower = Offset(size.width * (0.86f - 0.65f * phase), size.height * (0.66f + 0.12f * phase))

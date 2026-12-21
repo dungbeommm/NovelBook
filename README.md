@@ -82,16 +82,17 @@ Mở tệp APK để cài đặt. Nếu Android yêu cầu, cho phép trình duy
 
 | Mục | Bạn có thể làm gì |
 | --- | --- |
-| **Giao diện** | Chọn sáng, tối hoặc theo hệ thống, bật màu động Monet, đổi icon ứng dụng, phông chữ và hình nền, tùy chỉnh mini player và bố cục trình phát. Miuix Glass có trên thiết bị tương thích. |
+| **Giao diện** | Chọn sáng, tối hoặc theo hệ thống, bật màu động Monet, đổi icon ứng dụng, phông chữ và hình nền, tùy chỉnh mini player và bố cục trình phát. Có bản xem trước khi chỉnh tỷ lệ giao diện. Miuix Glass có trên thiết bị tương thích. |
 | **Trình duyệt & kết nối** | Mở web nguồn, quản lý lịch sử và cookie, bật chặn quảng cáo và quản lý bộ lọc. Tùy chọn tự mở hộp thoại dán liên kết mặc định tắt. |
 | **Thống kê** | Xem số chương đã đọc hoặc nghe và thời gian nghe theo ngày, tuần, tháng. |
 | **Lưu trữ** | Xem dung lượng EPUB, mô hình giọng, ảnh bìa và bộ nhớ đệm. Có thể dọn dữ liệu đệm từ Cài đặt. |
 | **Đồng bộ & sao lưu** | Xuất hoặc nhập bản sao lưu JSON, hoặc sao lưu và khôi phục qua thư mục dữ liệu riêng của ứng dụng trên Google Drive. Chỉ cần đăng nhập Google khi dùng tính năng Drive. |
+| **Nhật ký ứng dụng** | Chọn mức ghi, lọc theo khoảng thời gian và xuất ZIP kèm báo cáo sự cố nếu có. |
 | **Cập nhật ứng dụng** | Kiểm tra bản mới trên GitHub từ Cài đặt. Bản chính thức và Debug OTA dùng kênh tương ứng. |
 
-### Tính năng đang thử nghiệm
+### Debug OTA
 
-Nhánh [`release/debug-ota`](https://github.com/dungbeommm/NovelBook/tree/release/debug-ota) dùng để thử các thay đổi trước khi phát hành chính thức. Các bản gần đây có **Nhật ký ứng dụng** để chọn khoảng thời gian và xuất ZIP, bản xem trước khi chỉnh tỷ lệ giao diện, cùng phản hồi nhấn kiểu miuix ở các nút và hàng cài đặt. Xem nội dung từng bản tại [Debug OTA](https://github.com/dungbeommm/NovelBook/releases/tag/debug-latest).
+Nhánh [`release/debug-ota`](https://github.com/dungbeommm/NovelBook/tree/release/debug-ota) dùng để thử các thay đổi trước khi phát hành chính thức. Xem bản dựng và nội dung cập nhật tại [Debug OTA](https://github.com/dungbeommm/NovelBook/releases/tag/debug-latest).
 
 ## Phát triển
 

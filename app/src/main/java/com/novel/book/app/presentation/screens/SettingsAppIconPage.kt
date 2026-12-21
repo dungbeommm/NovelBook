@@ -1,9 +1,13 @@
 package com.novel.book.app.presentation.screens
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import top.yukonga.miuix.kmp.glass.glassPress
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -28,15 +32,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -174,6 +181,30 @@ internal fun SettingsAppIconPage() {
     }
 }
 
+private val launcherIconPreviews = LruCache<Pair<Int, Int>, ImageBitmap>(16)
+
+@Composable
+internal fun SelectedLauncherAppIcon(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val launcherIcon = remember(context) { selectedIcon(context) }
+    val sizePx = with(LocalDensity.current) { 88.dp.roundToPx() }.coerceIn(144, 384)
+    LauncherIconArtwork(launcherIcon, sizePx, modifier)
+}
+
+@Composable
+private fun LauncherIconArtwork(icon: LauncherIcon, sizePx: Int, modifier: Modifier) {
+    val context = LocalContext.current
+    val cacheKey = icon.resource to sizePx
+    val image by produceState(launcherIconPreviews.get(cacheKey), context, cacheKey) {
+        value = withContext(Dispatchers.Default) {
+            launcherIconPreviews.get(cacheKey)
+                ?: ContextCompat.getDrawable(context, icon.resource)?.toBitmap(sizePx, sizePx)?.asImageBitmap()
+                    ?.also { launcherIconPreviews.put(cacheKey, it) }
+        }
+    }
+    image?.let { Image(it, contentDescription = null, modifier = modifier) }
+}
+
 @Composable
 private fun LauncherIconChoice(
     icon: LauncherIcon,
@@ -182,14 +213,19 @@ private fun LauncherIconChoice(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val image = remember(context, icon) {
-        ContextCompat.getDrawable(context, icon.resource)?.toBitmap(144, 144)?.asImageBitmap()
-    }
     val colors = MiuixTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .glassPress(source, enabled)
+            .selectable(
+                selected = selected,
+                interactionSource = source,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -199,7 +235,7 @@ private fun LauncherIconChoice(
                 if (selected) Modifier.border(2.dp, colors.primary, RoundedCornerShape(18.dp)) else Modifier,
             ).padding(4.dp),
         ) {
-            if (image != null) Image(image, contentDescription = null, modifier = Modifier.fillMaxSize())
+            LauncherIconArtwork(icon, sizePx = 144, modifier = Modifier.fillMaxSize())
             if (selected) {
                 Canvas(Modifier.align(Alignment.BottomEnd).size(17.dp).background(colors.primary, CircleShape)) {
                     val stroke = 1.6.dp.toPx()

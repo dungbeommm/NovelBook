@@ -101,8 +101,8 @@ internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorM
     ColorMode.CUSTOM_SEED.name -> ColorMode.CUSTOM_SEED
     ColorMode.COVER_ART.name -> ColorMode.COVER_ART
     ColorMode.SYSTEM_WALLPAPER.name -> ColorMode.SYSTEM_WALLPAPER
-    // Bao gồm giá trị cũ "DEFAULT", null và dữ liệu lạ.
-    else -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.SYSTEM_WALLPAPER
+    "DEFAULT" -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.SYSTEM_WALLPAPER
+    else -> if (legacyMonet) ColorMode.CUSTOM_SEED else ColorMode.MIUIX_DEFAULT
 }
 
 private const val HOME_CATEGORY_KEY_PREFIX = "homeRecommendationCategory."
@@ -207,8 +207,6 @@ class SettingsStore(private val context: Context) {
 
     suspend fun load(): PersistedSettings {
         val p = context.dataStore.data.first()
-        // Di trú cả giá trị cũ "DEFAULT" sang màu hình nền; app không còn
-        // bảng màu mặc định cố định.
         val colorMode = resolveColorMode(
             storedName = p[Keys.colorMode],
             legacyMonet = p[Keys.monet] == true,
@@ -288,7 +286,7 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { e ->
             e[Keys.theme] = s.uiTheme.name
             e[Keys.colorMode] = s.colorMode.name
-            e[Keys.monet] = true // legacy key; mọi mode hiện tại đều dùng màu động
+            e[Keys.monet] = s.colorMode != ColorMode.MIUIX_DEFAULT
             e[Keys.seed] = miuixMonetSeed(s.monetSeed)
             e[Keys.accent] = s.accentColor
             e[Keys.voice] = s.selectedVoice

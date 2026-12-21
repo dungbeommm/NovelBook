@@ -23,9 +23,11 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -33,7 +35,7 @@ import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -42,22 +44,27 @@ internal fun ReaderScaffold(
     ui: UiState,
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
+    navigationVisible: Boolean,
+    dockVisible: Boolean = navigationVisible,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, snackbarHost, content)
+        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, dockVisible, snackbarHost, content)
         return
     }
     val wide = useReaderWideLayout()
+    val surface = MiuixTheme.colorScheme.surface
+    val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
     val dockHeight = 54.dp
     val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {
-        if (wide) {
-            NavigationRail(expanded = windowWidth >= 1200.dp) {
+        if (wide && navigationVisible) {
+            NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
                 readerNavigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,
@@ -83,12 +90,17 @@ internal fun ReaderScaffold(
         Box(Modifier.weight(1f)) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MiuixTheme.colorScheme.surface,
+                containerColor = pageSurface,
                 bottomBar = {
                     if (wide) {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
                     } else {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor) {
+                        NbFloatingDock(
+                            vm, ui,
+                            fixedPlayerColor = dockColor,
+                            navigationVisible = dockVisible,
+                            miniPlayerVisibility = miniPlayerVisibility,
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -140,7 +152,7 @@ internal fun ReaderScaffold(
                             end = padding.calculateEndPadding(direction),
                         ))
                     }
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor)
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor, visibilityModifier = miniPlayerVisibility)
                 }
             }
         }

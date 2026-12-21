@@ -46,23 +46,25 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
+import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 private data class ReaderSourceDescriptor(
     val key: String,
@@ -239,6 +241,7 @@ internal fun SettingsReaderVoicePage(
                         color = cs.onSurfaceVariantSummary,
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = if (allEnabled) "Chỉ giữ cơ bản" else "Bật tất cả",
                         onClick = {
                             if (allEnabled) {
@@ -286,6 +289,7 @@ internal fun SettingsReaderVoicePage(
                 }
 
                 TextButton(
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     text = "Xong",
                     onClick = { sourcesSheetOpen = false },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -462,8 +466,9 @@ internal fun SettingsPronunciationPage(
     SettingsStatusToastEffect(
         message = externalFeedback?.first,
         isError = externalFeedback?.second == true,
+        onShown = onClearExternalFeedback,
     )
-    SettingsStatusToastEffect(message = localMsg)
+    SettingsStatusToastEffect(message = localMsg, onShown = { localMsg = null })
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),

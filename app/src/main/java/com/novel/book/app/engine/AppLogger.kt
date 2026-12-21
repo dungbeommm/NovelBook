@@ -5,7 +5,6 @@ import android.os.Build
 import android.util.AtomicFile
 import android.util.Log
 import java.io.File
-import java.io.FileWriter
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -14,13 +13,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Lightweight persistent rotating logger for NovelBook (NovelBook extensions, HTTP, Cloudflare,
- * TTS runtime, and uncaught crashes) with one-tap export from Settings.
+ * Writes to Android logcat and saves the last uncaught crash for diagnostics.
  */
 object AppLogger {
 
     private const val MAX_MEMORY_LINES = 1500
-    private const val MAX_FILE_BYTES = 1024L * 1024L // 1 MB per log file (2 MB max with .1 backup)
 
     private val lock = Any()
     private val logEntryStart = Regex("""(?m)^\d{4}-\d{2}-\d{2} [0-9:.]+ [DIWE]/""")
@@ -144,21 +141,6 @@ object AppLogger {
             for (line in entry.split('\n')) {
                 if (memoryLines.size >= MAX_MEMORY_LINES) memoryLines.removeFirst()
                 memoryLines.addLast(line)
-            }
-            val file = logFile ?: return
-            runCatching {
-                if (file.isFile && file.length() >= MAX_FILE_BYTES) {
-                    val bak = backupFile
-                    if (bak != null) {
-                        if (bak.exists()) bak.delete()
-                        file.renameTo(bak)
-                    }
-                }
-                file.parentFile?.mkdirs()
-                FileWriter(file, true).use { fw ->
-                    fw.write(entry)
-                    fw.write("\n")
-                }
             }
         }
     }

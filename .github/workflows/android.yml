@@ -239,6 +239,11 @@ jobs:
             "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$base_apk" |
               grep -F "package: name='com.novel.book.app' versionCode='127' versionName='0.29'"
           fi
+          if [[ "$GITHUB_REPOSITORY" == "dungbeommm/NovelBook" && "$OFFICIAL_TAG" == "v0.30" ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 669e08f5328f75fcde87baefd2bdb29f84c6de9e184a7fb8af732a24180de69a' <<< "$signer_report"
+            "${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$base_apk" |
+              grep -F "package: name='com.novel.book.app' versionCode='128' versionName='0.30'"
+          fi
 
       - name: Create update metadata
         if: ${{ steps.official.outputs.tag != '' }}
@@ -250,6 +255,7 @@ jobs:
           version_code="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$apk" |
             sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")"
           python3 scripts/write-update-metadata.py "$apk" "$version_code"
+          cat update.json
 
       - name: Publish GitHub Release
         if: ${{ steps.official.outputs.tag != '' }}

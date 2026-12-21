@@ -40,8 +40,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -70,6 +73,16 @@ private val RE_CHAPTER_DIGITS = Regex("(\\d{1,6})(?!.*\\d)")
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(UiState())
+    private val notices = MutableSharedFlow<Pair<String, Boolean>>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val readerNotices = notices.asSharedFlow()
+
+    internal fun postReaderNotice(message: String, isError: Boolean = false) {
+        notices.tryEmit(message to isError)
+    }
+
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private val s get() = _ui.value
 
@@ -298,7 +311,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 settingsLoaded = true,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
-                monetTheme = true,
+                monetTheme = p.colorMode != ColorMode.MIUIX_DEFAULT,
                 monetSeed = p.monetSeed,
                 accentColor = p.accentColor,
                 selectedVoice = availableSavedVoice(p.selectedVoice),
@@ -2491,8 +2504,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     s.sentences.getOrNull(i).orEmpty(),
                     isParagraphEnd = i in paragraphEndIndices,
                 )
-                val exact = (decoded.durationMs / s.speed.coerceIn(0.5f, 3.0f))
-                    .toLong().coerceAtLeast(1L) + tailPauseMs
+                val exact = ((decoded.durationMs + tailPauseMs) / s.speed.coerceIn(0.5f, 3.0f))
+                    .toLong().coerceAtLeast(1L)
                 val at = i
                 withContext(Dispatchers.Main) {
                     // chunkDurations la HashMap -> chi ghi tren main thread.
@@ -3494,7 +3507,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
     fun setColorMode(mode: ColorMode) {
-        _ui.update { it.copy(colorMode = mode, monetTheme = true) }
+        _ui.update { it.copy(colorMode = mode, monetTheme = mode != ColorMode.MIUIX_DEFAULT) }
         persist()
     }
     @Deprecated("Use setColorMode") fun toggleMonet() {
@@ -3631,7 +3644,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun addPronunciation(from:String,to:String,onlyCurrent:Boolean) {
         val sid=if(onlyCurrent)s.activeStory?.id else null
-        _ui.update { it.copy(pronunciationRules=smartStore.addRule(from,to,sid),backupStatus="Đã thêm cách đọc") }
+        _ui.update { it.copy(pronunciationRules=smartStore.addRule(from,to,sid)) }
         audioCache.clear()
         pcmCache.clear()
     }
@@ -3639,7 +3652,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun updatePronunciation(id: String, from: String, to: String, onlyCurrent: Boolean) {
         smartStore.removeRule(id)
         val sid = if (onlyCurrent) s.activeStory?.id else null
-        _ui.update { it.copy(pronunciationRules = smartStore.addRule(from, to, sid), backupStatus = "Đã cập nhật quy tắc") }
+        _ui.update { it.copy(pronunciationRules = smartStore.addRule(from, to, sid)) }
         audioCache.clear(); pcmCache.clear()
     }
     fun exportPronunciationRulesJson(): String = smartStore.exportJson().optJSONArray("pronunciation")?.toString(2) ?: "[]"
@@ -3656,7 +3669,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 added++
             }
         }
-        _ui.update { it.copy(pronunciationRules = smartStore.rules(), backupStatus = "Đã nhập $added quy tắc") }
+        _ui.update { it.copy(pronunciationRules = smartStore.rules()) }
         audioCache.clear(); pcmCache.clear()
         return added
     }
@@ -3717,7 +3730,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     contentLanguage = set?.optString("contentLanguage", cur.contentLanguage) ?: cur.contentLanguage,
                     contentExtractionMode = set?.optString("contentExtractionMode", cur.contentExtractionMode) ?: cur.contentExtractionMode,
                     pronunciationRules = smartStore.rules(),
-                    backupStatus = "Khôi phục thành công",
                 )
             }
             if (pcmActive) {
@@ -3727,12 +3739,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             ReadingPreferences.update(s.contentLanguage, s.contentExtractionMode)
             persist()
             refreshCollections()
-        }.onFailure { e ->
-            _ui.update { it.copy(backupStatus = "File sao lưu không hợp lệ: ${e.message}") }
         }
     }
     fun importBackupJson(raw: String) {
-        viewModelScope.launch { importBackupJsonSuspend(raw) }
+        viewModelScope.launch {
+            importBackupJsonSuspend(raw)
+                .onSuccess { postReaderNotice("Đã khôi phục dữ liệu từ tệp") }
+                .onFailure { postReaderNotice(it.message ?: "Tệp sao lưu không hợp lệ", isError = true) }
+        }
     }
     fun toggleAutoNext() { _ui.update { it.copy(autoNextChapter = !it.autoNextChapter) }; persist() }
     fun setSleepTimer(minutes: Int?) {

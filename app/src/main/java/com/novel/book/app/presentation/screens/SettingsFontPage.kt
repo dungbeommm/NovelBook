@@ -25,7 +25,7 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val VN_SAMPLE = "Buổi sớm, Quỳnh xách giỏ qua chợ, ghé mua mấy quả ổi, dùng bữa rồi kể chuyện cũ."

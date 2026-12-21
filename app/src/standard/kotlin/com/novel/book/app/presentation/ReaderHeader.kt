@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -36,9 +35,12 @@ import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 @Composable
-internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+internal fun ReaderPageBackdrop(
+    captureHeader: Boolean = true,
+    content: @Composable (Modifier) -> Unit,
+) {
     if (useMiuixGlass()) {
-        GlassReaderPageBackdrop(content)
+        GlassReaderPageBackdrop(captureHeader, content)
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
@@ -46,17 +48,13 @@ internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
     val page = if (scrollFeedback) scene.scrollEndHaptic() else scene
     val wallpaper = LocalReaderWallpaper.current
     if (wallpaper?.background != null) {
-        val capture = if (wallpaper.useShader) rememberLayerBackdrop() else null
+        val pageCapture = if (wallpaper.useShader) rememberLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (capture == null) Modifier else Modifier.layerBackdrop(capture))
-            CompositionLocalProvider(LocalPageWallpaperBackdrop provides capture) { content(page) }
+            ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
+            CompositionLocalProvider(LocalPageWallpaperBackdrop provides pageCapture) { content(page) }
         }
     } else content(page)
 }
-
-@Composable
-internal fun readerTopNavigationHeight(): Dp =
-    if (useMiuixGlass()) readerTopNavigationHeightWithGlass() else 0.dp
 
 @Composable
 internal fun ReaderTopAppBar(
@@ -78,7 +76,7 @@ internal fun ReaderTopAppBar(
             navigationIcon,
             actions,
             hideTitleWithTopNavigation,
-            bottomContent,
+            bottomContent = bottomContent,
         )
         return
     }

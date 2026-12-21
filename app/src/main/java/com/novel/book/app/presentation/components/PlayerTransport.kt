@@ -36,9 +36,10 @@ internal fun ReaderPlayPauseButton(
     size: Dp,
     iconSize: Dp,
     tint: Color,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    TransportButton(size, smooth, onClick = onClick) {
+    TransportButton(size, smooth, enabled = enabled, onClick = onClick) {
         ReaderPlayPauseIcon(playing, buffering, smooth, iconSize, tint, describeAction = true)
     }
 }

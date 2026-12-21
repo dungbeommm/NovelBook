@@ -1,5 +1,6 @@
 package com.novel.book.app
 
+import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,7 +22,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,8 +111,7 @@ import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.ReaderMessageHost
-import com.novel.book.app.presentation.showReaderMessage
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import com.novel.book.app.presentation.showReaderToast
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
@@ -130,15 +129,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -147,6 +146,8 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 /** The reader's resolved Miuix palette, including dynamic, cover art and AMOLED colors. */
 internal object BrowserReaderPalette {
@@ -155,7 +156,6 @@ internal object BrowserReaderPalette {
 
 /** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
-    private val messages = SnackbarHostState()
     private var currentUrl by mutableStateOf("")
     private var homeQuery by mutableStateOf("")
     private var homeCategory by mutableIntStateOf(0)
@@ -172,7 +172,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
 
     private var browserSettingsLoaded by mutableStateOf(false)
     private var uiTheme by mutableStateOf(UiTheme.SYSTEM)
-    private var colorMode by mutableStateOf(ColorMode.SYSTEM_WALLPAPER)
+    private var colorMode by mutableStateOf(ColorMode.MIUIX_DEFAULT)
     private var seedColor by mutableStateOf(hex(MIUIX_MONET[DEFAULT_SEED] ?: DEFAULT_ACCENT))
     private var uiStyle by mutableStateOf(UiStyle.MIUIX)
     private var amoledDark by mutableStateOf(false)
@@ -278,7 +278,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     }
                     // WebView renders directly to the window, outside Compose backdrop recording.
                     ReaderOverlayHost(blurEnabled = false) {
-                        ReaderMessageHost(state = messages, bottomClearance = if (controlsHidden) 0.dp else 70.dp) {
+                        ReaderMessageHost {
                             BrowserScreen(isDarkTheme)
                         }
                     }
@@ -648,7 +648,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         Row(
             modifier.height(44.dp)
                 .readerSearchBackground(opacity = 0.78f)
-                .clickable(onClickLabel = "Sửa địa chỉ hoặc tìm kiếm", onClick = onClick)
+                .readerPressClick(onClickLabel = "Sửa địa chỉ hoặc tìm kiếm", onClick = onClick)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -783,6 +783,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 }
             }
             TextButton(
+                colors = readerModalTextButtonColors(),
                 text = "Về NovelBook",
                 onClick = { finish() },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -835,11 +836,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Trước",
                         onClick = onPrevious,
                         enabled = query.isNotBlank(),
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Sau",
                         onClick = onNext,
                         enabled = query.isNotBlank(),
@@ -854,7 +857,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 TextButton(
                         text = "Xong",
                         onClick = onDismiss,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     )
             }
         }
@@ -892,6 +895,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 }
                 if (historyEntries.isNotEmpty()) {
                     TextButton(
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                         text = "Xóa tất cả",
                         onClick = onClear,
                     )
@@ -1043,7 +1047,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     private fun showBrowserMessage(message: String, isError: Boolean = false) {
-        lifecycleScope.launch { messages.showReaderMessage(message, isError) }
+        lifecycleScope.launch { showReaderToast(this@SourceBrowserActivity, message, isError) }
     }
 
     private fun copyUrl() {

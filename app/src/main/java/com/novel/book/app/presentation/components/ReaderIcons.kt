@@ -40,6 +40,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.JumpNext
 import top.yukonga.miuix.kmp.icon.symbol.JumpPrevious
 import top.yukonga.miuix.kmp.icon.symbol.Key
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.ListView
 import top.yukonga.miuix.kmp.icon.symbol.Lock
@@ -131,6 +133,8 @@ internal object ReaderIcons {
     val PreviousPlayback get() = JumpNext
     val NextPlayback get() = JumpPrevious
     val Key by lazy { MiuixIcons.Symbol.Key.toImageVector() }
+    val Log by lazy { MiuixIcons.Symbol.Log1.toImageVector() }
+    val Device by lazy { MiuixIcons.Symbol.MyDevice.toImageVector() }
     val Link by lazy { MiuixIcons.Symbol.Link.toImageVector() }
     val ListView by lazy { MiuixIcons.Symbol.ListView.toImageVector() }
     val Lock by lazy { MiuixIcons.Symbol.Lock.toImageVector() }

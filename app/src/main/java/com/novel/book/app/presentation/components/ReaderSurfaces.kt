@@ -5,7 +5,11 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.useMiuixGlass
+import top.yukonga.miuix.kmp.basic.ButtonColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -27,7 +31,24 @@ internal fun readerDestructiveButtonColors() = ButtonDefaults.buttonColors(
 )
 
 @Composable
-internal fun readerDestructiveTextButtonColors() = ButtonDefaults.textButtonColors(
-    color = MiuixTheme.colorScheme.error,
-    textColor = MiuixTheme.colorScheme.onError,
-)
+internal fun readerModalButtonColors(role: GlassDialogButtonRole = GlassDialogButtonRole.Normal): ButtonColors =
+    if (useMiuixGlass()) {
+        GlassDialogButtonDefaults.buttonColors(role)
+    } else {
+        when (role) {
+            GlassDialogButtonRole.Normal -> ButtonDefaults.buttonColors()
+            GlassDialogButtonRole.Primary -> ButtonDefaults.buttonColorsPrimary()
+            GlassDialogButtonRole.Destructive -> readerDestructiveButtonColors()
+        }
+    }
+
+@Composable
+internal fun readerModalTextButtonColors(role: GlassDialogButtonRole = GlassDialogButtonRole.Normal) =
+    readerModalButtonColors(role).let { colors ->
+        ButtonDefaults.textButtonColors(
+            color = colors.color,
+            disabledColor = colors.disabledColor,
+            textColor = colors.contentColor,
+            disabledTextColor = colors.disabledContentColor,
+        )
+    }

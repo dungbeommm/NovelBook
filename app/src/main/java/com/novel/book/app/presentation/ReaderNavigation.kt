@@ -1,8 +1,13 @@
 package com.novel.book.app.presentation
 
-import com.novel.book.app.presentation.components.miniPlayerInset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
+import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -33,7 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,12 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -67,6 +72,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -75,10 +81,18 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.screens.HomeTabActions
+import com.novel.book.app.presentation.screens.LibraryCategoryTabs
+import com.novel.book.app.presentation.screens.LibraryTabActions
+import com.novel.book.app.presentation.screens.rememberLibraryEpubPicker
+import kotlin.math.abs
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
@@ -122,7 +136,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.nav.core.NavController
+import top.yukonga.miuix.kmp.nav.core.rememberNavController
+import com.novel.book.app.presentation.screens.SettingsPageKey
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -168,7 +187,10 @@ internal class PlayerRevealState {
 @Composable
 fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> Unit) {
     val ui by vm.contentUi.collectAsStateSafe()
-    val settingsRoute = rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsNavigator = rememberNavController(SettingsPageKey(null))
+    LaunchedEffect(ui.currentTab) {
+        if (ui.currentTab != Tab.SETTINGS) settingsNavigator.popUntil { it == SettingsPageKey(null) }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -204,13 +226,14 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, playerSheetDark, content) },
     ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            val wide = useReaderWideLayout()
-            val dockVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null
-            val bottomClearance = if (dockVisible) {
-                (if (wide) 0.dp else 66.dp) + ui.miniPlayerInset(wide)
-            } else 0.dp
-            ReaderMessageHost(bottomClearance = bottomClearance) {
-                ReaderNavigationContent(vm, ui, settingsRoute, artwork, flowDark, playerSheetDark)
+            ReaderMessageHost {
+                val showMessage = LocalReaderMessage.current
+                LaunchedEffect(vm, lifecycle, showMessage) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        vm.readerNotices.collect { (message, isError) -> showMessage(message, isError) }
+                    }
+                }
+                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark)
                 if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
@@ -225,7 +248,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
 private fun ReaderNavigationContent(
     vm: PlayerViewModel,
     ui: UiState,
-    settingsRoute: MutableState<String?>,
+    settingsNavigator: NavController,
     artwork: Bitmap?,
     flowDark: Boolean?,
     playerSheetDark: Boolean?,
@@ -388,12 +411,25 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = {}) { padding ->
+            ReaderScaffold(
+                vm, ui, selectedPage,
+                onSelectPage = { index ->
+                    if (settingsNavigator.backStack.size > 1) {
+                        settingsNavigator.popUntil { it == SettingsPageKey(null) }
+                    }
+                    selectPage(index)
+                },
+                navigationVisible = ui.standaloneSettingsRoute == null,
+                dockVisible = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1,
+                snackbarHost = {},
+            ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                    ReaderTabs(
-                        vm, ui, pager, navigationTarget, settingsRoute,
-                        Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
-                    )
+                    SettingsScreen(vm, ui, settingsNavigator) { settingsRoot ->
+                        ReaderTabs(
+                            vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
+                            Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                        )
+                    }
                 }
             }
 
@@ -451,8 +487,10 @@ private fun ReaderNavigationContent(
                         Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.STANDALONE_SETTINGS)
                             .then(previewModifier(BackPreviewTarget.STANDALONE_SETTINGS)),
                     ) {
-                        val selectedRoute = rememberSaveable(route) { mutableStateOf<String?>(route) }
-                        SettingsScreen(vm, ui, selectedRoute, standaloneRoot = route)
+                        key(route) {
+                            val navigator = rememberNavController(SettingsPageKey(route))
+                            SettingsScreen(vm, ui, navigator, standaloneRoot = route)
+                        }
                     }
                 }
             }
@@ -487,11 +525,19 @@ private fun ReaderTabs(
     ui: UiState,
     pager: PagerState,
     navigationTarget: MutableIntState,
-    settingsRoute: MutableState<String?>,
+    settingsNavigator: NavController,
+    settingsRoot: @Composable (Modifier, Dp) -> Unit,
     searchPreview: Modifier,
 ) {
+    val surface = MiuixTheme.colorScheme.surface
+    val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
+    val scrollBehaviors = readerTabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
+    var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
+    val openEpubPicker = rememberLibraryEpubPicker(vm)
+    val headerTab = readerTabs[navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage]
+    val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
         if (searchOpen) vm.prepareWebSearchSources()
@@ -501,7 +547,7 @@ private fun ReaderTabs(
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
-        !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
+        !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -550,25 +596,76 @@ private fun ReaderTabs(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(
-            state = pager,
-            modifier = Modifier.fillMaxSize().then(
-                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
-            ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
-            userScrollEnabled = swipeEnabled && !crossAxis,
-            pageNestedScrollConnection = pageScrollConnection,
-            flingBehavior = fling,
-            verticalAlignment = Alignment.Top,
-            beyondViewportPageCount = 1,
-            key = { readerTabs[it].name },
-        ) { index ->
-            val tab = readerTabs[index]
-            pageState.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
-                    Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui, settingsRoute)
-                    Tab.SEARCH -> Unit
+        ReaderPageBackdrop { backdropModifier ->
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = wallpaperSurfaceColor(surface),
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    ReaderTopAppBar(
+                        title = when (headerTab) {
+                            Tab.HOME -> "Trang chủ"
+                            Tab.LIBRARY -> "Thư viện"
+                            Tab.SETTINGS -> "Cài đặt"
+                            Tab.SEARCH -> "Tìm kiếm"
+                        },
+                        scrollBehavior = scrollBehaviors[readerTabs.indexOf(headerTab)],
+                        hideTitleWithTopNavigation = true,
+                        actions = {
+                            when (headerTab) {
+                                Tab.HOME -> HomeTabActions(vm)
+                                Tab.LIBRARY -> LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
+                                else -> Unit
+                            }
+                        },
+                        bottomContent = {
+                            if (headerTab == Tab.LIBRARY) {
+                                LibraryCategoryTabs(libraryCategory) { libraryCategory = it }
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                    HorizontalPager(
+                        state = pager,
+                        modifier = Modifier.fillMaxSize().then(
+                            if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+                        ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
+                        userScrollEnabled = swipeEnabled && !crossAxis,
+                        pageNestedScrollConnection = pageScrollConnection,
+                        flingBehavior = fling,
+                        verticalAlignment = Alignment.Top,
+                        beyondViewportPageCount = 1,
+                        key = { readerTabs[it].name },
+                    ) { index ->
+                        val tab = readerTabs[index]
+                        pageState.SaveableStateProvider(tab.name) {
+                            val constraintsModifier = if (hasGlassRail) {
+                                val hidden = remember(pager, index) {
+                                    derivedStateOf {
+                                        abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
+                                    }
+                                }
+                                remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                            } else {
+                                Modifier
+                            }
+                            Box(constraintsModifier) {
+                                val scrollBehavior = scrollBehaviors[index]
+                                when (tab) {
+                                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
+                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker)
+                                    Tab.SETTINGS -> settingsRoot(
+                                        Modifier.fillMaxSize().consumeWindowInsets(padding)
+                                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                        padding.calculateTopPadding(),
+                                    )
+                                    Tab.SEARCH -> Unit
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -584,12 +681,25 @@ private fun ReaderTabs(
                         clip = true
                     }
                     .then(searchPreview)
-                    .background(MiuixTheme.colorScheme.surface),
+                    .background(searchSurface),
             ) {
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
                     SearchScreen(vm, ui, onBack = vm::goBack)
                 }
             }
+        }
+    }
+}
+
+/** Offscreen pages keep their last measured size during the rail morph. */
+private fun Modifier.keepConstraintsWhile(frozen: () -> Boolean): Modifier {
+    var last: Constraints? = null
+    return layout { measurable, constraints ->
+        val held = last
+        val used = if (held != null && frozen()) held else constraints.also { last = it }
+        val placeable = measurable.measure(used)
+        layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) {
+            placeable.place(0, 0)
         }
     }
 }

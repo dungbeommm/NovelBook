@@ -160,6 +160,7 @@ class ReaderActivity : ComponentActivity() {
                             CompositionLocalProvider(
                                 LocalHomeLaunchReady provides if (awaitHome) reportHomeLaunchReady else null,
                                 LocalHomeLaunchFallback provides homeLaunchFallback.value,
+                                LocalQuickStartEntranceReady provides !splashVisible,
                                 LocalHapticConfig provides HapticConfig(
                                     enabled = ui.hapticEnabled,
                                     intensity = ui.hapticIntensity,

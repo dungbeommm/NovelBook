@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 
 internal val LocalHomeLaunchReady = staticCompositionLocalOf<(() -> Unit)?> { null }
 internal val LocalHomeLaunchFallback = staticCompositionLocalOf { false }
+internal val LocalQuickStartEntranceReady = staticCompositionLocalOf { true }
 
 private const val IntroMillis = 1_200
 private const val FadeMillis = 300

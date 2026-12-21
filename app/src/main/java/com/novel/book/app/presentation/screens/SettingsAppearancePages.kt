@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,14 +34,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
@@ -55,7 +63,8 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
-import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.MiuixBackdropBlur
+import com.novel.book.app.presentation.MiuixDarkStyle
 import com.novel.book.app.presentation.MiuixPagerGesture
 import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
@@ -63,10 +72,10 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
-import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.setAmoledDark
+import com.novel.book.app.presentation.setMiuixBackdropBlur
+import com.novel.book.app.presentation.setMiuixDarkStyle
 import com.novel.book.app.presentation.setKeepScreenAwake
 import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerLayoutStyle
@@ -75,17 +84,25 @@ import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import com.novel.book.app.presentation.theme.readerThemePreviewColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.anim.folmeSpring
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
@@ -129,13 +146,25 @@ internal fun SettingsAppearancePage(
                 }
             }
             val dark = LocalUiStyleConfig.current.isDark
+            val useMonet = ui.colorMode != ColorMode.MIUIX_DEFAULT
+            val darkStyle = ui.miuixAppearance.darkStyle
+            val lightPreview = if (useMonet) readerThemePreviewColors(dark = false, colorMode = ui.colorMode) else null
+            val darkPreview = if (useMonet || ui.amoledDark) {
+                readerThemePreviewColors(dark = true, colorMode = ui.colorMode)
+            } else null
             val previews: @Composable () -> Unit = {
                 Row(
                     Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow().center },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ThemeModePreview(false, !dark, Modifier.weight(1f)) { changeTheme(UiTheme.LIGHT) }
-                    ThemeModePreview(true, dark, Modifier.weight(1f)) { changeTheme(UiTheme.DARK) }
+                    ThemeModePreview(
+                        "Chế độ sáng", false, wide, darkStyle, lightPreview, !dark,
+                        onClick = { changeTheme(UiTheme.LIGHT) }, modifier = Modifier.weight(1f),
+                    )
+                    ThemeModePreview(
+                        "Chế độ tối", true, wide, darkStyle, darkPreview, dark,
+                        onClick = { changeTheme(UiTheme.DARK) }, modifier = Modifier.weight(1f),
+                    )
                 }
             }
             val systemOptions: @Composable () -> Unit = {
@@ -147,11 +176,12 @@ internal fun SettingsAppearancePage(
                             changeTheme(if (follow) UiTheme.SYSTEM else if (dark) UiTheme.DARK else UiTheme.LIGHT)
                         },
                     )
-                    SwitchPreference(
-                        title = "Đen tuyền AMOLED",
-                        summary = "Dùng nền đen tuyệt đối trong chế độ tối",
-                        checked = ui.amoledDark,
-                        onCheckedChange = vm::setAmoledDark,
+                    ReaderDropdownPreference(
+                        title = "Kiểu nền tối",
+                        summary = "Áp dụng khi giao diện dùng chế độ tối",
+                        items = MiuixDarkStyle.entries.map { it.label } + "Đen tuyền AMOLED",
+                        selectedIndex = if (ui.amoledDark) MiuixDarkStyle.entries.size else ui.miuixAppearance.darkStyle.ordinal,
+                        onSelectedIndexChange = { vm.setMiuixDarkStyle(MiuixDarkStyle.entries.getOrNull(it)) },
                     )
                 }
             }
@@ -234,9 +264,6 @@ internal fun SettingsAppearancePage(
 
         item("appearance_interaction") {
             val appearance = ui.miuixAppearance
-            var draftScale by remember(appearance.scalePercent) {
-                mutableFloatStateOf(appearance.scalePercent.toFloat())
-            }
             var intensityDraft by remember(ui.hapticIntensity) {
                 mutableFloatStateOf(ui.hapticIntensity.toFloat())
             }
@@ -258,10 +285,12 @@ internal fun SettingsAppearancePage(
                         checked = appearance.squircle,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
                     )
-                    SwitchPreference(
-                        title = "Hiệu ứng làm mờ",
-                        checked = ui.appBlur > 0,
-                        onCheckedChange = { vm.setAppBlur(if (it) 16 else 0) },
+                    ReaderDropdownPreference(
+                        title = "Làm mờ và kính trong ứng dụng",
+                        summary = "Chọn kiểu làm mờ của thanh đầu Miuix Glass. Tắt sẽ dùng nền đặc.",
+                        items = MiuixBackdropBlur.entries.map { it.label },
+                        selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
+                        onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },
                     )
                     SwitchPreference(
                         title = "Vuốt để đổi trang",
@@ -278,19 +307,9 @@ internal fun SettingsAppearancePage(
                             },
                         )
                     }
-                    SliderPreference(
-                        title = "Tỷ lệ giao diện",
-                        valueText = "${draftScale.roundToInt()}%",
-                        value = draftScale,
-                        onValueChange = { draftScale = it },
-                        onValueChangeFinished = {
-                            val value = draftScale.roundToInt().coerceIn(MiuixAppearance.scaleRange)
-                            vm.updateMiuixAppearance { it.copy(scalePercent = value) }
-                        },
-                        valueRange = MiuixAppearance.scaleRange.first.toFloat()..MiuixAppearance.scaleRange.last.toFloat(),
-                        steps = 5,
-                        showKeyPoints = true,
-                    )
+                    SettingsScalePreference(appearance.scalePercent) { value ->
+                        vm.updateMiuixAppearance { it.copy(scalePercent = value) }
+                    }
                     SwitchPreference(
                         title = "Chuyển động giao diện",
                         summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
@@ -730,52 +749,136 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
     }
 }
 
+// Adapted from KeiHome's ThemeAppearancePreview (Apache-2.0).
 @Composable
 private fun ThemeModePreview(
+    title: String,
     dark: Boolean,
+    wide: Boolean,
+    darkStyle: MiuixDarkStyle,
+    monetColors: Colors?,
     selected: Boolean,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val wide = useReaderWideLayout()
-    val shape = RoundedCornerShape(23.dp)
-    val panelTint = if (dark) Color(0x660A214D) else Color(0x44FFFFFF)
-    val lineTint = if (dark) Color(0x669EE0FF) else Color(0x661D4B9F)
-    Column(
-        modifier = modifier.clip(shape).noGrayClick(onClick = onClick)
-            .semantics { this.selected = selected },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val scheme = MiuixTheme.colorScheme
+    val accent = scheme.primary
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accent else Color.Transparent,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-border",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) accent else scheme.onSurfaceSecondary,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-label",
+    )
+    val gradientTop by animateColorAsState(
+        targetValue = monetColors?.background ?: when {
+            !dark -> Color(0xFF406EFF)
+            darkStyle == MiuixDarkStyle.ENHANCED -> Color(0xFF1F387E)
+            else -> Color(0xFF2D4EC2)
+        },
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-top",
+    )
+    val gradientBottom by animateColorAsState(
+        targetValue = monetColors?.background ?: when {
+            !dark -> Color(0xFF55B9FA)
+            darkStyle == MiuixDarkStyle.ENHANCED -> Color(0xFF2B609A)
+            else -> Color(0xFF3E89C8)
+        },
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-bottom",
+    )
+    val defaultPanel = if (dark) Color.Black.copy(alpha = if (darkStyle == MiuixDarkStyle.ENHANCED) 0.34f else 0.24f)
+        else Color.White.copy(alpha = 0.24f)
+    val accentPanelColor by animateColorAsState(
+        targetValue = monetColors?.secondaryContainerVariant ?: defaultPanel,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-accent-panel",
+    )
+    val panelColor by animateColorAsState(
+        targetValue = monetColors?.surfaceContainer ?: defaultPanel,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-panel",
+    )
+    val defaultLine = if (dark) Color.White.copy(alpha = 0.36f) else Color(0xFF285ABC).copy(alpha = 0.58f)
+    val defaultSubLine = if (dark) Color.White.copy(alpha = 0.22f) else Color(0xFF285ABC).copy(alpha = 0.36f)
+    val accentLineColor by animateColorAsState(
+        targetValue = monetColors?.onSecondaryContainerVariant ?: defaultLine,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-accent-line",
+    )
+    val accentSubLineColor by animateColorAsState(
+        targetValue = monetColors?.onSecondaryContainerVariant?.copy(alpha = 0.65f) ?: defaultSubLine,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-accent-subline",
+    )
+    val lineColor by animateColorAsState(
+        targetValue = monetColors?.onSurfaceContainer ?: defaultLine,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-line",
+    )
+    val subLineColor by animateColorAsState(
+        targetValue = monetColors?.onSurfaceContainer?.copy(alpha = 0.65f) ?: defaultSubLine,
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-subline",
+    )
+    val panelStroke by animateColorAsState(
+        targetValue = monetColors?.outline?.copy(alpha = if (dark) 0.28f else 0.22f)
+            ?: if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.22f),
+        animationSpec = folmeSpring(damping = 0.95f, response = 0.32f),
+        label = "theme-preview-stroke",
+    )
+    MiuixCard(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            role = Role.RadioButton
+            this.selected = selected
+        },
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(vertical = 4.dp),
+        colors = CardDefaults.defaultColors(color = Color.Transparent),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
     ) {
         Box(
-            Modifier.fillMaxWidth().then(if (wide) Modifier.height(108.dp) else Modifier.aspectRatio(1f))
-                .border(2.dp, if (selected) cs.primary else Color.Transparent, shape)
-                .padding(5.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF3867F3), Color(0xFF51BAEE)))),
-            contentAlignment = Alignment.Center,
+            Modifier.fillMaxWidth()
+                .squircleBorder(width = 3.dp, color = borderColor, cornerRadius = 26.dp)
+                .padding(6.dp),
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 13.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                repeat(2) {
-                    Column(
-                        Modifier.fillMaxWidth().background(panelTint, RoundedCornerShape(9.dp)).padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(5.dp).background(lineTint, CircleShape))
-                        Box(Modifier.fillMaxWidth(0.64f).height(5.dp).background(lineTint, CircleShape))
-                    }
+            Canvas(Modifier.fillMaxWidth().aspectRatio(if (wide) 1.75f else 1f).squircleClip(20.dp)) {
+                drawRect(Brush.verticalGradient(listOf(gradientTop, gradientBottom)))
+                val illustrationWidth = size.width * if (wide) 0.72f else 1f
+                val start = (size.width - illustrationWidth) / 2f
+                val unitX = illustrationWidth / 680f
+                val unitY = size.height / 680f
+                val cornerUnit = minOf(unitX, unitY)
+                listOf(148f, 356f).forEachIndexed { index, top ->
+                    val panelLeft = start + 48f * unitX
+                    val panelTop = top * unitY
+                    val panelSize = Size(584f * unitX, 176f * unitY)
+                    val panelRadius = CornerRadius(44f * cornerUnit)
+                    drawRoundRect(if (index == 0) accentPanelColor else panelColor,
+                        Offset(panelLeft, panelTop), panelSize, panelRadius)
+                    drawRoundRect(panelStroke, Offset(panelLeft, panelTop), panelSize, panelRadius,
+                        style = Stroke(width = 1.dp.toPx()))
+                    drawRoundRect(if (index == 0) accentLineColor else lineColor,
+                        Offset(start + 108f * unitX, (top + 52f) * unitY),
+                        Size(456f * unitX, 24f * unitY), CornerRadius(12f * cornerUnit))
+                    drawRoundRect(if (index == 0) accentSubLineColor else subLineColor,
+                        Offset(start + 108f * unitX, (top + 102f) * unitY),
+                        Size(304f * unitX, 22f * unitY), CornerRadius(11f * cornerUnit))
                 }
             }
         }
         Text(
-            if (dark) "Chế độ tối" else "Chế độ sáng",
-            modifier = Modifier.padding(bottom = 4.dp),
+            text = title,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            color = labelColor,
             style = MiuixTheme.textStyles.body2,
-            color = if (selected) cs.primary else cs.onSurface,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            textAlign = TextAlign.Center,
         )
     }
 }

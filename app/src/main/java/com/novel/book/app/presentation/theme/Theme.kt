@@ -20,11 +20,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.MiuixDarkStyle
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
@@ -35,6 +37,34 @@ import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 internal val LocalMiuixAppearance = staticCompositionLocalOf { MiuixAppearance() }
+private val LocalReaderThemeSeed = staticCompositionLocalOf<Color?> { null }
+
+@Composable
+private fun rememberReaderThemeController(
+    dark: Boolean,
+    colorMode: ColorMode,
+    seed: Color?,
+    appearance: MiuixAppearance,
+): ThemeController {
+    val monet = colorMode != ColorMode.MIUIX_DEFAULT
+    val mode = when {
+        monet && dark -> ColorSchemeMode.MonetDark
+        monet -> ColorSchemeMode.MonetLight
+        dark -> ColorSchemeMode.Dark
+        else -> ColorSchemeMode.Light
+    }
+    return remember(mode, seed, appearance.colorSpec, appearance.paletteStyle) {
+        ThemeController(mode, keyColor = seed, colorSpec = appearance.colorSpec, paletteStyle = appearance.paletteStyle)
+    }
+}
+
+@Composable
+internal fun readerThemePreviewColors(dark: Boolean, colorMode: ColorMode): Colors {
+    val appearance = LocalMiuixAppearance.current
+    val controller = rememberReaderThemeController(dark, colorMode, LocalReaderThemeSeed.current, appearance)
+    val colors = controller.currentColors()
+    return if (dark) colors.withReaderDarkStyle(appearance.darkStyle, LocalUiStyleConfig.current.amoledDark) else colors
+}
 
 @Composable
 fun ReaderTheme(
@@ -57,29 +87,17 @@ fun ReaderTheme(
         UiTheme.LIGHT -> false
         UiTheme.SYSTEM -> rememberSystemNightMode()
     }
-    val useAmoled = amoledDark && dark
 
     val coverSeed = rememberCoverSeedColor(
         imageUrl = coverImageUrl.takeIf { followActiveCover && colorMode == ColorMode.COVER_ART },
         fallback = seedColor,
     )
-    val mode = when (colorMode) {
-        ColorMode.MIUIX_DEFAULT -> if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light
-        else -> if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight
-    }
     val themeSeed = when (colorMode) {
         ColorMode.MIUIX_DEFAULT, ColorMode.SYSTEM_WALLPAPER -> null
         ColorMode.CUSTOM_SEED -> seedColor
         ColorMode.COVER_ART -> coverSeed
     }
-    val controller = remember(mode, themeSeed, appearance.colorSpec, appearance.paletteStyle) {
-        ThemeController(
-            colorSchemeMode = mode,
-            keyColor = themeSeed,
-            colorSpec = appearance.colorSpec,
-            paletteStyle = appearance.paletteStyle,
-        )
-    }
+    val controller = rememberReaderThemeController(dark, colorMode, themeSeed, appearance)
 
     val styleConfig = remember(uiStyle, dark, amoledDark, coverRadius, smoothAnimations, appBlurDp) {
         UiStyleConfig(
@@ -102,12 +120,14 @@ fun ReaderTheme(
     CompositionLocalProvider(
         LocalUiStyleConfig provides styleConfig,
         LocalMiuixAppearance provides appearance,
+        LocalReaderThemeSeed provides themeSeed,
         LocalSquircleEnabled provides appearance.squircle,
         LocalDensity provides scaledDensity,
     ) {
         MiuixTheme(controller = controller, textStyles = textStyles) {
             val colors = MiuixTheme.colorScheme
-            MiuixTheme(colors = if (useAmoled) colors.withAmoledSurfaces() else colors, content = content)
+            val styledColors = if (dark) colors.withReaderDarkStyle(appearance.darkStyle, amoledDark) else colors
+            MiuixTheme(colors = styledColors, content = content)
         }
     }
 }
@@ -120,19 +140,9 @@ internal fun PlayerFlowTheme(colorMode: ColorMode, flowDark: Boolean?, content: 
     val dark = flowDark ?: appStyle.isDark
     val colors = if (dark == appStyle.isDark) appColors else {
         val appearance = LocalMiuixAppearance.current
-        val monet = colorMode != ColorMode.MIUIX_DEFAULT
-        val mode = when {
-            monet && dark -> ColorSchemeMode.MonetDark
-            monet -> ColorSchemeMode.MonetLight
-            dark -> ColorSchemeMode.Dark
-            else -> ColorSchemeMode.Light
-        }
-        val seed = appColors.primary.takeIf { colorMode == ColorMode.CUSTOM_SEED || colorMode == ColorMode.COVER_ART }
-        val controller = remember(mode, seed, appearance.colorSpec, appearance.paletteStyle) {
-            ThemeController(mode, keyColor = seed, colorSpec = appearance.colorSpec, paletteStyle = appearance.paletteStyle)
-        }
+        val controller = rememberReaderThemeController(dark, colorMode, LocalReaderThemeSeed.current, appearance)
         val flowColors = controller.currentColors()
-        if (dark && appStyle.amoledDark) flowColors.withAmoledSurfaces() else flowColors
+        if (dark) flowColors.withReaderDarkStyle(appearance.darkStyle, appStyle.amoledDark) else flowColors
     }
     val playerStyle = remember(appStyle, dark) { appStyle.copy(isDark = dark) }
     CompositionLocalProvider(
@@ -159,6 +169,24 @@ private fun TextStyles.withFontFamily(family: FontFamily): TextStyles = copy(
     title3 = title3.copy(fontFamily = family),
     title4 = title4.copy(fontFamily = family),
 )
+
+private fun Colors.withReaderDarkStyle(style: MiuixDarkStyle, amoled: Boolean): Colors {
+    if (amoled) return withAmoledSurfaces()
+    val strength = when (style) {
+        MiuixDarkStyle.ENHANCED -> return this
+        MiuixDarkStyle.MEDIUM -> 0.09f
+        MiuixDarkStyle.GENTLE -> 0.18f
+    }
+    fun lift(color: Color): Color = lerp(color, Color(0xFFAAAAAA).copy(alpha = color.alpha), strength)
+    return copy(
+        background = lift(background),
+        surface = lift(surface),
+        surfaceVariant = lift(surfaceVariant),
+        surfaceContainer = lift(surfaceContainer),
+        surfaceContainerHigh = lift(surfaceContainerHigh),
+        surfaceContainerHighest = lift(surfaceContainerHighest),
+    )
+}
 
 private fun Colors.withAmoledSurfaces() = copy(
     background = AmoledSurfacePalette.Background,
