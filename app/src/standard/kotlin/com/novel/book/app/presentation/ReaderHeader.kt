@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -56,10 +55,6 @@ internal fun ReaderPageBackdrop(
         }
     } else content(page)
 }
-
-@Composable
-internal fun readerTopNavigationHeight(): Dp =
-    if (useMiuixGlass()) readerTopNavigationHeightWithGlass() else 0.dp
 
 @Composable
 internal fun ReaderTopAppBar(

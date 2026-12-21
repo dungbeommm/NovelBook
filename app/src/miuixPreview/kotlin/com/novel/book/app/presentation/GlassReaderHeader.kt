@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -56,7 +55,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
-import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
@@ -120,16 +118,6 @@ internal fun GlassReaderPageBackdrop(
 
 @Composable
 @RequiresApi(33)
-internal fun readerTopNavigationHeightWithGlass(): Dp {
-    if (LocalReaderNavigationRail.current?.expanded != false) return 0.dp
-    val insets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
-    return with(LocalDensity.current) {
-        insets.getTop(this).toDp()
-    } + GlassNavigationRailDefaults.CollapsedTop * 2 + GlassNavigationRailDefaults.CollapsedHeight
-}
-
-@Composable
-@RequiresApi(33)
 internal fun GlassReaderTopAppBar(
     title: String,
     expandable: Boolean = true,
@@ -151,23 +139,33 @@ internal fun GlassReaderTopAppBar(
     val rail = LocalReaderNavigationRail.current
     val sharesNavigationRow = rail != null &&
         (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
-    val headerTitle = if (sharesNavigationRow && rail?.expanded == false) "" else title
-    val contentModifier = if (wide) {
-        Modifier
+    val contentInsets = if (wide) {
+        WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     } else {
-        Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+        WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     }
+    val contentModifier = Modifier.windowInsetsPadding(contentInsets)
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
+        val bandColor = if (wide) MiuixTheme.colorScheme.surface else color
+        val bandBrush = remember(bandColor) { GlassTopAppBarDefaults.bandBrush(bandColor) }
+        val centerObstructionStart = if (!sharesNavigationRow && rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) {
+            rail.collapsedStart
+        } else {
+            Dp.Unspecified
+        }
         GlassTopAppBar(
             contentModifier = contentModifier,
-            title = headerTitle,
+            title = title,
             expandable = expandable && !wide,
-            progressiveBlur = !wide,
+            progressiveBlur = true,
             backdrop = backdrop,
-            bandBrush = GlassTopAppBarDefaults.bandBrush(if (wide) MiuixTheme.colorScheme.surface else color),
+            bandBrush = bandBrush,
             scrollBehavior = scrollBehavior,
-            defaultWindowInsetsPadding = wide,
+            titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
+            centerObstructionStart = centerObstructionStart,
+            defaultWindowInsetsPadding = false,
             navigationIcon = navigationIcon,
             actions = spacedActions,
             bottomContent = bottomContent,
@@ -175,10 +173,10 @@ internal fun GlassReaderTopAppBar(
     } else {
         TopAppBar(
             modifier = Modifier.background(color).then(contentModifier),
-            title = headerTitle,
+            title = if (sharesNavigationRow && rail?.expanded == false) "" else title,
             color = color,
             expandable = expandable && !wide,
-            defaultWindowInsetsPadding = wide,
+            defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
             actions = spacedActions,

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -74,10 +75,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
@@ -509,6 +514,7 @@ private fun ReaderTabs(
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
+    val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
         if (searchOpen) vm.prepareWebSearchSources()
@@ -581,11 +587,23 @@ private fun ReaderTabs(
         ) { index ->
             val tab = readerTabs[index]
             pageState.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
-                    Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> settingsRoot()
-                    Tab.SEARCH -> Unit
+                val constraintsModifier = if (hasGlassRail) {
+                    val hidden = remember(pager, index) {
+                        derivedStateOf {
+                            abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
+                        }
+                    }
+                    remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                } else {
+                    Modifier
+                }
+                Box(constraintsModifier) {
+                    when (tab) {
+                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
+                        Tab.LIBRARY -> LibraryScreen(vm, ui)
+                        Tab.SETTINGS -> settingsRoot()
+                        Tab.SEARCH -> Unit
+                    }
                 }
             }
         }
@@ -607,6 +625,19 @@ private fun ReaderTabs(
                     SearchScreen(vm, ui, onBack = vm::goBack)
                 }
             }
+        }
+    }
+}
+
+/** Offscreen pages keep their last measured size during the rail morph. */
+private fun Modifier.keepConstraintsWhile(frozen: () -> Boolean): Modifier {
+    var last: Constraints? = null
+    return layout { measurable, constraints ->
+        val held = last
+        val used = if (held != null && frozen()) held else constraints.also { last = it }
+        val placeable = measurable.measure(used)
+        layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) {
+            placeable.place(0, 0)
         }
     }
 }

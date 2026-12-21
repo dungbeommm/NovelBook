@@ -86,7 +86,6 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderTopAppBar
-import com.novel.book.app.presentation.readerTopNavigationHeight
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
@@ -596,7 +595,6 @@ internal fun SettingsPageFrame(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
-    val topNavigationHeight = readerTopNavigationHeight()
     val wide = useReaderWideLayout()
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
@@ -611,7 +609,7 @@ internal fun SettingsPageFrame(
             topBar = {
                 ReaderTopAppBar(
                     title = title,
-                    hideTitleWithTopNavigation = true,
+                    hideTitleWithTopNavigation = onBack == null,
                     expandable = expandable,
                     color = containerColor,
                     scrollBehavior = scrollBehavior,
@@ -626,7 +624,7 @@ internal fun SettingsPageFrame(
                 )
             },
         ) { padding ->
-            val headerInset = maxOf(padding.calculateTopPadding(), topNavigationHeight)
+            val headerInset = padding.calculateTopPadding()
             CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
                 if (onBack == null) {
                     Box(Modifier.fillMaxSize()) {
