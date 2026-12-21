@@ -505,7 +505,8 @@ private fun ReaderTabs(
         ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
     val selectedIndex by rememberUpdatedState(tabIndex)
-    val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
+    val crossAxis = swipeEnabled && ui.currentTab != Tab.SETTINGS &&
+        ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
     val pageScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
         else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
@@ -517,7 +518,8 @@ private fun ReaderTabs(
         }
         navigationTarget.intValue = tabIndex
         try {
-            if (ui.backPreviewStyle == BackPreviewStyle.OFF) {
+            val crossesLibrary = ui.currentTab == Tab.SETTINGS && tabIndex - pager.currentPage > 1
+            if (ui.backPreviewStyle == BackPreviewStyle.OFF || crossesLibrary) {
                 pager.scrollToPage(tabIndex)
             } else {
                 pager.springAnimateToPage(tabIndex)
@@ -561,7 +563,7 @@ private fun ReaderTabs(
             pageNestedScrollConnection = pageScrollConnection,
             flingBehavior = fling,
             verticalAlignment = Alignment.Top,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { readerTabs[it].name },
         ) { index ->
             val tab = readerTabs[index]

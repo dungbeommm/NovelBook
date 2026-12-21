@@ -23,7 +23,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
@@ -88,12 +87,8 @@ class ReaderActivity : ComponentActivity() {
         val hasPlatformSplash = freshLauncherEntry && Build.VERSION.SDK_INT >= 31
         if (Build.VERSION.SDK_INT >= 31 && hasPlatformSplash) {
             splashScreen.setOnExitAnimationListener { splash ->
+                splash.remove()
                 platformSplashReleased.value = true
-                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                    splash.animate().alpha(0f).setDuration(140L).withEndAction { splash.remove() }.start()
-                } else {
-                    splash.remove()
-                }
             }
         } else {
             platformSplashReleased.value = true
@@ -101,9 +96,7 @@ class ReaderActivity : ComponentActivity() {
 
         setContent {
             val ui by vm.contentUi.collectAsStateSafe()
-            var mountMainContent by remember { mutableStateOf(!freshLauncherEntry) }
-            val mainReady = mountMainContent && ui.settingsLoaded &&
-                (launchRouteReady.value || !freshLauncherEntry)
+            val mainReady = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
             val splashVisible = freshLauncherEntry && !launchAnimationFinished.value
             val awaitHome = splashVisible && ui.currentTab == Tab.HOME &&
                 ui.standaloneSettingsRoute == null && !ui.isPlayerOpen && !ui.storyDetail.isOpen
@@ -184,9 +177,8 @@ class ReaderActivity : ComponentActivity() {
                 if (splashVisible) {
                     ReaderLaunchSplash(
                         platformReleased = platformSplashReleased.value,
-                        readyToReveal = mainReady && !waitingForHome,
+                        readyToReveal = mainReady && (!waitingForHome || homeLaunchFallback.value),
                         smoothAnimations = !ui.settingsLoaded || ui.smoothAnimations,
-                        onLogoOpened = { mountMainContent = true },
                         onFinished = { launchAnimationFinished.value = true },
                     )
                 }

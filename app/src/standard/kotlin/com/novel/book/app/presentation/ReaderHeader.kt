@@ -36,9 +36,12 @@ import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 @Composable
-internal fun ReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+internal fun ReaderPageBackdrop(
+    captureHeader: Boolean = true,
+    content: @Composable (Modifier) -> Unit,
+) {
     if (useMiuixGlass()) {
-        GlassReaderPageBackdrop(content)
+        GlassReaderPageBackdrop(captureHeader, content)
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled

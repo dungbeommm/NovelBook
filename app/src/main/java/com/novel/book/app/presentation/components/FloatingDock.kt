@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -49,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Story
 import com.novel.book.app.model.Tab
@@ -144,15 +144,25 @@ fun NbFloatingDock(
                 }
             }
             if (navigation == null) return@dock
+            if (navigationHandlesSwipe) {
+                // Keep Miuix's visibility animatable alive between settings destinations.
+                Box(
+                    Modifier.layout { measurable, constraints ->
+                        val bar = measurable.measure(constraints)
+                        layout(bar.width, if (navigationVisible) bar.height else 0) {
+                            bar.placeRelative(0, if (navigationVisible) 0 else -bar.height)
+                        }
+                    }.then(if (navigationVisible) Modifier else Modifier.clearAndSetSemantics {}),
+                ) {
+                    navigation()
+                }
+                return@dock
+            }
             val animate = ui.smoothAnimations
             AnimatedVisibility(
                 visible = navigationVisible,
-                enter = if (!animate) EnterTransition.None
-                else expandVertically(tween(240), expandFrom = Alignment.Bottom, clip = false) +
-                    (if (navigationHandlesSwipe) EnterTransition.None else fadeIn(tween(200))),
-                exit = if (!animate) ExitTransition.None
-                else shrinkVertically(tween(300), shrinkTowards = Alignment.Bottom, clip = false) +
-                    (if (navigationHandlesSwipe) ExitTransition.None else fadeOut(tween(200))),
+                enter = if (animate) fadeIn(tween(220)) else EnterTransition.None,
+                exit = if (animate) fadeOut(tween(180)) else ExitTransition.None,
             ) {
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
@@ -161,7 +171,7 @@ fun NbFloatingDock(
                     Modifier.fillMaxWidth().draggable(
                         state = rememberDraggableState { swipe += it },
                         orientation = Orientation.Horizontal,
-                        enabled = navigationVisible && !navigationHandlesSwipe && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
+                        enabled = navigationVisible && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
                         onDragStarted = { swipe = 0f },
                         onDragStopped = {
                             val distance = if (rtl) -swipe else swipe

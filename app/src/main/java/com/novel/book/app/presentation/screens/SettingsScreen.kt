@@ -9,7 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,7 +40,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,20 +53,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.novel.book.app.model.StoryCategory
@@ -81,7 +80,6 @@ import com.novel.book.app.presentation.readerTopNavigationHeight
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
-import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -107,6 +105,7 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -116,7 +115,6 @@ import top.yukonga.miuix.kmp.preference.RadioButtonLocation
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
@@ -275,7 +273,6 @@ private fun parentRoute(route: String?): String? = when (route) {
 
 private fun routeTitle(route: String?): String = when (route) {
     null -> "Cài đặt"
-    SettingsRoute.SEARCH -> "Tìm cài đặt"
     SettingsRoute.QUICK_START -> "Bắt đầu nhanh"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
@@ -483,10 +480,8 @@ internal fun SettingsScreen(
                     null -> SettingsRootPage(
                         profile = ui.googleProfile,
                         onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
-                        onOpenSearch = { navigateTo(SettingsRoute.SEARCH) },
                         onNavigate = navigateTo,
                     )
-                    SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
                     SettingsRoute.ACCOUNT -> SettingsAccountPage(
                         vm = vm,
                         ui = ui,
@@ -580,36 +575,42 @@ internal fun SettingsPageFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val topNavigationHeight = readerTopNavigationHeight()
-    val density = LocalDensity.current
-    var headerHeightPx by remember { mutableIntStateOf(0) }
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = scrollBehavior.state
-    val reportOverscroll = remember(scrollState) {
-        { offset: Float -> scrollState.overscrollOffset = offset }
+    val headerScroll = remember(scrollBehavior, expandable) {
+        val miuixScroll = scrollBehavior.nestedScrollConnection
+        object : NestedScrollConnection by miuixScroll {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (expandable && available.y > 0f && scrollState.heightOffset < 0f) {
+                    val oldOffset = scrollState.heightOffset
+                    scrollState.heightOffset += available.y
+                    return Offset(0f, scrollState.heightOffset - oldOffset)
+                }
+                return miuixScroll.onPreScroll(available, source)
+            }
+        }
     }
-    ReaderPageBackdrop { backdropModifier ->
+    ReaderPageBackdrop(captureHeader = false) { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = wallpaperSurfaceColor(containerColor),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                Box(Modifier.onSizeChanged { headerHeightPx = it.height }) {
-                    ReaderTopAppBar(
-                        title = title,
-                        hideTitleWithTopNavigation = true,
-                        expandable = expandable,
-                        color = containerColor,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = {
-                            if (onBack != null) {
-                                ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
-                                    Icon(ReaderIcons.Back, "Quay lại")
-                                }
+                ReaderTopAppBar(
+                    title = title,
+                    hideTitleWithTopNavigation = true,
+                    expandable = expandable,
+                    color = containerColor,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        if (onBack != null) {
+                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
+                                Icon(ReaderIcons.Back, "Quay lại")
                             }
-                        },
-                        actions = actions,
-                    )
-                }
+                        }
+                    },
+                    actions = actions,
+                )
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().then(backdropModifier)) {
@@ -620,72 +621,28 @@ internal fun SettingsPageFrame(
                         isFullSize = true,
                     ) {}
                 }
+                val contentInsets = object : PaddingValues by padding {
+                    override fun calculateTopPadding() = maxOf(padding.calculateTopPadding(), topNavigationHeight)
+                }
                 Box(
                     Modifier.fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .overScrollVertical(onOffsetChanged = reportOverscroll),
-                ) {
-                    CompositionLocalProvider(
-                        LocalSettingsHeaderInset provides maxOf(
-                            padding.calculateTopPadding(), topNavigationHeight, with(density) { headerHeightPx.toDp() },
-                        ),
-                    ) {
-                        content()
-                    }
-                }
+                        .nestedScroll(headerScroll)
+                        .padding(contentInsets),
+                    content = content,
+                )
             }
         }
     }
 }
 
-@Composable
-private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(searchFocus) { searchFocus.requestFocus() }
-    val canSetWallpaper = LocalReaderWallpaper.current != null
-    val results = remember(query, canSetWallpaper) {
-        val words = TitleMatcher.normalize(query).split(' ').filter { it.isNotEmpty() }
-        settingsSearchEntries.filter { entry ->
-            val searchable = TitleMatcher.normalize(
-                "${entry.title} ${entry.subtitle} ${settingsSearchKeywords[entry.id].orEmpty()}",
-            )
-            (entry.id != SettingsRoute.APPEARANCE_WALLPAPER || canSetWallpaper) && words.all { searchable.contains(it) }
-        }
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            end = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 8.dp,
-            bottom = 24.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "settings_query") {
-            ReaderSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                label = "Tên hoặc chức năng cài đặt",
-                modifier = Modifier.fillMaxWidth(),
-                inputModifier = Modifier.focusRequester(searchFocus),
-            )
-        }
-        item(key = "settings_matches") {
-            SettingsPreferenceGroup {
-                if (results.isEmpty()) {
-                    BasicComponent(title = "Không tìm thấy cài đặt phù hợp")
-                }
-                results.forEach { entry ->
-                    ArrowPreference(
-                        title = entry.title,
-                        summary = entry.subtitle,
-                        onClick = { onNavigate(entry.id) },
-                    )
-                }
-            }
-        }
+private data class SettingsSearchRecord(val category: SettingsCategory, val keywords: String)
+
+private val settingsSearchIndex by lazy {
+    settingsSearchEntries.map { entry ->
+        SettingsSearchRecord(
+            entry,
+            TitleMatcher.normalize("${entry.title} ${entry.subtitle} ${settingsSearchKeywords[entry.id].orEmpty()}"),
+        )
     }
 }
 
@@ -693,13 +650,32 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
 private fun SettingsRootPage(
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
-    onOpenSearch: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
     val updateTag = LocalAppUpdateState.current.update?.tag
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val canSetWallpaper = LocalReaderWallpaper.current != null
+    val matches = remember(query, canSetWallpaper) {
+        val words = TitleMatcher.normalize(query).split(' ').filter(String::isNotBlank)
+        if (words.isEmpty()) emptyList() else settingsSearchIndex
+            .filter { (entry, index) ->
+                (entry.id != SettingsRoute.APPEARANCE_WALLPAPER || canSetWallpaper) &&
+                    words.all { word -> index.contains(word) }
+            }
+            .map(SettingsSearchRecord::category)
+    }
+    val closeSearch = {
+        keyboard?.hide()
+        focus.clearFocus(force = true)
+        searchActive = false
+        query = ""
+    }
     LazyColumn(
         state = rememberLazyListState(),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
             top = LocalSettingsHeaderInset.current + 4.dp,
@@ -709,7 +685,33 @@ private fun SettingsRootPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "root_settings_search") {
-            SettingsSearchEntry(onOpenSearch)
+            SettingsSearchEntry(
+                query = query,
+                expanded = searchActive,
+                onQueryChange = { query = it },
+                onActivate = { searchActive = true },
+                onCancel = closeSearch,
+            )
+        }
+        if (query.isNotBlank()) {
+            if (matches.isEmpty()) {
+                item(key = "settings_empty") {
+                    SettingsPreferenceGroup { BasicComponent(title = "Không tìm thấy cài đặt phù hợp") }
+                }
+            }
+            items(matches, key = { "match_${it.id}" }) { entry ->
+                SettingsPreferenceGroup {
+                    ArrowPreference(
+                        title = entry.title,
+                        summary = entry.subtitle,
+                        onClick = {
+                            closeSearch()
+                            onNavigate(entry.id)
+                        },
+                    )
+                }
+            }
+            return@LazyColumn
         }
         item(key = "root_profile_hero") {
             SettingsProfileHeroCard(
@@ -743,33 +745,53 @@ private fun SettingsRootPage(
 }
 
 @Composable
-private fun SettingsSearchEntry(onClick: () -> Unit) {
+private fun SettingsSearchEntry(
+    query: String,
+    expanded: Boolean,
+    onQueryChange: (String) -> Unit,
+    onActivate: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val colors = MiuixTheme.colorScheme
-    val title = "Tìm kiếm cài đặt"
-    Box(
-        Modifier.fillMaxWidth()
-            .clip(CircleShape)
-            .border(0.5.dp, colors.dividerLine, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = title },
-    ) {
-        InputField(
-            query = "",
-            onQueryChange = {},
-            onSearch = {},
-            expanded = false,
-            onExpandedChange = {},
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
-            label = title,
-            enabled = false,
-            color = colors.surfaceContainer,
-            leadingIcon = {
-                Box(Modifier.padding(start = 16.dp, end = 10.dp).height(46.dp), contentAlignment = Alignment.Center) {
-                    Icon(ReaderIcons.Search, null, Modifier.size(23.dp), tint = colors.onSurfaceVariantSummary)
-                }
-            },
-        )
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    SearchBar(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = DpSize.Zero,
+        expanded = expanded,
+        onExpandedChange = { if (it) onActivate() else onCancel() },
+        inputField = {
+            InputField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSearch = { keyboard?.hide() },
+                expanded = expanded,
+                onExpandedChange = { if (it) onActivate() else onCancel() },
+                modifier = Modifier.fillMaxWidth().border(
+                    0.75.dp,
+                    if (focused) colors.primary.copy(alpha = 0.55f) else colors.dividerLine,
+                    CircleShape,
+                ),
+                label = "Tìm kiếm cài đặt",
+                color = colors.surfaceContainer,
+                interactionSource = interaction,
+                leadingIcon = {
+                    Box(Modifier.padding(start = 16.dp, end = 10.dp).height(46.dp), contentAlignment = Alignment.Center) {
+                        Icon(ReaderIcons.Search, null, Modifier.size(23.dp), tint = colors.onSurfaceVariantSummary)
+                    }
+                },
+            )
+        },
+        outsideEndAction = {
+            TextButton(
+                text = "Hủy",
+                onClick = onCancel,
+                modifier = Modifier.padding(start = 8.dp),
+                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = colors.primary),
+            )
+        },
+    ) {}
 }
 
 @Composable

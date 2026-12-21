@@ -79,7 +79,10 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { nu
 
 @Composable
 @RequiresApi(33)
-internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
+internal fun GlassReaderPageBackdrop(
+    captureHeader: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val wallpaper = LocalReaderWallpaper.current
@@ -92,7 +95,7 @@ internal fun GlassReaderPageBackdrop(content: @Composable (Modifier) -> Unit) {
             with(wallpaperBackdrop) { drawBackdrop(density = scope, coordinates = coordinates) }
         }
     }
-    val backdrop = if (LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
+    val backdrop = if (captureHeader && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surface, onDrawUnderlay = underlay.takeIf { wallpaperBackdrop != null })
     } else null
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
