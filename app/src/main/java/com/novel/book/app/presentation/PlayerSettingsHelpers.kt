@@ -750,6 +750,7 @@ fun PlayerViewModel.refreshStatsAndStorage() {
                     browserDataBytes = webBytes,
                     databaseBytes = dbBytes,
                     driveUsedBytes = driveBytes,
+                    measuredAtMillis = System.currentTimeMillis(),
                 ),
             )
         }

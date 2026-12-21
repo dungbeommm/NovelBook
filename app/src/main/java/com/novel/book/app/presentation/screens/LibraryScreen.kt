@@ -53,7 +53,6 @@ import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
-import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -90,51 +89,47 @@ internal fun rememberLibraryEpubPicker(vm: PlayerViewModel): () -> Unit {
 }
 
 @Composable
-internal fun LibraryTabHeader(
+internal fun LibraryTabActions(
     vm: PlayerViewModel,
     ui: UiState,
     selectedCategory: StoryCategory,
-    onCategorySelected: (StoryCategory) -> Unit,
     openEpubPicker: () -> Unit,
-    scrollBehavior: ScrollBehavior,
 ) {
     var filterOpen by remember { mutableStateOf(false) }
-    val showComics = selectedCategory == StoryCategory.COMICS
     val reading = ui.libFilter == "reading"
-    ReaderTopAppBar(
-        title = "Thư viện",
-        scrollBehavior = scrollBehavior,
-        actions = {
-            ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                Icon(ReaderIcons.Paste, "Dán liên kết")
-            }
-            if (!showComics) {
-                ReaderGlassHeaderButton(onClick = openEpubPicker) {
-                    Icon(ReaderIcons.Import, "Nhập EPUB")
-                }
-            }
-            ReaderOverflowMenu(
-                description = "Lọc theo tiến độ",
-                triggerIcon = ReaderIcons.Tune,
-                show = filterOpen,
-                onShowChange = { filterOpen = it },
-                actions = listOf(
-                    ReaderMenuAction("Tất cả truyện đã lưu", selected = !reading) { vm.setLibFilter("all") },
-                    ReaderMenuAction(selectedCategory.progressFilterLabel, selected = reading) { vm.setLibFilter("reading") },
-                ),
-            )
-        },
-        bottomContent = {
-            val categoryTabs = remember { StoryCategory.entries.map { it.label } }
-            ReaderFilterTabs(
-                tabs = categoryTabs,
-                selectedTabIndex = selectedCategory.ordinal,
-                onTabSelected = { onCategorySelected(StoryCategory.entries[it]) },
-                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-                    .widthIn(max = 380.dp).fillMaxWidth(),
-                glass = true,
-            )
-        },
+    ReaderGlassHeaderButton(onClick = vm::openPaste) {
+        Icon(ReaderIcons.Paste, "Dán liên kết")
+    }
+    if (selectedCategory != StoryCategory.COMICS) {
+        ReaderGlassHeaderButton(onClick = openEpubPicker) {
+            Icon(ReaderIcons.Import, "Nhập EPUB")
+        }
+    }
+    ReaderOverflowMenu(
+        description = "Lọc theo tiến độ",
+        triggerIcon = ReaderIcons.Tune,
+        show = filterOpen,
+        onShowChange = { filterOpen = it },
+        actions = listOf(
+            ReaderMenuAction("Tất cả truyện đã lưu", selected = !reading) { vm.setLibFilter("all") },
+            ReaderMenuAction(selectedCategory.progressFilterLabel, selected = reading) { vm.setLibFilter("reading") },
+        ),
+    )
+}
+
+@Composable
+internal fun LibraryCategoryTabs(
+    selectedCategory: StoryCategory,
+    onCategorySelected: (StoryCategory) -> Unit,
+) {
+    val categoryTabs = remember { StoryCategory.entries.map { it.label } }
+    ReaderFilterTabs(
+        tabs = categoryTabs,
+        selectedTabIndex = selectedCategory.ordinal,
+        onTabSelected = { onCategorySelected(StoryCategory.entries[it]) },
+        modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+            .widthIn(max = 380.dp).fillMaxWidth(),
+        glass = true,
     )
 }
 

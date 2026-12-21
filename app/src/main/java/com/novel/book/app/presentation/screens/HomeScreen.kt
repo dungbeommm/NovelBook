@@ -65,7 +65,6 @@ import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
-import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.StandardWallpaperChromeOpacity
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
@@ -105,19 +104,13 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun HomeTabHeader(vm: PlayerViewModel, scrollBehavior: ScrollBehavior) {
-    ReaderTopAppBar(
-        title = "Trang chủ",
-        scrollBehavior = scrollBehavior,
-        actions = {
-            ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
-            }
-            ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
-                Icon(ReaderIcons.Profile, "Quản lý tài khoản")
-            }
-        },
-    )
+internal fun HomeTabActions(vm: PlayerViewModel) {
+    ReaderGlassHeaderButton(onClick = vm::openPaste) {
+        Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
+    }
+    ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
+        Icon(ReaderIcons.Profile, "Quản lý tài khoản")
+    }
 }
 
 @Composable

@@ -87,8 +87,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import com.novel.book.app.presentation.screens.HomeTabHeader
-import com.novel.book.app.presentation.screens.LibraryTabHeader
+import com.novel.book.app.presentation.screens.HomeTabActions
+import com.novel.book.app.presentation.screens.LibraryCategoryTabs
+import com.novel.book.app.presentation.screens.LibraryTabActions
 import com.novel.book.app.presentation.screens.rememberLibraryEpubPicker
 import kotlin.math.abs
 import com.novel.book.app.model.BackPreviewStyle
@@ -599,19 +600,28 @@ private fun ReaderTabs(
                 containerColor = wallpaperSurfaceColor(surface),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    val scrollBehavior = scrollBehaviors[readerTabs.indexOf(headerTab)]
-                    when (headerTab) {
-                        Tab.HOME -> HomeTabHeader(vm, scrollBehavior)
-                        Tab.LIBRARY -> LibraryTabHeader(
-                            vm, ui, libraryCategory, { libraryCategory = it }, openEpubPicker, scrollBehavior,
-                        )
-                        Tab.SETTINGS -> ReaderTopAppBar(
-                            title = "Cài đặt",
-                            scrollBehavior = scrollBehavior,
-                            hideTitleWithTopNavigation = true,
-                        )
-                        Tab.SEARCH -> Unit
-                    }
+                    ReaderTopAppBar(
+                        title = when (headerTab) {
+                            Tab.HOME -> "Trang chủ"
+                            Tab.LIBRARY -> "Thư viện"
+                            Tab.SETTINGS -> "Cài đặt"
+                            Tab.SEARCH -> "Tìm kiếm"
+                        },
+                        scrollBehavior = scrollBehaviors[readerTabs.indexOf(headerTab)],
+                        hideTitleWithTopNavigation = true,
+                        actions = {
+                            when (headerTab) {
+                                Tab.HOME -> HomeTabActions(vm)
+                                Tab.LIBRARY -> LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
+                                else -> Unit
+                            }
+                        },
+                        bottomContent = {
+                            if (headerTab == Tab.LIBRARY) {
+                                LibraryCategoryTabs(libraryCategory) { libraryCategory = it }
+                            }
+                        },
+                    )
                 },
             ) { padding ->
                 Box(Modifier.fillMaxSize().then(backdropModifier)) {

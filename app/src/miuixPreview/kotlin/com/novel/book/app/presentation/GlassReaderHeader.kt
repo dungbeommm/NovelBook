@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,9 +52,12 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -67,6 +72,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 internal val LocalPageMenus =
@@ -150,28 +156,49 @@ internal fun GlassReaderTopAppBar(
     }
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
+        val blurMode = LocalMiuixAppearance.current.backdropBlur
+        val gaussian = blurMode == MiuixBackdropBlur.GAUSSIAN
         val bandColor = if (wide) MiuixTheme.colorScheme.surface else color
-        val bandBrush = remember(bandColor) { GlassTopAppBarDefaults.bandBrush(bandColor) }
+        val bandBrush = remember(bandColor, gaussian) {
+            if (gaussian) SolidColor(Color.Transparent) else GlassTopAppBarDefaults.bandBrush(bandColor)
+        }
         val centerObstructionStart = if (!sharesNavigationRow && rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) {
             rail.collapsedStart
         } else {
             Dp.Unspecified
         }
-        GlassTopAppBar(
-            contentModifier = contentModifier,
-            title = title,
-            expandable = expandable && !wide,
-            progressiveBlur = true,
-            backdrop = backdrop,
-            bandBrush = bandBrush,
-            scrollBehavior = scrollBehavior,
-            titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
-            centerObstructionStart = centerObstructionStart,
-            defaultWindowInsetsPadding = false,
-            navigationIcon = navigationIcon,
-            actions = spacedActions,
-            bottomContent = bottomContent,
-        )
+        Box {
+            if (gaussian) {
+                val surface = MiuixTheme.colorScheme.surface
+                val alpha = if (LocalUiStyleConfig.current.isDark) 0.8f else 0.88f
+                val blurColors = remember(surface, alpha) {
+                    BlurDefaults.blurColors(blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))))
+                }
+                Box(
+                    Modifier.matchParentSize().textureBlur(
+                        backdrop = backdrop,
+                        shape = RectangleShape,
+                        blurRadius = 10f,
+                        colors = blurColors,
+                    ),
+                )
+            }
+            GlassTopAppBar(
+                contentModifier = contentModifier,
+                title = title,
+                expandable = expandable && !wide,
+                progressiveBlur = blurMode == MiuixBackdropBlur.PROGRESSIVE,
+                backdrop = backdrop,
+                bandBrush = bandBrush,
+                scrollBehavior = scrollBehavior,
+                titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
+                centerObstructionStart = centerObstructionStart,
+                defaultWindowInsetsPadding = false,
+                navigationIcon = navigationIcon,
+                actions = spacedActions,
+                bottomContent = bottomContent,
+            )
+        }
     } else {
         TopAppBar(
             modifier = Modifier.background(color).then(contentModifier),

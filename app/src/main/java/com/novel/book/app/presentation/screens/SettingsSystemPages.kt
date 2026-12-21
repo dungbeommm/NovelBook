@@ -2,6 +2,8 @@ package com.novel.book.app.presentation.screens
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import java.text.DateFormat
+import java.util.Date
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -55,6 +57,8 @@ import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
@@ -121,10 +125,29 @@ internal fun SettingsStoragePage(
     vm: PlayerViewModel,
     ui: UiState,
     onOpenVoiceModels: () -> Unit,
+    showReminderEditor: Boolean,
+    onDismissReminderEditor: () -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     LaunchedEffect(Unit) { vm.refreshStatsAndStorage() }
     val storage = ui.storageStats
+    val reminderMiB = ui.miuixAppearance.storageReminderMiB
+    val bytesPerMiB = 1024L * 1024L
+    val threshold = reminderMiB * bytesPerMiB
+    val measured = storage.measuredAtMillis > 0L
+    val overThreshold = storage.totalLocalBytes >= threshold
+    val measuredTime = remember(storage.measuredAtMillis) {
+        if (measured) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(storage.measuredAtMillis)) else null
+    }
+    val entries = listOf(
+        ReaderStorageBand("Truyện và sách EPUB", "${ui.readingStats.epubCount} EPUB ngoại tuyến", storage.epubBytes),
+        ReaderStorageBand("Mô hình giọng AI", "Gói giọng đọc ngoại tuyến", storage.voiceModelBytes),
+        ReaderStorageBand("Âm thanh và cache khác", "Âm thanh đã tổng hợp và các tệp tạm của ứng dụng", storage.audioCacheBytes),
+        ReaderStorageBand("Ảnh bìa", "Bộ nhớ đệm ảnh bìa đã tải", storage.coverCacheBytes),
+        ReaderStorageBand("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes),
+        ReaderStorageBand("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes),
+    )
+    var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
     SettingsStatusToastEffect(message = message, onShown = { message = null })
@@ -140,33 +163,44 @@ internal fun SettingsStoragePage(
     ) {
         item("storage_summary") {
             SettingsPreferenceGroup {
-                BasicComponent(
-                    title = "Bộ nhớ ứng dụng",
-                    endActions = {
-                        Text(formatByteSize(storage.totalLocalBytes), color = cs.onSurfaceVariantActions)
-                    },
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Dung lượng ứng dụng", color = colors.onSurfaceVariantSummary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (measured) formatByteSize(storage.totalLocalBytes) else "—",
+                            modifier = Modifier.weight(1f),
+                            style = MiuixTheme.textStyles.title2,
+                        )
+                        if (measured) {
+                            val accent = if (overThreshold) colors.error else colors.primary
+                            Text(
+                                if (overThreshold) "Đã tới ngưỡng nhắc" else "Dưới ngưỡng nhắc",
+                                modifier = Modifier.background(accent.copy(alpha = 0.12f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                color = accent,
+                                style = MiuixTheme.textStyles.body2,
+                            )
+                        }
+                    }
+                    Text(
+                        "Ngưỡng nhắc ${formatByteSize(threshold)}" +
+                            (measuredTime?.let { " · Đo lúc $it" } ?: " · Đang đo"),
+                        color = colors.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                }
             }
         }
-        item("storage_items") {
-            Column {
-                SettingsSubHeader("Dung lượng sử dụng")
-                SettingsPreferenceGroup {
-                    StorageUsagePreference(
-                        "Truyện và sách EPUB",
-                        "${ui.readingStats.epubCount} EPUB ngoại tuyến",
-                        storage.epubBytes,
-                    )
-                    ArrowPreference(
-                        title = "Mô hình giọng AI",
-                        summary = "Gói giọng đọc ngoại tuyến · ${formatByteSize(storage.voiceModelBytes)}",
-                        onClick = onOpenVoiceModels,
-                    )
-                    StorageUsagePreference("Bộ nhớ đệm âm thanh", "Âm thanh đã tổng hợp", storage.audioCacheBytes)
-                    StorageUsagePreference("Bộ nhớ đệm ảnh bìa", "Ảnh bìa đã tải", storage.coverCacheBytes)
-                    StorageUsagePreference("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes)
-                    StorageUsagePreference("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes)
-                }
+        item("storage_chart") {
+            ReaderStorageChart(entries, threshold, measured) { index ->
+                if (index == 1) onOpenVoiceModels() else selectedBand = index
             }
         }
         item("storage_actions") {
@@ -175,44 +209,68 @@ internal fun SettingsStoragePage(
                 SettingsPreferenceGroup {
                     BasicComponent(
                         title = "Xoá bộ nhớ đệm",
-                        summary = "Âm thanh và ảnh bìa",
-                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        summary = "Âm thanh, ảnh bìa và các tệp tạm",
+                        titleColor = BasicComponentDefaults.titleColor(color = colors.error),
                         enabled = storage.audioCacheBytes > 0L || storage.coverCacheBytes > 0L,
                         onClick = {
                             vm.clearAudioAndCoverCache()
-                            message = "Đã dọn bộ nhớ đệm âm thanh và ảnh bìa"
+                            message = "Đang dọn bộ nhớ đệm"
                         },
                     )
                     BasicComponent(
                         title = "Xoá dữ liệu trình duyệt",
                         summary = "Lịch sử, cookie và bộ nhớ đệm",
-                        titleColor = BasicComponentDefaults.titleColor(color = cs.error),
+                        titleColor = BasicComponentDefaults.titleColor(color = colors.error),
                         enabled = storage.browserDataBytes > 0L,
                         onClick = {
                             vm.clearBrowserPrivacyData(clearHistory = true, clearCookies = true, clearCache = true)
                             message = "Đã xoá dữ liệu trình duyệt"
                         },
                     )
-                    BasicComponent(
-                        title = "Cập nhật dung lượng",
-                        onClick = { vm.refreshStatsAndStorage() },
-                    )
                 }
             }
         }
-
     }
-}
-
-@Composable
-private fun StorageUsagePreference(title: String, summary: String, bytes: Long) {
-    BasicComponent(
-        title = title,
-        summary = summary,
-        endActions = {
-            Text(formatByteSize(bytes), color = MiuixTheme.colorScheme.onSurfaceVariantActions)
-        },
-    )
+    val info = selectedBand?.let(entries::getOrNull)
+    ReaderBottomSheet(
+        show = info != null,
+        title = info?.label,
+        onDismissRequest = { selectedBand = null },
+    ) {
+        if (info != null) {
+            Text(info.description, Modifier.padding(bottom = 8.dp), color = colors.onSurfaceVariantSummary)
+            Text("Dung lượng: ${if (measured) formatByteSize(info.bytes) else "Đang đo"}")
+        }
+    }
+    var draft by remember(reminderMiB, showReminderEditor) { mutableFloatStateOf(reminderMiB.toFloat()) }
+    val range = MiuixAppearance.storageReminderRange
+    ReaderBottomSheet(
+        show = showReminderEditor,
+        title = "Ngưỡng nhắc dung lượng",
+        onDismissRequest = onDismissReminderEditor,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
+            SliderPreference(
+                title = "Nhắc khi sử dụng",
+                valueText = formatByteSize(draft.roundToInt() * bytesPerMiB),
+                value = draft,
+                onValueChange = { draft = it },
+                valueRange = range.first.toFloat()..range.last.toFloat(),
+                steps = 62,
+                showKeyPoints = false,
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    vm.updateMiuixAppearance { it.copy(storageReminderMiB = draft.roundToInt().coerceIn(range)) }
+                    onDismissReminderEditor()
+                },
+            ) {
+                Text("Lưu")
+            }
+        }
+    }
 }
 
 // =============================================================================

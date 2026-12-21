@@ -82,6 +82,7 @@ import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.refreshStatsAndStorage
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.ReaderOverflowMenu
@@ -469,6 +470,7 @@ internal fun SettingsScreen(
                 var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
                 var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
                 val comicStats = statsCategory == StoryCategory.COMICS
+                var showStorageReminder by rememberSaveable { mutableStateOf(false) }
                 val showColorfulBg = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE
                 val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
                     (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
@@ -481,6 +483,14 @@ internal fun SettingsScreen(
                     navigationEnabled = canNavigate,
                     expandable = true,
                     actions = {
+                        if (route == SettingsRoute.STORAGE) {
+                            ReaderGlassHeaderButton(onClick = { showStorageReminder = true }) {
+                                Icon(ReaderIcons.Edit, "Chỉnh ngưỡng nhắc dung lượng")
+                            }
+                            ReaderGlassHeaderButton(onClick = vm::refreshStatsAndStorage) {
+                                Icon(ReaderIcons.Refresh, "Đo lại dung lượng")
+                            }
+                        }
                         if (route == SettingsRoute.PRONUNCIATION) {
                             ReaderOverflowMenu(
                                 description = "Tuỳ chọn quy tắc phát âm",
@@ -556,9 +566,13 @@ internal fun SettingsScreen(
                             metric = if (comicStats) ListeningMetric.CHAPTERS else listeningMetric,
                             comic = comicStats,
                         )
-                        SettingsRoute.STORAGE -> SettingsStoragePage(vm, ui, onOpenVoiceModels = {
-                            navigateTo(SettingsRoute.VOICE_MODELS)
-                        })
+                        SettingsRoute.STORAGE -> SettingsStoragePage(
+                            vm = vm,
+                            ui = ui,
+                            onOpenVoiceModels = { navigateTo(SettingsRoute.VOICE_MODELS) },
+                            showReminderEditor = showStorageReminder,
+                            onDismissReminderEditor = { showStorageReminder = false },
+                        )
                         SettingsRoute.BACKUP -> SettingsBackupPage(vm, ui, onManageAccount = {
                             navigateTo(SettingsRoute.ACCOUNT)
                         })

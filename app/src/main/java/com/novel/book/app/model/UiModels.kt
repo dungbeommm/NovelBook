@@ -188,6 +188,7 @@ data class StorageStatsSummary(
     val databaseBytes: Long = 0L,
     val driveUsedBytes: Long = 0L,
     val driveQuotaBytes: Long = 15L * 1024L * 1024L * 1024L,
+    val measuredAtMillis: Long = 0L,
 ) {
     val totalLocalBytes: Long
         get() = epubBytes + audioCacheBytes + coverCacheBytes + voiceModelBytes + browserDataBytes + databaseBytes

@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,8 @@ import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.MiuixBackdropBlur
+import com.novel.book.app.presentation.MiuixDarkStyle
 import com.novel.book.app.presentation.MiuixPagerGesture
 import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
@@ -66,7 +69,8 @@ import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
-import com.novel.book.app.presentation.setAmoledDark
+import com.novel.book.app.presentation.setMiuixBackdropBlur
+import com.novel.book.app.presentation.setMiuixDarkStyle
 import com.novel.book.app.presentation.setKeepScreenAwake
 import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerLayoutStyle
@@ -75,6 +79,7 @@ import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
+import com.novel.book.app.presentation.theme.readerThemePreviewColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -86,6 +91,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
@@ -129,13 +135,15 @@ internal fun SettingsAppearancePage(
                 }
             }
             val dark = LocalUiStyleConfig.current.isDark
+            val lightPreview = readerThemePreviewColors(dark = false, colorMode = ui.colorMode)
+            val darkPreview = readerThemePreviewColors(dark = true, colorMode = ui.colorMode)
             val previews: @Composable () -> Unit = {
                 Row(
                     Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow().center },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ThemeModePreview(false, !dark, Modifier.weight(1f)) { changeTheme(UiTheme.LIGHT) }
-                    ThemeModePreview(true, dark, Modifier.weight(1f)) { changeTheme(UiTheme.DARK) }
+                    ThemeModePreview("Chế độ sáng", lightPreview, !dark, Modifier.weight(1f)) { changeTheme(UiTheme.LIGHT) }
+                    ThemeModePreview("Chế độ tối", darkPreview, dark, Modifier.weight(1f)) { changeTheme(UiTheme.DARK) }
                 }
             }
             val systemOptions: @Composable () -> Unit = {
@@ -147,11 +155,12 @@ internal fun SettingsAppearancePage(
                             changeTheme(if (follow) UiTheme.SYSTEM else if (dark) UiTheme.DARK else UiTheme.LIGHT)
                         },
                     )
-                    SwitchPreference(
-                        title = "Đen tuyền AMOLED",
-                        summary = "Dùng nền đen tuyệt đối trong chế độ tối",
-                        checked = ui.amoledDark,
-                        onCheckedChange = vm::setAmoledDark,
+                    ReaderDropdownPreference(
+                        title = "Kiểu nền tối",
+                        summary = "Áp dụng khi giao diện dùng chế độ tối",
+                        items = MiuixDarkStyle.entries.map { it.label } + "Đen tuyền AMOLED",
+                        selectedIndex = if (ui.amoledDark) MiuixDarkStyle.entries.size else ui.miuixAppearance.darkStyle.ordinal,
+                        onSelectedIndexChange = { vm.setMiuixDarkStyle(MiuixDarkStyle.entries.getOrNull(it)) },
                     )
                 }
             }
@@ -258,10 +267,12 @@ internal fun SettingsAppearancePage(
                         checked = appearance.squircle,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
                     )
-                    SwitchPreference(
-                        title = "Hiệu ứng làm mờ",
-                        checked = ui.appBlur > 0,
-                        onCheckedChange = { vm.setAppBlur(if (it) 16 else 0) },
+                    ReaderDropdownPreference(
+                        title = "Làm mờ và kính trong ứng dụng",
+                        summary = "Chọn kiểu làm mờ của thanh đầu Miuix Glass. Tắt sẽ dùng nền đặc.",
+                        items = MiuixBackdropBlur.entries.map { it.label },
+                        selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
+                        onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },
                     )
                     SwitchPreference(
                         title = "Vuốt để đổi trang",
@@ -732,7 +743,8 @@ private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
 
 @Composable
 private fun ThemeModePreview(
-    dark: Boolean,
+    title: String,
+    colors: Colors,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -740,8 +752,10 @@ private fun ThemeModePreview(
     val cs = MiuixTheme.colorScheme
     val wide = useReaderWideLayout()
     val shape = RoundedCornerShape(23.dp)
-    val panelTint = if (dark) Color(0x660A214D) else Color(0x44FFFFFF)
-    val lineTint = if (dark) Color(0x669EE0FF) else Color(0x661D4B9F)
+    val previewBackground by animateColorAsState(colors.background)
+    val previewEdge by animateColorAsState(colors.surfaceContainerHighest)
+    val panelTint by animateColorAsState(colors.surfaceContainer)
+    val lineTint by animateColorAsState(colors.primary.copy(alpha = 0.75f))
     Column(
         modifier = modifier.clip(shape).noGrayClick(onClick = onClick)
             .semantics { this.selected = selected },
@@ -753,7 +767,7 @@ private fun ThemeModePreview(
                 .border(2.dp, if (selected) cs.primary else Color.Transparent, shape)
                 .padding(5.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF3867F3), Color(0xFF51BAEE)))),
+                .background(Brush.verticalGradient(listOf(previewBackground, previewEdge))),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -772,7 +786,7 @@ private fun ThemeModePreview(
             }
         }
         Text(
-            if (dark) "Chế độ tối" else "Chế độ sáng",
+            title,
             modifier = Modifier.padding(bottom = 4.dp),
             style = MiuixTheme.textStyles.body2,
             color = if (selected) cs.primary else cs.onSurface,
