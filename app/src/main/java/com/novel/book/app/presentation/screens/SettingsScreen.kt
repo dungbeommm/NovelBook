@@ -9,8 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -37,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,7 +63,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.novel.book.app.model.StoryCategory
@@ -82,6 +80,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -101,11 +100,9 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -118,7 +115,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderDialog
 
 internal val SettingsOuterPadding = ReaderPageGutter
-internal val LocalSettingsHeaderInset = staticCompositionLocalOf { 0.dp }
+internal val LocalSettingsHeaderInset = compositionLocalOf { 0.dp }
 private val LocalSettingsGroupWallpaper = staticCompositionLocalOf { false }
 internal val SettingsCardPadding = 16.dp
 
@@ -425,8 +422,9 @@ internal fun SettingsScreen(
             modifier = Modifier.fillMaxSize().clipToBounds(),
             onBack = navigateBack,
         ) { route ->
+            val foregroundRoute = route == routes.lastOrNull()
             if (route == SettingsRoute.EXTENSIONS) {
-                SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                SettingsExtensionsPage(vm, ui, onBack = navigateBack, captureHeader = foregroundRoute)
                 return@SettingsNavigationHost
             }
             if (route == SettingsRoute.QUICK_START) {
@@ -446,11 +444,11 @@ internal fun SettingsScreen(
                 title = if (aboutListState != null && !aboutListState.canScrollBackward) "" else routeTitle(route),
                 containerColor = cs.surface,
                 colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
-                animateBackground = showColorfulBg && ui.smoothAnimations && settingsVisible,
+                animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
+                captureHeader = foregroundRoute,
                 onBack = if (route != null) navigateBack else null,
                 navigationEnabled = canNavigate,
-                expandable = route == null || route == SettingsRoute.APPEARANCE ||
-                    route == SettingsRoute.VOICE_API || route == SettingsRoute.STATS || route == SettingsRoute.UPDATE,
+                expandable = route != SettingsRoute.ABOUT,
                 actions = {
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(
@@ -571,6 +569,7 @@ internal fun SettingsPageFrame(
     containerColor: Color = MiuixTheme.colorScheme.surface,
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
+    captureHeader: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -590,7 +589,7 @@ internal fun SettingsPageFrame(
             }
         }
     }
-    ReaderPageBackdrop(captureHeader = false) { backdropModifier ->
+    ReaderPageBackdrop(captureHeader = captureHeader) { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = wallpaperSurfaceColor(containerColor),
@@ -621,15 +620,13 @@ internal fun SettingsPageFrame(
                         isFullSize = true,
                     ) {}
                 }
-                val contentInsets = object : PaddingValues by padding {
-                    override fun calculateTopPadding() = maxOf(padding.calculateTopPadding(), topNavigationHeight)
+                Box(Modifier.fillMaxSize().nestedScroll(headerScroll)) {
+                    CompositionLocalProvider(
+                        LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
+                    ) {
+                        content()
+                    }
                 }
-                Box(
-                    Modifier.fillMaxSize()
-                        .nestedScroll(headerScroll)
-                        .padding(contentInsets),
-                    content = content,
-                )
             }
         }
     }
@@ -654,7 +651,6 @@ private fun SettingsRootPage(
 ) {
     val updateTag = LocalAppUpdateState.current.update?.tag
     var query by rememberSaveable { mutableStateOf("") }
-    var searchActive by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val canSetWallpaper = LocalReaderWallpaper.current != null
@@ -670,7 +666,6 @@ private fun SettingsRootPage(
     val closeSearch = {
         keyboard?.hide()
         focus.clearFocus(force = true)
-        searchActive = false
         query = ""
     }
     LazyColumn(
@@ -685,12 +680,11 @@ private fun SettingsRootPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "root_settings_search") {
-            SettingsSearchEntry(
+            ReaderSearchField(
                 query = query,
-                expanded = searchActive,
                 onQueryChange = { query = it },
-                onActivate = { searchActive = true },
-                onCancel = closeSearch,
+                label = "Tìm kiếm cài đặt",
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (query.isNotBlank()) {
@@ -742,56 +736,6 @@ private fun SettingsRootPage(
             }
         }
     }
-}
-
-@Composable
-private fun SettingsSearchEntry(
-    query: String,
-    expanded: Boolean,
-    onQueryChange: (String) -> Unit,
-    onActivate: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val colors = MiuixTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val keyboard = LocalSoftwareKeyboardController.current
-    SearchBar(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = DpSize.Zero,
-        expanded = expanded,
-        onExpandedChange = { if (it) onActivate() else onCancel() },
-        inputField = {
-            InputField(
-                query = query,
-                onQueryChange = onQueryChange,
-                onSearch = { keyboard?.hide() },
-                expanded = expanded,
-                onExpandedChange = { if (it) onActivate() else onCancel() },
-                modifier = Modifier.fillMaxWidth().border(
-                    0.75.dp,
-                    if (focused) colors.primary.copy(alpha = 0.55f) else colors.dividerLine,
-                    CircleShape,
-                ),
-                label = "Tìm kiếm cài đặt",
-                color = colors.surfaceContainer,
-                interactionSource = interaction,
-                leadingIcon = {
-                    Box(Modifier.padding(start = 16.dp, end = 10.dp).height(46.dp), contentAlignment = Alignment.Center) {
-                        Icon(ReaderIcons.Search, null, Modifier.size(23.dp), tint = colors.onSurfaceVariantSummary)
-                    }
-                },
-            )
-        },
-        outsideEndAction = {
-            TextButton(
-                text = "Hủy",
-                onClick = onCancel,
-                modifier = Modifier.padding(start = 8.dp),
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = colors.primary),
-            )
-        },
-    ) {}
 }
 
 @Composable

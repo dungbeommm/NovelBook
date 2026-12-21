@@ -814,7 +814,12 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // =============================================================================
 
 @Composable
-internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
+internal fun SettingsExtensionsPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onBack: () -> Unit,
+    captureHeader: Boolean,
+) {
     val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) {
@@ -847,6 +852,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
+        expandable = true,
+        captureHeader = captureHeader,
         actions = {
             BadgedBox(
                 badge = {
