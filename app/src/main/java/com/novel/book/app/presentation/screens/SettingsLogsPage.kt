@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -93,7 +95,7 @@ internal fun SettingsLogsPage() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("log_summary") {
-            InformationCard {
+            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Dung lượng nhật ký", style = MiuixTheme.textStyles.body2)
@@ -116,7 +118,7 @@ internal fun SettingsLogsPage() {
         item("log_capture") {
             Column {
                 SettingsSubHeader("Ghi nhật ký")
-                InformationCard {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ReaderDropdownPreference(
                         title = "Mức ghi",
                         items = logLevels,
@@ -139,6 +141,7 @@ internal fun SettingsLogsPage() {
                             }
                         },
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ReaderDropdownPreference(
                         title = "Khoảng thời gian",
                         selectedIndex = rangeIndex,
@@ -161,8 +164,9 @@ internal fun SettingsLogsPage() {
         item("log_storage") {
             Column {
                 SettingsSubHeader("Quản lý nhật ký")
-                InformationCard {
+                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ArrowPreference(title = "Đo lại dung lượng", onClick = { refresh++ })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ArrowPreference(
                         title = "Xoá nhật ký trong khoảng đã chọn",
                         enabled = hours != null && !busy,
