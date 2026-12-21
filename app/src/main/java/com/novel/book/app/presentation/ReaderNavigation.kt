@@ -1,5 +1,10 @@
 package com.novel.book.app.presentation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
+import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
@@ -82,6 +87,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.screens.HomeTabHeader
+import com.novel.book.app.presentation.screens.LibraryTabHeader
+import com.novel.book.app.presentation.screens.rememberLibraryEpubPicker
 import kotlin.math.abs
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.DynamicFlowColorMode
@@ -126,6 +134,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.nav.core.NavController
 import top.yukonga.miuix.kmp.nav.core.rememberNavController
@@ -398,14 +408,20 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            SettingsScreen(vm, ui, settingsNavigator) { settingsRoot ->
-                ReaderScaffold(
-                    vm, ui, selectedPage, selectPage,
-                    navigationVisible = ui.standaloneSettingsRoute == null,
-                    dockVisible = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1,
-                    snackbarHost = {},
-                ) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            ReaderScaffold(
+                vm, ui, selectedPage,
+                onSelectPage = { index ->
+                    if (settingsNavigator.backStack.size > 1) {
+                        settingsNavigator.popUntil { it == SettingsPageKey(null) }
+                    }
+                    selectPage(index)
+                },
+                navigationVisible = ui.standaloneSettingsRoute == null,
+                dockVisible = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1,
+                snackbarHost = {},
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                    SettingsScreen(vm, ui, settingsNavigator) { settingsRoot ->
                         ReaderTabs(
                             vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
@@ -507,13 +523,17 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
-    settingsRoot: @Composable () -> Unit,
+    settingsRoot: @Composable (Modifier, Dp) -> Unit,
     searchPreview: Modifier,
 ) {
     val surface = MiuixTheme.colorScheme.surface
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
+    val scrollBehaviors = readerTabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
+    var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
+    val openEpubPicker = rememberLibraryEpubPicker(vm)
+    val headerTab = readerTabs[navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage]
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
@@ -573,36 +593,66 @@ private fun ReaderTabs(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(
-            state = pager,
-            modifier = Modifier.fillMaxSize().then(
-                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
-            ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
-            userScrollEnabled = swipeEnabled && !crossAxis,
-            pageNestedScrollConnection = pageScrollConnection,
-            flingBehavior = fling,
-            verticalAlignment = Alignment.Top,
-            beyondViewportPageCount = 1,
-            key = { readerTabs[it].name },
-        ) { index ->
-            val tab = readerTabs[index]
-            pageState.SaveableStateProvider(tab.name) {
-                val constraintsModifier = if (hasGlassRail) {
-                    val hidden = remember(pager, index) {
-                        derivedStateOf {
-                            abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
-                        }
-                    }
-                    remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
-                } else {
-                    Modifier
-                }
-                Box(constraintsModifier) {
-                    when (tab) {
-                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
-                        Tab.LIBRARY -> LibraryScreen(vm, ui)
-                        Tab.SETTINGS -> settingsRoot()
+        ReaderPageBackdrop { backdropModifier ->
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = wallpaperSurfaceColor(surface),
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    val scrollBehavior = scrollBehaviors[readerTabs.indexOf(headerTab)]
+                    when (headerTab) {
+                        Tab.HOME -> HomeTabHeader(vm, scrollBehavior)
+                        Tab.LIBRARY -> LibraryTabHeader(
+                            vm, ui, libraryCategory, { libraryCategory = it }, openEpubPicker, scrollBehavior,
+                        )
+                        Tab.SETTINGS -> ReaderTopAppBar(
+                            title = "Cài đặt",
+                            scrollBehavior = scrollBehavior,
+                            hideTitleWithTopNavigation = true,
+                        )
                         Tab.SEARCH -> Unit
+                    }
+                },
+            ) { padding ->
+                Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                    HorizontalPager(
+                        state = pager,
+                        modifier = Modifier.fillMaxSize().then(
+                            if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+                        ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
+                        userScrollEnabled = swipeEnabled && !crossAxis,
+                        pageNestedScrollConnection = pageScrollConnection,
+                        flingBehavior = fling,
+                        verticalAlignment = Alignment.Top,
+                        beyondViewportPageCount = 1,
+                        key = { readerTabs[it].name },
+                    ) { index ->
+                        val tab = readerTabs[index]
+                        pageState.SaveableStateProvider(tab.name) {
+                            val constraintsModifier = if (hasGlassRail) {
+                                val hidden = remember(pager, index) {
+                                    derivedStateOf {
+                                        abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
+                                    }
+                                }
+                                remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                            } else {
+                                Modifier
+                            }
+                            Box(constraintsModifier) {
+                                val scrollBehavior = scrollBehaviors[index]
+                                when (tab) {
+                                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
+                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding)
+                                    Tab.SETTINGS -> settingsRoot(
+                                        Modifier.fillMaxSize().consumeWindowInsets(padding)
+                                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                        padding.calculateTopPadding(),
+                                    )
+                                    Tab.SEARCH -> Unit
+                                }
+                            }
+                        }
                     }
                 }
             }

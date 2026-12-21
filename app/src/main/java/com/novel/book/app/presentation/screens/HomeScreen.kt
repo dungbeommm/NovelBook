@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +65,6 @@ import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
-import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.StandardWallpaperChromeOpacity
 import com.novel.book.app.presentation.UiState
@@ -101,15 +98,36 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecommendationContent) {
+internal fun HomeTabHeader(vm: PlayerViewModel, scrollBehavior: ScrollBehavior) {
+    ReaderTopAppBar(
+        title = "Trang chủ",
+        scrollBehavior = scrollBehavior,
+        actions = {
+            ReaderGlassHeaderButton(onClick = vm::openPaste) {
+                Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
+            }
+            ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
+                Icon(ReaderIcons.Profile, "Quản lý tài khoản")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun HomeScreen(
+    vm: PlayerViewModel,
+    ui: UiState,
+    suggestions: HomeRecommendationContent,
+    scrollBehavior: ScrollBehavior,
+    padding: PaddingValues,
+) {
     val library = remember(ui.libraryItems, ui.activeStory) {
         ui.libraryItems.filterNot { it.id == placeholderStory.id }.distinctBy { it.id }.map { story ->
             ui.activeStory?.takeIf { it.id == story.id } ?: story
@@ -154,92 +172,69 @@ internal fun HomeScreen(vm: PlayerViewModel, ui: UiState, suggestions: HomeRecom
             reportHomeReady()
         }
     }
-    val scrollBehavior = MiuixScrollBehavior()
-    ReaderPageBackdrop { backdropModifier ->
-        Scaffold(
-            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                ReaderTopAppBar(
-                    title = "Trang chủ",
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        ReaderGlassHeaderButton(onClick = vm::openPaste) {
-                            Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
-                        }
-                        ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
-                            Icon(ReaderIcons.Profile, "Quản lý tài khoản")
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().then(backdropModifier).consumeWindowInsets(padding)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding() + 4.dp,
-                    bottom = 16.dp + LocalBottomBarInset.current,
-                ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                item(key = "audio_recommendations", contentType = "recommendations") {
-                    HomeRecommendations(
-                        title = "Đề xuất truyện audio",
-                        hasSource = audio.hasSource,
-                        unavailableSelection = audio.unavailableSelection,
-                        onSettings = { showRecommendationSettings = true },
-                        recommendations = audio.state,
-                        onBrowseSources = vm::openExtensionsSettings,
-                        onRetry = audio.retry,
-                        onOpen = vm::openStoryDetailFromExplore,
-                    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().consumeWindowInsets(padding)
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentPadding = PaddingValues(
+            top = padding.calculateTopPadding() + 4.dp,
+            bottom = 16.dp + LocalBottomBarInset.current,
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item(key = "audio_recommendations", contentType = "recommendations") {
+            HomeRecommendations(
+                title = "Đề xuất truyện audio",
+                hasSource = audio.hasSource,
+                unavailableSelection = audio.unavailableSelection,
+                onSettings = { showRecommendationSettings = true },
+                recommendations = audio.state,
+                onBrowseSources = vm::openExtensionsSettings,
+                onRetry = audio.retry,
+                onOpen = vm::openStoryDetailFromExplore,
+            )
+        }
+        item(key = "comic_recommendations", contentType = "recommendations") {
+            HomeRecommendations(
+                title = "Đề xuất truyện tranh",
+                hasSource = comics.hasSource,
+                unavailableSelection = comics.unavailableSelection,
+                onSettings = { showRecommendationSettings = true },
+                recommendations = comics.state,
+                onBrowseSources = vm::openExtensionsSettings,
+                onRetry = comics.retry,
+                onOpen = vm::openStoryDetailFromExplore,
+            )
+        }
+        if (resumeStories.isNotEmpty()) {
+            item(key = "resume", contentType = "resume_section") {
+                val resumeTabs = remember {
+                    StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
                 }
-                item(key = "comic_recommendations", contentType = "recommendations") {
-                    HomeRecommendations(
-                        title = "Đề xuất truyện tranh",
-                        hasSource = comics.hasSource,
-                        unavailableSelection = comics.unavailableSelection,
-                        onSettings = { showRecommendationSettings = true },
-                        recommendations = comics.state,
-                        onBrowseSources = vm::openExtensionsSettings,
-                        onRetry = comics.retry,
-                        onOpen = vm::openStoryDetailFromExplore,
+                HomeSection("Đọc và nghe tiếp") {
+                    ReaderFilterTabs(
+                        tabs = resumeTabs,
+                        selectedTabIndex = resumeCategory.ordinal,
+                        onTabSelected = { resumeCategory = StoryCategory.entries[it] },
+                        modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
+                            .widthIn(max = 380.dp).fillMaxWidth(),
+                        glass = true,
                     )
-                }
-                if (resumeStories.isNotEmpty()) {
-                    item(key = "resume", contentType = "resume_section") {
-                        val resumeTabs = remember {
-                            StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
-                        }
-                        HomeSection("Đọc và nghe tiếp") {
-                            ReaderFilterTabs(
-                                tabs = resumeTabs,
-                                selectedTabIndex = resumeCategory.ordinal,
-                                onTabSelected = { resumeCategory = StoryCategory.entries[it] },
-                                modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
-                                    .widthIn(max = 380.dp).fillMaxWidth(),
-                                glass = true,
-                            )
-                            if (visibleResume.isEmpty()) {
-                                Text(
-                                    "Chưa có truyện trong mục này",
-                                    modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            } else {
-                                HomeActivityList(
-                                    stories = visibleResume,
-                                    ui = ui,
-                                    onOpen = { vm.openStoryDetail(it) },
-                                    onPlay = { story ->
-                                        if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
-                                    },
-                                )
-                            }
-                        }
+                    if (visibleResume.isEmpty()) {
+                        Text(
+                            "Chưa có truyện trong mục này",
+                            modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    } else {
+                        HomeActivityList(
+                            stories = visibleResume,
+                            ui = ui,
+                            onOpen = { vm.openStoryDetail(it) },
+                            onPlay = { story ->
+                                if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                            },
+                        )
                     }
                 }
             }
