@@ -5,7 +5,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import com.novel.book.app.model.StoryCategory
-import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ProvideReaderWallpaper
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
@@ -49,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -225,12 +226,13 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, playerSheetDark, content) },
     ) {
         CompositionLocalProvider(LocalAppUpdateState provides updates) {
-            val wide = useReaderWideLayout()
-            val dockVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null
-            val bottomClearance = if (dockVisible) {
-                (if (wide) 0.dp else 66.dp) + ui.miniPlayerInset(wide)
-            } else 0.dp
-            ReaderMessageHost(bottomClearance = bottomClearance) {
+            ReaderMessageHost {
+                val showMessage = LocalReaderMessage.current
+                LaunchedEffect(vm, lifecycle, showMessage) {
+                    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        vm.readerNotices.collect { (message, isError) -> showMessage(message, isError) }
+                    }
+                }
                 ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark)
                 if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null

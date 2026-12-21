@@ -212,10 +212,7 @@ internal fun SettingsStoragePage(
                         summary = "Âm thanh, ảnh bìa và các tệp tạm",
                         titleColor = BasicComponentDefaults.titleColor(color = colors.error),
                         enabled = storage.audioCacheBytes > 0L || storage.coverCacheBytes > 0L,
-                        onClick = {
-                            vm.clearAudioAndCoverCache()
-                            message = "Đang dọn bộ nhớ đệm"
-                        },
+                        onClick = vm::clearAudioAndCoverCache,
                     )
                     BasicComponent(
                         title = "Xoá dữ liệu trình duyệt",
@@ -249,7 +246,10 @@ internal fun SettingsStoragePage(
         title = "Ngưỡng nhắc dung lượng",
         onDismissRequest = onDismissReminderEditor,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
             SliderPreference(
                 title = "Nhắc khi sử dụng",
@@ -326,7 +326,6 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
     ) { uri ->
         if (uri != null) {
             backupScope.launch {
-                localMsg = "Đang khôi phục dữ liệu từ tệp…"
                 val readRes = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -342,7 +341,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
         }
     }
 
-    SettingsStatusToastEffect(message = localMsg ?: ui.backupStatus)
+    SettingsStatusToastEffect(message = localMsg, onShown = { localMsg = null })
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -508,7 +507,10 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                                         vm.restoreLocalBackup(entry.id) { localMsg = it }
                                     },
                                     endActions = {
-                                        IconButton(onClick = { vm.deleteLocalBackup(entry.id) }) {
+                                        IconButton(onClick = {
+                                            vm.deleteLocalBackup(entry.id)
+                                            localMsg = "Đã xoá bản sao lưu cục bộ"
+                                        }) {
                                             Icon(ReaderIcons.Delete, "Xoá", tint = cs.onSurfaceVariantActions)
                                         }
                                     },
@@ -557,7 +559,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
         else -> "Google"
     }
 
-    SettingsStatusToastEffect(message = privacyMsg)
+    SettingsStatusToastEffect(message = privacyMsg, onShown = { privacyMsg = null })
     LazyColumn(
         modifier = Modifier.fillMaxSize()
             .padding(top = LocalSettingsHeaderInset.current)
@@ -936,7 +938,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
-    SettingsStatusToastEffect(message = ui.backupStatus)
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,

@@ -129,7 +129,6 @@ data class UiState(
     val disabledTtsSources: Set<String> = emptySet(),
     val ttsSources: List<TtsSourceUi> = emptyList(),
     val pronunciationRules: List<PronunciationRule> = emptyList(),
-    val backupStatus: String? = null,
     val libFilter: String = "all",
     val chapterFilter: ChapterFilter = ChapterFilter.ALL,
     val historyItems: List<Story> = emptyList(),

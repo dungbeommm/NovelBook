@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -100,9 +102,14 @@ internal val readerNavigationItems = listOf(
     Tab.SETTINGS to NavigationItem("Cài đặt", ReaderIcons.AppSettings),
 )
 
+internal data class MiniPlayerVisibility(
+    val modifier: Modifier = Modifier,
+    val rendered: Boolean = true,
+    val interactive: Boolean = true,
+)
+
 @Composable
-internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): Modifier {
-    if (ui.miniPlayerStory() == null) return Modifier
+internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility {
     val progress = remember { Animatable(if (visible) 1f else 0f) }
     LaunchedEffect(visible, ui.smoothAnimations) {
         val target = if (visible) 1f else 0f
@@ -113,23 +120,26 @@ internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): Modifi
             progress.snapTo(target)
         }
     }
-    return Modifier.graphicsLayer {
+    val hasVisiblePixels by remember(progress) { derivedStateOf { progress.value > 0.005f } }
+    val interactive = visible && hasVisiblePixels
+    val modifier = Modifier.graphicsLayer {
         val shown = progress.value.coerceIn(0f, 1f)
         alpha = shown
         scaleX = GlassMotion.NAV_HIDE_SCALE + (1f - GlassMotion.NAV_HIDE_SCALE) * shown
         scaleY = scaleX
-    }
+    }.then(if (interactive) Modifier else Modifier.clearAndSetSemantics {})
+    return MiniPlayerVisibility(modifier, rendered = visible || hasVisiblePixels, interactive = interactive)
 }
 
 @Composable
-fun NbFloatingDock(
+internal fun NbFloatingDock(
     vm: PlayerViewModel,
     ui: UiState,
     fixedPlayerModifier: Modifier = Modifier,
     fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     navigationHandlesSwipe: Boolean = false,
     navigationVisible: Boolean = true,
-    miniPlayerVisibility: Modifier = Modifier,
+    miniPlayerVisibility: MiniPlayerVisibility = MiniPlayerVisibility(),
     maxWidth: Dp = 440.dp,
     navigation: (@Composable () -> Unit)? = null,
 ) {
@@ -145,14 +155,16 @@ fun NbFloatingDock(
             modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) dock@{
-            if (ui.taskbarStyle == TaskbarStyle.FIXED) {
+            if (ui.taskbarStyle == TaskbarStyle.FIXED && miniPlayerVisibility.rendered) {
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
                     val modifier = Modifier.fillMaxWidth()
                         .padding(bottom = if (navigation != null) 8.dp else 0.dp)
-                        .then(miniPlayerVisibility)
+                        .then(miniPlayerVisibility.modifier)
                     val cornerRadius = readerMiniPlayerCorner(wide)
-                    val player: @Composable () -> Unit = { ReaderMiniPlayer(vm, ui, story, openPlayer, wide) }
+                    val player: @Composable () -> Unit = {
+                        ReaderMiniPlayer(vm, ui, story, openPlayer, wide, miniPlayerVisibility.interactive)
+                    }
                     if (useMiuixGlass()) {
                         Card(
                             modifier = modifier.then(fixedPlayerModifier),
@@ -240,12 +252,13 @@ internal fun ReaderFloatingMiniPlayer(
     bottomInset: Dp,
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
-    visibilityModifier: Modifier = Modifier,
+    visibilityModifier: MiniPlayerVisibility = MiniPlayerVisibility(),
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var yFraction by rememberSaveable { mutableFloatStateOf(1f) }
-    if (ui.taskbarStyle == TaskbarStyle.FIXED) return
+    if (ui.taskbarStyle == TaskbarStyle.FIXED || !visibilityModifier.rendered) return
+    val interactive = visibilityModifier.interactive
     val story = ui.miniPlayerStory() ?: return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
     val wide = useReaderWideLayout()
@@ -286,13 +299,15 @@ internal fun ReaderFloatingMiniPlayer(
                     )
                 }
                 .width(width)
-                .then(visibilityModifier)
+                .then(visibilityModifier.modifier)
                 .onSizeChanged { toolbarHeight = it.height }
                 .semantics {
-                    customActions = listOf(CustomAccessibilityAction("Đặt lại vị trí trình phát thu nhỏ", resetPosition))
+                    if (interactive) {
+                        customActions = listOf(CustomAccessibilityAction("Đặt lại vị trí trình phát thu nhỏ", resetPosition))
+                    }
                 }
-                .pointerInput(ui.isPlayerOpen) {
-                    if (ui.isPlayerOpen) return@pointerInput
+                .pointerInput(ui.isPlayerOpen, interactive) {
+                    if (ui.isPlayerOpen || !interactive) return@pointerInput
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
                             if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -320,12 +335,13 @@ internal fun ReaderFloatingMiniPlayer(
                 val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
                 val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = height).swipeUpToOpen(ui, openPlayer).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = height).swipeUpToOpen(ui, interactive, openPlayer).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     IconButton(
                         onClick = openPlayer,
+                        enabled = interactive,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                         modifier = Modifier.semantics { contentDescription = if (story.isComic) "Mở trình đọc" else "Mở trình phát" },
@@ -342,7 +358,7 @@ internal fun ReaderFloatingMiniPlayer(
                     }
                     IconButton(
                         onClick = vm::prevChapter,
-                        enabled = canGoBack,
+                        enabled = interactive && canGoBack,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
@@ -354,10 +370,10 @@ internal fun ReaderFloatingMiniPlayer(
                             contentDescription = "Chương trước",
                         )
                     }
-                    MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 22.dp)
+                    MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 22.dp, enabled = interactive)
                     IconButton(
                         onClick = vm::nextChapter,
-                        enabled = canGoForward,
+                        enabled = interactive && canGoForward,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
                     ) {
@@ -371,14 +387,21 @@ internal fun ReaderFloatingMiniPlayer(
                     }
                 }
             } else {
-                ReaderMiniPlayer(vm, ui, story, openPlayer, wide)
+                ReaderMiniPlayer(vm, ui, story, openPlayer, wide, interactive)
             }
         }
     }
 }
 
 @Composable
-private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit, wide: Boolean) {
+private fun ReaderMiniPlayer(
+    vm: PlayerViewModel,
+    ui: UiState,
+    story: Story,
+    openPlayer: () -> Unit,
+    wide: Boolean,
+    interactive: Boolean,
+) {
     val colors = MiuixTheme.colorScheme
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 42.dp.toPx() }
@@ -389,7 +412,7 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
 
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
-            .swipeUpToOpen(ui, openPlayer)
+            .swipeUpToOpen(ui, interactive, openPlayer)
             .padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 10.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -397,21 +420,25 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
             modifier = Modifier.weight(1f)
                 .semantics {
                     customActions = buildList {
-                        if (canGoBack) add(CustomAccessibilityAction("Chương trước") {
+                        if (interactive && canGoBack) add(CustomAccessibilityAction("Chương trước") {
                             vm.prevChapter()
                             true
                         })
-                        if (canGoForward) add(CustomAccessibilityAction("Chương sau") {
+                        if (interactive && canGoForward) add(CustomAccessibilityAction("Chương sau") {
                             vm.nextChapter()
                             true
                         })
                     }
                 }
-                .clickable(onClickLabel = if (story.isComic) "Mở trình đọc" else "Mở trình phát", onClick = openPlayer)
+                .clickable(
+                    enabled = interactive,
+                    onClickLabel = if (story.isComic) "Mở trình đọc" else "Mở trình phát",
+                    onClick = openPlayer,
+                )
                 .draggable(
                     state = rememberDraggableState { dragDistance += it },
                     orientation = Orientation.Horizontal,
-                    enabled = canGoBack || canGoForward,
+                    enabled = interactive && (canGoBack || canGoForward),
                     onDragStarted = { dragDistance = 0f },
                     onDragStopped = {
                         val distance = if (rtl) -dragDistance else dragDistance
@@ -450,9 +477,10 @@ private fun ReaderMiniPlayer(vm: PlayerViewModel, ui: UiState, story: Story, ope
                 )
             }
         }
-        MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 24.dp)
+        MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 24.dp, enabled = interactive)
         IconButton(
             onClick = { vm.openSheet("chapters") },
+            enabled = interactive,
             minWidth = 44.dp,
             minHeight = 44.dp,
         ) {
@@ -468,10 +496,11 @@ private fun MiniPlayerMainAction(
     story: Story,
     openPlayer: () -> Unit,
     iconSize: Dp,
+    enabled: Boolean,
 ) {
     val tint = MiuixTheme.colorScheme.onSurfaceContainer
     if (story.isComic) {
-        IconButton(onClick = openPlayer, minWidth = 44.dp, minHeight = 44.dp) {
+        IconButton(onClick = openPlayer, enabled = enabled, minWidth = 44.dp, minHeight = 44.dp) {
             Icon(ReaderIcons.Book, "Đọc tiếp", modifier = Modifier.size(iconSize), tint = tint)
         }
     } else {
@@ -482,13 +511,14 @@ private fun MiniPlayerMainAction(
             size = 44.dp,
             iconSize = iconSize,
             tint = tint,
+            enabled = enabled,
             onClick = vm::togglePlay,
         )
     }
 }
 
 @Composable
-private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
+private fun Modifier.swipeUpToOpen(ui: UiState, interactive: Boolean, onOpen: () -> Unit): Modifier {
     val reveal = LocalPlayerReveal.current
     val threshold = with(LocalDensity.current) { 32.dp.toPx() }
     val flickDistance = with(LocalDensity.current) { 10.dp.toPx() }
@@ -503,7 +533,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
             if (canPreview && reveal != null) reveal.dragDistance = distance
         },
         orientation = Orientation.Vertical,
-        enabled = !ui.isPlayerOpen,
+        enabled = interactive && !ui.isPlayerOpen,
         onDragStarted = {
             distance = 0f
             if (canPreview && reveal != null) {
@@ -516,7 +546,7 @@ private fun Modifier.swipeUpToOpen(ui: UiState, onOpen: () -> Unit): Modifier {
             }
         },
         onDragStopped = { velocity ->
-            if (distance >= threshold || (distance >= flickDistance && velocity <= -flickSpeed)) {
+            if (interactive && (distance >= threshold || (distance >= flickDistance && velocity <= -flickSpeed))) {
                 onOpen()
             }
             if (reveal?.dragging == true) {

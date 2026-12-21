@@ -111,8 +111,7 @@ import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.ReaderOverlayHost
 import com.novel.book.app.presentation.ReaderMessageHost
-import com.novel.book.app.presentation.showReaderMessage
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import com.novel.book.app.presentation.showReaderToast
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
@@ -155,7 +154,6 @@ internal object BrowserReaderPalette {
 
 /** Trình duyệt Miuix dùng chung phiên WebView với trình đọc truyện. */
 open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer {
-    private val messages = SnackbarHostState()
     private var currentUrl by mutableStateOf("")
     private var homeQuery by mutableStateOf("")
     private var homeCategory by mutableIntStateOf(0)
@@ -278,7 +276,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     }
                     // WebView renders directly to the window, outside Compose backdrop recording.
                     ReaderOverlayHost(blurEnabled = false) {
-                        ReaderMessageHost(state = messages, bottomClearance = if (controlsHidden) 0.dp else 70.dp) {
+                        ReaderMessageHost {
                             BrowserScreen(isDarkTheme)
                         }
                     }
@@ -1043,7 +1041,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     private fun showBrowserMessage(message: String, isError: Boolean = false) {
-        lifecycleScope.launch { messages.showReaderMessage(message, isError) }
+        lifecycleScope.launch { showReaderToast(this@SourceBrowserActivity, message, isError) }
     }
 
     private fun copyUrl() {

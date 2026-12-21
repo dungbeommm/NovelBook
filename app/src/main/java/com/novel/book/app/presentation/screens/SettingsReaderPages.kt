@@ -462,8 +462,9 @@ internal fun SettingsPronunciationPage(
     SettingsStatusToastEffect(
         message = externalFeedback?.first,
         isError = externalFeedback?.second == true,
+        onShown = onClearExternalFeedback,
     )
-    SettingsStatusToastEffect(message = localMsg)
+    SettingsStatusToastEffect(message = localMsg, onShown = { localMsg = null })
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
