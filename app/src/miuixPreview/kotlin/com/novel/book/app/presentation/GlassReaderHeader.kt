@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
@@ -153,16 +152,15 @@ internal fun GlassReaderTopAppBar(
     val sharesNavigationRow = rail != null &&
         (hideTitleWithTopNavigation || landscapeNavigationItems.any { it.label == title })
     val headerTitle = if (sharesNavigationRow && rail?.expanded == false) "" else title
-    val navigationClearance = if (rail != null && !sharesNavigationRow) {
-        (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight) * (1f - rail.progress)
-    } else 0.dp
-    val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars
-    val statusInsets = topInsets.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    val contentModifier = if (wide) {
+        Modifier
+    } else {
+        Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+    }
     val backdrop = LocalHeaderBackdrop.current
     if (backdrop != null) {
         GlassTopAppBar(
-            modifier = Modifier.padding(top = navigationClearance),
-            contentModifier = Modifier.windowInsetsPadding(statusInsets),
+            contentModifier = contentModifier,
             title = headerTitle,
             expandable = expandable && !wide,
             progressiveBlur = !wide,
@@ -176,11 +174,11 @@ internal fun GlassReaderTopAppBar(
         )
     } else {
         TopAppBar(
-            modifier = Modifier.padding(top = navigationClearance).background(color).windowInsetsPadding(statusInsets),
+            modifier = Modifier.background(color).then(contentModifier),
             title = headerTitle,
             color = color,
             expandable = expandable && !wide,
-            defaultWindowInsetsPadding = false,
+            defaultWindowInsetsPadding = wide,
             scrollBehavior = scrollBehavior,
             navigationIcon = navigationIcon,
             actions = spacedActions,
