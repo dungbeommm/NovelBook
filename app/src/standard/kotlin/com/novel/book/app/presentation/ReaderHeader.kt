@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation
 
-import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,11 +38,10 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 @Composable
 internal fun ReaderPageBackdrop(
     captureHeader: Boolean = true,
-    reuseWallpaperBackdrop: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderPageBackdrop(captureHeader, reuseWallpaperBackdrop, content)
+        GlassReaderPageBackdrop(captureHeader, content)
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
@@ -51,11 +49,10 @@ internal fun ReaderPageBackdrop(
     val page = if (scrollFeedback) scene.scrollEndHaptic() else scene
     val wallpaper = LocalReaderWallpaper.current
     if (wallpaper?.background != null) {
-        val sharedCapture = if (reuseWallpaperBackdrop) LocalFixedWallpaperBackdrop.current else null
-        val pageCapture = if (sharedCapture == null && wallpaper.useShader) rememberLayerBackdrop() else null
+        val pageCapture = if (wallpaper.useShader) rememberLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
             ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
-            CompositionLocalProvider(LocalPageWallpaperBackdrop provides (sharedCapture ?: pageCapture)) { content(page) }
+            CompositionLocalProvider(LocalPageWallpaperBackdrop provides pageCapture) { content(page) }
         }
     } else content(page)
 }
@@ -73,7 +70,6 @@ internal fun ReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
-    retainGlassStyle: Boolean = false,
     bottomContent: @Composable () -> Unit = {},
 ) {
     if (useMiuixGlass()) {
@@ -85,7 +81,6 @@ internal fun ReaderTopAppBar(
             navigationIcon,
             actions,
             hideTitleWithTopNavigation,
-            retainGlassStyle = retainGlassStyle,
             bottomContent = bottomContent,
         )
         return

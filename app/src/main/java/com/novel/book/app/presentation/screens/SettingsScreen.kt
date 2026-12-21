@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
@@ -479,9 +480,10 @@ internal fun SettingsScreen(
                                 )
                             }
                         },
-                    ) {
+                    ) { scrollModifier ->
                         when (route) {
                             null -> SettingsRootPage(
+                                modifier = scrollModifier,
                                 profile = ui.googleProfile,
                                 onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
                                 onNavigate = navigateTo,
@@ -579,7 +581,7 @@ internal fun SettingsPageFrame(
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
     actions: @Composable RowScope.() -> Unit = {},
-    content: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val topNavigationHeight = readerTopNavigationHeight()
     val scrollBehavior = MiuixScrollBehavior()
@@ -587,7 +589,7 @@ internal fun SettingsPageFrame(
     val reportOverscroll = remember(scrollState) {
         { offset: Float -> scrollState.overscrollOffset = offset }
     }
-    ReaderPageBackdrop(reuseWallpaperBackdrop = true) { backdropModifier ->
+    ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = wallpaperSurfaceColor(containerColor),
@@ -597,7 +599,6 @@ internal fun SettingsPageFrame(
                     title = title,
                     hideTitleWithTopNavigation = true,
                     expandable = expandable,
-                    retainGlassStyle = true,
                     color = containerColor,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
@@ -611,24 +612,33 @@ internal fun SettingsPageFrame(
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().then(backdropModifier)) {
-                if (colorfulBackground) {
-                    BgEffectBackground(
-                        modifier = Modifier.matchParentSize(),
-                        dynamicBackground = animateBackground,
-                        isFullSize = true,
-                    ) {}
-                }
-                Box(
-                    Modifier.fillMaxSize()
-                        .overScrollVertical(onOffsetChanged = reportOverscroll)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
-                ) {
-                    CompositionLocalProvider(
-                        LocalOverscrollFactory provides null,
-                        LocalSettingsHeaderInset provides maxOf(padding.calculateTopPadding(), topNavigationHeight),
-                    ) {
-                        content()
+            val headerInset = maxOf(padding.calculateTopPadding(), topNavigationHeight)
+            CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
+                if (onBack == null) {
+                    Box(Modifier.fillMaxSize()) {
+                        content(
+                            Modifier.fillMaxSize().then(backdropModifier).consumeWindowInsets(padding)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        )
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                        if (colorfulBackground) {
+                            BgEffectBackground(
+                                modifier = Modifier.matchParentSize(),
+                                dynamicBackground = animateBackground,
+                                isFullSize = true,
+                            ) {}
+                        }
+                        Box(
+                            Modifier.fillMaxSize()
+                                .overScrollVertical(onOffsetChanged = reportOverscroll)
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        ) {
+                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                                content(Modifier)
+                            }
+                        }
                     }
                 }
             }
@@ -649,6 +659,7 @@ private val settingsSearchIndex by lazy {
 
 @Composable
 private fun SettingsRootPage(
+    modifier: Modifier,
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -674,7 +685,7 @@ private fun SettingsRootPage(
     }
     LazyColumn(
         state = rememberLazyListState(),
-        modifier = Modifier.fillMaxSize().imePadding(),
+        modifier = modifier.imePadding(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
             top = LocalSettingsHeaderInset.current + 4.dp,

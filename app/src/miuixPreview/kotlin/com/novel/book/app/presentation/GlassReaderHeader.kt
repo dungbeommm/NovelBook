@@ -1,6 +1,5 @@
 package com.novel.book.app.presentation
 
-import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderWallpaperLayer
@@ -82,17 +81,14 @@ internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { nu
 @RequiresApi(33)
 internal fun GlassReaderPageBackdrop(
     captureHeader: Boolean,
-    reuseWallpaperBackdrop: Boolean,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
     val surface = MiuixTheme.colorScheme.surface
     val wallpaper = LocalReaderWallpaper.current
-    val sharedWallpaperBackdrop = if (reuseWallpaperBackdrop) LocalFixedWallpaperBackdrop.current else null
-    val pageWallpaperBackdrop = if (sharedWallpaperBackdrop == null && wallpaper?.background != null && wallpaper.useShader) {
+    val wallpaperBackdrop = if (wallpaper?.background != null && wallpaper.useShader) {
         rememberLayerBackdrop()
     } else null
-    val wallpaperBackdrop = sharedWallpaperBackdrop ?: pageWallpaperBackdrop
     var listCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val underlay: DrawScope.() -> Unit = {
         val coordinates = listCoordinates?.takeIf { it.isAttached }
@@ -116,7 +112,7 @@ internal fun GlassReaderPageBackdrop(
             else -> Modifier.layerBackdrop(backdrop)
         }
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (pageWallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(pageWallpaperBackdrop))
+            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
             content((if (scrollFeedback) scene.scrollEndHaptic() else scene).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
@@ -143,7 +139,6 @@ internal fun GlassReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
-    retainGlassStyle: Boolean = false,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {
@@ -164,13 +159,13 @@ internal fun GlassReaderTopAppBar(
     val topInsets = if (rail != null) WindowInsets.systemBars.union(WindowInsets.captionBar) else WindowInsets.statusBars
     val statusInsets = topInsets.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val backdrop = LocalHeaderBackdrop.current
-    if (backdrop != null || retainGlassStyle) {
+    if (backdrop != null) {
         GlassTopAppBar(
             modifier = Modifier.padding(top = navigationClearance),
             contentModifier = Modifier.windowInsetsPadding(statusInsets),
             title = headerTitle,
             expandable = expandable && !wide,
-            progressiveBlur = backdrop != null,
+            progressiveBlur = true,
             backdrop = backdrop,
             bandBrush = GlassTopAppBarDefaults.bandBrush(color),
             bandOverhang = if (wide) 4.dp else GlassTopAppBarDefaults.BandOverhang,
