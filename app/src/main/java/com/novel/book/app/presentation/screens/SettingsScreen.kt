@@ -161,6 +161,9 @@ internal object SettingsRoute {
     const val EXTENSIONS = "extensions"
     const val UPDATE = "update"
     const val ABOUT = "about"
+    const val ABOUT_CREDITS = "about_credits"
+    const val ABOUT_ENVIRONMENT = "about_environment"
+    const val LOGS = "app_logs"
     const val FEEDBACK = "feedback"
 }
 
@@ -282,6 +285,8 @@ private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_ICON,
     SettingsRoute.APPEARANCE_WALLPAPER,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
+    SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
+    SettingsRoute.LOGS -> SettingsRoute.FEEDBACK
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
     SettingsRoute.PRONUNCIATION -> SettingsRoute.READER_VOICE
@@ -310,6 +315,9 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
     SettingsRoute.UPDATE -> "Cập nhật ứng dụng"
     SettingsRoute.ABOUT -> "Giới thiệu"
+    SettingsRoute.ABOUT_CREDITS -> "Mã nguồn mở và ghi công"
+    SettingsRoute.ABOUT_ENVIRONMENT -> "Thiết bị và phiên bản"
+    SettingsRoute.LOGS -> "Nhật ký ứng dụng"
     SettingsRoute.FEEDBACK -> "Báo lỗi & góp ý"
     else -> "Cài đặt"
 }
@@ -469,16 +477,25 @@ internal fun SettingsScreen(
                     }
                     return@CompositionLocalProvider
                 }
+                if (route == SettingsRoute.ABOUT) {
+                    SettingsAboutPage(
+                        onBack = navigateBack,
+                        onOpenUpdate = { navigateTo(SettingsRoute.UPDATE) },
+                        onOpenCredits = { navigateTo(SettingsRoute.ABOUT_CREDITS) },
+                        onOpenEnvironment = { navigateTo(SettingsRoute.ABOUT_ENVIRONMENT) },
+                        animateBackground = foregroundRoute && ui.smoothAnimations && !ui.isPlayerOpen && !ui.storyDetail.isOpen,
+                    )
+                    return@CompositionLocalProvider
+                }
                 var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
                 var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
                 val comicStats = statsCategory == StoryCategory.COMICS
                 var showStorageReminder by rememberSaveable { mutableStateOf(false) }
-                val showColorfulBg = route == SettingsRoute.ABOUT || route == SettingsRoute.UPDATE
+                val showColorfulBg = route == SettingsRoute.UPDATE
                 val settingsVisible = !ui.isPlayerOpen && !ui.storyDetail.isOpen &&
                     (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
                 SettingsPageFrame(
                     title = routeTitle(route),
-                    showHeaderTitle = route != SettingsRoute.ABOUT,
                     containerColor = cs.surface,
                     colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
                     animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
@@ -581,8 +598,10 @@ internal fun SettingsScreen(
                         })
                         SettingsRoute.BROWSER -> SettingsBrowserPage(vm, ui)
                         SettingsRoute.UPDATE -> SettingsUpdatePage()
-                        SettingsRoute.ABOUT -> SettingsAboutPage()
-                        SettingsRoute.FEEDBACK -> SettingsFeedbackPage()
+                        SettingsRoute.ABOUT_CREDITS -> SettingsAboutCreditsPage()
+                        SettingsRoute.ABOUT_ENVIRONMENT -> SettingsAboutEnvironmentPage()
+                        SettingsRoute.LOGS -> SettingsLogsPage()
+                        SettingsRoute.FEEDBACK -> SettingsFeedbackPage { navigateTo(SettingsRoute.LOGS) }
                         else -> Unit
                     }
                 }
@@ -616,7 +635,6 @@ internal fun SettingsPageFrame(
     onBack: (() -> Unit)?,
     navigationEnabled: Boolean = true,
     expandable: Boolean = onBack == null,
-    showHeaderTitle: Boolean = true,
     containerColor: Color = MiuixTheme.colorScheme.surface,
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
@@ -642,23 +660,15 @@ internal fun SettingsPageFrame(
                         }
                     }
                 }
-                if (showHeaderTitle) {
-                    ReaderTopAppBar(
-                        title = title,
-                        hideTitleWithTopNavigation = onBack == null,
-                        expandable = expandable,
-                        color = containerColor,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = backButton,
-                        actions = actions,
-                    )
-                } else {
-                    Box(
-                        Modifier.fillMaxWidth().windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                        ).padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) { backButton() }
-                }
+                ReaderTopAppBar(
+                    title = title,
+                    hideTitleWithTopNavigation = onBack == null,
+                    expandable = expandable,
+                    color = containerColor,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = backButton,
+                    actions = actions,
+                )
             },
         ) { padding ->
             val headerInset = padding.calculateTopPadding()

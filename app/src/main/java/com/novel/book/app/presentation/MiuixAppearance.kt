@@ -60,7 +60,7 @@ data class MiuixAppearance(
         .put("storageReminderMiB", storageReminderMiB)
 
     companion object {
-        internal val scaleRange = 85..115
+        internal val scaleRange = 80..110
         internal val storageReminderRange = 128..8192
 
         internal fun fromJson(json: JSONObject): MiuixAppearance {

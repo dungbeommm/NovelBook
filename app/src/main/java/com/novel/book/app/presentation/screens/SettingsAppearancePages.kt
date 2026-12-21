@@ -63,7 +63,6 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
-import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.MiuixBackdropBlur
 import com.novel.book.app.presentation.MiuixDarkStyle
 import com.novel.book.app.presentation.MiuixPagerGesture
@@ -265,9 +264,6 @@ internal fun SettingsAppearancePage(
 
         item("appearance_interaction") {
             val appearance = ui.miuixAppearance
-            var draftScale by remember(appearance.scalePercent) {
-                mutableFloatStateOf(appearance.scalePercent.toFloat())
-            }
             var intensityDraft by remember(ui.hapticIntensity) {
                 mutableFloatStateOf(ui.hapticIntensity.toFloat())
             }
@@ -311,19 +307,9 @@ internal fun SettingsAppearancePage(
                             },
                         )
                     }
-                    SliderPreference(
-                        title = "Tỷ lệ giao diện",
-                        valueText = "${draftScale.roundToInt()}%",
-                        value = draftScale,
-                        onValueChange = { draftScale = it },
-                        onValueChangeFinished = {
-                            val value = draftScale.roundToInt().coerceIn(MiuixAppearance.scaleRange)
-                            vm.updateMiuixAppearance { it.copy(scalePercent = value) }
-                        },
-                        valueRange = MiuixAppearance.scaleRange.first.toFloat()..MiuixAppearance.scaleRange.last.toFloat(),
-                        steps = 5,
-                        showKeyPoints = true,
-                    )
+                    SettingsScalePreference(appearance.scalePercent) { value ->
+                        vm.updateMiuixAppearance { it.copy(scalePercent = value) }
+                    }
                     SwitchPreference(
                         title = "Chuyển động giao diện",
                         summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
