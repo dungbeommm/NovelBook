@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -48,6 +50,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -92,6 +102,8 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -443,14 +455,6 @@ internal fun SettingsScreen(
                 expandable = route == null || route == SettingsRoute.APPEARANCE ||
                     route == SettingsRoute.VOICE_API || route == SettingsRoute.STATS || route == SettingsRoute.UPDATE,
                 actions = {
-                    if (route == null) {
-                        ReaderGlassHeaderButton(
-                            onClick = { navigateTo(SettingsRoute.SEARCH) },
-                            enabled = canNavigate,
-                        ) {
-                            Icon(ReaderIcons.Search, "Tìm cài đặt")
-                        }
-                    }
                     if (route == SettingsRoute.PRONUNCIATION) {
                         ReaderOverflowMenu(
                             description = "Tuỳ chọn quy tắc phát âm",
@@ -479,6 +483,7 @@ internal fun SettingsScreen(
                     null -> SettingsRootPage(
                         profile = ui.googleProfile,
                         onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
+                        onOpenSearch = { navigateTo(SettingsRoute.SEARCH) },
                         onNavigate = navigateTo,
                     )
                     SettingsRoute.SEARCH -> SettingsSearchPage(onNavigate = navigateTo)
@@ -636,6 +641,8 @@ internal fun SettingsPageFrame(
 @Composable
 private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(searchFocus) { searchFocus.requestFocus() }
     val canSetWallpaper = LocalReaderWallpaper.current != null
     val results = remember(query, canSetWallpaper) {
         val words = TitleMatcher.normalize(query).split(' ').filter { it.isNotEmpty() }
@@ -662,6 +669,7 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
                 onQueryChange = { query = it },
                 label = "Tên hoặc chức năng cài đặt",
                 modifier = Modifier.fillMaxWidth(),
+                inputModifier = Modifier.focusRequester(searchFocus),
             )
         }
         item(key = "settings_matches") {
@@ -685,6 +693,7 @@ private fun SettingsSearchPage(onNavigate: (String) -> Unit) {
 private fun SettingsRootPage(
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
+    onOpenSearch: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
     val updateTag = LocalAppUpdateState.current.update?.tag
@@ -699,6 +708,9 @@ private fun SettingsRootPage(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item(key = "root_settings_search") {
+            SettingsSearchEntry(onOpenSearch)
+        }
         item(key = "root_profile_hero") {
             SettingsProfileHeroCard(
                 profile = profile,
@@ -710,8 +722,12 @@ private fun SettingsRootPage(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsSubHeader(group.title)
                     SettingsPreferenceGroup {
-                        group.items.forEach { category ->
+                        group.items.forEachIndexed { index, category ->
+                            if (index > 0) {
+                                HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp))
+                            }
                             ArrowPreference(
+                                startAction = { SettingsCategoryIcon(category.id) },
                                 title = category.title,
                                 summary = if (category.id == SettingsRoute.UPDATE && updateTag != null) {
                                     "Có phiên bản $updateTag"
@@ -723,6 +739,65 @@ private fun SettingsRootPage(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSearchEntry(onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val title = "Tìm kiếm cài đặt"
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(CircleShape)
+            .border(0.5.dp, colors.dividerLine, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = title },
+    ) {
+        InputField(
+            query = "",
+            onQueryChange = {},
+            onSearch = {},
+            expanded = false,
+            onExpandedChange = {},
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+            label = title,
+            enabled = false,
+            color = colors.surfaceContainer,
+            leadingIcon = {
+                Box(Modifier.padding(start = 16.dp, end = 10.dp).height(46.dp), contentAlignment = Alignment.Center) {
+                    Icon(ReaderIcons.Search, null, Modifier.size(23.dp), tint = colors.onSurfaceVariantSummary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryIcon(route: String) {
+    val (icon, accent) = when (route) {
+        SettingsRoute.APPEARANCE -> ReaderIcons.Theme to Color(0xFFAB2971)
+        SettingsRoute.READER_VOICE -> ReaderIcons.Earphones to Color(0xFF6549BD)
+        SettingsRoute.STATS -> ReaderIcons.DigitalStatistics to Color(0xFF9B590B)
+        SettingsRoute.STORAGE -> ReaderIcons.Folder to Color(0xFF9A6513)
+        SettingsRoute.BACKUP -> ReaderIcons.Backup to Color(0xFF187760)
+        SettingsRoute.BROWSER -> ReaderIcons.Compass to Color(0xFF2262B9)
+        SettingsRoute.EXTENSIONS -> ReaderIcons.ThirdPartyAppsData to Color(0xFF10757E)
+        SettingsRoute.QUICK_START -> ReaderIcons.Book to Color(0xFF6549BD)
+        SettingsRoute.UPDATE -> ReaderIcons.Update to Color(0xFF3959B8)
+        SettingsRoute.FEEDBACK -> ReaderIcons.Notes to Color(0xFF187760)
+        else -> ReaderIcons.Info to Color(0xFF2262B9)
+    }
+    val colors = MiuixTheme.colorScheme
+    val dark = colors.surface.luminance() < 0.5f
+    val ink = if (dark) lerp(accent, Color.White, 0.45f) else accent
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        modifier = Modifier.size(36.dp)
+            .background(lerp(colors.surfaceContainer, ink, if (dark) 0.16f else 0.07f), shape)
+            .border(0.5.dp, ink.copy(alpha = 0.18f), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(19.dp), tint = ink)
     }
 }
 

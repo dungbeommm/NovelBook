@@ -388,7 +388,9 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            ReaderScaffold(vm, ui, selectedPage, selectPage, snackbarHost = {}) { padding ->
+            val navigationVisible = ui.standaloneSettingsRoute == null &&
+                !(ui.currentTab == Tab.SETTINGS && settingsRoute.value != null)
+            ReaderScaffold(vm, ui, selectedPage, selectPage, navigationVisible, snackbarHost = {}) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     ReaderTabs(
                         vm, ui, pager, navigationTarget, settingsRoute,

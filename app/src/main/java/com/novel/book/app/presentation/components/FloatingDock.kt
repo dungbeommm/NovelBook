@@ -1,5 +1,13 @@
 package com.novel.book.app.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -95,6 +103,7 @@ fun NbFloatingDock(
     fixedPlayerModifier: Modifier = Modifier,
     fixedPlayerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     navigationHandlesSwipe: Boolean = false,
+    navigationVisible: Boolean = true,
     maxWidth: Dp = 440.dp,
     navigation: (@Composable () -> Unit)? = null,
 ) {
@@ -114,7 +123,7 @@ fun NbFloatingDock(
                 ui.miniPlayerStory()?.let { story ->
                     val openPlayer = rememberOpenMiniPlayer(vm, story)
                     val modifier = Modifier.fillMaxWidth()
-                        .padding(bottom = if (navigation != null) 8.dp else 0.dp)
+                        .padding(bottom = if (navigation != null && navigationVisible) 8.dp else 0.dp)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = { ReaderMiniPlayer(vm, ui, story, openPlayer, wide) }
                     if (useMiuixGlass()) {
@@ -135,26 +144,37 @@ fun NbFloatingDock(
                 }
             }
             if (navigation == null) return@dock
-            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
-            var swipe by remember { mutableFloatStateOf(0f) }
-            Box(
-                Modifier.fillMaxWidth().draggable(
-                    state = rememberDraggableState { swipe += it },
-                    orientation = Orientation.Horizontal,
-                    enabled = !navigationHandlesSwipe && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
-                    onDragStarted = { swipe = 0f },
-                    onDragStopped = {
-                        val distance = if (rtl) -swipe else swipe
-                        val index = readerTabs.indexOf(ui.currentTab)
-                        if (kotlin.math.abs(distance) >= swipeThreshold) {
-                            val nextIndex = if (distance < 0f) index + 1 else index - 1
-                            readerTabs.getOrNull(nextIndex)?.let(vm::setTab)
-                        }
-                    },
-                ),
+            val animate = ui.smoothAnimations
+            AnimatedVisibility(
+                visible = navigationVisible,
+                enter = if (!animate) EnterTransition.None
+                else expandVertically(tween(240), expandFrom = Alignment.Bottom, clip = false) +
+                    (if (navigationHandlesSwipe) EnterTransition.None else fadeIn(tween(200))),
+                exit = if (!animate) ExitTransition.None
+                else shrinkVertically(tween(300), shrinkTowards = Alignment.Bottom, clip = false) +
+                    (if (navigationHandlesSwipe) ExitTransition.None else fadeOut(tween(200))),
             ) {
-                navigation()
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                val swipeThreshold = with(LocalDensity.current) { 28.dp.toPx() }
+                var swipe by remember { mutableFloatStateOf(0f) }
+                Box(
+                    Modifier.fillMaxWidth().draggable(
+                        state = rememberDraggableState { swipe += it },
+                        orientation = Orientation.Horizontal,
+                        enabled = navigationVisible && !navigationHandlesSwipe && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
+                        onDragStarted = { swipe = 0f },
+                        onDragStopped = {
+                            val distance = if (rtl) -swipe else swipe
+                            val index = readerTabs.indexOf(ui.currentTab)
+                            if (kotlin.math.abs(distance) >= swipeThreshold) {
+                                val nextIndex = if (distance < 0f) index + 1 else index - 1
+                                readerTabs.getOrNull(nextIndex)?.let(vm::setTab)
+                            }
+                        },
+                    ),
+                ) {
+                    navigation()
+                }
             }
         }
     }

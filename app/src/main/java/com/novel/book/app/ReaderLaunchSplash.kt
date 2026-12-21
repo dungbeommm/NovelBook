@@ -45,9 +45,10 @@ internal val LocalHomeLaunchReady = staticCompositionLocalOf<(() -> Unit)?> { nu
 internal val LocalHomeLaunchFallback = staticCompositionLocalOf { false }
 internal val LocalQuickStartEntranceReady = staticCompositionLocalOf { true }
 
+private const val LogoOpeningMillis = 280
 private const val FadeStartMillis = 580
 private const val FadeDurationMillis = 250
-private val LaunchBackground = Color(0xFFFAFAFA)
+private val LaunchBackground = Color.White
 private val LaunchInk = Color(0xFF101010)
 
 @Composable
@@ -55,12 +56,14 @@ internal fun ReaderLaunchSplash(
     platformReleased: Boolean,
     readyToReveal: Boolean,
     smoothAnimations: Boolean,
+    onLogoOpened: () -> Unit,
     onFinished: () -> Unit,
 ) {
     val systemAnimations = remember { ValueAnimator.areAnimatorsEnabled() }
     val animate = smoothAnimations && systemAnimations
     val timeline = remember { Animatable(0f) }
     val revealReady by rememberUpdatedState(readyToReveal)
+    val showContent by rememberUpdatedState(onLogoOpened)
     val finish by rememberUpdatedState(onFinished)
     var platformFallback by remember { mutableStateOf(false) }
     val canAnimate = platformReleased || platformFallback
@@ -73,11 +76,20 @@ internal fun ReaderLaunchSplash(
     }
     LaunchedEffect(canAnimate, animate) {
         if (!canAnimate) return@LaunchedEffect
+        val logoOpened = LogoOpeningMillis.toFloat()
         val fadeStart = FadeStartMillis.toFloat()
-        if (animate) {
+        if (animate && timeline.value < logoOpened) {
+            timeline.animateTo(
+                logoOpened,
+                tween((logoOpened - timeline.value).toInt(), easing = LinearEasing),
+            )
+        }
+        withFrameNanos { }
+        showContent()
+        if (animate && timeline.value < fadeStart) {
             timeline.animateTo(
                 fadeStart,
-                tween((fadeStart - timeline.value).toInt().coerceAtLeast(0), easing = LinearEasing),
+                tween((fadeStart - timeline.value).toInt(), easing = LinearEasing),
             )
         } else {
             timeline.snapTo(fadeStart)
@@ -119,7 +131,7 @@ internal fun ReaderLaunchSplash(
         val mark = painterResource(R.drawable.novelbook_launch_mark)
         Box(
             Modifier.offset(y = screenHeight * -.02f - 4.dp).size(128.dp).graphicsLayer {
-                val shown = splashEase(timeline.value, 20f, 280f)
+                val shown = splashEase(timeline.value, 20f, LogoOpeningMillis.toFloat())
                 val zoom = 1f + .15f * splashEase(timeline.value, 250f, 800f)
                 scaleX = (.93f + .07f * shown) * zoom
                 scaleY = scaleX
@@ -133,7 +145,7 @@ internal fun ReaderLaunchSplash(
                     colorFilter = ColorFilter.tint(LaunchInk),
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer {
-                            val shown = splashEase(timeline.value, 20f, 280f)
+                            val shown = splashEase(timeline.value, 20f, LogoOpeningMillis.toFloat())
                             transformOrigin = TransformOrigin(if (leftPage) 52f / 108f else 56f / 108f, .5f)
                             scaleX = .22f + .78f * shown
                         }
@@ -148,7 +160,7 @@ internal fun ReaderLaunchSplash(
         BasicText(
             "NovelBook",
             Modifier.offset(y = screenHeight * .062f - 9.dp).graphicsLayer {
-                alpha = splashEase(timeline.value, 20f, 280f)
+                alpha = splashEase(timeline.value, 20f, LogoOpeningMillis.toFloat())
                 translationY = (screenHeight * (34f / 1560f)).toPx() *
                     splashEase(timeline.value, 250f, 820f)
             },

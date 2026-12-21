@@ -42,11 +42,12 @@ internal fun ReaderScaffold(
     ui: UiState,
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
+    navigationVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, snackbarHost, content)
+        GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, snackbarHost, content)
         return
     }
     val wide = useReaderWideLayout()
@@ -56,7 +57,7 @@ internal fun ReaderScaffold(
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {
-        if (wide) {
+        if (wide && navigationVisible) {
             NavigationRail(expanded = windowWidth >= 1200.dp) {
                 readerNavigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
@@ -88,7 +89,7 @@ internal fun ReaderScaffold(
                     if (wide) {
                         NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, maxWidth = 720.dp)
                     } else {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor) {
+                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, navigationVisible = navigationVisible) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),

@@ -62,6 +62,7 @@ internal fun GlassReaderScaffold(
     ui: UiState,
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
+    navigationVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -69,7 +70,8 @@ internal fun GlassReaderScaffold(
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
     val rail = rememberGlassNavigationRailState()
-    val railPadding = remember(wide, rail) { ReaderRailPadding(wide, rail) }
+    val showRail = wide && navigationVisible
+    val railPadding = remember(showRail, rail) { ReaderRailPadding(showRail, rail) }
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
@@ -94,8 +96,14 @@ internal fun GlassReaderScaffold(
                         NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, maxWidth = 720.dp)
                     }
                 } else {
-                    NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, navigationHandlesSwipe = true) {
-                        ReaderGlassBottomNavigation(selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial)
+                    NbFloatingDock(
+                        vm, ui, miniPlayerGlass, playerColor,
+                        navigationHandlesSwipe = true,
+                        navigationVisible = navigationVisible,
+                    ) {
+                        ReaderGlassBottomNavigation(
+                            selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, navigationVisible,
+                        )
                     }
                 }
             },
@@ -118,7 +126,7 @@ internal fun GlassReaderScaffold(
                     }
                     CompositionLocalProvider(
                         LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
-                        LocalReaderNavigationRail provides rail.takeIf { wide },
+                        LocalReaderNavigationRail provides rail.takeIf { showRail },
                     ) {
                         Box(Modifier.fillMaxSize().padding(railPadding)) { content(windowPadding) }
                     }
@@ -128,7 +136,7 @@ internal fun GlassReaderScaffold(
                 }
             }
         }
-        if (wide) {
+        if (showRail) {
             GlassNavigationRail(
                 items = landscapeNavigationItems,
                 secondaryItems = landscapeShortcuts,
@@ -175,12 +183,14 @@ private fun ReaderGlassBottomNavigation(
     toggleSearch: () -> Unit,
     backdrop: Backdrop?,
     material: GlassMaterial,
+    visible: Boolean,
 ) {
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
     GlassNavigationBar(
         items = glassNavigationItems,
         selectedIndex = selectedPage,
+        visible = visible,
         onSelect = onSelectPage,
         backdrop = backdrop,
         material = material,
