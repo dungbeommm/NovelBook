@@ -63,6 +63,8 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 private data class ReaderSourceDescriptor(
     val key: String,
@@ -239,6 +241,7 @@ internal fun SettingsReaderVoicePage(
                         color = cs.onSurfaceVariantSummary,
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = if (allEnabled) "Chỉ giữ cơ bản" else "Bật tất cả",
                         onClick = {
                             if (allEnabled) {
@@ -286,6 +289,7 @@ internal fun SettingsReaderVoicePage(
                 }
 
                 TextButton(
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     text = "Xong",
                     onClick = { sourcesSheetOpen = false },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),

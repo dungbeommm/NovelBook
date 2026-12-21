@@ -11,6 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -183,17 +190,23 @@ internal fun ReaderBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
+    val safeMargin = DpSize(insideMargin.width, maxOf(insideMargin.height, 12.dp))
+    // Consume the inset once here so a sheet's own footer can still request it safely.
+    val safeContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(bottomInsets)) { content() }
+    }
     if (useMiuixGlass()) {
         GlassReaderBottomSheet(
             show,
             onDismissRequest,
             title,
             startAction,
-            insideMargin,
+            safeMargin,
             defaultWindowInsetsPadding,
             sheetMaxWidth,
             modifier,
-            content,
+            safeContent,
         )
         return
     }
@@ -204,12 +217,12 @@ internal fun ReaderBottomSheet(
         startAction = startAction,
         onDismissRequest = onDismissRequest,
         backgroundColor = readerSheetBackground(),
-        insideMargin = insideMargin,
+        insideMargin = safeMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         sheetMaxWidth = sheetMaxWidth,
     ) {
         ReaderDialogSystemBars()
-        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = content)
+        CompositionLocalProvider(LocalInsideReaderWindow provides true, content = safeContent)
     }
 }
 

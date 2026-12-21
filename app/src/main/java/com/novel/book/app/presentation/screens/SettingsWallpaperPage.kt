@@ -41,7 +41,6 @@ import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -51,6 +50,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 @Composable
 internal fun SettingsWallpaperPage() {
@@ -194,6 +195,7 @@ internal fun SettingsWallpaperPage() {
             onDismissRequest = { confirmRemove = false },
         ) {
             TextButton(
+                colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                 text = "Xóa ảnh nền",
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -260,7 +262,7 @@ private fun WallpaperColorDialog(
             TextButton(
                 text = "Áp dụng",
                 enabled = selected != null,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { selected?.let(onSave) },
             )

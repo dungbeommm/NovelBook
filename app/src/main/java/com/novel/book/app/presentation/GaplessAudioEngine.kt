@@ -581,11 +581,9 @@ class GaplessAudioEngine(
                 }
             }
 
-            // Ghi khoang nghi sau cau co bu toc do (wall-clock), giup khoang nghi giua
-            // cac cau KHONG bi co ngan / don dap khi nghe o toc do 1.25x - 3.0x.
+            // Store silence at 1x so AudioTrack scales it together with the speech.
             if (running && !released && gen == generation && offset >= item.pcm.size && item.tailSilenceMs > 0) {
-                val effectiveSpeed = speed.coerceIn(MIN_SPEED, MAX_SPEED).toDouble()
-                val totalSilenceFrames = ((item.sampleRate.toDouble() * item.tailSilenceMs / 1000.0) * effectiveSpeed)
+                val totalSilenceFrames = (item.sampleRate.toDouble() * item.tailSilenceMs / 1000.0)
                     .toLong()
                     .coerceAtLeast(0L)
                 var silenceBytesRemaining = totalSilenceFrames * bytesPerFrame

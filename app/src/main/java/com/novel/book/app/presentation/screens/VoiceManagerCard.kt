@@ -44,7 +44,6 @@ import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
-import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -61,6 +60,8 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 /** Compatibility wrapper for legacy references; delegates to [VoiceManagerPage]. */
 @Composable
@@ -280,6 +281,7 @@ fun VoiceManagerPage(
                 }
                 if (activeFilterCount > 0) {
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Đặt lại bộ lọc",
                         onClick = {
                             language = AllVoices
@@ -295,7 +297,7 @@ fun VoiceManagerPage(
                     text = "Xem ${visible.size} giọng đọc",
                     onClick = { filtersOpen = false },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                 )
             }
         }
@@ -320,14 +322,15 @@ fun VoiceManagerPage(
             ) {
                 if (!selected) {
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Hủy",
                         onClick = { deleteModelId = null },
                     )
                 }
                 TextButton(
                         text = if (selected) "Đóng" else "Xóa gói",
-                        colors = if (selected) ButtonDefaults.textButtonColorsPrimary() else
-                            readerDestructiveTextButtonColors(),
+                        colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else
+                            readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                         onClick = {
                             if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
                             deleteModelId = null

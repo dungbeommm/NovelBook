@@ -99,7 +99,6 @@ import com.novel.book.app.presentation.setNovelBookCatalogFilter
 import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
-import com.novel.book.app.presentation.components.readerDestructiveTextButtonColors
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -117,6 +116,9 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -332,6 +334,7 @@ internal fun NovelBookImportExtensionDialog(
         ) {
             NovelBookImporterForm(vm, ui)
             TextButton(
+                colors = readerModalTextButtonColors(),
                 text = "Đóng",
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
@@ -593,13 +596,14 @@ internal fun NovelBookCatalogDownloadSheet(
                                 onClick = { vm.syncBuiltInNovelBookRepos() },
                                 modifier = Modifier.fillMaxWidth(),
                                 minHeight = 48.dp,
-                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                             ) {
                                 Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Tải kho mặc định")
                             }
                             Button(
+                                colors = readerModalButtonColors(),
                                 onClick = {
                                     onDismiss()
                                     onOpenImport()
@@ -696,8 +700,8 @@ internal fun NovelBookCatalogDownloadSheet(
                             items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
                                 Button(
                                     onClick = { selectedTab = filter },
-                                    colors = if (selectedTab == filter) ButtonDefaults.buttonColorsPrimary()
-                                    else ButtonDefaults.buttonColors(),
+                                    colors = if (selectedTab == filter) readerModalButtonColors(GlassDialogButtonRole.Primary)
+                                    else readerModalButtonColors(),
                                     minHeight = 36.dp,
                                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
@@ -840,6 +844,7 @@ private fun NovelBookImporterForm(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
+                colors = readerModalButtonColors(),
                 onClick = {
                     zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*"))
                 },
@@ -856,7 +861,7 @@ private fun NovelBookImporterForm(
                 modifier = Modifier.weight(1f),
                 minHeight = 48.dp,
                 insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
             ) {
                 Text(if (busy) "Đang tải…" else "Thêm từ link", style = MiuixTheme.textStyles.body2)
             }
@@ -1090,9 +1095,9 @@ private fun NovelBookInstalledExtensionCard(
                                             Button(
                                                 onClick = { draft[field.key] = opt.value },
                                                 colors = if (selectedVal == opt.value) {
-                                                    ButtonDefaults.buttonColorsPrimary()
+                                                    readerModalButtonColors(GlassDialogButtonRole.Primary)
                                                 } else {
-                                                    ButtonDefaults.buttonColors()
+                                                    readerModalButtonColors()
                                                 },
                                                 minHeight = 36.dp,
                                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1120,6 +1125,7 @@ private fun NovelBookInstalledExtensionCard(
                                     trailingIcon = if (isPassword) {
                                         {
                                             TextButton(
+                                                colors = readerModalTextButtonColors(),
                                                 text = if (visible) "Ẩn" else "Hiện",
                                                 onClick = { revealedPasswords[field.key] = !visible },
                                                 textStyle = MiuixTheme.textStyles.footnote2,
@@ -1146,12 +1152,13 @@ private fun NovelBookInstalledExtensionCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Huỷ",
                         onClick = { showConfigDialog = false },
                     )
                 TextButton(
                         text = "Lưu",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                         enabled = !loadingFields,
                         onClick = {
                             onSaveConfig(draft.toMap())
@@ -1175,6 +1182,7 @@ private fun NovelBookInstalledExtensionCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Huỷ",
                         onClick = { confirmDelete = false },
                     )
@@ -1184,7 +1192,7 @@ private fun NovelBookInstalledExtensionCard(
                             confirmDelete = false
                             onDelete()
                         },
-                        colors = readerDestructiveTextButtonColors(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                     )
             }
         }
@@ -1463,10 +1471,7 @@ private fun NovelBookRepoCatalogItemRow(
                 }
                 Button(
                     onClick = onInstall,
-                    colors = ButtonDefaults.buttonColors(
-                        color = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
+                    colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
                     modifier = Modifier.height(34.dp),
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
@@ -1479,12 +1484,9 @@ private fun NovelBookRepoCatalogItemRow(
                     onClick = onInstall,
                     enabled = !busy,
                     colors = if (needsUpdate) {
-                        ButtonDefaults.buttonColorsPrimary()
+                        readerModalButtonColors(GlassDialogButtonRole.Primary)
                     } else {
-                        ButtonDefaults.buttonColors(
-                            color = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
-                        )
+                        readerModalButtonColors()
                     },
                     modifier = Modifier.height(34.dp),
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -1649,9 +1651,9 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                         Button(
                             onClick = { vm.selectNovelBookExploreTab(tab) },
                             colors = if (selected) {
-                                ButtonDefaults.buttonColorsPrimary()
+                                readerModalButtonColors(GlassDialogButtonRole.Primary)
                             } else {
-                                ButtonDefaults.buttonColors()
+                                readerModalButtonColors()
                             },
                             minHeight = 36.dp,
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1691,6 +1693,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                         )
                         novelbook.exploreSelectedTab?.let { curTab ->
                             Button(
+                                colors = readerModalButtonColors(),
                                 onClick = { vm.selectNovelBookExploreTab(curTab) },
                             ) {
                                 Icon(ReaderIcons.Refresh, null, modifier = Modifier.size(16.dp))
@@ -1721,6 +1724,7 @@ fun NovelBookExploreModal(vm: PlayerViewModel, ui: UiState) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Button(
+                                        colors = readerModalButtonColors(),
                                         onClick = { vm.loadMoreNovelBookExplore() },
                                         enabled = !novelbook.exploreLoadingMore,
                                     ) {

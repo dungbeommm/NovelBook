@@ -103,7 +103,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.glass.GlassCard
@@ -125,6 +124,9 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import com.novel.book.app.presentation.components.readerModalButtonColors
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
@@ -1003,7 +1005,7 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
                     onClick = { vm.setSleepTimer(customMinutes) },
                     enabled = customMinutes >= 5,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                 )
             }
         }
@@ -1083,10 +1085,11 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         text = if (result.story.isComic) "Đọc ngay" else "Nghe ngay",
                         onClick = vm::openPastedStory,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
+                            colors = readerModalTextButtonColors(),
                             text = "Liên kết khác",
                             onClick = vm::clearPasteResult,
                             modifier = Modifier.weight(1f),
@@ -1095,6 +1098,7 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         )
                         val saved = ui.libraryItems.any { it.id == result.story.id }
                         TextButton(
+                            colors = readerModalTextButtonColors(),
                             text = if (saved) "Đã lưu" else "Lưu truyện",
                             onClick = { vm.saveToLibrary(result.story) },
                             enabled = !saved,
@@ -1148,16 +1152,14 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                         onClick = ::submitLink,
                         enabled = validUrl,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(
-                            disabledColor = cs.disabledSecondaryVariant,
-                            disabledContentColor = cs.disabledOnSecondaryVariant,
-                        ),
+                        colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                     ) {
-                        Text("Mở truyện", color = if (validUrl) cs.onPrimary else cs.disabledOnSecondaryVariant)
+                        Text("Mở truyện")
                     }
                 }
             }
             TextButton(
+                colors = readerModalTextButtonColors(),
                 text = "Đóng",
                 onClick = vm::closePaste,
                 modifier = Modifier.fillMaxWidth(),
@@ -1209,6 +1211,7 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         )
                     }
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Đóng",
                         onClick = vm::clearEpubImport,
                         modifier = Modifier.fillMaxWidth(),
@@ -1251,9 +1254,10 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                         text = "Nghe ngay",
                         onClick = vm::listenImportedEpub,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Lưu vào thư viện",
                         onClick = { vm.saveImportedEpub(true) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1283,13 +1287,14 @@ fun DeleteDialogModal(vm: PlayerViewModel, ui: UiState) {
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
             TextButton(
+                colors = readerModalTextButtonColors(),
                 text = "Hủy",
                 onClick = { vm.askDelete(null) },
             )
             TextButton(
                 text = "Xóa",
                 onClick = { vm.deleteFromLibrary(storyToDelete.id) },
-                colors = readerDestructiveTextButtonColors(),
+                colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
             )
         }
     }
@@ -1355,6 +1360,6 @@ private fun SelectableChipPill(
         minHeight = 36.dp,
         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         textStyle = MiuixTheme.textStyles.footnote1,
-        colors = if (selected) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+        colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else readerModalTextButtonColors(),
     )
 }

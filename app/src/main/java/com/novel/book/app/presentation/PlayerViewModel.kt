@@ -2504,8 +2504,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     s.sentences.getOrNull(i).orEmpty(),
                     isParagraphEnd = i in paragraphEndIndices,
                 )
-                val exact = (decoded.durationMs / s.speed.coerceIn(0.5f, 3.0f))
-                    .toLong().coerceAtLeast(1L) + tailPauseMs
+                val exact = ((decoded.durationMs + tailPauseMs) / s.speed.coerceIn(0.5f, 3.0f))
+                    .toLong().coerceAtLeast(1L)
                 val at = i
                 withContext(Dispatchers.Main) {
                     // chunkDurations la HashMap -> chi ghi tren main thread.

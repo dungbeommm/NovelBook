@@ -109,7 +109,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -127,6 +126,9 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
 
 internal val SettingsOuterPadding = ReaderPageGutter
 private val SettingsSingleColumnMaxWidth = 600.dp
@@ -476,6 +478,7 @@ internal fun SettingsScreen(
                     (standaloneRoot != null || ui.currentTab == Tab.SETTINGS)
                 SettingsPageFrame(
                     title = routeTitle(route),
+                    showHeaderTitle = route != SettingsRoute.ABOUT,
                     containerColor = cs.surface,
                     colorfulBackground = showColorfulBg && LocalReaderWallpaper.current?.background == null,
                     animateBackground = showColorfulBg && foregroundRoute && ui.smoothAnimations && settingsVisible,
@@ -613,6 +616,7 @@ internal fun SettingsPageFrame(
     onBack: (() -> Unit)?,
     navigationEnabled: Boolean = true,
     expandable: Boolean = onBack == null,
+    showHeaderTitle: Boolean = true,
     containerColor: Color = MiuixTheme.colorScheme.surface,
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
@@ -631,21 +635,30 @@ internal fun SettingsPageFrame(
             containerColor = wallpaperSurfaceColor(containerColor),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                ReaderTopAppBar(
-                    title = title,
-                    hideTitleWithTopNavigation = onBack == null,
-                    expandable = expandable,
-                    color = containerColor,
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        if (onBack != null) {
-                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
-                                Icon(ReaderIcons.Back, "Quay lại")
-                            }
+                val backButton: @Composable () -> Unit = {
+                    if (onBack != null) {
+                        ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
+                            Icon(ReaderIcons.Back, "Quay lại")
                         }
-                    },
-                    actions = actions,
-                )
+                    }
+                }
+                if (showHeaderTitle) {
+                    ReaderTopAppBar(
+                        title = title,
+                        hideTitleWithTopNavigation = onBack == null,
+                        expandable = expandable,
+                        color = containerColor,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = backButton,
+                        actions = actions,
+                    )
+                } else {
+                    Box(
+                        Modifier.fillMaxWidth().windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        ).padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) { backButton() }
+                }
             },
         ) { padding ->
             val headerInset = padding.calculateTopPadding()
@@ -994,6 +1007,7 @@ private fun ProfileEditPopup(
             Spacer(Modifier.height(18.dp))
 
             Button(
+                colors = readerModalButtonColors(),
                 onClick = {
                     haptics.tap()
                     imagePicker.launch("image/*")
@@ -1034,7 +1048,7 @@ private fun ProfileEditPopup(
                     haptics.snap()
                     onSave(nameDraft, photoDraft)
                 },
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
@@ -1057,7 +1071,7 @@ private fun ProfileEditPopup(
                 TextButton(
                     text = "Quản lý tài khoản Google & đồng bộ",
                     onClick = onOpenGoogleAccount,
-                    colors = ButtonDefaults.textButtonColors(textColor = cs.primary),
+                    colors = readerModalTextButtonColors(),
                     textStyle = MiuixTheme.textStyles.subtitle,
                 )
             }

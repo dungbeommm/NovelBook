@@ -46,7 +46,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -54,6 +53,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 internal data class QuickStartRestoreActions(
     val busy: Boolean,
@@ -317,6 +318,7 @@ internal fun QuickStartPractice(ui: UiState, onOpenCatalog: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 Button(
+                    colors = readerModalButtonColors(),
                     onClick = { demoLink = "https://example.org/truyen-mau" },
                     modifier = Modifier.weight(1f),
                     insideMargin = buttonPadding,
@@ -331,7 +333,7 @@ internal fun QuickStartPractice(ui: UiState, onOpenCatalog: () -> Unit) {
                     modifier = Modifier.weight(1f),
                     enabled = demoLink.isNotBlank(),
                     insideMargin = buttonPadding,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
+                    colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                 ) {
                     Text("Phân tích", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

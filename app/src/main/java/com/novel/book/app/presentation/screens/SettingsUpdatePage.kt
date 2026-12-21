@@ -39,9 +39,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -205,22 +205,23 @@ private fun UpdateNoticeAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSecondaryVariant
-    IconButton(
+    Button(
         enabled = enabled,
         onClick = onClick,
         modifier = modifier.semantics { contentDescription = description },
         cornerRadius = 14.dp,
         minHeight = 52.dp,
         minWidth = 48.dp,
+        insideMargin = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+        colors = readerModalButtonColors(),
     ) {
         Column(
             modifier = Modifier.clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, null, Modifier.size(22.dp), tint = color)
-            Text(label, color = color, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
+            Icon(icon, null, Modifier.size(22.dp))
+            Text(label, style = MiuixTheme.textStyles.footnote1, textAlign = TextAlign.Center)
         }
     }
 }
@@ -307,7 +308,6 @@ private fun UpdateDownloadButton(state: AppUpdateState, update: AppUpdate) {
     val colors = MiuixTheme.colorScheme
     val enabled = !state.busy
     val progress = state.progress
-    val actionColor = if (enabled) colors.onPrimary else colors.disabledOnSecondaryVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.downloading && progress != null) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = progress.fraction)
@@ -325,15 +325,12 @@ private fun UpdateDownloadButton(state: AppUpdateState, update: AppUpdate) {
             modifier = Modifier.fillMaxWidth(),
             cornerRadius = 28.dp,
             enabled = enabled,
-            colors = ButtonDefaults.buttonColorsPrimary(
-                disabledColor = colors.disabledSecondaryVariant,
-                disabledContentColor = colors.disabledOnSecondaryVariant,
-            ),
+            colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
             onClick = { state.downloadAndInstall(update) },
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ReaderIcons.Download, null, tint = actionColor)
-                Text(if (state.ready) "Cài đặt" else "Tải và cài đặt", color = actionColor)
+                Icon(ReaderIcons.Download, null)
+                Text(if (state.ready) "Cài đặt" else "Tải và cài đặt")
             }
         }
         if (state.status.isNotBlank()) {

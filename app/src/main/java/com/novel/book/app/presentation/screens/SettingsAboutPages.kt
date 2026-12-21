@@ -61,6 +61,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 @Composable
 internal fun SettingsAboutPage() {
@@ -286,6 +288,7 @@ private fun CrashLogCard() {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Sao chép",
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -296,6 +299,7 @@ private fun CrashLogCard() {
                         },
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                         text = "Lưu tệp",
                         modifier = Modifier.weight(1f),
                         onClick = {

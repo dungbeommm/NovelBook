@@ -91,14 +91,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
@@ -114,6 +112,9 @@ import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
 
 // =============================================================================
 // 2. Storage Page (`storage`, 14_luu_tru.png)
@@ -260,6 +261,7 @@ internal fun SettingsStoragePage(
                 showKeyPoints = false,
             )
             Button(
+                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     vm.updateMiuixAppearance { it.copy(storageReminderMiB = draft.roundToInt().coerceIn(range)) }
@@ -456,6 +458,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Huỷ",
                         onClick = { exportDialogOpen = false },
                     )
@@ -465,7 +468,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                             exportLauncher.launch("NovelBook-backup.json")
                         },
                         enabled = anySelected,
-                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                     ) { Text("Xuất file") }
             }
         }
@@ -833,7 +836,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                                 privacyMsg = "Đã xoá dữ liệu duyệt web đã chọn"
                             },
                             enabled = clrHistory || clrCookies || clrCache,
-                            colors = readerDestructiveButtonColors(),
+                            colors = readerModalButtonColors(GlassDialogButtonRole.Destructive),
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Text("Xoá dữ liệu đã chọn")
@@ -855,6 +858,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             TextButton(
+                                colors = readerModalTextButtonColors(),
                                 text = "Mở cài đặt DNS riêng tư Android",
                                 onClick = {
                                     activeSheet = null

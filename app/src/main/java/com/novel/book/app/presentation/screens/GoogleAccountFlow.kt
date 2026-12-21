@@ -42,10 +42,11 @@ import com.novel.book.app.presentation.syncDriveBackupWithToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 private enum class DrivePendingAction {
     SYNC,
@@ -389,6 +390,7 @@ internal fun rememberGoogleAccountFlow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(
+                    colors = readerModalTextButtonColors(),
                     text = "Huỷ",
                     onClick = { showAccountPicker = false },
                     modifier = Modifier.weight(1f),
@@ -400,7 +402,7 @@ internal fun rememberGoogleAccountFlow(
                         launchSystemAccountPicker(alwaysShowPicker = true)
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                 )
             }
         }
@@ -445,12 +447,12 @@ internal fun AccountConfirmationDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TextButton(text = "Huỷ", onClick = onDismiss, modifier = Modifier.weight(1f))
+            TextButton(text = "Huỷ", onClick = onDismiss, modifier = Modifier.weight(1f), colors = readerModalTextButtonColors())
             TextButton(
                 text = confirmLabel,
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
             )
         }
     }

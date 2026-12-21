@@ -66,6 +66,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
+import com.novel.book.app.presentation.components.readerModalButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 private val QUICK_WEB_DOMAINS = listOf(
     "metruyenchu.com.vn",
@@ -456,7 +458,7 @@ internal fun SettingsAccountPage(
                     QUICK_WEB_DOMAINS.forEach { d ->
                         Button(
                             onClick = { domain = d; domainError = null },
-                            colors = if (domain.equals(d, ignoreCase = true)) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            colors = if (domain.equals(d, ignoreCase = true)) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
                             minHeight = 36.dp,
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
@@ -499,7 +501,7 @@ internal fun SettingsAccountPage(
                         feedback = "Đã thêm phiên $clean"
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
+                    colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
                 ) {
                     Text("Lưu phiên web")
                 }

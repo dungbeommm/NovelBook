@@ -146,6 +146,8 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 
 /** The reader's resolved Miuix palette, including dynamic, cover art and AMOLED colors. */
 internal object BrowserReaderPalette {
@@ -781,6 +783,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 }
             }
             TextButton(
+                colors = readerModalTextButtonColors(),
                 text = "Về NovelBook",
                 onClick = { finish() },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -833,11 +836,13 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Trước",
                         onClick = onPrevious,
                         enabled = query.isNotBlank(),
                     )
                     TextButton(
+                        colors = readerModalTextButtonColors(),
                         text = "Sau",
                         onClick = onNext,
                         enabled = query.isNotBlank(),
@@ -852,7 +857,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 TextButton(
                         text = "Xong",
                         onClick = onDismiss,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     )
             }
         }
@@ -890,6 +895,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 }
                 if (historyEntries.isNotEmpty()) {
                     TextButton(
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                         text = "Xóa tất cả",
                         onClick = onClear,
                     )
