@@ -101,11 +101,6 @@ internal fun LibraryTabHeader(
     var filterOpen by remember { mutableStateOf(false) }
     val showComics = selectedCategory == StoryCategory.COMICS
     val reading = ui.libFilter == "reading"
-    val progressLabel = when (selectedCategory) {
-        StoryCategory.ALL -> "Đã đọc hoặc nghe"
-        StoryCategory.TEXT -> "Đã nghe"
-        StoryCategory.COMICS -> "Đã đọc"
-    }
     ReaderTopAppBar(
         title = "Thư viện",
         scrollBehavior = scrollBehavior,
@@ -125,7 +120,7 @@ internal fun LibraryTabHeader(
                 onShowChange = { filterOpen = it },
                 actions = listOf(
                     ReaderMenuAction("Tất cả truyện đã lưu", selected = !reading) { vm.setLibFilter("all") },
-                    ReaderMenuAction(progressLabel, selected = reading) { vm.setLibFilter("reading") },
+                    ReaderMenuAction(selectedCategory.progressFilterLabel, selected = reading) { vm.setLibFilter("reading") },
                 ),
             )
         },
@@ -150,6 +145,7 @@ internal fun LibraryScreen(
     selectedCategory: StoryCategory,
     scrollBehavior: ScrollBehavior,
     insets: PaddingValues,
+    openEpubPicker: () -> Unit,
 ) {
     val tabState = rememberSaveableStateHolder()
     val reading = ui.libFilter == "reading"
@@ -205,7 +201,7 @@ internal fun LibraryScreen(
                 if (stories.isEmpty()) {
                     item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
                         Card(Modifier.fillMaxWidth()) {
-                            Text(if (activityIds == null) "Đang tải…" else "Chưa có truyện • $progressLabel")
+                            Text(if (activityIds == null) "Đang tải…" else "Chưa có truyện • ${selectedCategory.progressFilterLabel}")
                         }
                     }
                 }
@@ -224,6 +220,13 @@ internal fun LibraryScreen(
         }
     }
 }
+
+private val StoryCategory.progressFilterLabel: String
+    get() = when (this) {
+        StoryCategory.ALL -> "Đã đọc hoặc nghe"
+        StoryCategory.TEXT -> "Đã nghe"
+        StoryCategory.COMICS -> "Đã đọc"
+    }
 
 @Composable
 private fun EmptyLibrary(

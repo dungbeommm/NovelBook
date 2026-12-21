@@ -643,7 +643,7 @@ private fun ReaderTabs(
                                 val scrollBehavior = scrollBehaviors[index]
                                 when (tab) {
                                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
-                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding)
+                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker)
                                     Tab.SETTINGS -> settingsRoot(
                                         Modifier.fillMaxSize().consumeWindowInsets(padding)
                                             .nestedScroll(scrollBehavior.nestedScrollConnection),
