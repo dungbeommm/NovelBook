@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -28,15 +29,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -174,6 +178,8 @@ internal fun SettingsAppIconPage() {
     }
 }
 
+private val launcherIconPreviews = LruCache<Pair<Int, Float>, ImageBitmap>(16)
+
 @Composable
 private fun LauncherIconChoice(
     icon: LauncherIcon,
@@ -183,8 +189,13 @@ private fun LauncherIconChoice(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val image = remember(context, icon) {
-        ContextCompat.getDrawable(context, icon.resource)?.toBitmap(144, 144)?.asImageBitmap()
+    val cacheKey = icon.resource to LocalDensity.current.density
+    val image by produceState(launcherIconPreviews.get(cacheKey), context, cacheKey) {
+        value = withContext(Dispatchers.Default) {
+            launcherIconPreviews.get(cacheKey)
+                ?: ContextCompat.getDrawable(context, icon.resource)?.toBitmap(144, 144)?.asImageBitmap()
+                    ?.also { launcherIconPreviews.put(cacheKey, it) }
+        }
     }
     val colors = MiuixTheme.colorScheme
     Column(

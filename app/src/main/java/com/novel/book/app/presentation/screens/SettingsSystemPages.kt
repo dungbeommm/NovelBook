@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtension
+import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
@@ -89,6 +91,7 @@ import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.readerDestructiveButtonColors
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Button
@@ -813,13 +816,47 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // 5. Extensions Page (`extensions`, 17_tien_ich_mo_rong.png)
 // =============================================================================
 
+private data class InstalledExtensionIndex(
+    val installed: List<NovelBookExtension>,
+    val repos: Map<String, List<NovelBookRepoItem>>,
+    val matches: Map<String, NovelBookRepoItem>,
+    val updates: List<NovelBookRepoItem>,
+    val groups: Map<InstalledExtensionCategory, List<NovelBookExtension>>,
+)
+
+private fun indexInstalledExtensions(
+    installed: List<NovelBookExtension>,
+    repos: Map<String, List<NovelBookRepoItem>>,
+): InstalledExtensionIndex {
+    val items = repos.values.flatten()
+    val matches = mutableMapOf<String, NovelBookRepoItem>()
+    val updates = buildList {
+        for (extension in installed) {
+            for (item in items) {
+                if (!NovelBookExtensionPolicy.matchesRepoItem(extension, item)) continue
+                matches.putIfAbsent(extension.id, item)
+                if (item.version > extension.metadata.version) {
+                    add(item)
+                    break
+                }
+            }
+        }
+    }
+    val groups = installed.sortedWith(
+        compareByDescending<NovelBookExtension> { extension ->
+            matches[extension.id]?.version?.let { it > extension.metadata.version } == true
+        }.thenBy { it.metadata.name.lowercase() },
+    ).groupBy { InstalledExtensionCategory.classify(it, matches[it.id]) }
+    return InstalledExtensionIndex(installed, repos, matches, updates, groups)
+}
+
 @Composable
 internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) {
         vm.refreshExtensionStatus()
-        vm.autoRefreshNovelBookRepos(force = true)
+        vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
     val floatingError = novelbook.errorMessage
@@ -832,15 +869,13 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     var showMoreMenu by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    val updatableItems = remember(novelbook.installed, novelbook.repoItems) {
-        val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-        novelbook.installed.mapNotNull { installed ->
-            allRepoItems.firstOrNull { repoItem ->
-                NovelBookExtensionPolicy.matchesRepoItem(installed, repoItem) &&
-                    repoItem.version > installed.metadata.version
-            }
+    val index by produceState<InstalledExtensionIndex?>(null, novelbook.installed, novelbook.repoItems) {
+        value = withContext(Dispatchers.Default) {
+            indexInstalledExtensions(novelbook.installed, novelbook.repoItems)
         }
     }
+    val currentIndex = index?.takeIf { it.installed == novelbook.installed && it.repos == novelbook.repoItems }
+    val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
     SettingsStatusToastEffect(message = ui.backupStatus)
@@ -883,7 +918,9 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                         if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
                         ReaderIcons.Download,
                     ) {
-                        if (updatableItems.isEmpty()) {
+                        if (currentIndex == null) {
+                            actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
+                        } else if (updatableItems.isEmpty()) {
                             actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         } else {
                             updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
@@ -894,23 +931,8 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             )
         },
     ) {
-        val matchedRepoByExtId = remember(novelbook.installed, novelbook.repoItems) {
-            val allRepoItems = novelbook.repoItems.values.asSequence().flatten().toList()
-            novelbook.installed.associate { ext ->
-                ext.id to allRepoItems.firstOrNull { repoItem ->
-                    NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem)
-                }
-            }
-        }
-        val byCategory = remember(novelbook.installed, matchedRepoByExtId) {
-            novelbook.installed.sortedWith(
-                compareByDescending<NovelBookExtension> { ext ->
-                    val repoItem = matchedRepoByExtId[ext.id]
-                    repoItem != null && repoItem.version > ext.metadata.version
-                }.thenBy { it.metadata.name.lowercase() }
-            ).groupBy { InstalledExtensionCategory.classify(it, matchedRepoByExtId[it.id]) }
-        }
-        val categoryItems = byCategory[category].orEmpty()
+        val matchedRepoByExtId = index?.matches.orEmpty()
+        val categoryItems = index?.groups?.get(category).orEmpty()
         val visibleItems = remember(categoryItems, searchQuery) {
             val q = searchQuery.trim()
             if (q.isEmpty()) categoryItems else categoryItems.filter { ext ->
@@ -918,20 +940,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     ext.metadata.source.contains(q, ignoreCase = true) ||
                     ext.metadata.author.contains(q, ignoreCase = true) ||
                     ext.metadata.description.contains(q, ignoreCase = true)
-            }
-        }
-        val extPageContext = androidx.compose.ui.platform.LocalContext.current
-        LaunchedEffect(visibleItems, matchedRepoByExtId) {
-            if (visibleItems.isEmpty()) return@LaunchedEffect
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val loader = coil.Coil.imageLoader(extPageContext)
-                for (ext in visibleItems) {
-                    val fallbackUrl = matchedRepoByExtId[ext.id]?.icon.orEmpty()
-                    val model: Any = ext.localIconFileFast()
-                        ?: normalizeIconUrl(ext.iconUrl.ifBlank { fallbackUrl })
-                        ?: continue
-                    loader.enqueue(buildExtensionIconRequest(extPageContext, model))
-                }
             }
         }
         LazyColumn(
@@ -960,16 +968,24 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            novelbookInstalledExtensionsItems(
-                vm = vm,
-                ui = ui,
-                searchQuery = searchQuery,
-                onOpenStore = { showCatalogSheet = true },
-                onOpenImport = { showImportSheet = true },
-                categoryCount = categoryItems.size,
-                installed = visibleItems,
-                repoMatches = matchedRepoByExtId,
-            )
+            if (index == null && novelbook.installed.isNotEmpty()) {
+                item("extension_list_loading") {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(size = 20.dp)
+                    }
+                }
+            } else {
+                novelbookInstalledExtensionsItems(
+                    vm = vm,
+                    ui = ui,
+                    searchQuery = searchQuery,
+                    onOpenStore = { showCatalogSheet = true },
+                    onOpenImport = { showImportSheet = true },
+                    categoryCount = categoryItems.size,
+                    installed = visibleItems,
+                    repoMatches = matchedRepoByExtId,
+                )
+            }
         }
 
         NovelBookImportExtensionDialog(

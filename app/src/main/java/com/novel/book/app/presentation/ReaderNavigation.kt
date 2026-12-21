@@ -392,14 +392,18 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            val navigationVisible = ui.standaloneSettingsRoute == null &&
-                !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
-            ReaderScaffold(vm, ui, selectedPage, selectPage, navigationVisible, snackbarHost = {}) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                    ReaderTabs(
-                        vm, ui, pager, navigationTarget, settingsNavigator,
-                        Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
-                    )
+            SettingsScreen(vm, ui, settingsNavigator) { settingsRoot ->
+                ReaderScaffold(
+                    vm, ui, selectedPage, selectPage,
+                    navigationVisible = ui.standaloneSettingsRoute == null,
+                    snackbarHost = {},
+                ) { padding ->
+                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                        ReaderTabs(
+                            vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
+                            Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                        )
+                    }
                 }
             }
 
@@ -496,6 +500,7 @@ private fun ReaderTabs(
     pager: PagerState,
     navigationTarget: MutableIntState,
     settingsNavigator: NavController,
+    settingsRoot: @Composable () -> Unit,
     searchPreview: Modifier,
 ) {
     val pageState = rememberSaveableStateHolder()
@@ -575,7 +580,7 @@ private fun ReaderTabs(
                 when (tab) {
                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations)
                     Tab.LIBRARY -> LibraryScreen(vm, ui)
-                    Tab.SETTINGS -> SettingsScreen(vm, ui, settingsNavigator)
+                    Tab.SETTINGS -> settingsRoot()
                     Tab.SEARCH -> Unit
                 }
             }
