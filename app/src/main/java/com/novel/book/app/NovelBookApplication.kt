@@ -68,6 +68,7 @@ class NovelBookApplication : Application(), ImageLoaderFactory, ViewModelStoreOw
         super.onCreate()
         appContext = applicationContext
         AppLogger.init(applicationContext)
+        UpdateCacheCleanup.onStartup(this)
         if (Build.VERSION.SDK_INT >= 30) {
             thread(isDaemon = true, name = "system-exit-reports") {
                 SystemExitReports.refresh(applicationContext)

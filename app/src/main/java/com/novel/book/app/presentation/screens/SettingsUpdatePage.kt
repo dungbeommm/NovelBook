@@ -66,7 +66,7 @@ internal fun SettingsUpdatePage() {
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
             end = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 8.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),

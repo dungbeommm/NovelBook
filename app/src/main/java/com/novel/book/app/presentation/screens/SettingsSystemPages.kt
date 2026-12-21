@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -561,12 +560,10 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 
     SettingsStatusToastEffect(message = privacyMsg, onShown = { privacyMsg = null })
     LazyColumn(
-        modifier = Modifier.fillMaxSize()
-            .padding(top = LocalSettingsHeaderInset.current)
-            .clipToBounds(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = 4.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

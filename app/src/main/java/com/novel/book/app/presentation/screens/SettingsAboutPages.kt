@@ -35,8 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -47,9 +45,7 @@ import com.novel.book.app.engine.CrashReportKind
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
-import com.novel.book.app.presentation.ReaderForegroundArtwork
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.NovelBookLogo
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import java.io.File
@@ -59,7 +55,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -78,26 +73,11 @@ private fun AboutInformationPage(listState: LazyListState, versionSummary: Strin
     InformationPageList(listState = listState) {
         item("about_brand") {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Card(
-                    modifier = Modifier.size(88.dp),
-                    cornerRadius = 24.dp,
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    val logoTint = Color(0xFFFAF8F1)
-                    ReaderForegroundArtwork(
-                        modifier = Modifier.fillMaxSize(),
-                        background = Brush.linearGradient(
-                            listOf(Color(0xFF187F75), Color(0xFF154760)),
-                        ),
-                        tint = logoTint,
-                    ) { foreground ->
-                        NovelBookLogo(foreground.size(60.dp), tint = logoTint)
-                    }
-                }
+                SelectedLauncherAppIcon(Modifier.size(88.dp))
                 Text("NovelBook Android", style = MiuixTheme.textStyles.title1, textAlign = TextAlign.Center)
                 Text(
                     versionSummary,
@@ -342,7 +322,7 @@ private fun InformationPageList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 8.dp,
+            top = LocalSettingsHeaderInset.current + 4.dp,
             end = SettingsOuterPadding,
             bottom = 28.dp + LocalBottomBarInset.current,
         ),

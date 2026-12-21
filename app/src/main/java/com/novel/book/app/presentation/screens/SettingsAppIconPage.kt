@@ -178,7 +178,29 @@ internal fun SettingsAppIconPage() {
     }
 }
 
-private val launcherIconPreviews = LruCache<Pair<Int, Float>, ImageBitmap>(16)
+private val launcherIconPreviews = LruCache<Pair<Int, Int>, ImageBitmap>(16)
+
+@Composable
+internal fun SelectedLauncherAppIcon(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val launcherIcon = remember(context) { selectedIcon(context) }
+    val sizePx = with(LocalDensity.current) { 88.dp.roundToPx() }.coerceIn(144, 384)
+    LauncherIconArtwork(launcherIcon, sizePx, modifier)
+}
+
+@Composable
+private fun LauncherIconArtwork(icon: LauncherIcon, sizePx: Int, modifier: Modifier) {
+    val context = LocalContext.current
+    val cacheKey = icon.resource to sizePx
+    val image by produceState(launcherIconPreviews.get(cacheKey), context, cacheKey) {
+        value = withContext(Dispatchers.Default) {
+            launcherIconPreviews.get(cacheKey)
+                ?: ContextCompat.getDrawable(context, icon.resource)?.toBitmap(sizePx, sizePx)?.asImageBitmap()
+                    ?.also { launcherIconPreviews.put(cacheKey, it) }
+        }
+    }
+    image?.let { Image(it, contentDescription = null, modifier = modifier) }
+}
 
 @Composable
 private fun LauncherIconChoice(
@@ -188,15 +210,6 @@ private fun LauncherIconChoice(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val cacheKey = icon.resource to LocalDensity.current.density
-    val image by produceState(launcherIconPreviews.get(cacheKey), context, cacheKey) {
-        value = withContext(Dispatchers.Default) {
-            launcherIconPreviews.get(cacheKey)
-                ?: ContextCompat.getDrawable(context, icon.resource)?.toBitmap(144, 144)?.asImageBitmap()
-                    ?.also { launcherIconPreviews.put(cacheKey, it) }
-        }
-    }
     val colors = MiuixTheme.colorScheme
     Column(
         modifier = modifier
@@ -210,7 +223,7 @@ private fun LauncherIconChoice(
                 if (selected) Modifier.border(2.dp, colors.primary, RoundedCornerShape(18.dp)) else Modifier,
             ).padding(4.dp),
         ) {
-            if (image != null) Image(image, contentDescription = null, modifier = Modifier.fillMaxSize())
+            LauncherIconArtwork(icon, sizePx = 144, modifier = Modifier.fillMaxSize())
             if (selected) {
                 Canvas(Modifier.align(Alignment.BottomEnd).size(17.dp).background(colors.primary, CircleShape)) {
                     val stroke = 1.6.dp.toPx()
