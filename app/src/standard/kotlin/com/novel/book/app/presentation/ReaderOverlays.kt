@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation
 
+import com.novel.book.app.presentation.components.ReaderControlSink
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -104,33 +105,35 @@ internal fun ReaderDropdownPreference(
         )
         return
     }
-    if (LocalInsideReaderWindow.current) {
-        // Dialogs and sheets are separate windows above the screen's overlay host.
-        WindowDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelectedIndexChange,
-            modifier = modifier,
-            enabled = enabled,
-            showValue = showValue,
-            summary = summary,
-            insideMargin = insideMargin,
-            maxHeight = 432.dp,
-        )
-    } else {
-        OverlayDropdownPreference(
-            title = title,
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelectedIndexChange,
-            modifier = modifier,
-            enabled = enabled,
-            showValue = showValue,
-            summary = summary,
-            insideMargin = insideMargin,
-            maxHeight = 432.dp,
-        )
+    ReaderControlSink {
+        if (LocalInsideReaderWindow.current) {
+            // Dialogs and sheets are separate windows above the screen's overlay host.
+            WindowDropdownPreference(
+                title = title,
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelectedIndexChange = onSelectedIndexChange,
+                modifier = modifier,
+                enabled = enabled,
+                showValue = showValue,
+                summary = summary,
+                insideMargin = insideMargin,
+                maxHeight = 432.dp,
+            )
+        } else {
+            OverlayDropdownPreference(
+                title = title,
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelectedIndexChange = onSelectedIndexChange,
+                modifier = modifier,
+                enabled = enabled,
+                showValue = showValue,
+                summary = summary,
+                insideMargin = insideMargin,
+                maxHeight = 432.dp,
+            )
+        }
     }
 }
 
@@ -141,10 +144,12 @@ internal fun ReaderSourceDropdownPreference(title: String, options: List<ReaderM
         return
     }
     val entry = DropdownEntry(options.map { it.toDropdownItem {} })
-    if (LocalInsideReaderWindow.current) {
-        WindowDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
-    } else {
-        OverlayDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+    ReaderControlSink {
+        if (LocalInsideReaderWindow.current) {
+            WindowDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+        } else {
+            OverlayDropdownPreference(title = title, entry = entry, enabled = enabled, maxHeight = 432.dp)
+        }
     }
 }
 

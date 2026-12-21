@@ -88,7 +88,7 @@ import com.novel.book.app.presentation.theme.readerThemePreviewColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.anim.folmeSpring
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -99,7 +99,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.Colors

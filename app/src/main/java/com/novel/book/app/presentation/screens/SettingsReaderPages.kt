@@ -46,19 +46,19 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
+import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme

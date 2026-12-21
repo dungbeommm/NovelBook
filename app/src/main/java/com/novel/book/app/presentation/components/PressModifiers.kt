@@ -2,8 +2,11 @@ package com.novel.book.app.presentation.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -21,6 +24,7 @@ import com.novel.book.app.presentation.motion.Motion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import top.yukonga.miuix.kmp.glass.glassPress
 
 /**
  * Pure `Modifier.Node` tactile press-scale element:
@@ -139,3 +143,18 @@ fun Modifier.noGrayCombinedClick(
         onClick = onClick,
         onLongClick = onLongClick,
     )
+
+@Composable
+internal fun Modifier.readerPressClick(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return glassPress(source, enabled).clickable(
+        interactionSource = source,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        onClick = onClick,
+    )
+}

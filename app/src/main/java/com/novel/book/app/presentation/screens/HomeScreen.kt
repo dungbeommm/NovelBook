@@ -1,6 +1,6 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.foundation.clickable
+import com.novel.book.app.presentation.components.readerPressClick
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -91,16 +91,16 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONArray
 import org.json.JSONException
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -595,7 +595,7 @@ private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().then(headingSurface)
-                .then(if (onSettings != null) Modifier.clickable(
+                .then(if (onSettings != null) Modifier.readerPressClick(
                     onClickLabel = "Tùy chỉnh $title",
                     onClick = onSettings,
                 ) else Modifier)

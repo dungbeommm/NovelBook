@@ -1,4 +1,5 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,7 +24,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -128,7 +128,7 @@ import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -434,14 +434,14 @@ private fun PlayerModeContent(
                             isRotating = animateVinyl && ui.isPlaying && ui.smoothAnimations,
                             sharedArtwork = sharedArtwork,
                             platterModifier = platterModifier,
-                            modifier = Modifier.size(artWidth).clickable(onClick = vm::togglePlay),
+                            modifier = Modifier.size(artWidth).readerPressClick(onClick = vm::togglePlay),
                         )
                     } else {
                         val shape = nbControlShape(24.dp)
                         CoverArt(
                             story,
                             modifier = Modifier.size(artWidth, artWidth / 0.74f).then(sharedArtwork)
-                                .shadow(12.dp, shape).clip(shape).clickable(onClick = vm::togglePlay),
+                                .shadow(12.dp, shape).clip(shape).readerPressClick(onClick = vm::togglePlay),
                             corner = 24.dp,
                             sizeHintPx = 640,
                         )

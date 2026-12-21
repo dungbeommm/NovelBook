@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,8 +38,8 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
+import com.novel.book.app.presentation.components.ReaderButton as Button
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Icon
@@ -213,7 +214,8 @@ private fun UpdateNoticeAction(
         minHeight = 52.dp,
         minWidth = 48.dp,
         insideMargin = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-        colors = readerModalButtonColors(),
+        colors = readerModalButtonColors().copy(color = Color.Transparent, disabledColor = Color.Transparent),
+        indication = null,
     ) {
         Column(
             modifier = Modifier.clearAndSetSemantics {}.padding(horizontal = 2.dp, vertical = 4.dp),

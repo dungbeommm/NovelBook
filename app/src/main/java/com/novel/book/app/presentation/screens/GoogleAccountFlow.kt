@@ -42,8 +42,8 @@ import com.novel.book.app.presentation.syncDriveBackupWithToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
+import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole

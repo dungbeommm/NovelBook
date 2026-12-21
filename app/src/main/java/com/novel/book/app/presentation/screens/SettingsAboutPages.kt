@@ -4,7 +4,6 @@ import android.os.Build
 import android.system.Os
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,7 +27,7 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import android.content.ClipData
@@ -68,13 +67,12 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -232,12 +230,9 @@ private fun AboutRow(
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     val tint = settingsIconTint(accent.light, accent.dark)
-    val press = remember { MutableInteractionSource() }
     BasicComponent(
         title = title,
         role = Role.Button,
-        interactionSource = press,
-        modifier = Modifier.glassPress(press, enabled = useMiuixGlass()),
         summary = summary,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         startAction = {
@@ -394,24 +389,62 @@ private fun EnvironmentRow(title: String, value: String, detail: String? = null,
     }
 }
 
+private data class ProjectCredit(val name: String, val summary: String, val url: String)
+
+private val projectCredits = listOf(
+    "Dự án và tác giả" to listOf(
+        ProjectCredit("NovelBook", "dungbeommm · Ứng dụng gốc", "https://github.com/dungbeommm/NovelBook"),
+        ProjectCredit("vBook", "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc", "https://github.com/Darkrai9x/vbook-settings"),
+        ProjectCredit("Miuix", "compose-miuix-ui · Component giao diện, biểu tượng và hiệu ứng nền Giới thiệu", "https://github.com/compose-miuix-ui/miuix"),
+        ProjectCredit("Melox", "Inefy-03 và các cộng tác viên · Biểu tượng trình phát, Dynamic Flow và hiệu ứng làm mờ", "https://github.com/Inefy-03/Melox"),
+        ProjectCredit("KeiHome", "hosizoraru và các cộng tác viên · Giao diện, phản hồi nhấn và lưu nhật ký", "https://github.com/hosizoraru/KeiHome"),
+        ProjectCredit("Android Liquid Glass", "Kyant · Thư viện backdrop cho hiệu ứng kính", "https://github.com/Kyant0/AndroidLiquidGlass"),
+    ),
+    "Bộ máy giọng đọc" to listOf(
+        ProjectCredit("Piper", "Bộ máy giọng đọc ngoại tuyến", "https://github.com/OHF-Voice/piper1-gpl"),
+        ProjectCredit("ViFastTTS", "vifast-oss · Giọng đọc tiếng Việt", "https://github.com/vifast-oss/ViFastTts"),
+        ProjectCredit("VieNeu-TTS và VieNeu Nano", "pnnbao97 và các cộng tác viên · Giọng đọc tiếng Việt", "https://github.com/pnnbao97/VieNeu-TTS"),
+        ProjectCredit("Supertonic", "Supertone · Bộ máy giọng đọc trên thiết bị", "https://github.com/supertone-oss-archive/supertonic"),
+        ProjectCredit("KorvaTTS", "Dogen · Giọng đọc tiếng Việt trên thiết bị", "https://github.com/dogenthq/KorvaTTS"),
+    ),
+    "Thư viện" to listOf(
+        ProjectCredit("Jetpack Compose và AndroidX", "Nền tảng giao diện, lưu trữ, điều hướng và tích hợp Android", "https://developer.android.com/jetpack/androidx"),
+        ProjectCredit("QuickJS", "Fabrice Bellard và Charlie Gordon · Bộ máy JavaScript", "https://bellard.org/quickjs/"),
+        ProjectCredit("quickjs-kt", "dokar3 · Tích hợp QuickJS với Kotlin", "https://github.com/dokar3/quickjs-kt"),
+        ProjectCredit("Kotlin Coroutines", "JetBrains · Xử lý bất đồng bộ", "https://github.com/Kotlin/kotlinx.coroutines"),
+        ProjectCredit("Kotlin Serialization", "JetBrains · Đọc và ghi dữ liệu", "https://github.com/Kotlin/kotlinx.serialization"),
+        ProjectCredit("OkHttp", "Square · Kết nối HTTP và DNS qua HTTPS", "https://github.com/square/okhttp"),
+        ProjectCredit("Cronet", "Chromium · Kết nối mạng", "https://developer.android.com/develop/connectivity/cronet"),
+        ProjectCredit("jsoup", "Jonathan Hedley và các cộng tác viên · Phân tích HTML", "https://jsoup.org/"),
+        ProjectCredit("Coil", "Thư viện tải ảnh", "https://github.com/coil-kt/coil"),
+        ProjectCredit("Dexmaker", "LinkedIn và các cộng tác viên · Tạo mã DEX cho Android", "https://github.com/linkedin/dexmaker"),
+        ProjectCredit("MNN", "Alibaba · Thư viện chạy mô hình trên thiết bị", "https://github.com/alibaba/MNN"),
+        ProjectCredit("ncnn", "Tencent · Thư viện suy luận mạng nơ-ron", "https://github.com/Tencent/ncnn"),
+        ProjectCredit("Google Identity và Google Play services", "Đăng nhập Google và tích hợp Google Drive", "https://developers.google.com/identity"),
+    ),
+    "Phông chữ" to listOf(
+        ProjectCredit("Be Vietnam Pro", "Phông chữ tiếng Việt đi kèm ứng dụng", "https://github.com/bettergui/BeVietnamPro"),
+        ProjectCredit("Source Serif 4", "Adobe · Phông chữ đi kèm ứng dụng", "https://github.com/adobe-fonts/source-serif"),
+    ),
+)
+
 @Composable
 internal fun SettingsAboutCreditsPage() {
     val uri = LocalUriHandler.current
+    val accents = AboutIconColor.entries
     InformationPageList {
-        item("credits") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AboutSectionTitle("Dự án và tác giả")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    AboutRow("vBook", ReaderIcons.Info, AboutIconColor.Indigo, summary = "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc", external = true) {
-                        uri.openUri("https://github.com/Darkrai9x/vbook-settings")
-                    }
-                    AboutDivider(60.dp)
-                    AboutRow("Melox", ReaderIcons.Info, AboutIconColor.Pink, summary = "Inefy-03 và các cộng tác viên · Biểu tượng trình phát", external = true) {
-                        uri.openUri("https://github.com/Inefy-03/Melox")
-                    }
-                    AboutDivider(60.dp)
-                    AboutRow("KeiHome", ReaderIcons.Info, AboutIconColor.Purple, summary = "hosizoraru và các cộng tác viên · Tham chiếu giao diện và nhật ký", external = true) {
-                        uri.openUri("https://github.com/hosizoraru/KeiHome")
+        projectCredits.forEach { (section, credits) ->
+            item(section) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AboutSectionTitle(section)
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        credits.forEachIndexed { index, credit ->
+                            if (index > 0) AboutDivider(60.dp)
+                            AboutRow(
+                                credit.name, ReaderIcons.Info, accents[index % accents.size],
+                                summary = credit.summary, external = true,
+                            ) { uri.openUri(credit.url) }
+                        }
                     }
                 }
             }
