@@ -325,6 +325,7 @@ internal fun SettingsScreen(
     ui: UiState,
     navigator: NavController,
     standaloneRoot: String? = null,
+    onRootDrawn: (() -> Unit)? = null,
     rootContent: (@Composable (@Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
@@ -444,6 +445,7 @@ internal fun SettingsScreen(
             background = wallpaperSurfaceColor(cs.surface),
             modifier = Modifier.fillMaxSize().clipToBounds(),
             onBack = navigateBack,
+            onRootDrawn = onRootDrawn,
         ) { route ->
             if (route == null && rootContent != null) {
                 rootContent { modifier, headerInset ->

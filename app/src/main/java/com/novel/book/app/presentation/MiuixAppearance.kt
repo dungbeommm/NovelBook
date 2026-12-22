@@ -33,6 +33,7 @@ data class MiuixAppearance(
     val swipePages: Boolean = true,
     val pagerGesture: MiuixPagerGesture = MiuixPagerGesture.DEFAULT,
     val scalePercent: Int = 100,
+    val backFollowPercent: Int = 100,
     val cornerClip: Boolean = true,
     val dim: Boolean = true,
     val blockInput: Boolean = true,
@@ -50,6 +51,7 @@ data class MiuixAppearance(
         .put("swipePages", swipePages)
         .put("pagerGesture", pagerGesture.name)
         .put("scalePercent", scalePercent)
+        .put("backFollowPercent", backFollowPercent)
         .put("cornerClip", cornerClip)
         .put("dim", dim)
         .put("blockInput", blockInput)
@@ -61,6 +63,7 @@ data class MiuixAppearance(
 
     companion object {
         internal val scaleRange = 80..110
+        internal val backFollowRange = 70..130
         internal val storageReminderRange = 128..8192
 
         internal fun fromJson(json: JSONObject): MiuixAppearance {
@@ -73,6 +76,8 @@ data class MiuixAppearance(
                 swipePages = json.optBoolean("swipePages", defaults.swipePages),
                 pagerGesture = json.enumValue("pagerGesture", defaults.pagerGesture),
                 scalePercent = json.optInt("scalePercent", defaults.scalePercent).coerceIn(scaleRange),
+                backFollowPercent = json.optInt("backFollowPercent", defaults.backFollowPercent)
+                    .coerceIn(backFollowRange),
                 cornerClip = json.optBoolean("cornerClip", defaults.cornerClip),
                 dim = json.optBoolean("dim", defaults.dim),
                 blockInput = json.optBoolean("blockInput", defaults.blockInput),

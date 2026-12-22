@@ -111,6 +111,7 @@ import com.novel.book.app.presentation.components.isDarkFlowArtwork
 import com.novel.book.app.presentation.components.rememberPlayerBackdropArtwork
 import com.novel.book.app.presentation.components.PlayerSheetModal
 import com.novel.book.app.presentation.motion.applyReaderBackPose
+import com.novel.book.app.presentation.motion.miuixBackTravel
 import com.novel.book.app.presentation.motion.readerPageOffsetFraction
 import com.novel.book.app.presentation.motion.readerSwipeBack
 import com.novel.book.app.presentation.screens.HomeScreen
@@ -293,6 +294,14 @@ private fun ReaderNavigationContent(
     var previewLayer by remember { mutableStateOf<BackPreviewTarget?>(null) }
     var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
     val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val wantsDock = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1
+    val waitForRootDraw = wantsDock && ui.backPreviewStyle == BackPreviewStyle.OFF
+    var rootDrawn by remember(waitForRootDraw) { mutableStateOf(false) }
+
+    fun playerBackTravel(progress: Float): Float =
+        if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
+            miuixBackTravel(progress, ui.miuixAppearance.backFollowPercent)
+        } else progress
 
     BackHandler(
         enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
@@ -305,7 +314,7 @@ private fun ReaderNavigationContent(
     suspend fun commitPreview(target: BackPreviewTarget) {
         if (target == BackPreviewTarget.PLAYER) {
             reveal.fromDock = reveal.dockBounds != null
-            if (previewLayer == target) reveal.backReleaseFraction = 1f - backPreview.value
+            if (previewLayer == target) reveal.backReleaseFraction = 1f - playerBackTravel(backPreview.value)
             vm.closePlayer()
             previewLayer = null
             return
@@ -398,6 +407,7 @@ private fun ReaderNavigationContent(
                 touchDeltaY = previewDeltaY,
                 settled = if (localPreviewProgress == null) backSettle.value else 0f,
                 cornerClip = ui.miuixAppearance.cornerClip,
+                miuixFollowPercent = ui.miuixAppearance.backFollowPercent,
             )
         }
         if (completedPreview == layer) alpha = 0f
@@ -420,11 +430,16 @@ private fun ReaderNavigationContent(
                     selectPage(index)
                 },
                 navigationVisible = ui.standaloneSettingsRoute == null,
-                dockVisible = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1,
+                dockVisible = wantsDock && (!waitForRootDraw || rootDrawn),
                 snackbarHost = {},
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                    SettingsScreen(vm, ui, settingsNavigator) { settingsRoot ->
+                    SettingsScreen(
+                        vm,
+                        ui,
+                        settingsNavigator,
+                        onRootDrawn = if (waitForRootDraw && !rootDrawn) ({ rootDrawn = true }) else null,
+                    ) { settingsRoot ->
                         ReaderTabs(
                             vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
@@ -462,8 +477,9 @@ private fun ReaderNavigationContent(
                         vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
                         artwork = artwork,
                         backProgress = {
-                            if (previewLayer == BackPreviewTarget.PLAYER) localPreviewProgress ?: backPreview.value
-                            else null
+                            if (previewLayer == BackPreviewTarget.PLAYER) {
+                                playerBackTravel(localPreviewProgress ?: backPreview.value)
+                            } else null
                         },
                     )
                 }

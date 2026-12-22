@@ -60,6 +60,7 @@ import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
+import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -351,6 +352,9 @@ internal fun SettingsAppearancePage(
 
         item("appearance_navigation") {
             val appearance = ui.miuixAppearance
+            var followDraft by remember(appearance.backFollowPercent) {
+                mutableFloatStateOf(appearance.backFollowPercent.toFloat())
+            }
             Column {
                 SettingsSubHeader("Điều hướng")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -361,6 +365,24 @@ internal fun SettingsAppearancePage(
                         selectedIndex = ui.backPreviewStyle.ordinal,
                         onSelectedIndexChange = { index -> vm.setBackPreviewStyle(BackPreviewStyle.entries[index]) },
                     )
+                    if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
+                        val range = MiuixAppearance.backFollowRange
+                        val followPercent = followDraft.roundToInt()
+                        SliderPreference(
+                            title = "Tỷ lệ bám tay",
+                            valueText = if (followPercent == 100) "100% (1:1)" else "$followPercent%",
+                            value = followDraft,
+                            onValueChange = { followDraft = it },
+                            onValueChangeFinished = {
+                                vm.updateMiuixAppearance {
+                                    it.copy(backFollowPercent = followDraft.roundToInt().coerceIn(range))
+                                }
+                            },
+                            valueRange = range.first.toFloat()..range.last.toFloat(),
+                            steps = 5,
+                            showKeyPoints = true,
+                        )
+                    }
                     if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
                         SwitchPreference(
                             title = "Bo góc khi chuyển trang",

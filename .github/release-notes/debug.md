@@ -1,3 +1,4 @@
-## Màu hình nền
-- Bố cục chọn màu theo mẫu ColorPalette của Miuix, với giá trị RGBA phía trên và ô HEX một dòng phía dưới.
-- Nút Áp dụng dùng kiểu nút chính của Miuix.
+## Cử chỉ quay lại
+
+- Thêm tỷ lệ bám tay 70–130% cho kiểu Miuix, mặc định 100% (1:1).
+- Khi tắt xem trước cử chỉ, trang đích hiện trước khi Dock và Mini Player chạy hoạt ảnh hiện lại.
