@@ -38,6 +38,7 @@ for mode in MIUIX MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
   grep -F "mode=$mode" "$out/$mode-logcat.txt"
   case "$mode" in
     MIUIX_GLASS) grep -F 'drawn=Miuix' "$out/$mode-logcat.txt" ;;
+    FROSTED_GLASS) grep -F 'drawn=Frosted' "$out/$mode-logcat.txt" ;;
     KYANT_GLASS) grep -F 'drawn=Kyant' "$out/$mode-logcat.txt" ;;
   esac
   if grep -Fq 'FATAL EXCEPTION' "$out/$mode-logcat.txt"; then exit 1; fi

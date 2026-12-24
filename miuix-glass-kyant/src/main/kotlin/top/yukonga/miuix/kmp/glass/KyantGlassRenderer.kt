@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import com.kyant.backdrop.drawPlainBackdrop
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
@@ -180,3 +183,29 @@ private data class KyantOptics(
     val lensAmountDp: Float,
     val tintOpacity: Float,
 )
+
+/**
+ * True frosted material: the same independent Miuix source, captured by
+ * Kyant's real blur-only renderer. No lens, chromatic dispersion or highlight.
+ * Single tint is drawn separately even if the GPU blur is unavailable.
+ */
+@Composable
+fun Modifier.frostedBackdropMaterial(
+    backdrop: Backdrop,
+    shape: Shape,
+    radius: Dp,
+    tint: Color,
+): Modifier {
+    val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
+    val effects: KyantEffectScope.() -> Unit = remember(radius) {
+        { blur(radius.toPx().coerceAtLeast(0f)) }
+    }
+    val fill: DrawScope.() -> Unit = remember(tint) { { drawRect(tint) } }
+    return drawPlainBackdrop(
+        backdrop = source,
+        shape = { shape },
+        effects = effects,
+        onDrawSurface = fill,
+        onDrawFront = { GlassRendererDiagnostics.onFrame?.invoke(GlassRenderer.Frosted) },
+    )
+}

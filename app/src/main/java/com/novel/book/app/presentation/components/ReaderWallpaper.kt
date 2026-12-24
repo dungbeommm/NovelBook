@@ -23,6 +23,7 @@ import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.frostedBackdropMaterial
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.material.GlassColorBlendMode
 import top.yukonga.miuix.kmp.material.GlassColorLayer
@@ -453,7 +454,7 @@ internal fun wallpaperMaterial(
     val solid = rememberSolidMaterialBackdrop(colors.surface)
     if (frosted) {
         val material = if (isRuntimeShaderSupported() && live != null && blur > 0) {
-            Modifier.clip(shape).cardTexture(live, color, blur, opacity)
+            Modifier.cardTexture(live, color, blur, opacity, shape)
         } else if (scene?.cardBackground != null && blur > 0) {
             val bitmap = scene.cardBackground
             val position = remember { mutableStateOf<Offset?>(null) }
@@ -502,16 +503,22 @@ internal fun wallpaperMaterial(
 }
 
 @Composable
-internal fun Modifier.cardTexture(backdrop: Backdrop, color: Color, blur: Int, opacity: Float): Modifier {
-    val radius = 60f * blur / 35f
-    return textureBlur(
+internal fun Modifier.cardTexture(
+    backdrop: Backdrop,
+    color: Color,
+    blur: Int,
+    opacity: Float,
+    shape: Shape = RectangleShape,
+): Modifier {
+    // Shared frosted-only knob. Use the same verified source bridge as the
+    // liquid mode but only the upstream blur effect; the tint is an explicit
+    // draw pass, not a blend shader that could disappear on some GPUs.
+    val radius = (35f * blur.coerceIn(0, 100) / 35f).coerceAtMost(70f).dp
+    return frostedBackdropMaterial(
         backdrop = backdrop,
-        shape = RectangleShape,
-        blurRadiusX = radius,
-        blurRadiusY = radius,
-        colors = BlurDefaults.blurColors(
-            blendColors = listOf(BlendColorEntry(color.copy(alpha = color.alpha * opacity), BlurBlendMode.SrcOver)),
-        ),
+        shape = shape,
+        radius = radius,
+        tint = color.copy(alpha = color.alpha * opacity.coerceIn(0f, 0.8f)),
     )
 }
 
