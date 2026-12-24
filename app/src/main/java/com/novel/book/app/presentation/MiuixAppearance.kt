@@ -122,6 +122,16 @@ internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> 
     persist()
 }
 
+internal fun PlayerViewModel.setReaderInterfaceMode(mode: ReaderInterfaceMode) {
+    updateUiState {
+        val selected = it.miuixAppearance.withInterfaceMode(mode)
+        if (mode == ReaderInterfaceMode.KYANT_GLASS && it.appBlur <= 0) {
+            it.copy(appBlur = 16, miuixAppearance = selected.copy(backdropBlur = MiuixBackdropBlur.PROGRESSIVE))
+        } else it.copy(miuixAppearance = selected)
+    }
+    persist()
+}
+
 internal fun PlayerViewModel.setMiuixDarkStyle(style: MiuixDarkStyle?) {
     updateUiState {
         it.copy(

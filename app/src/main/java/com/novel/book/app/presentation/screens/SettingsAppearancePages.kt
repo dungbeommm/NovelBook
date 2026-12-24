@@ -62,6 +62,8 @@ import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderInterfaceMode
+import com.novel.book.app.presentation.setReaderInterfaceMode
+import com.novel.book.app.presentation.components.ReaderGlassMaterialPreview
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -278,9 +280,22 @@ internal fun SettingsAppearancePage(
                             items = ReaderInterfaceMode.entries.map { it.label },
                             selectedIndex = appearance.interfaceMode.ordinal,
                             onSelectedIndexChange = { index ->
-                                vm.updateMiuixAppearance { it.withInterfaceMode(ReaderInterfaceMode.entries[index]) }
+                                vm.setReaderInterfaceMode(ReaderInterfaceMode.entries[index])
                             },
                         )
+                        if (appearance.interfaceMode != ReaderInterfaceMode.MIUIX) {
+                            ReaderGlassMaterialPreview(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                            if (ui.appBlur <= 0) {
+                                Text(
+                                    text = "Mô phỏng vật liệu. Bật làm mờ trong ứng dụng để lấy mẫu nền thực tế.",
+                                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                     SwitchPreference(
                         title = "Góc bo Squircle",

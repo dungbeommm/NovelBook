@@ -299,6 +299,7 @@ private class GlassPipeline(
     override fun requiresOffscreenCompositing(size: Size, density: Density): Boolean = glassShape.requiresContinuousMask(size, density)
 
     override fun drawFront(scope: DrawScope) {
+        GlassRendererDiagnostics.onFrame?.invoke(GlassRenderer.Miuix)
         with(scope) {
             // Stroke and rim share one silhouette pass; the mask only runs when continuous
             // corners diverge from the hardware-clipped rounded rectangle.

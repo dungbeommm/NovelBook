@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Reuse this existing emulator verification job for renderer-specific commits.
+if git log -1 --format=%B | grep -Fq '[glass-render-check]'; then
+    python3 -m pip install --only-binary=:all: pillow
+    exec bash scripts/check-glass-renderers.sh "${1:-wallpaper-frames}"
+fi
+
 package=com.novel.book.app.debug
 activity="$package/com.novel.book.app.ReaderActivity"
 reports=${1:-wallpaper-frames}
