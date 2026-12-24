@@ -1,0 +1,14 @@
+Melox by Inefy-03 and contributors.
+Portions of the NovelBook player are adapted from Melox under GPL-3.0.
+The accompanying Melox-GPL-3.0.txt contains the unmodified license.
+
+Player vectors: original revision db74e8918d9a8868dc1242be6819ab73a832985c
+https://github.com/tuankietcom3130-lgtm/Melox/tree/db74e8918d9a8868dc1242be6819ab73a832985c
+(renamed resources)
+Dynamic Flow, noise shader and box blur: adapted from revision
+4febe28c7097589bd6defb500142d7b0e916d9a5
+https://github.com/Inefy-03/Melox/tree/4febe28c7097589bd6defb500142d7b0e916d9a5
+
+See the NovelBook source for the corresponding modifications and the
+source link under Settings > About. This notice does not license
+unrelated third-party components or model weights.

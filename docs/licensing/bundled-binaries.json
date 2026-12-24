@@ -1,0 +1,104 @@
+{
+  "auditedRevision": "d5308acdb0c09fc3f9189d0e7ed774a608e947e9",
+  "note": "Binary inventory only; upstream project names in app credits are not proof of the license or source revision of these binaries.",
+  "files": [
+    {
+      "path": "app/src/main/assets/extensions/novelbook_link_bridge_core.zip",
+      "bytes": 40575,
+      "sha256": "1c92cb4aa1e6642980c1319d9316f77b0b1e6ef2ac298d9b9768e7069d69bee7",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/assets/voice-runtime/novelbook-1.3.1/engine-1.jar",
+      "bytes": 3348886,
+      "sha256": "4334a4e0f30f61e6a020c7decc6defe51ff1818da0ff019f78e7d5b9a0aa9edb",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/assets/voice-runtime/novelbook-1.3.1/engine-2.jar",
+      "bytes": 4542328,
+      "sha256": "43cf98f9e61a31c164b013b5da9acd87bd0ae079c99889a55ecaf3252ba4c4d6",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/assets/voice-runtime/novelbook-1.3.1/engine-3.jar",
+      "bytes": 6446052,
+      "sha256": "0245f16a65337240efef60c6b218feb17a34079b09fe0084022d08b9e0cb5787",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/assets/voice-runtime/novelbook-1.3.1/engine-4.jar",
+      "bytes": 85778,
+      "sha256": "414dda47c62772430a847325c3a05d8ea6091de9fb5be4ee17e4ea351cd690a9",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libMNN.so",
+      "bytes": 3100008,
+      "sha256": "8ba18c9fc6d0a6068149a5ed7ca7c2d5169352d8a0a9c892cbe5d7f05af140fc",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libaudiocpp.so",
+      "bytes": 3817704,
+      "sha256": "94ea369e2a40869580fc4b4370d50e473cb5b06c98f755a463ed5222ac02e093",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libfasttts.so",
+      "bytes": 62440,
+      "sha256": "6a8ad4e57ec9c42abae1b80b57daf997772abbddd8b9fb7aa6735da935406375",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libkorva.so",
+      "bytes": 76368,
+      "sha256": "bf86621d152ffc2482345514720a391ae6c22dbc3700c21910068a95d4026765",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libncnn.so",
+      "bytes": 1653576,
+      "sha256": "fbb9f6f6ab2b0987c5dc5c7959d0aecb4e1bd1cba12cece6340bbe19f295d927",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libpipertts.so",
+      "bytes": 78232,
+      "sha256": "1e4954eee154a88642e3b1893b1f43966586238ac5423b471f328e6065f69305",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libsupertonic.so",
+      "bytes": 62280,
+      "sha256": "89203466b6894a2f405861f0586a978c0f7d84821f35edacec2c81adb167da21",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libvieneunano.so",
+      "bytes": 117384,
+      "sha256": "981a55716d749745386db48b795e71beb03dc6dfe865b950047ddc4e18970e3b",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    },
+    {
+      "path": "app/src/main/jniLibs/arm64-v8a/libvieneutts.so",
+      "bytes": 381384,
+      "sha256": "55e3814512544f5cd23979f6085f7a6acfb7084b7217ea29ee037782234facf4",
+      "sourceRevision": "unknown",
+      "correspondingSource": "not established from the inspected checkout"
+    }
+  ]
+}

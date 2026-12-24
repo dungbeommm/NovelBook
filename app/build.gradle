@@ -63,6 +63,15 @@ android {
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
+        // Pin the public source link to the exact checkout used by CI.
+        def sourceRepo = providers.environmentVariable("GITHUB_REPOSITORY").getOrElse("dungbeommm/NovelBook")
+        def sourceSha = providers.environmentVariable("GITHUB_SHA").getOrElse("")
+        if (!(sourceRepo ==~ /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/)) {
+            sourceRepo = "dungbeommm/NovelBook"
+        }
+        def sourceRoot = "https://github.com/${sourceRepo}"
+        resValue "string", "source_build_url", (sourceSha ==~ /[0-9a-fA-F]{40}/)
+            ? "${sourceRoot}/tree/${sourceSha}" : sourceRoot
         resValue "string", "adblock_extension_download_url",
             providers.gradleProperty("adblockExtensionUrl").getOrElse(
                 "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/extensions/adblock/AdBlockExtension.json"

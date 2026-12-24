@@ -101,3 +101,9 @@ APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI t
 - **NovelBook**, định dạng tiện ích mở rộng và danh mục giọng đọc ngoại tuyến.
 - [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix), Jetpack Compose, QuickJS và các dự án giọng đọc được tích hợp.
 - [Chính sách quyền riêng tư và điều khoản](https://dungbeommm.github.io/privacy.html).
+
+### Giấy phép thư viện và nguồn phát hành
+
+Mã nguồn NovelBook do các chủ quyền của dự án cấp phép theo **GNU General Public License version 3 (GPL-3.0-only)**. Xem [LICENSE](LICENSE). Mã, thư viện và tài nguyên bên thứ ba giữ giấy phép và thông báo bản quyền tương ứng; GPL không thay thế điều khoản riêng của mô hình giọng đọc và các tài nguyên khác.
+
+Xem [ghi công bên thứ ba](THIRD_PARTY_NOTICES.md) và [checklist giấy phép](docs/licensing/RELEASE_CHECKLIST.md) để đối chiếu nguồn và các điều khoản còn cần xác minh.

@@ -184,8 +184,8 @@ internal fun SettingsAboutPage(
                         }
                     }
                     InformationCard {
-                        AboutRow("Mã nguồn dự án", ReaderIcons.Link, AboutIconColor.Indigo, trailing = "GitHub", external = true) {
-                            uri.openUri("https://github.com/dungbeommm/NovelBook")
+                        AboutRow("Mã nguồn phiên bản", ReaderIcons.Link, AboutIconColor.Indigo, trailing = "GitHub", external = true) {
+                            uri.openUri(context.getString(com.novel.book.app.R.string.source_build_url))
                         }
                         AboutDivider(60.dp)
                         AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, trailing = "Telegram", external = true) {
@@ -393,12 +393,12 @@ private data class ProjectCredit(val name: String, val summary: String, val url:
 
 private val projectCredits = listOf(
     "Dự án và tác giả" to listOf(
-        ProjectCredit("NovelBook", "dungbeommm · Ứng dụng gốc", "https://github.com/dungbeommm/NovelBook"),
+        ProjectCredit("NovelBook", "dungbeommm và các cộng tác viên · GPL-3.0", "https://github.com/dungbeommm/NovelBook"),
         ProjectCredit("vBook", "Darkrai9x · Định dạng tiện ích và danh mục giọng đọc", "https://github.com/Darkrai9x/vbook-settings"),
-        ProjectCredit("Miuix", "compose-miuix-ui · Component giao diện, biểu tượng và hiệu ứng nền Giới thiệu", "https://github.com/compose-miuix-ui/miuix"),
-        ProjectCredit("Melox", "Inefy-03 và các cộng tác viên · Biểu tượng trình phát, Dynamic Flow và hiệu ứng làm mờ", "https://github.com/Inefy-03/Melox"),
-        ProjectCredit("KeiHome", "hosizoraru và các cộng tác viên · Giao diện, phản hồi nhấn và lưu nhật ký", "https://github.com/hosizoraru/KeiHome"),
-        ProjectCredit("Android Liquid Glass", "Kyant · Bộ render Liquid Glass và khúc xạ Backdrop 2.0.2", "https://github.com/Kyant0/AndroidLiquidGlass"),
+        ProjectCredit("Miuix", "compose-miuix-ui · Component giao diện, biểu tượng và hiệu ứng nền Giới thiệu · Apache-2.0", "https://github.com/compose-miuix-ui/miuix"),
+        ProjectCredit("Melox", "Inefy-03 và các cộng tác viên · Biểu tượng trình phát, Dynamic Flow và hiệu ứng làm mờ · GPL-3.0", "https://github.com/Inefy-03/Melox"),
+        ProjectCredit("KeiHome", "hosizoraru và các cộng tác viên · Giao diện, phản hồi nhấn và lưu nhật ký · Apache-2.0 (code gốc)", "https://github.com/hosizoraru/KeiHome"),
+        ProjectCredit("Android Liquid Glass", "Kyant · Bộ render Liquid Glass và khúc xạ Backdrop 2.0.2 · Apache-2.0", "https://github.com/Kyant0/AndroidLiquidGlass"),
     ),
     "Bộ máy giọng đọc" to listOf(
         ProjectCredit("Piper", "Bộ máy giọng đọc ngoại tuyến", "https://github.com/OHF-Voice/piper1-gpl"),
