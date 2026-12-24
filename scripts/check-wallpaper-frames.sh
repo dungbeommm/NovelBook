@@ -5,11 +5,14 @@ set -euo pipefail
 if git log -1 --format=%B | grep -Fq '[search-fab-check]'; then
     out="${1:-wallpaper-frames}"
     python3 -m pip install --only-binary=:all: pillow
-    bash scripts/check-interface-materials.sh "$out/materials"
-    bash scripts/check-dock-modals.sh "$out/dock-modals"
-    bash scripts/check-search-fab.sh "$out/search"
-    cat "$out/materials/summary.md" "$out/dock-modals/summary.md" "$out/search/summary.md" > "$out/summary.md"
-    exit 0
+    # Separate exit statuses so an emulator screenshot failure in an earlier
+    # fixture does not skip independent interaction coverage.
+    result=0
+    bash scripts/check-search-fab.sh "$out/search" || result=1
+    bash scripts/check-interface-materials.sh "$out/materials" || result=1
+    bash scripts/check-dock-modals.sh "$out/dock-modals" || result=1
+    find "$out" -mindepth 2 -name summary.md -exec cat {} + > "$out/summary.md"
+    exit "$result"
 fi
 if git log -1 --format=%B | grep -Fq '[dock-modal-check]'; then
     python3 -m pip install --only-binary=:all: pillow

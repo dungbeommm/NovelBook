@@ -10,6 +10,32 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell settings put system screen_off_timeout 600000
 adb shell settings put global anr_show_background 0
+# SwiftShader can return a stale or black frame after an Activity launch.
+# Require the known patterned background and, for selected screenshots,
+# a changed dock region, retrying the capture without changing app state.
+valid_frame() {
+  python3 - "$1" "${2:-}" <<'PY_FRAME'
+from PIL import Image, ImageChops, ImageStat
+import sys
+im=Image.open(sys.argv[1]).convert('RGB')
+w,h=im.size
+bg=im.crop((0,int(h*.1),w,int(h*.25)))
+assert max(ImageStat.Stat(bg).stddev)>25, 'Pattern fixture is not visible'
+if sys.argv[2]:
+    region=(0,int(h*.45),int(w*.83),int(h*.55))
+    old=Image.open(sys.argv[2]).convert('RGB')
+    delta=sum(ImageStat.Stat(ImageChops.difference(im.crop(region),old.crop(region))).mean)/3
+    assert delta > .5, f'Dock still showing old selection ({delta})'
+PY_FRAME
+}
+capture_frame() {
+  for attempt in 1 2 3 4 5; do
+    adb exec-out screencap -p > "$1"
+    if valid_frame "$1" "${2:-}"; then return 0; fi
+    sleep 2
+  done
+  echo "Could not capture updated fixture: $1"; return 1
+}
 capture() {
   local name=$1 mode=$2 scenario=$3
   shift 3
@@ -22,7 +48,7 @@ capture() {
   sleep 2
   adb shell dumpsys window | grep -m1 mCurrentFocus | tee "$out/$name-focus.txt"
   grep -F 'GlassRendererProbeActivity' "$out/$name-focus.txt"
-  adb exec-out screencap -p > "$out/$name.png"
+  capture_frame "$out/$name.png"
   adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/$name-logcat.txt"
   grep -F "mode=$mode" "$out/$name-logcat.txt"
   if [[ "$scenario" != dock ]]; then grep -F "modal=$scenario" "$out/$name-logcat.txt"; fi
@@ -43,12 +69,12 @@ adb shell input tap 300 760
 sleep 2
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-tap.txt"
 grep -F 'selected=1' "$out/dock-tap.txt" || dock_ok=0
-adb exec-out screencap -p > "$out/dock-selected.png"
+capture_frame "$out/dock-selected.png" "$out/dock.png" || dock_ok=0
 adb shell input swipe 300 760 500 760 450
 sleep 2
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-drag.txt"
 grep -F 'selected=2' "$out/dock-drag.txt" || dock_ok=0
-adb exec-out screencap -p > "$out/dock-dragged.png"
+capture_frame "$out/dock-dragged.png" "$out/dock-selected.png" || dock_ok=0
 adb shell input tap 660 760
 sleep 1
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-search.txt"
