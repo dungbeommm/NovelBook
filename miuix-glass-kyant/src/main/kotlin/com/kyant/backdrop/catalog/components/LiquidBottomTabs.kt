@@ -17,7 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,7 +76,8 @@ fun LiquidBottomTabs(
     val isLightTheme = MiuixTheme.colorScheme.surface.luminance() >= 0.5f
     val tuning = LocalGlassTuning.current
     val onSelect = rememberUpdatedState(onTabSelected)
-    val selectedState = rememberUpdatedState(selectedTabIndex)
+    val selected = selectedTabIndex().coerceIn(0, tabsCount - 1)
+    val selectedState = rememberUpdatedState(selected)
     val active = rememberUpdatedState(enabled)
     val accentColor =
         if (isLightTheme) Color(0xFF0088FF)
@@ -107,19 +108,20 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
+        var dragIndex by remember(tabWidth, tabsCount, isLtr) { mutableFloatStateOf(selected.toFloat()) }
         val dampedDragAnimation = remember(animationScope, tabWidth, tabsCount, isLtr) {
             DampedDragAnimation(
                 animationScope = animationScope,
-                initialValue = selectedTabIndex().toFloat(),
+                initialValue = selected.toFloat(),
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = { dragIndex = value },
                 onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    val targetIndex = dragIndex.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     animateToValue(targetIndex.toFloat())
-                    if (active.value && targetIndex != selectedState.value()) onSelect.value(targetIndex)
+                    if (active.value && targetIndex != selectedState.value) onSelect.value(targetIndex)
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
@@ -128,10 +130,9 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    dragIndex = (dragIndex + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    updateValue(dragIndex)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -140,13 +141,10 @@ fun LiquidBottomTabs(
         }
         // External page changes (swipe/back) move the native lens without
         // recursively selecting the tab again.
-        LaunchedEffect(dampedDragAnimation) {
-            snapshotFlow { selectedState.value() }
-                .collectLatest { index ->
-                    if (dampedDragAnimation.targetValue != index.toFloat()) {
-                        dampedDragAnimation.animateToValue(index.toFloat())
-                    }
-                }
+        LaunchedEffect(selected, dampedDragAnimation) {
+            if (dampedDragAnimation.value != selected.toFloat()) {
+                dampedDragAnimation.animateToValue(selected.toFloat())
+            }
         }
 
         val interactiveHighlight = remember(animationScope, dampedDragAnimation, tabWidth, isLtr) {

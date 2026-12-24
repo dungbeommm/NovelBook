@@ -1,6 +1,8 @@
 package com.novel.book.app
 
 import android.os.Bundle
+import android.os.Build
+import androidx.annotation.RequiresApi
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -89,7 +91,7 @@ class GlassRendererProbeActivity : ComponentActivity() {
                     ) {
                         if (scenario == "dock") {
                             DockProbe()
-                        } else if (scenario == "popup" || scenario == "sheet") {
+                        } else if (Build.VERSION.SDK_INT >= 33 && (scenario == "popup" || scenario == "sheet")) {
                             ModalProbe(scenario, blurEnabled)
                         } else if (testMode == null) {
                             ReaderGlassMaterialPreview(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
@@ -147,6 +149,7 @@ private fun DockProbe() {
 }
 
 @Composable
+@RequiresApi(33)
 private fun ModalProbe(scenario: String, blurEnabled: Boolean) {
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(scenario) { delay(500); show = true; Log.i("GlassRendererProbe", "modal=$scenario") }

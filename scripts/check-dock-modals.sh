@@ -36,35 +36,42 @@ capture() {
   if grep -Fq 'FATAL EXCEPTION' "$out/$name-logcat.txt"; then exit 1; fi
 }
 capture dock KYANT_GLASS dock
+dock_ok=1
 # Native three-tab dock centered in the probe. Select the second tab and
 # then drag the source's indicator into the third; verify navigation callbacks.
 adb shell input tap 300 760
 sleep 2
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-tap.txt"
-grep -F 'selected=1' "$out/dock-tap.txt"
+grep -F 'selected=1' "$out/dock-tap.txt" || dock_ok=0
 adb exec-out screencap -p > "$out/dock-selected.png"
 adb shell input swipe 300 760 500 760 450
 sleep 2
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-drag.txt"
-grep -F 'selected=2' "$out/dock-drag.txt"
+grep -F 'selected=2' "$out/dock-drag.txt" || dock_ok=0
 adb exec-out screencap -p > "$out/dock-dragged.png"
 adb shell input tap 660 760
 sleep 1
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-search.txt"
-grep -F 'search=true' "$out/dock-search.txt"
+grep -F 'search=true' "$out/dock-search.txt" || dock_ok=0
 for panel in popup sheet; do
   for mode in MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
     capture "${panel}_${mode}" "$mode" "$panel" --ez dark true
   done
 done
 capture sheet_fallback KYANT_GLASS sheet --ez dark true --ez noBackdrop true
-python3 - "$out" <<'PY'
+python3 - "$out" "$dock_ok" <<'PY'
 from PIL import Image,ImageChops,ImageStat
 from pathlib import Path
 import sys
 out=Path(sys.argv[1])
 modes=['MIUIX_GLASS','FROSTED_GLASS','KYANT_GLASS']
-lines=['Native Liquid dock tap, drag and search callbacks passed.']
+lines=['Native Liquid dock tap, drag and search callbacks ' + ('passed.' if sys.argv[2]=='1' else 'failed.')]
+first, selected = [Image.open(out/p).convert('RGB') for p in ('dock.png','dock-selected.png')]
+w,h=first.size
+region=(0,int(h*.45),int(w*.83),int(h*.55))
+dock_delta=sum(ImageStat.Stat(ImageChops.difference(first.crop(region),selected.crop(region))).mean)/3
+lines.append(f'Dock selection visual delta: {dock_delta:.2f}')
+assert dock_delta > .5, 'Dock indicator did not visibly move' 
 for panel in ['popup','sheet']:
     imgs=[Image.open(out/f'{panel}_{mode}.png').convert('RGB') for mode in modes]
     w,h=imgs[0].size
@@ -81,4 +88,5 @@ for panel in ['popup','sheet']:
     montage.save(out/f'{panel}-comparison.png')
 (out/'summary.md').write_text('\n'.join(lines)+'\n')
 print('\n'.join(lines))
+assert sys.argv[2]=='1', 'Dock gesture callback failure'
 PY
