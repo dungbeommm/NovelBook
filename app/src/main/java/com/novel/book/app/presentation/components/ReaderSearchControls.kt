@@ -33,6 +33,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -328,9 +335,14 @@ internal fun ReaderFilterTabs(
     }
 
     val themedGlass = useGlassCards()
+    // The native TabRow asks for the available width during measurement.
+    // A popup first probes intrinsic dimensions with an unbounded width;
+    // report a finite natural track size rather than passing Infinity into
+    // Miuix's internal tabWidthModifier. Ordinary bounded layouts are unchanged.
+    val intrinsicSafe = modifier.then(FilterTabsMeasuredBounds(tabs.size, minWidth, maxWidth, height))
     val trackModifier = if (themedGlass) {
-        modifier.clip(RoundedCornerShape(50)).then(wallpaperMaterial(trackColor, RoundedCornerShape(50), cardTuning = false))
-    } else modifier
+        intrinsicSafe.clip(RoundedCornerShape(50)).then(wallpaperMaterial(trackColor, RoundedCornerShape(50), cardTuning = false))
+    } else intrinsicSafe
     TabRowWithContour(
         tabs = tabs,
         selectedTabIndex = selectedTabIndex,
@@ -347,4 +359,30 @@ internal fun ReaderFilterTabs(
             selectedContentColor = colors.onSurface,
         ),
     )
+}
+
+private data class FilterTabsMeasuredBounds(
+    val count: Int,
+    val minTab: Dp,
+    val maxTab: Dp,
+    val trackHeight: Dp,
+) : LayoutModifier {
+    private fun width(tab: Dp): Dp = (tab * count.coerceAtLeast(1) +
+        5.dp * (count - 1).coerceAtLeast(0) + 10.dp).coerceAtMost(440.dp)
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val bounded = if (constraints.hasBoundedWidth) constraints else
+            constraints.copy(maxWidth = width(maxTab).roundToPx().coerceAtLeast(constraints.minWidth))
+        val placeable = measurable.measure(bounded)
+        return layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) =
+        width(minTab).roundToPx()
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) =
+        width(maxTab).roundToPx()
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) =
+        trackHeight.roundToPx()
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) =
+        trackHeight.roundToPx()
 }

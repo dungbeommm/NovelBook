@@ -24,6 +24,7 @@ capture() {
     adb shell dumpsys window | grep -m1 mCurrentFocus > "$out/$name-focus.txt" || true
     adb exec-out screencap -p > "$out/$name.png"
     adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/$name-logcat.txt"
+    if grep -Fq "FATAL EXCEPTION" "$out/$name-logcat.txt"; then cat "$out/$name-logcat.txt"; exit 1; fi
     if grep -Fq "$package" "$out/$name-focus.txt" && grep -q 'layerBounds=inner:' "$out/$name-logcat.txt" && python3 - "$out/$name.png" <<'PY_VALID'
 from PIL import Image, ImageStat
 import sys
@@ -52,6 +53,9 @@ for variant in light dark; do
   for mode in MIUIX MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
     capture "sheet_${mode}_${variant}" "$mode" layerSheet --ez dark "$dark"
   done
+done
+for variant in light dark; do
+  dark=false; [[ "$variant" == dark ]] && dark=true
   # Verify the same architecture for both floating container types.
   capture "popup_KYANT_GLASS_${variant}" KYANT_GLASS layerPopup --ez dark "$dark"
   capture "dialog_KYANT_GLASS_${variant}" KYANT_GLASS layerDialog --ez dark "$dark"
