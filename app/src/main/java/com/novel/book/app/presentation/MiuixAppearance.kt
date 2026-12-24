@@ -28,7 +28,8 @@ enum class MiuixBackdropBlur(val label: String) {
 enum class ReaderInterfaceMode(val label: String) {
     MIUIX("Miuix thường"),
     MIUIX_GLASS("Miuix Glass"),
-    KYANT_GLASS("Miuix Liquid Glass (Kyant)"),
+    FROSTED_GLASS("Frosted Glass"),
+    KYANT_GLASS("Liquid Glass"),
 }
 
 data class MiuixAppearance(
@@ -46,12 +47,16 @@ data class MiuixAppearance(
     val swipeBack: Boolean = true,
     val glass: Boolean = true,
     val kyantGlass: Boolean = false,
+    val frostedGlass: Boolean = false,
+    val frostedCardBlur: Int = 35,
+    val frostedCardOpacity: Int = 80,
     val darkStyle: MiuixDarkStyle = MiuixDarkStyle.ENHANCED,
     val backdropBlur: MiuixBackdropBlur = MiuixBackdropBlur.PROGRESSIVE,
     val storageReminderMiB: Int = 512,
 ) {
     internal val interfaceMode: ReaderInterfaceMode get() = when {
         kyantGlass -> ReaderInterfaceMode.KYANT_GLASS
+        frostedGlass -> ReaderInterfaceMode.FROSTED_GLASS
         glass -> ReaderInterfaceMode.MIUIX_GLASS
         else -> ReaderInterfaceMode.MIUIX
     }
@@ -59,6 +64,7 @@ data class MiuixAppearance(
     internal fun withInterfaceMode(mode: ReaderInterfaceMode) = copy(
         glass = mode != ReaderInterfaceMode.MIUIX,
         kyantGlass = mode == ReaderInterfaceMode.KYANT_GLASS,
+        frostedGlass = mode == ReaderInterfaceMode.FROSTED_GLASS,
     )
 
     internal fun toJson(): JSONObject = JSONObject()
@@ -76,6 +82,9 @@ data class MiuixAppearance(
         .put("swipeBack", swipeBack)
         .put("glass", glass)
         .put("kyantGlass", kyantGlass)
+        .put("frostedGlass", frostedGlass)
+        .put("frostedCardBlur", frostedCardBlur)
+        .put("frostedCardOpacity", frostedCardOpacity)
         .put("darkStyle", darkStyle.name)
         .put("backdropBlur", backdropBlur.name)
         .put("storageReminderMiB", storageReminderMiB)
@@ -85,7 +94,7 @@ data class MiuixAppearance(
         internal val backFollowRange = 70..130
         internal val storageReminderRange = 128..8192
 
-        internal fun fromJson(json: JSONObject): MiuixAppearance {
+        internal fun fromJson(json: JSONObject, legacyCardBlur: Int = 35, legacyCardOpacity: Int = 80): MiuixAppearance {
             val defaults = MiuixAppearance()
             return MiuixAppearance(
                 paletteStyle = json.enumValue("paletteStyle", defaults.paletteStyle),
@@ -103,8 +112,11 @@ data class MiuixAppearance(
                 swipeBack = json.optBoolean("swipeBack", defaults.swipeBack),
                 // Migrate #101/#102 test selections to the new renderer.
                 glass = json.optBoolean("glass", defaults.glass) ||
-                    json.optBoolean("kyantGlass", json.optBoolean("prismal", false)),
+                    json.optBoolean("kyantGlass", json.optBoolean("prismal", false)) || json.optBoolean("frostedGlass", false),
                 kyantGlass = json.optBoolean("kyantGlass", json.optBoolean("prismal", false)),
+                frostedGlass = json.optBoolean("frostedGlass", false),
+                frostedCardBlur = json.optInt("frostedCardBlur", legacyCardBlur).coerceIn(0, 100),
+                frostedCardOpacity = json.optInt("frostedCardOpacity", legacyCardOpacity).coerceIn(0, 80),
                 darkStyle = json.enumValue("darkStyle", defaults.darkStyle),
                 backdropBlur = json.enumValue("backdropBlur", defaults.backdropBlur),
                 storageReminderMiB = json.optInt("storageReminderMiB", defaults.storageReminderMiB)
@@ -125,7 +137,7 @@ internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> 
 internal fun PlayerViewModel.setReaderInterfaceMode(mode: ReaderInterfaceMode) {
     updateUiState {
         val selected = it.miuixAppearance.withInterfaceMode(mode)
-        if (mode == ReaderInterfaceMode.KYANT_GLASS && it.appBlur <= 0) {
+        if (mode != ReaderInterfaceMode.MIUIX && it.appBlur <= 0) {
             it.copy(appBlur = 16, miuixAppearance = selected.copy(backdropBlur = MiuixBackdropBlur.PROGRESSIVE))
         } else it.copy(miuixAppearance = selected)
     }
@@ -159,3 +171,8 @@ internal fun supportsMiuixGlass(): Boolean = Build.VERSION.SDK_INT >= Build.VERS
 @Composable
 internal fun useMiuixGlass(): Boolean =
     supportsMiuixGlass() && LocalMiuixAppearance.current.interfaceMode != ReaderInterfaceMode.MIUIX
+
+/** Content materials follow the interface choice, never the presence of wallpaper. */
+@Composable
+internal fun useGlassCards(): Boolean =
+    LocalMiuixAppearance.current.interfaceMode != ReaderInterfaceMode.MIUIX

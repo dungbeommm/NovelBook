@@ -89,25 +89,11 @@ internal fun ReaderTopAppBar(
     }
     val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
-    val hasWallpaper = LocalReaderWallpaper.current?.background != null
-    val headerBackground = if (hasWallpaper) {
-        val tint = color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
-        Modifier.drawWithCache {
-            val fadeStart = (size.height - 18.dp.toPx()).coerceAtLeast(0f) / size.height.coerceAtLeast(1f)
-            val brush = Brush.verticalGradient(
-                0f to tint,
-                fadeStart to tint,
-                1f to tint.copy(alpha = 0f),
-            )
-            onDrawBehind { drawRect(brush) }
-        }
-    } else {
-        Modifier.background(color)
-    }
+    val headerBackground = Modifier.background(color)
     TopAppBar(
         modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,
-        color = if (hasWallpaper) Color.Transparent else color,
+        color = color,
         expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,

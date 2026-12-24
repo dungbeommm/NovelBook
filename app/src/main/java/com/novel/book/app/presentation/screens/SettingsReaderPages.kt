@@ -53,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -583,7 +584,7 @@ internal fun SettingsPronunciationPage(
                 contentType = { _, _ -> "pronunciation_rule" },
             ) { idx, rule ->
                 val shape = nbGroupedTileShape(idx, rules.size, innerCorner = 0.dp)
-                Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
+                ReaderMaterialSurface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
                     Column {
                         BasicComponent(
                             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,7 +29,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * material. The colored lines make lens refraction easy to see.
  */
 @Composable
-internal fun ReaderGlassMaterialPreview(modifier: Modifier = Modifier) {
+internal fun ReaderGlassMaterialPreview(modifier: Modifier = Modifier, cardMaterial: Boolean = false) {
     val backdrop = rememberLayerBackdrop()
     val colors = MiuixTheme.colorScheme
     Box(modifier.height(110.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
@@ -42,15 +43,23 @@ internal fun ReaderGlassMaterialPreview(modifier: Modifier = Modifier) {
                     Offset(i * w + w / 3f, size.height), strokeWidth = 2.dp.toPx())
             }
         }
-        Box(
-            Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp).height(60.dp)
-                .glassPanel(
-                    backdrop = backdrop,
-                    shape = GlassShape(30.dp),
-                    material = GlassNavigationBarDefaults.material(),
-                    stroke = GlassNavigationBarDefaults.stroke(),
-                    shading = false,
-                ),
-        )
+        val sample = Modifier.fillMaxWidth(0.82f).widthIn(max = 360.dp).height(60.dp)
+        if (cardMaterial) {
+            CompositionLocalProvider(LocalInsideReaderMaterial provides false) {
+                Box(sample.then(wallpaperMaterial(
+                    colors.surfaceContainer,
+                    shape = RoundedCornerShape(30.dp),
+                    explicitBackdrop = backdrop,
+                )))
+            }
+        } else {
+            Box(sample.glassPanel(
+                backdrop = backdrop,
+                shape = GlassShape(30.dp),
+                material = GlassNavigationBarDefaults.material(),
+                stroke = GlassNavigationBarDefaults.stroke(),
+                shading = false,
+            ))
+        }
     }
 }

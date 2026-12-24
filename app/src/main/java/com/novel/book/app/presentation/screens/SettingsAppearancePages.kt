@@ -61,16 +61,12 @@ import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
-import com.novel.book.app.presentation.ReaderInterfaceMode
-import com.novel.book.app.presentation.setReaderInterfaceMode
-import com.novel.book.app.presentation.components.ReaderGlassMaterialPreview
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixBackdropBlur
 import com.novel.book.app.presentation.MiuixDarkStyle
 import com.novel.book.app.presentation.MiuixPagerGesture
-import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
@@ -116,6 +112,7 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 internal fun SettingsAppearancePage(
     vm: PlayerViewModel,
     ui: UiState,
+    onOpenStyle: () -> Unit,
     onOpenLayout: () -> Unit,
     onOpenFont: () -> Unit,
     onOpenIcon: () -> Unit,
@@ -274,37 +271,19 @@ internal fun SettingsAppearancePage(
             Column {
                 SettingsSubHeader("Giao diện & tương tác")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    if (supportsMiuixGlass()) {
-                        ReaderDropdownPreference(
-                            title = "Kiểu giao diện",
-                            items = ReaderInterfaceMode.entries.map { it.label },
-                            selectedIndex = appearance.interfaceMode.ordinal,
-                            onSelectedIndexChange = { index ->
-                                vm.setReaderInterfaceMode(ReaderInterfaceMode.entries[index])
-                            },
-                        )
-                        if (appearance.interfaceMode != ReaderInterfaceMode.MIUIX) {
-                            ReaderGlassMaterialPreview(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
-                            if (ui.appBlur <= 0) {
-                                Text(
-                                    text = "Mô phỏng vật liệu. Bật làm mờ trong ứng dụng để lấy mẫu nền thực tế.",
-                                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
+                    ArrowPreference(
+                        title = "Kiểu giao diện",
+                        summary = appearance.interfaceMode.label,
+                        onClick = onOpenStyle,
+                    )
                     SwitchPreference(
                         title = "Góc bo Squircle",
                         checked = appearance.squircle,
                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
                     )
                     ReaderDropdownPreference(
-                        title = "Làm mờ và kính trong ứng dụng",
-                        summary = "Chọn kiểu làm mờ của thanh đầu Miuix Glass. Tắt sẽ dùng nền đặc.",
+                        title = "Làm mờ thanh đầu",
+                        summary = "Điều chỉnh lấy mẫu nền của thanh đầu và điều hướng, độc lập với vật liệu thẻ.",
                         items = MiuixBackdropBlur.entries.map { it.label },
                         selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
                         onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },

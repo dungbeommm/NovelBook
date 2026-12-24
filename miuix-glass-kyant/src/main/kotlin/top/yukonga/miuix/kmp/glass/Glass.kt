@@ -32,6 +32,7 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
@@ -202,14 +203,24 @@ private fun Modifier.glassImpl(
 ): Modifier = composed {
     // Preserve the original node for the Miuix modes and for special blend
     // contracts that Kyant's drawBackdrop does not expose.
+    val renderer = LocalGlassRenderer.current
     if (enabled && contentBlendMode == BlendMode.SrcOver &&
-        LocalGlassRenderer.current == GlassRenderer.Kyant && isRuntimeShaderSupported()
+        renderer == GlassRenderer.Kyant && isRuntimeShaderSupported()
     ) {
         Modifier.kyantGlass(
             backdrop, shape, style, alpha, tint, material, underlayMaterial,
             stroke, strokeProvider, shading,
         )
     } else {
+        val frosted = renderer == GlassRenderer.Frosted
+        val frostColor = material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
+            ?: MiuixTheme.colorScheme.surfaceContainerHigh
+        val resolvedMaterial = if (frosted) {
+            GlassMaterial(
+                blurRadius = (material?.blurRadius?.value ?: 24f).coerceIn(16f, 42f).dp,
+                first = GlassColorLayer(frostColor.copy(alpha = 0.62f), GlassColorBlendMode.SrcOver),
+            )
+        } else material
         Modifier.drawBackdrop(
             backdrop = backdrop,
             pipeline = GlassPipeline(
@@ -217,12 +228,13 @@ private fun Modifier.glassImpl(
                 style = style,
                 alpha = alpha,
                 tint = tint,
-                material = material,
-                underlayMaterial = underlayMaterial,
+                material = resolvedMaterial,
+                underlayMaterial = if (frosted) null else underlayMaterial,
                 noiseCoefficient = noiseCoefficient,
-                stroke = stroke,
-                strokeProvider = strokeProvider,
-                shading = shading,
+                stroke = if (frosted) null else stroke,
+                strokeProvider = if (frosted) null else strokeProvider,
+                renderer = renderer,
+                shading = shading && renderer != GlassRenderer.Frosted,
             ),
             contentBlendMode = contentBlendMode,
             enabled = enabled,
@@ -244,6 +256,7 @@ private class GlassPipeline(
     private val noiseCoefficient: Float,
     private val stroke: EdgeStroke?,
     private val strokeProvider: (() -> EdgeStroke?)?,
+    private val renderer: GlassRenderer = GlassRenderer.Miuix,
     private val shading: Boolean,
 ) : BackdropPipeline {
 
@@ -299,7 +312,7 @@ private class GlassPipeline(
     override fun requiresOffscreenCompositing(size: Size, density: Density): Boolean = glassShape.requiresContinuousMask(size, density)
 
     override fun drawFront(scope: DrawScope) {
-        GlassRendererDiagnostics.onFrame?.invoke(GlassRenderer.Miuix)
+        GlassRendererDiagnostics.onFrame?.invoke(renderer)
         with(scope) {
             // Stroke and rim share one silhouette pass; the mask only runs when continuous
             // corners diverge from the hardware-clipped rounded rectangle.
@@ -336,7 +349,7 @@ private class GlassPipeline(
         other.material == material &&
         other.underlayMaterial == underlayMaterial &&
         other.noiseCoefficient == noiseCoefficient &&
-        other.shading == shading
+        other.shading == shading && other.renderer == renderer
 
     override fun equals(other: Any?): Boolean = other is GlassPipeline &&
         other.glassShape == glassShape &&
@@ -348,7 +361,7 @@ private class GlassPipeline(
         other.noiseCoefficient == noiseCoefficient &&
         other.stroke == stroke &&
         other.strokeProvider === strokeProvider &&
-        other.shading == shading
+        other.shading == shading && other.renderer == renderer
 
     override fun hashCode(): Int {
         var result = glassShape.hashCode()
@@ -361,6 +374,7 @@ private class GlassPipeline(
         result = 31 * result + stroke.hashCode()
         result = 31 * result + (strokeProvider?.hashCode() ?: 0)
         result = 31 * result + shading.hashCode()
+        result = 31 * result + renderer.hashCode()
         return result
     }
 }

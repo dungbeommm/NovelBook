@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.readerGlassPanel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -183,13 +184,9 @@ internal fun Modifier.readerSearchBackground(opacity: Float = 1f): Modifier {
     val sheetBackdrop = LocalSearchSheetBackdrop.current
     val shape = RoundedCornerShape(24.dp)
     val clipped = clip(shape)
-    return when {
-        LocalReaderWallpaper.current?.background != null -> clipped.then(wallpaperMaterial(color))
-        sheetBackdrop != null -> clipped.cardTexture(
-            sheetBackdrop, color, WallpaperOptions().cardBlur, MAX_WALLPAPER_CARD_OPACITY / 100f,
-        )
-        else -> clipped.background(color.copy(alpha = color.alpha * opacity))
-    }
+    return if (useGlassCards()) {
+        clipped.then(wallpaperMaterial(color, shape, explicitBackdrop = sheetBackdrop, cardTuning = false))
+    } else clipped.background(color.copy(alpha = color.alpha * opacity))
 }
 
 @Composable
@@ -325,12 +322,10 @@ internal fun ReaderFilterTabs(
         else -> Color.White
     }
 
-    val wallpaper = LocalReaderWallpaper.current?.background != null
-    val trackModifier = when {
-        wallpaper -> modifier.clip(RoundedCornerShape(15.dp)).then(wallpaperMaterial(trackColor))
-        glass -> modifier.readerGlassPanel(20.dp, fill = trackColor)
-        else -> modifier
-    }
+    val themedGlass = useGlassCards()
+    val trackModifier = if (themedGlass) {
+        modifier.clip(RoundedCornerShape(15.dp)).then(wallpaperMaterial(trackColor, RoundedCornerShape(15.dp), cardTuning = false))
+    } else modifier
     TabRowWithContour(
         tabs = tabs,
         selectedTabIndex = selectedTabIndex,
@@ -339,7 +334,7 @@ internal fun ReaderFilterTabs(
         height = 40.dp,
         cornerRadius = 15.dp,
         colors = TabRowDefaults.tabRowColors(
-            backgroundColor = if (glass || wallpaper) Color.Transparent else trackColor,
+            backgroundColor = if (themedGlass) Color.Transparent else trackColor,
             contentColor = colors.onSurface,
             selectedBackgroundColor = indicatorTint.copy(alpha = if (dark) 0.133f else 0.06f),
             selectedContentColor = colors.onSurface,

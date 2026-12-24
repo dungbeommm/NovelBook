@@ -39,7 +39,7 @@ import top.yukonga.miuix.kmp.material.drawGlassMask
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The app selects a renderer without replacing the widgets that use it. */
-enum class GlassRenderer { Miuix, Kyant }
+enum class GlassRenderer { Miuix, Frosted, Kyant }
 
 /** Composition-scoped instead of a process-wide switch, including dialog windows. */
 val LocalGlassRenderer = staticCompositionLocalOf { GlassRenderer.Miuix }
@@ -110,8 +110,11 @@ internal fun Modifier.kyantGlass(
         shading -> KyantOptics(2f, 12f, 24f, if (dark) 0.27f else 0.22f)
         else -> KyantOptics(4f, 24f, 32f, if (dark) 0.30f else 0.22f)
     }
-    val tintBase = if (tint.isSpecified) tint.copy(alpha = 1f) else
-        lerp(if (dark) Color(0xFF121212) else Color(0xFFFAFAFA), colors.surfaceContainerHigh, 0.24f)
+    val neutral = lerp(if (dark) Color(0xFF121212) else Color(0xFFFAFAFA), colors.surfaceContainerHigh, 0.24f)
+    val semanticTint = material?.third?.takeIf { it.mode == top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver }?.color
+    val tintBase = if (tint.isSpecified) tint.copy(alpha = 1f) else if (semanticTint != null) {
+        lerp(neutral, semanticTint.copy(alpha = 1f), 0.45f)
+    } else neutral
     val fill = tintBase.copy(alpha = (recipe.tintOpacity * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f))
 
     val effects: KyantEffectScope.() -> Unit = remember(recipe, alpha) {

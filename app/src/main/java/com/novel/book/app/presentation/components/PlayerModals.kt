@@ -103,7 +103,7 @@ import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.components.ReaderButton as Button
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassCardDefaults
@@ -146,7 +146,7 @@ private fun PlayerSheetCard(
             color = colors.primaryContainer.copy(alpha = 0.75f),
             contentColor = colors.onPrimaryContainer,
         ) else GlassCardDefaults.colors()
-        GlassCard(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
+        Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
     } else {
         val cardColors = if (selected) CardDefaults.defaultColors(
             color = colors.primaryContainer,

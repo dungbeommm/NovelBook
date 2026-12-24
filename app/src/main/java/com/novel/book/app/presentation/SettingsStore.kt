@@ -211,6 +211,11 @@ class SettingsStore(private val context: Context) {
             storedName = p[Keys.colorMode],
             legacyMonet = p[Keys.monet] == true,
         )
+        // Old releases saved card controls under wallpaper preferences. Migrate
+        // their numeric values once into the independent interface appearance.
+        val oldCards = context.getSharedPreferences("main_wallpaper", Context.MODE_PRIVATE)
+        val legacyCardBlur = oldCards.getInt("cardBlur", 35).coerceIn(0, 100)
+        val legacyCardOpacity = oldCards.getInt("cardOpacity", 80).coerceIn(0, 80)
         return PersistedSettings(
             uiTheme = runCatching { UiTheme.valueOf(p[Keys.theme] ?: "SYSTEM") }.getOrDefault(UiTheme.SYSTEM),
             colorMode = colorMode,
@@ -240,8 +245,8 @@ class SettingsStore(private val context: Context) {
             smoothAnimations = p[Keys.smoothAnimations] ?: true,
             backPreviewStyle = BackPreviewStyle.fromId(p[Keys.backPreviewStyle]),
             miuixAppearance = p[Keys.miuixAppearance]?.let { encoded ->
-                runCatching { MiuixAppearance.fromJson(JSONObject(encoded)) }.getOrNull()
-            } ?: MiuixAppearance(),
+                runCatching { MiuixAppearance.fromJson(JSONObject(encoded), legacyCardBlur, legacyCardOpacity) }.getOrNull()
+            } ?: MiuixAppearance(frostedCardBlur = legacyCardBlur, frostedCardOpacity = legacyCardOpacity),
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),

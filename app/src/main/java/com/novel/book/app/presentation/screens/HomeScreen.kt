@@ -81,6 +81,8 @@ import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.readerGlassPanel
 import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.useGlassCards
+import com.novel.book.app.presentation.components.wallpaperMaterial
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -508,9 +510,9 @@ private fun HomeRecommendations(
                     items(shelf.books, key = { it.link }, contentType = { "home_recommendation_book" }) { book ->
                         val coverColor = CoverDefaults.colorForKey(book.link)
                         val colors = MiuixTheme.colorScheme
-                        val wallpaper = LocalReaderWallpaper.current?.background != null
-                        val contentColor = if (wallpaper) colors.onSurface else Color.White
-                        val captionColor = if (wallpaper) colors.surfaceContainer else {
+                        val glassCards = useGlassCards()
+                        val contentColor = if (glassCards) colors.onSurface else Color.White
+                        val captionColor = if (glassCards) colors.surfaceContainer else {
                             lerp(rememberCoverSeedColor(book.cover, colors.surfaceContainerHigh), Color.Black, 0.58f)
                         }
                         Card(
@@ -587,10 +589,10 @@ private fun HomeRecommendations(
 
 @Composable
 private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val wallpaper = !useMiuixGlass() && LocalReaderWallpaper.current?.background != null
-    val headingSurface = if (wallpaper) {
+    val themedGlass = useGlassCards()
+    val headingSurface = if (themedGlass) {
         Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
-            .readerGlassPanel(16.dp, tintOpacity = StandardWallpaperChromeOpacity)
+            .then(wallpaperMaterial(MiuixTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.RoundedCornerShape(16.dp), cardTuning = false))
     } else Modifier
     Column {
         Row(
@@ -600,7 +602,7 @@ private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content
                     onClick = onSettings,
                 ) else Modifier)
                 .then(
-                    if (wallpaper) Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    if (themedGlass) Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     else Modifier.padding(start = TopAppBarDefaults.TitlePadding, end = ReaderPageGutter, top = 2.dp, bottom = 10.dp),
                 ),
             verticalAlignment = Alignment.CenterVertically,

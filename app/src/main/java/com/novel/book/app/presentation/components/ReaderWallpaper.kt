@@ -9,6 +9,26 @@ import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.util.AtomicFile
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.ReaderInterfaceMode
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.useGlassCards
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.material.GlassColorBlendMode
+import top.yukonga.miuix.kmp.material.GlassColorLayer
+import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.basic.SurfaceDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -32,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -81,8 +102,6 @@ internal data class WallpaperOptions(
     val animated: Boolean = true,
     val blur: Int = 0,
     val dim: Int = 0,
-    val cardBlur: Int = 35,
-    val cardOpacity: Int = MAX_WALLPAPER_CARD_OPACITY,
 )
 
 internal class ReaderWallpaperState(private val context: Context) {
@@ -98,9 +117,6 @@ internal class ReaderWallpaperState(private val context: Context) {
             animated = preferences.getBoolean("animated", true),
             blur = preferences.getInt("blur", 0),
             dim = preferences.getInt("dim", 0),
-            cardBlur = preferences.getInt("cardBlur", 35),
-            cardOpacity = preferences.getInt("cardOpacity", MAX_WALLPAPER_CARD_OPACITY)
-                .coerceIn(0, MAX_WALLPAPER_CARD_OPACITY),
         ),
     )
         private set
@@ -136,16 +152,13 @@ internal class ReaderWallpaperState(private val context: Context) {
         "color_${kind.name}_${slot.name}"
 
     fun update(change: (WallpaperOptions) -> WallpaperOptions) {
-        val updated = change(options)
-        val next = updated.copy(cardOpacity = updated.cardOpacity.coerceIn(0, MAX_WALLPAPER_CARD_OPACITY))
+        val next = change(options)
         preferences.edit()
             .putBoolean("enabled", next.enabled)
             .putString("kind", next.kind.name)
             .putBoolean("animated", next.animated)
             .putInt("blur", next.blur)
             .putInt("dim", next.dim)
-            .putInt("cardBlur", next.cardBlur)
-            .putInt("cardOpacity", next.cardOpacity)
             .apply()
         options = next
     }
@@ -234,11 +247,12 @@ internal fun ProvideReaderWallpaper(
     val fallback = remember(effect, surface, accent) { effect?.let { staticWallpaper(it, surface, accent) } }
     val source = if (showImage) original else fallback
     val supportsEffects = isRuntimeShaderSupported()
-    val useShader = LocalReaderBlurEnabled.current && supportsEffects
+    val style = LocalMiuixAppearance.current
+    val useShader = (LocalReaderBlurEnabled.current || useGlassCards()) && supportsEffects
     val background = if (useShader) source else rememberWallpaperBlur(source, options.blur)
-    val cardBlur = state.options.cardBlur
+    val cardBlur = style.frostedCardBlur
     val extraBlur = (state.options.blur + cardBlur).coerceAtMost(100)
-    val cardBackground = if (!useShader && cardBlur > 0 && extraBlur != state.options.blur) {
+    val cardBackground = if (style.interfaceMode == ReaderInterfaceMode.FROSTED_GLASS && !useShader && cardBlur > 0 && extraBlur != state.options.blur) {
         rememberWallpaperBlur(source, extraBlur)
     } else null
     val viewport = remember(state) { WallpaperViewport() }
@@ -378,37 +392,113 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * One shared material for cards and control surfaces. It samples only the
+ * independent wallpaper/background layer, never content recorded by itself.
+ * A solid source works when there is no image or shader (the optical material
+ * still has its real rim/tint; flat pixels naturally have no visible distortion).
+ */
+internal val LocalInsideReaderMaterial = staticCompositionLocalOf { false }
+
 @Composable
-internal fun wallpaperMaterial(color: Color): Modifier {
-    val scene = LocalReaderWallpaper.current ?: return Modifier
-    val source = LocalPageWallpaperBackdrop.current
-    val opacity = scene.state.options.cardOpacity / 100f
-    val blur = scene.state.options.cardBlur
-    if (source != null && blur > 0) {
-        return Modifier.cardTexture(source, color, blur, opacity)
-    }
-    val bitmap = scene.cardBackground
-    if (bitmap == null) {
-        return Modifier.drawWithCache {
-            onDrawBehind { drawRect(color.copy(alpha = color.alpha * scene.state.options.cardOpacity / 100f)) }
+private fun rememberSolidMaterialBackdrop(color: Color): Backdrop = remember(color) {
+    object : Backdrop {
+        override val isCoordinatesDependent: Boolean = false
+        override fun DrawScope.drawBackdrop(
+            density: Density,
+            coordinates: LayoutCoordinates?,
+            layerBlock: (GraphicsLayerScope.() -> Unit)?,
+            downscaleFactor: Float,
+        ) {
+            val padding = when (density) {
+                is top.yukonga.miuix.kmp.blur.BackdropEffectScope -> density.padding
+                is com.kyant.backdrop.BackdropEffectScope -> density.padding
+                else -> 0f
+            } / downscaleFactor
+            drawRect(color, topLeft = Offset(-padding, -padding),
+                size = Size(size.width + 2f * padding, size.height + 2f * padding))
         }
     }
-    val position = remember { mutableStateOf<Offset?>(null) }
-    return Modifier.onGloballyPositioned { position.value = it.positionInWindow() }.drawWithCache {
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        val target = RectF()
-        onDrawBehind {
-            val origin = position.value
-            val bounds = scene.viewport.bounds
-            if (origin != null && bounds.width > 0f && bounds.height > 0f) {
-                clipRect {
-                    drawWallpaperCrop(bitmap, paint, target, bounds.width, bounds.height, bounds.left - origin.x, bounds.top - origin.y)
-                    drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+}
+
+private fun asGlassShape(shape: Shape): GlassShape = when (shape) {
+    is GlassShape -> shape
+    is CornerBasedShape -> GlassShape(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart)
+    else -> GlassShape(16.dp)
+}
+
+@Composable
+internal fun wallpaperMaterial(
+    color: Color,
+    shape: Shape = RoundedCornerShape(16.dp),
+    explicitBackdrop: Backdrop? = null,
+    cardTuning: Boolean = true,
+): Modifier {
+    val appearance = LocalMiuixAppearance.current
+    val mode = appearance.interfaceMode
+    val colors = MiuixTheme.colorScheme
+    if (mode == ReaderInterfaceMode.MIUIX || color.alpha <= 0f) return Modifier.background(color, shape)
+    val frosted = mode == ReaderInterfaceMode.FROSTED_GLASS
+    val blur = if (cardTuning) appearance.frostedCardBlur else 35
+    val opacity = (if (cardTuning) appearance.frostedCardOpacity else 80).coerceIn(0, 80) / 100f
+    val strokeColor = colors.onSurface.copy(alpha = if (colors.surface.luminance() < 0.5f) 0.13f else 0.09f)
+    // Nested cards share a parent material or modal; no duplicate full-area
+    // backdrop draw and no layer sampling cycles.
+    if (LocalInsideReaderMaterial.current) {
+        val fill = color.copy(alpha = color.alpha * if (frosted) opacity else 0.38f)
+        return Modifier.background(fill, shape).border(0.5.dp, strokeColor, shape)
+    }
+    val scene = LocalReaderWallpaper.current
+    val live = explicitBackdrop ?: LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current
+    val solid = rememberSolidMaterialBackdrop(colors.surface)
+    if (frosted) {
+        val material = if (isRuntimeShaderSupported() && live != null && blur > 0) {
+            Modifier.clip(shape).cardTexture(live, color, blur, opacity)
+        } else if (scene?.cardBackground != null && blur > 0) {
+            val bitmap = scene.cardBackground
+            val position = remember { mutableStateOf<Offset?>(null) }
+            Modifier.clip(shape).onGloballyPositioned { position.value = it.positionInWindow() }.drawWithCache {
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                val target = RectF()
+                onDrawBehind {
+                    val origin = position.value
+                    val bounds = scene.viewport.bounds
+                    if (origin != null && bounds.width > 0f && bounds.height > 0f) {
+                        clipRect {
+                            drawWallpaperCrop(bitmap, paint, target, bounds.width, bounds.height, bounds.left - origin.x, bounds.top - origin.y)
+                            drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+                        }
+                    }
+                    drawRect(color.copy(alpha = color.alpha * opacity))
                 }
             }
-            drawRect(color.copy(alpha = color.alpha * scene.state.options.cardOpacity / 100f))
+        } else {
+            // The blur of a uniform solid is that same color. Only the tint
+            // and rim need drawing in this case.
+            Modifier.background(color.copy(alpha = color.alpha * opacity), shape)
         }
+        return material.border(0.5.dp, strokeColor, shape)
     }
+    if (!isRuntimeShaderSupported()) {
+        return Modifier.background(color.copy(alpha = color.alpha * 0.58f), shape)
+            .border(0.75.dp, strokeColor, shape)
+    }
+    val dark = colors.surface.luminance() < 0.5f
+    val material = remember(dark, color) {
+        GlassMaterials.puredThinGlass(dark).copy(
+            third = GlassColorLayer(color.copy(alpha = color.alpha * 0.43f), GlassColorBlendMode.SrcOver),
+        )
+    }
+    return Modifier.glassPanel(
+        backdrop = live ?: solid,
+        shape = asGlassShape(shape),
+        material = material,
+        stroke = GlassNavigationBarDefaults.stroke(),
+        shadow = null,
+        // The same native component material goes through the selected
+        // renderer; the Kyant mode uses its stronger wide lens recipe.
+        shading = mode == ReaderInterfaceMode.MIUIX_GLASS,
+    )
 }
 
 @Composable
@@ -454,7 +544,7 @@ internal fun WallpaperCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pressFeedback = if (onClick != null || onLongPress != null) PressFeedbackType.Sink else PressFeedbackType.None
-    if (LocalReaderWallpaper.current?.background == null || colors.color.alpha == 0f) {
+    if (!useGlassCards() || colors.color.alpha == 0f) {
         Card(
             modifier, cornerRadius, insideMargin, colors,
             pressFeedbackType = pressFeedback,
@@ -471,15 +561,41 @@ internal fun WallpaperCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        Column(Modifier.fillMaxWidth().then(wallpaperMaterial(colors.color)).padding(insideMargin), content = content)
+        Column(
+            Modifier.fillMaxWidth()
+                .then(wallpaperMaterial(colors.color, RoundedCornerShape(cornerRadius)))
+                .padding(insideMargin),
+        ) {
+            val column = this
+            CompositionLocalProvider(LocalInsideReaderMaterial provides true) { column.content() }
+        }
+    }
+}
+
+/** Theme-aware noninteractive Miuix surfaces, with existing content color and elevation. */
+@Composable
+internal fun ReaderMaterialSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = SurfaceDefaults.Shape,
+    color: Color = MiuixTheme.colorScheme.surface,
+    contentColor: Color = MiuixTheme.colorScheme.onSurface,
+    border: BorderStroke? = null,
+    shadowElevation: Dp = SurfaceDefaults.ShadowElevation,
+    content: @Composable () -> Unit,
+) {
+    val active = useGlassCards() && color.alpha > 0f
+    Surface(
+        modifier = modifier, shape = shape, color = if (active) Color.Transparent else color,
+        contentColor = contentColor, border = border, shadowElevation = shadowElevation,
+    ) {
+        if (active) {
+            Box(Modifier.fillMaxWidth().then(wallpaperMaterial(color, shape)), propagateMinConstraints = true) {
+                CompositionLocalProvider(LocalInsideReaderMaterial provides true, content = content)
+            }
+        } else content()
     }
 }
 
 @Composable
-internal fun WallpaperSurface(modifier: Modifier, shape: Shape, color: Color, content: @Composable () -> Unit) {
-    val active = LocalReaderWallpaper.current?.background != null && color.alpha > 0f
-    Surface(modifier = modifier, shape = shape, color = if (active) Color.Transparent else color) {
-        if (active) Box(Modifier.fillMaxWidth().then(wallpaperMaterial(color))) { content() }
-        else content()
-    }
-}
+internal fun WallpaperSurface(modifier: Modifier, shape: Shape, color: Color, content: @Composable () -> Unit) =
+    ReaderMaterialSurface(modifier = modifier, shape = shape, color = color, content = content)

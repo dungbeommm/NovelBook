@@ -144,6 +144,7 @@ internal object SettingsRoute {
     const val QUICK_START = "quick_start"
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
+    const val APPEARANCE_STYLE = "appearance_style"
     const val APPEARANCE_WALLPAPER = "appearance_wallpaper"
     const val APPEARANCE_ICON = "appearance_icon"
     const val APPEARANCE_FONT = "appearance_font"
@@ -257,7 +258,8 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
     SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, tài khoản Google và phiên đăng nhập web"),
-    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động, độ mờ và độ đục của thẻ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_STYLE, "Kiểu giao diện", "Miuix thường, Miuix Glass, Frosted Glass, Liquid Glass"),
+    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động và độ mờ của hình nền"),
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Kiểu thanh phát, nền trình phát và tiến độ trên bìa truyện"),
@@ -270,6 +272,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 
 private val settingsSearchKeywords = mapOf(
     SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
+    SettingsRoute.APPEARANCE_STYLE to "frosted glass liquid glass kyant miuix kiểu kính vật liệu làm mờ thẻ độ đục",
     SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
     SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt clipboard tự dán link hộp thoại dán liên kết sao chép",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
@@ -280,6 +283,7 @@ private val settingsSearchKeywords = mapOf(
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_STYLE,
     SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_ICON,
     SettingsRoute.APPEARANCE_WALLPAPER,
@@ -296,6 +300,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.QUICK_START -> "Bắt đầu nhanh"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
+    SettingsRoute.APPEARANCE_STYLE -> "Kiểu giao diện"
     SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền ứng dụng"
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
@@ -552,6 +557,7 @@ internal fun SettingsScreen(
                         SettingsRoute.APPEARANCE -> SettingsAppearancePage(
                             vm = vm,
                             ui = ui,
+                            onOpenStyle = { navigateTo(SettingsRoute.APPEARANCE_STYLE) },
                             onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
                             onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
                             onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
@@ -559,6 +565,7 @@ internal fun SettingsScreen(
                                 { navigateTo(SettingsRoute.APPEARANCE_WALLPAPER) }
                             } else null,
                         )
+                        SettingsRoute.APPEARANCE_STYLE -> SettingsInterfaceStylePage(vm, ui)
                         SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
                         SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
                         SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
@@ -1117,7 +1124,7 @@ internal fun SettingsPreferenceGroup(content: @Composable ColumnScope.() -> Unit
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
     ) {
-        CompositionLocalProvider(LocalSettingsGroupWallpaper provides (LocalReaderWallpaper.current?.background != null)) {
+        CompositionLocalProvider(LocalSettingsGroupWallpaper provides com.novel.book.app.presentation.useGlassCards()) {
             content()
         }
     }

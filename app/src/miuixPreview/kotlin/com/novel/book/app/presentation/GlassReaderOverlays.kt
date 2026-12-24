@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import com.novel.book.app.presentation.components.LocalInsideReaderMaterial
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -209,7 +210,7 @@ internal fun GlassReaderDialog(
         summary = summary,
         onDismissRequest = onDismissRequest,
         backdrop = LocalOverlayBackdrop.current,
-        content = content,
+        content = { CompositionLocalProvider(LocalInsideReaderMaterial provides true, content = content) },
     )
 }
 
@@ -240,7 +241,11 @@ internal fun GlassReaderBottomSheet(
         containerColor = readerSheetBackground(),
         renderInRootScaffold = true,
     ) {
-        CompositionLocalProvider(LocalSearchSheetBackdrop provides backdrop, content = content)
+        CompositionLocalProvider(
+            LocalSearchSheetBackdrop provides backdrop,
+            LocalInsideReaderMaterial provides true,
+            content = content,
+        )
     }
 }
 

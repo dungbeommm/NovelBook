@@ -123,8 +123,11 @@ fun ReaderTheme(
     CompositionLocalProvider(
         LocalUiStyleConfig provides styleConfig,
         LocalMiuixAppearance provides appearance,
-        LocalGlassRenderer provides if (appearance.interfaceMode == ReaderInterfaceMode.KYANT_GLASS)
-            GlassRenderer.Kyant else GlassRenderer.Miuix,
+        LocalGlassRenderer provides when (appearance.interfaceMode) {
+            ReaderInterfaceMode.KYANT_GLASS -> GlassRenderer.Kyant
+            ReaderInterfaceMode.FROSTED_GLASS -> GlassRenderer.Frosted
+            else -> GlassRenderer.Miuix
+        },
         LocalReaderThemeSeed provides themeSeed,
         LocalSquircleEnabled provides appearance.squircle,
         LocalDensity provides scaledDensity,

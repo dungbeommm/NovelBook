@@ -48,6 +48,7 @@ import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicC
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
@@ -203,7 +204,7 @@ internal fun QuickStartReadingControls(vm: PlayerViewModel, ui: UiState, comic: 
 
 @Composable
 private fun QuickStartSamplePage(page: Int) {
-    Surface(
+    ReaderMaterialSurface(
         modifier = Modifier.fillMaxWidth().height(132.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         color = MiuixTheme.colorScheme.surfaceContainerHigh,
     ) {

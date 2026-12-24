@@ -18,10 +18,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal const val StandardWallpaperChromeOpacity = 0.80f
 
 @Composable
-internal fun standardChromeColor(color: Color): Color =
-    if (LocalReaderWallpaper.current?.background != null) {
-        color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
-    } else color
+internal fun standardChromeColor(color: Color): Color = color
 
 @Composable
 internal fun ReaderGlassScene(

@@ -32,7 +32,6 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import com.novel.book.app.presentation.components.MAX_WALLPAPER_CARD_OPACITY
 import com.novel.book.app.presentation.components.WallpaperCard
 import com.novel.book.app.presentation.components.WallpaperKind
 import com.novel.book.app.presentation.components.WallpaperColorSlot
@@ -163,16 +162,7 @@ internal fun SettingsWallpaperPage() {
                 }
             }
         }
-        item {
-            WallpaperCard(Modifier.fillMaxWidth()) {
-                WallpaperSlider("Làm mờ nền thẻ", options.cardBlur, enabled) { value ->
-                    wallpaper.update { it.copy(cardBlur = value) }
-                }
-                WallpaperSlider("Độ đục của thẻ", options.cardOpacity, enabled, MAX_WALLPAPER_CARD_OPACITY) { value ->
-                    wallpaper.update { it.copy(cardOpacity = value) }
-                }
-            }
-        }
+
     }
     editingColor?.let { slot ->
         WallpaperColorDialog(

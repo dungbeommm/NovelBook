@@ -107,6 +107,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -282,7 +283,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
     } else if (installed.isEmpty()) {
         item("novelbook_search_empty", contentType = "empty") {
             val cs = MiuixTheme.colorScheme
-            Surface(
+            ReaderMaterialSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 color = cs.surfaceVariant,
@@ -774,7 +775,7 @@ private fun NovelBookBannerCard(
 
 @Composable
 private fun NovelBookImporterCard(vm: PlayerViewModel, ui: UiState) {
-    Surface(
+    ReaderMaterialSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MiuixTheme.colorScheme.surfaceVariant,
@@ -1271,7 +1272,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
     if (filteredItems.isEmpty()) {
         item("novelbook_repo_empty", contentType = "empty") {
             val cs = MiuixTheme.colorScheme
-            Surface(
+            ReaderMaterialSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = cs.surfaceVariant,
