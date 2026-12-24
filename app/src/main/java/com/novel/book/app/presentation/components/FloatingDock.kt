@@ -80,6 +80,7 @@ import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.basic.Card
@@ -93,7 +94,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 internal val ReaderPageGutter = 16.dp
-internal fun readerMiniPlayerCorner(wide: Boolean): Dp = if (wide) 32.dp else 28.dp
+@Composable
+internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
+    (if (wide) 32.dp else 28.dp) * (LocalMiuixAppearance.current.tuning().corner / 100f)
 private fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
 internal val readerNavigationItems = listOf(

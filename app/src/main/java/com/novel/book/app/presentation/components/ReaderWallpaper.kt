@@ -26,6 +26,7 @@ import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.frostedBackdropMaterial
+import top.yukonga.miuix.kmp.glass.frostedRadiusDp
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.material.GlassColorBlendMode
 import top.yukonga.miuix.kmp.material.GlassColorLayer
@@ -404,7 +405,7 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
 internal val LocalInsideReaderMaterial = staticCompositionLocalOf { false }
 
 @Composable
-private fun rememberSolidMaterialBackdrop(color: Color): Backdrop = remember(color) {
+internal fun rememberSolidMaterialBackdrop(color: Color): Backdrop = remember(color) {
     object : Backdrop {
         override val isCoordinatesDependent: Boolean = false
         override fun DrawScope.drawBackdrop(
@@ -447,18 +448,15 @@ internal fun wallpaperMaterial(
     val blur = if (cardTuning) appearance.frostedCardBlur else 35
     val opacity = (if (cardTuning) appearance.frostedCardOpacity else 80).coerceIn(0, 80) / 100f
     val strokeColor = colors.onSurface.copy(alpha = if (colors.surface.luminance() < 0.5f) 0.13f else 0.09f)
-    // Nested cards share a parent material or modal; no duplicate full-area
-    // backdrop draw and no layer sampling cycles.
-    if (LocalInsideReaderMaterial.current) {
-        val fill = tintColor.copy(alpha = color.alpha * if (frosted) opacity else (0.38f * tuning.opacity / 100f).coerceIn(0f, 1f))
-        return Modifier.background(fill, shape).border(0.5.dp, strokeColor, shape)
-    }
+    // Every actual card uses its selected renderer, even if it is nested.
+    // The only eligible sources are independent wallpaper/page recordings
+    // or a modal's frozen underlying page. Never sample the parent card itself.
     val scene = LocalReaderWallpaper.current
     val live = explicitBackdrop ?: LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current
     val solid = rememberSolidMaterialBackdrop(colors.surface)
     if (frosted) {
-        val material = if (isRuntimeShaderSupported() && live != null && blur > 0) {
-            Modifier.cardTexture(live, tintColor, blur, opacity, shape)
+        val material = if (isRuntimeShaderSupported()) {
+            Modifier.cardTexture(live ?: solid, tintColor, blur, opacity, shape)
         } else if (scene?.cardBackground != null && blur > 0) {
             val bitmap = scene.cardBackground
             val position = remember { mutableStateOf<Offset?>(null) }
@@ -517,7 +515,7 @@ internal fun Modifier.cardTexture(
     // Shared frosted-only knob. Use the same verified source bridge as the
     // liquid mode but only the upstream blur effect; the tint is an explicit
     // draw pass, not a blend shader that could disappear on some GPUs.
-    val radius = (if (blur <= 35) blur.coerceAtLeast(0).toFloat() else 35f + (blur.coerceAtMost(100) - 35) * 35f / 65f).dp
+    val radius = frostedRadiusDp(blur)
     return frostedBackdropMaterial(
         backdrop = backdrop,
         shape = shape,
@@ -591,7 +589,7 @@ private data class TunedCornerSize(val origin: CornerSize, val factor: Float) : 
 }
 
 @Composable
-private fun tunedMaterialShape(shape: Shape): Shape {
+internal fun tunedMaterialShape(shape: Shape): Shape {
     val factor = LocalMiuixAppearance.current.tuning().corner / 100f
     return remember(shape, factor) {
         if (factor == 1f || shape === CircleShape || shape !is CornerBasedShape) shape
@@ -606,9 +604,13 @@ private fun tunedMaterialShape(shape: Shape): Shape {
 
 /** Use one material path for card-like Compose rows that retain custom layout/gestures. */
 @Composable
-internal fun Modifier.readerCardMaterial(color: Color, corner: Dp): Modifier {
-    val shape = tunedMaterialShape(RoundedCornerShape(corner))
-    return clip(shape).then(wallpaperMaterial(color, shape))
+internal fun Modifier.readerCardMaterial(color: Color, corner: Dp): Modifier =
+    readerCardMaterial(color, RoundedCornerShape(corner))
+
+@Composable
+internal fun Modifier.readerCardMaterial(color: Color, shape: Shape): Modifier {
+    val resolved = tunedMaterialShape(shape)
+    return clip(resolved).then(wallpaperMaterial(color, resolved))
 }
 
 /** Theme-aware noninteractive Miuix surfaces, with existing content color and elevation. */

@@ -13,6 +13,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.snapshotFlow
+import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.LocalReaderBlurEnabled
+import com.novel.book.app.presentation.screens.SearchScrollToTopFab
+import com.novel.book.app.presentation.screens.MaterialSlider
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,6 +56,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.glass.GlassRendererDiagnostics
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -55,6 +65,8 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.glass.LocalGlassTuning
+import top.yukonga.miuix.kmp.glass.LocalFrostedMaterialTuning
+import top.yukonga.miuix.kmp.glass.FrostedMaterialTuning
 import top.yukonga.miuix.kmp.glass.GlassTuning
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -88,13 +100,18 @@ class GlassRendererProbeActivity : ComponentActivity() {
                 LocalGlassRenderer provides engine,
                 LocalMiuixAppearance provides appearance,
                 LocalGlassTuning provides appearance.tuning(mode),
+                LocalFrostedMaterialTuning provides FrostedMaterialTuning(appearance.frostedCardBlur, appearance.frostedCardOpacity),
             ) {
                 ProbeTheme(dark, monet) {
                     Box(
                         Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (scenario == "dock") {
+                        if (scenario == "sliderReset") {
+                            SliderResetProbe()
+                        } else if (scenario == "searchFab") {
+                            SearchFabProbe()
+                        } else if (scenario == "dock") {
                             DockProbe()
                         } else if (Build.VERSION.SDK_INT >= 33 && (scenario == "popup" || scenario == "sheet")) {
                             ModalProbe(scenario, blurEnabled)
@@ -202,5 +219,50 @@ private fun ModalProbeContent() {
             Box(Modifier.height(40.dp))
         }
         Text("Đóng", modifier = Modifier.padding(6.dp))
+    }
+}
+
+/** Real search FAB and a deterministic grid, with the same capture and scroll state. */
+@Composable
+private fun SearchFabProbe() {
+    val state = rememberLazyGridState()
+    val backdrop = rememberLayerBackdrop()
+    LaunchedEffect(state) {
+        snapshotFlow { state.canScrollBackward }.collect {
+            Log.i("GlassRendererProbe", "searchScrolled=$it")
+        }
+    }
+    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalReaderBlurEnabled provides true) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Pattern()
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(1), state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(40) { i ->
+                        Box(Modifier.fillMaxWidth().height(104.dp).background(Color.White.copy(alpha = .30f)),
+                            contentAlignment = Alignment.CenterStart) {
+                            Text("Truyện ${i + 1}", modifier = Modifier.padding(12.dp), color = Color.Black)
+                        }
+                    }
+                }
+            }
+            SearchScrollToTopFab(state, Modifier.align(Alignment.BottomEnd).padding(18.dp), smooth = true,
+                onReturnToTop = { Log.i("GlassRendererProbe", "searchReturnCallback=${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}") })
+        }
+    }
+}
+
+@Composable
+private fun SliderResetProbe() {
+    var value by remember { mutableIntStateOf(100) }
+    Column(Modifier.fillMaxWidth().padding(24.dp)) {
+        MaterialSlider("Bo góc", value, 25..200, onSave = {
+            Log.i("GlassRendererProbe", "sliderSaved=$value")
+        }, onChange = { value = it })
+        Text("Đổi giá trị", Modifier.clickable { value = 130 }.padding(16.dp))
     }
 }

@@ -1,6 +1,9 @@
 package com.novel.book.app.presentation
 
 import androidx.annotation.RequiresApi
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -95,8 +98,13 @@ internal fun GlassReaderHeaderButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // Inline/header actions also honor the active renderer without sampling
+    // a containing card. HeaderContext still takes precedence for a true top bar.
+    val fallback = rememberSolidMaterialBackdrop(MiuixTheme.colorScheme.surface)
+    val safeBackdrop = LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current ?: fallback
     GlassIconButton(
         onClick = { if (enabled) onClick() },
+        backdrop = safeBackdrop,
         modifier = if (enabled) modifier else modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
     ) { content() }
 }

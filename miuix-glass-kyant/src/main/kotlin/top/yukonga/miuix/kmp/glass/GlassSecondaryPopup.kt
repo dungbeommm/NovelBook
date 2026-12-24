@@ -60,7 +60,7 @@ fun BoxScope.GlassSecondaryPopup(
     materialAnchor: GlassPopupAnchor? = null,
     sizing: GlassPopupSizing = GlassPopupSizing(),
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
-    cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(GlassPopupDefaults.CornerRadius),
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
     onDismissFinished: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,

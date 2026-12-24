@@ -2,6 +2,15 @@
 set -euo pipefail
 
 # Reuse this existing emulator verification job for renderer-specific commits.
+if git log -1 --format=%B | grep -Fq '[search-fab-check]'; then
+    out="${1:-wallpaper-frames}"
+    python3 -m pip install --only-binary=:all: pillow
+    bash scripts/check-interface-materials.sh "$out/materials"
+    bash scripts/check-dock-modals.sh "$out/dock-modals"
+    bash scripts/check-search-fab.sh "$out/search"
+    cat "$out/materials/summary.md" "$out/dock-modals/summary.md" "$out/search/summary.md" > "$out/summary.md"
+    exit 0
+fi
 if git log -1 --format=%B | grep -Fq '[dock-modal-check]'; then
     python3 -m pip install --only-binary=:all: pillow
     exec bash scripts/check-dock-modals.sh "${1:-wallpaper-frames}"

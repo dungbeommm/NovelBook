@@ -207,6 +207,12 @@ private fun Modifier.glassImpl(
     // contracts that Kyant's drawBackdrop does not expose.
     val renderer = LocalGlassRenderer.current
     val tuning = LocalGlassTuning.current
+    val frostedTuning = LocalFrostedMaterialTuning.current
+    // Card-like panels honor the absolute Frosted card settings. Navigation
+    // chrome retains its intentionally different, readable native recipe.
+    val frostedRadius = if (shading) frostedRadiusDp(frostedTuning.blur)
+        else (material?.blurRadius?.value ?: 24f).coerceIn(16f, 42f).dp
+    val frostedOpacity = if (shading) frostedTuning.opacity.coerceIn(0, 80) / 100f else 0.62f
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val baseStyle = if (dark && style == GlassDefaults.Style) GlassStyles.CommonMediumRegularDark else style
     val tunedStyle = baseStyle.tuned(tuning)
@@ -218,8 +224,8 @@ private fun Modifier.glassImpl(
         val frostColor = tuning.tintColor ?: material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
             ?: MiuixTheme.colorScheme.surfaceContainerHigh
         Modifier.frostedBackdropMaterial(
-            backdrop, shape, (material?.blurRadius?.value ?: 24f).coerceIn(16f, 42f).dp,
-            frostColor.copy(alpha = 0.62f * alpha.coerceIn(0f, 1f)),
+            backdrop, shape, frostedRadius,
+            frostColor.copy(alpha = frostedOpacity * alpha.coerceIn(0f, 1f)),
         )
     } else if (enabled && contentBlendMode == BlendMode.SrcOver &&
         renderer == GlassRenderer.Kyant && isRuntimeShaderSupported()
@@ -230,12 +236,12 @@ private fun Modifier.glassImpl(
         )
     } else {
         val frosted = renderer == GlassRenderer.Frosted
-        val frostColor = material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
+        val frostColor = tuning.tintColor ?: material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
             ?: MiuixTheme.colorScheme.surfaceContainerHigh
         val resolvedMaterial = if (frosted) {
             GlassMaterial(
-                blurRadius = (material?.blurRadius?.value ?: 24f).coerceIn(16f, 42f).dp,
-                first = GlassColorLayer(frostColor.copy(alpha = 0.62f), GlassColorBlendMode.SrcOver),
+                blurRadius = frostedRadius,
+                first = GlassColorLayer(frostColor.copy(alpha = frostedOpacity), GlassColorBlendMode.SrcOver),
             )
         } else material
         Modifier.drawBackdrop(

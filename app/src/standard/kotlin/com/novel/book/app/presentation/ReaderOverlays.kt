@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -169,8 +170,9 @@ internal fun ReaderDialog(
     }
     val window = LocalWindowInfo.current.containerSize
     val largeScreen = with(LocalDensity.current) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
-    val corner = if (largeScreen) DialogDefaults.CornerRadius
+    val baseCorner = if (largeScreen) DialogDefaults.CornerRadius
         else (getRoundedCorner() - DialogDefaults.outsideMargin.width).coerceIn(32.dp, 48.dp)
+    val corner = baseCorner * (LocalMiuixAppearance.current.tuning().corner / 100f)
     WindowDialog(
         show = show,
         modifier = Modifier.standardWindowShadow(corner),
@@ -217,9 +219,11 @@ internal fun ReaderBottomSheet(
         )
         return
     }
+    val corner = BottomSheetDefaults.cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
     WindowBottomSheet(
         show = show,
-        modifier = modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
+        modifier = modifier.standardWindowShadow(corner),
+        cornerRadius = corner,
         title = title,
         startAction = startAction,
         onDismissRequest = onDismissRequest,

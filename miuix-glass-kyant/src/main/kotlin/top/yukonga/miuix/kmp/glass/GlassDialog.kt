@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalWindowInfo
+import top.yukonga.miuix.kmp.utils.getRoundedCorner
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.layout.DialogMotion
@@ -73,6 +76,10 @@ fun GlassDialog(
     onDismissFinished: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val windowSize = LocalWindowInfo.current.containerDpSize
+    val centered = largeScreen ?: (windowSize.width >= 840.dp && windowSize.height >= 480.dp)
+    val nativeCorner = cornerRadius ?: if (centered) DialogDefaults.CornerRadius
+        else (getRoundedCorner() - outsideMargin.width).coerceIn(32.dp, 48.dp)
     OverlayDialog(
         show = show,
         modifier = modifier,
@@ -90,7 +97,7 @@ fun GlassDialog(
         renderInRootScaffold = renderInRootScaffold,
         maxWidth = maxWidth,
         largeScreen = largeScreen,
-        cornerRadius = cornerRadius,
+        cornerRadius = tunedGlassCorner(nativeCorner),
         dimColor = dimColor,
         motion = DialogMotion.Glass,
         surface = glassDialogSurface(backdrop, material, stroke, containerColor),

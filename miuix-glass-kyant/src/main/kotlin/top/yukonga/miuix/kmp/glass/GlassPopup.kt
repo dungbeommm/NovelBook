@@ -207,7 +207,7 @@ fun BoxScope.GlassPopup(
     modifier: Modifier = Modifier,
     sizing: GlassPopupSizing = GlassPopupSizing(),
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
-    cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(GlassPopupDefaults.CornerRadius),
     secondary: Boolean = false,
     horizontalAlignment: Alignment.Horizontal = Alignment.End,
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),

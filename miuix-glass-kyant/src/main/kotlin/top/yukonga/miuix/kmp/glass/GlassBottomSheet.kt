@@ -114,7 +114,7 @@ fun GlassBottomSheet(
     startAction: @Composable (() -> Unit)? = null,
     endAction: @Composable (() -> Unit)? = null,
     headerBottomContent: @Composable () -> Unit = {},
-    cornerRadius: Dp = BottomSheetDefaults.cornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(BottomSheetDefaults.cornerRadius),
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     outsideMargin: DpSize = BottomSheetDefaults.outsideMargin,
     insideMargin: DpSize = GlassBottomSheetDefaults.InsideMargin,

@@ -617,7 +617,7 @@ fun BoxScope.GlassTransformPopup(
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
     anchorAlpha: Float = 1f,
     maskColor: Color = GlassPopupDefaults.maskColor(),
-    cornerRadius: Dp = GlassPopupDefaults.CornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(GlassPopupDefaults.CornerRadius),
     gap: Dp = 0.dp,
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
     onMeasured: ((Size) -> Unit)? = null,

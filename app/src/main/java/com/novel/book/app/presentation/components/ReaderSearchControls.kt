@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -182,10 +183,10 @@ internal val LocalSearchSheetBackdrop = staticCompositionLocalOf<Backdrop?> { nu
 internal fun Modifier.readerSearchBackground(opacity: Float = 1f): Modifier {
     val color = CardDefaults.defaultColors().color
     val sheetBackdrop = LocalSearchSheetBackdrop.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = tunedMaterialShape(RoundedCornerShape(24.dp))
     val clipped = clip(shape)
     return if (useGlassCards()) {
-        clipped.then(wallpaperMaterial(color, shape, explicitBackdrop = sheetBackdrop, cardTuning = false))
+        clipped.then(wallpaperMaterial(color, shape, explicitBackdrop = sheetBackdrop))
     } else clipped.background(color.copy(alpha = color.alpha * opacity))
 }
 
@@ -306,6 +307,9 @@ internal fun ReaderFilterTabs(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     glass: Boolean = false,
+    minWidth: Dp = TabRowDefaults.TabRowWithContourMinWidth,
+    maxWidth: Dp = TabRowDefaults.TabRowWithContourMaxWidth,
+    height: Dp = 40.dp,
 ) {
     val colors = MiuixTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
@@ -331,8 +335,10 @@ internal fun ReaderFilterTabs(
         selectedTabIndex = selectedTabIndex,
         onTabSelected = onTabSelected,
         modifier = trackModifier,
-        height = 40.dp,
-        cornerRadius = 20.dp,
+        minWidth = minWidth,
+        maxWidth = maxWidth,
+        height = height,
+        cornerRadius = height / 2,
         colors = TabRowDefaults.tabRowColors(
             backgroundColor = if (themedGlass) Color.Transparent else trackColor,
             contentColor = colors.onSurface,

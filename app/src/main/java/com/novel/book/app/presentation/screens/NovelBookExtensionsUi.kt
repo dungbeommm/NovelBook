@@ -108,7 +108,7 @@ import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -632,14 +632,13 @@ internal fun NovelBookCatalogDownloadSheet(
                 // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
                 if (orderedRepos.size > 1) {
                     val minTabWidth = with(LocalDensity.current) { 92.sp.toDp() }
-                    TabRowWithContour(
+                    ReaderFilterTabs(
                         tabs = orderedRepos.map(::displayRepoName),
                         selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
                         onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
                         minWidth = minTabWidth,
                         maxWidth = maxOf(160.dp, minTabWidth),
                         height = 42.dp,
-                        cornerRadius = 21.dp,
                     )
                 }
 

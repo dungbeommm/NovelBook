@@ -67,7 +67,7 @@ fun BoxScope.GlassDropdownPopup(
     anchor: GlassPopupAnchor? = null,
     sizing: GlassPopupSizing = GlassPopupSizing(),
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
-    cornerRadius: Dp = GlassDropdownDefaults.CornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(GlassDropdownDefaults.CornerRadius),
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -97,7 +97,7 @@ internal fun BoxScope.GlassDropdownPopupContent(
     anchor: GlassPopupAnchor? = null,
     sizing: GlassPopupSizing = GlassPopupSizing(),
     visuals: GlassPopupVisuals = GlassPopupDefaults.visuals(),
-    cornerRadius: Dp = GlassDropdownDefaults.CornerRadius,
+    cornerRadius: Dp = tunedGlassCorner(GlassDropdownDefaults.CornerRadius),
     contentPadding: PaddingValues = PaddingValues(vertical = GlassPopupDefaults.ContentPaddingVertical),
     onDismissFinished: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,

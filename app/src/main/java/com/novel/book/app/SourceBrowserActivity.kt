@@ -597,7 +597,8 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         // Keep the glass popup measured while hidden so Android keeps its window at the dock anchor.
         if (!captureBackdrop && !visible && progress.value == 0f) return
 
-        val corner = 28.dp
+        val baseCorner = 28.dp
+        val corner = baseCorner * (appearance.tuning().corner / 100f)
         val circle = 44.dp
         // Drive both the outline and opacity from the same reversible fraction.
         fun morphFraction() = FastOutSlowInEasing.transform(progress.value)
@@ -634,9 +635,12 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     ),
                 )
             } else {
-                Surface(
+                // The inline keyboard/fallback dock cannot sample the Activity
+                // window (it would capture itself). Render from the independent
+                // solid theme source, using the same active material as cards.
+                ReaderMaterialSurface(
                     modifier = shell,
-                    shape = RoundedCornerShape(corner),
+                    shape = RoundedCornerShape(baseCorner),
                     color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
                     shadowElevation = 4.dp,
                 ) {}
