@@ -29,6 +29,10 @@ internal fun ReaderGlassScene(
     background: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (usePrismalGlass()) {
+        PrismalReaderScene(modifier, background, content)
+        return
+    }
     if (useMiuixGlass()) {
         GlassReaderScene(modifier, background, content)
         return
@@ -46,7 +50,9 @@ internal fun Modifier.readerGlassPanel(
     corner: Dp,
     fill: Color = MiuixTheme.colorScheme.surface,
     tintOpacity: Float = 0.70f,
-): Modifier = if (useMiuixGlass()) {
+): Modifier = if (usePrismalGlass()) {
+    prismalReaderPanel(prismalInlineBackdrop(), corner, fill, tintOpacity)
+} else if (useMiuixGlass()) {
     readerGlassPanelWithGlass(corner, fill, tintOpacity)
 } else {
     clip(RoundedCornerShape(corner)).background(fill.copy(alpha = tintOpacity))
@@ -59,6 +65,10 @@ internal fun ReaderGlassHeaderButton(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (usePrismalGlass()) {
+        PrismalReaderHeaderButton(onClick, enabled, modifier, content)
+        return
+    }
     if (useMiuixGlass()) {
         GlassReaderHeaderButton(onClick, enabled, modifier, content)
         return

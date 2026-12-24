@@ -3,6 +3,8 @@ package com.novel.book.app.presentation
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import androidx.compose.runtime.CompositionLocalProvider
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
+import com.styropyr0.prismal.sources.prismalGlassLayer
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.novel.book.app.presentation.components.ReaderWallpaperLayer
@@ -47,7 +49,23 @@ internal fun ReaderPageBackdrop(
     val scene = Modifier.background(wallpaperSurfaceColor(MiuixTheme.colorScheme.surface))
     val page = if (scrollFeedback) scene.scrollEndHaptic() else scene
     val wallpaper = LocalReaderWallpaper.current
-    if (wallpaper?.background != null) {
+    if (usePrismalGlass()) {
+        val sample = LocalReaderBlurEnabled.current
+        val prismalSource = if (sample) rememberPrismalGlassLayer() else null
+        val pageCapture = if (wallpaper?.background != null && wallpaper.useShader) rememberLayerBackdrop() else null
+        Box(Modifier.fillMaxSize()) {
+            // Only the wallpaper is the inline source, never the controls above it.
+            Box(Modifier.matchParentSize()
+                .then(if (prismalSource != null) Modifier.prismalGlassLayer(prismalSource) else Modifier)
+                .background(MiuixTheme.colorScheme.surface)) {
+                ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
+            }
+            CompositionLocalProvider(
+                LocalPageWallpaperBackdrop provides pageCapture,
+                LocalPrismalPageBackdrop provides prismalSource,
+            ) { content(page) }
+        }
+    } else if (wallpaper?.background != null) {
         val pageCapture = if (wallpaper.useShader) rememberLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
             ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
@@ -90,7 +108,10 @@ internal fun ReaderTopAppBar(
     val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
     val hasWallpaper = LocalReaderWallpaper.current?.background != null
-    val headerBackground = if (hasWallpaper) {
+    val prismal = usePrismalGlass()
+    val headerBackground = if (prismal) {
+        Modifier.prismalReaderPanel(prismalInlineBackdrop(), 0.dp, color, 0.74f)
+    } else if (hasWallpaper) {
         val tint = color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
         Modifier.drawWithCache {
             val fadeStart = (size.height - 18.dp.toPx()).coerceAtLeast(0f) / size.height.coerceAtLeast(1f)
@@ -107,7 +128,7 @@ internal fun ReaderTopAppBar(
     TopAppBar(
         modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,
-        color = if (hasWallpaper) Color.Transparent else color,
+        color = if (hasWallpaper || prismal) Color.Transparent else color,
         expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,

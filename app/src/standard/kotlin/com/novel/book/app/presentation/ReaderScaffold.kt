@@ -1,6 +1,12 @@
 package com.novel.book.app.presentation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.graphics.Color
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalCanvasSource
+import com.styropyr0.prismal.sources.prismalGlassLayer
+import com.novel.book.app.presentation.components.readerMiniPlayerCorner
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +65,16 @@ internal fun ReaderScaffold(
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
     val dockHeight = 54.dp
-    val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
+    val prismal = usePrismalGlass()
+    val capturePrismal = prismal && LocalReaderBlurEnabled.current
+    val prismalLayer = if (capturePrismal) rememberPrismalGlassLayer() else null
+    val fallbackBackdrop = if (prismal) rememberPrismalCanvasSource { drawRect(surface) } else null
+    val prismalBackdrop = prismalLayer ?: fallbackBackdrop
+    val chromeColor = MiuixTheme.colorScheme.surfaceContainer
+    val dockColor = if (prismalBackdrop != null) Color.Transparent else standardChromeColor(chromeColor)
+    val prismalMini = if (prismalBackdrop != null) {
+        Modifier.prismalReaderPanel(prismalBackdrop, readerMiniPlayerCorner(wide), chromeColor, 0.46f)
+    } else Modifier
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     Row(Modifier.fillMaxSize()) {
@@ -93,15 +108,22 @@ internal fun ReaderScaffold(
                 containerColor = pageSurface,
                 bottomBar = {
                     if (wide) {
-                        NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, fixedPlayerModifier = prismalMini, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
                     } else {
                         NbFloatingDock(
                             vm, ui,
+                            fixedPlayerModifier = prismalMini,
                             fixedPlayerColor = dockColor,
+                            navigationHandlesSwipe = prismal,
                             navigationVisible = dockVisible,
                             miniPlayerVisibility = miniPlayerVisibility,
                         ) {
-                            Row(
+                            if (prismalBackdrop != null) {
+                                PrismalReaderBottomNavigation(
+                                    prismalBackdrop, selectedPage, searchOpen, dockVisible,
+                                    ui.smoothAnimations, onSelectPage, toggleSearch,
+                                )
+                            } else Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -146,13 +168,22 @@ internal fun ReaderScaffold(
                 val direction = LocalLayoutDirection.current
                 Box(Modifier.fillMaxSize()) {
                     val bottomInset = padding.calculateBottomPadding()
-                    CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide))) {
-                        content(PaddingValues(
+                    CompositionLocalProvider(
+                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
+                        LocalPrismalChromeBackdrop provides prismalBackdrop,
+                    ) {
+                        val pagePadding = PaddingValues(
                             start = if (wide) 0.dp else padding.calculateStartPadding(direction),
                             end = padding.calculateEndPadding(direction),
-                        ))
+                        )
+                        if (prismalLayer != null) {
+                            Box(Modifier.fillMaxSize().prismalGlassLayer(prismalLayer).background(surface)) {
+                                content(pagePadding)
+                            }
+                        } else content(pagePadding)
                     }
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor, visibilityModifier = miniPlayerVisibility)
+                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, surfaceModifier = prismalMini,
+                        color = dockColor, visibilityModifier = miniPlayerVisibility)
                 }
             }
         }

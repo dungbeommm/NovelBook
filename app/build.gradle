@@ -164,6 +164,8 @@ android {
 }
 
 dependencies {
+    // Published Android target of PrismalAGSL (v1.0.9, MIT; see assets/licenses).
+    implementation "com.github.styropyr0.PrismalAGSL:Prismal-android:v1.0.9"
     implementation project(":tts:Piper")
     implementation project(":tts:ViFast")
     implementation project(":tts:VieNeu")

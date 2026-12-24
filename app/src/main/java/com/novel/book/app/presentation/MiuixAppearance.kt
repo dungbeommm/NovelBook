@@ -25,6 +25,12 @@ enum class MiuixBackdropBlur(val label: String) {
     PROGRESSIVE("Làm mờ tăng dần"),
 }
 
+enum class ReaderInterfaceMode(val label: String) {
+    MIUIX("Miuix thường"),
+    MIUIX_GLASS("Miuix Glass"),
+    PRISMAL("Liquid Glass (PrismalAGSL)"),
+}
+
 data class MiuixAppearance(
     val paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TonalSpot,
     val colorSpec: ThemeColorSpec = ThemeColorSpec.Spec2021,
@@ -39,10 +45,22 @@ data class MiuixAppearance(
     val blockInput: Boolean = true,
     val swipeBack: Boolean = true,
     val glass: Boolean = true,
+    val prismal: Boolean = false,
     val darkStyle: MiuixDarkStyle = MiuixDarkStyle.ENHANCED,
     val backdropBlur: MiuixBackdropBlur = MiuixBackdropBlur.PROGRESSIVE,
     val storageReminderMiB: Int = 512,
 ) {
+    internal val interfaceMode: ReaderInterfaceMode get() = when {
+        prismal -> ReaderInterfaceMode.PRISMAL
+        glass -> ReaderInterfaceMode.MIUIX_GLASS
+        else -> ReaderInterfaceMode.MIUIX
+    }
+
+    internal fun withInterfaceMode(mode: ReaderInterfaceMode) = copy(
+        glass = mode == ReaderInterfaceMode.MIUIX_GLASS,
+        prismal = mode == ReaderInterfaceMode.PRISMAL,
+    )
+
     internal fun toJson(): JSONObject = JSONObject()
         .put("paletteStyle", paletteStyle.name)
         .put("colorSpec", colorSpec.name)
@@ -57,6 +75,7 @@ data class MiuixAppearance(
         .put("blockInput", blockInput)
         .put("swipeBack", swipeBack)
         .put("glass", glass)
+        .put("prismal", prismal)
         .put("darkStyle", darkStyle.name)
         .put("backdropBlur", backdropBlur.name)
         .put("storageReminderMiB", storageReminderMiB)
@@ -83,6 +102,7 @@ data class MiuixAppearance(
                 blockInput = json.optBoolean("blockInput", defaults.blockInput),
                 swipeBack = json.optBoolean("swipeBack", defaults.swipeBack),
                 glass = json.optBoolean("glass", defaults.glass),
+                prismal = json.optBoolean("prismal", defaults.prismal),
                 darkStyle = json.enumValue("darkStyle", defaults.darkStyle),
                 backdropBlur = json.enumValue("backdropBlur", defaults.backdropBlur),
                 storageReminderMiB = json.optInt("storageReminderMiB", defaults.storageReminderMiB)
@@ -125,4 +145,9 @@ internal fun supportsMiuixGlass(): Boolean = Build.VERSION.SDK_INT >= Build.VERS
 
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 @Composable
-internal fun useMiuixGlass(): Boolean = supportsMiuixGlass() && LocalMiuixAppearance.current.glass
+internal fun useMiuixGlass(): Boolean =
+    supportsMiuixGlass() && LocalMiuixAppearance.current.interfaceMode == ReaderInterfaceMode.MIUIX_GLASS
+
+@Composable
+internal fun usePrismalGlass(): Boolean =
+    LocalMiuixAppearance.current.interfaceMode == ReaderInterfaceMode.PRISMAL
