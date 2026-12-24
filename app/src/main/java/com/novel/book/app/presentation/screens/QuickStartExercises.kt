@@ -51,7 +51,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import com.novel.book.app.presentation.ReaderPrismalContinuousSliderPreference as SliderPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole

@@ -48,7 +48,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
-import com.novel.book.app.presentation.ReaderPrismalSwitchPreference as SwitchPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole

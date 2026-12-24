@@ -55,7 +55,7 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import com.novel.book.app.presentation.ReaderPrismalSwitchPreference as SwitchPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet

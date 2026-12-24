@@ -59,7 +59,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import com.novel.book.app.presentation.ReaderPrismalSwitchPreference as SwitchPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet

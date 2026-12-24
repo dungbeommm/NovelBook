@@ -1,5 +1,5 @@
-## Giao diện Liquid Glass (PrismalAGSL)
+## Miuix Liquid Glass (Kyant)
 
-- Thêm lựa chọn Liquid Glass bên cạnh Miuix thường và Miuix Glass; duy trì cấu hình khi mở lại.
-- Dùng component PrismalAGSL cho thanh điều hướng, nút kính, công tắc, thanh trượt liên tục, vật liệu trình phát thu nhỏ và menu chọn; nền được lấy mẫu riêng tránh tự lấy mẫu.
-- Android 13 trở lên có khúc xạ; phiên bản thấp hơn dùng mức hiệu ứng tương thích. Không thay đổi bản stable.
+- Bỏ chế độ thử nghiệm PrismalAGSL; chuyển lựa chọn đã lưu sang Miuix Liquid Glass (Kyant).
+- Giữ nguyên component, bố cục, cử chỉ, popup, dialog và hoạt ảnh Miuix rc06.
+- Nối nguồn nền Miuix sang bộ vẽ kính và shader khúc xạ của AndroidLiquidGlass (Backdrop 2.0.2). Miuix thường và Miuix Glass vẫn dùng cơ chế gốc.

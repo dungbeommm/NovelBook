@@ -125,8 +125,8 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
-import com.novel.book.app.presentation.ReaderPrismalContinuousSliderPreference as SliderPreference
-import com.novel.book.app.presentation.ReaderPrismalSwitchPreference as SwitchPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 

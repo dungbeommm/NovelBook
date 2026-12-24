@@ -80,7 +80,6 @@ import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.presentation.usePrismalGlass
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.basic.Card
@@ -166,7 +165,7 @@ internal fun NbFloatingDock(
                     val player: @Composable () -> Unit = {
                         ReaderMiniPlayer(vm, ui, story, openPlayer, wide, miniPlayerVisibility.interactive)
                     }
-                    if (useMiuixGlass() || usePrismalGlass()) {
+                    if (useMiuixGlass()) {
                         Card(
                             modifier = modifier.then(fixedPlayerModifier),
                             cornerRadius = cornerRadius,

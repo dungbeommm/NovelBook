@@ -1,0 +1,30 @@
+// Original source: compose-miuix-ui/miuix v0.9.5-rc06 (Apache-2.0).
+// Android-only local replacement for miuix-glass; all other modules use release binaries.
+plugins {
+    id "com.android.library"
+    id "org.jetbrains.kotlin.plugin.compose"
+}
+
+android {
+    namespace = "top.yukonga.miuix.kmp.glass"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig { minSdk = 26 }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+def miuixVersion = "0.9.5-rc06"
+dependencies {
+    api "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
+    api "top.yukonga.miuix.kmp:miuix-material:${miuixVersion}"
+    api "top.yukonga.miuix.kmp:miuix-ui:${miuixVersion}"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol:${miuixVersion}"
+    implementation "org.jetbrains.compose.foundation:foundation:1.13.0"
+    implementation "androidx.navigationevent:navigationevent-compose:1.2.0"
+    implementation "io.github.kyant0:backdrop:2.0.2"
+}

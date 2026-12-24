@@ -101,7 +101,3 @@ APK debug nằm trong `app/build/outputs/apk/debug/`. Có thể lấy build CI t
 - **NovelBook**, định dạng tiện ích mở rộng và danh mục giọng đọc ngoại tuyến.
 - [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix), Jetpack Compose, QuickJS và các dự án giọng đọc được tích hợp.
 - [Chính sách quyền riêng tư và điều khoản](https://dungbeommm.github.io/privacy.html).
-
-### Liquid Glass (Debug OTA)
-
-Kiểu giao diện thử nghiệm dùng [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL) (MIT), phiên bản v1.0.9. Chọn trong Cài đặt → Giao diện. Miuix thường và Miuix Glass vẫn được giữ nguyên. Khúc xạ đầy đủ từ Android 13; hiệu ứng giảm dần trên Android cũ.

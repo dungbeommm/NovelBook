@@ -1,7 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import com.novel.book.app.presentation.ReaderInterfaceMode
-
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -63,6 +61,7 @@ import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -103,7 +102,7 @@ import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import com.novel.book.app.presentation.ReaderPrismalSwitchPreference as SwitchPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -273,18 +272,16 @@ internal fun SettingsAppearancePage(
             Column {
                 SettingsSubHeader("Giao diện & tương tác")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    val interfaceModes = ReaderInterfaceMode.entries.filter {
-                        it != ReaderInterfaceMode.MIUIX_GLASS || supportsMiuixGlass()
+                    if (supportsMiuixGlass()) {
+                        ReaderDropdownPreference(
+                            title = "Kiểu giao diện",
+                            items = ReaderInterfaceMode.entries.map { it.label },
+                            selectedIndex = appearance.interfaceMode.ordinal,
+                            onSelectedIndexChange = { index ->
+                                vm.updateMiuixAppearance { it.withInterfaceMode(ReaderInterfaceMode.entries[index]) }
+                            },
+                        )
                     }
-                    ReaderDropdownPreference(
-                        title = "Kiểu giao diện",
-                        summary = "Liquid Glass dùng PrismalAGSL. Hiệu ứng khúc xạ đầy đủ từ Android 13.",
-                        items = interfaceModes.map { it.label },
-                        selectedIndex = interfaceModes.indexOf(appearance.interfaceMode).coerceAtLeast(0),
-                        onSelectedIndexChange = { index ->
-                            vm.updateMiuixAppearance { it.withInterfaceMode(interfaceModes[index]) }
-                        },
-                    )
                     SwitchPreference(
                         title = "Góc bo Squircle",
                         checked = appearance.squircle,
@@ -292,7 +289,7 @@ internal fun SettingsAppearancePage(
                     )
                     ReaderDropdownPreference(
                         title = "Làm mờ và kính trong ứng dụng",
-                        summary = "Chọn cách làm mờ nền. Tắt sẽ không lấy mẫu nội dung trực tiếp cho Liquid Glass.",
+                        summary = "Chọn kiểu làm mờ của thanh đầu Miuix Glass. Tắt sẽ dùng nền đặc.",
                         items = MiuixBackdropBlur.entries.map { it.label },
                         selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
                         onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },

@@ -21,15 +21,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven {
-            url = uri("https://jitpack.io")
-            content { includeGroup("com.github.styropyr0.PrismalAGSL") }
-        }
     }
 }
 
 rootProject.name = "NovelBook"
 include ":app"
+include ":miuix-glass-kyant"
 
 include ":tts:core"
 include ":tts:Piper"

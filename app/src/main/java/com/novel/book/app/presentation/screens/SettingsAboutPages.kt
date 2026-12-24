@@ -398,8 +398,7 @@ private val projectCredits = listOf(
         ProjectCredit("Miuix", "compose-miuix-ui · Component giao diện, biểu tượng và hiệu ứng nền Giới thiệu", "https://github.com/compose-miuix-ui/miuix"),
         ProjectCredit("Melox", "Inefy-03 và các cộng tác viên · Biểu tượng trình phát, Dynamic Flow và hiệu ứng làm mờ", "https://github.com/Inefy-03/Melox"),
         ProjectCredit("KeiHome", "hosizoraru và các cộng tác viên · Giao diện, phản hồi nhấn và lưu nhật ký", "https://github.com/hosizoraru/KeiHome"),
-        ProjectCredit("PrismalAGSL", "styropyr0 · Liquid Glass, khúc xạ nền và component tương tác (MIT)", "https://github.com/styropyr0/PrismalAGSL"),
-        ProjectCredit("Android Liquid Glass", "Kyant · Thư viện backdrop cho hiệu ứng kính", "https://github.com/Kyant0/AndroidLiquidGlass"),
+        ProjectCredit("Android Liquid Glass", "Kyant · Bộ render Liquid Glass và khúc xạ Backdrop 2.0.2", "https://github.com/Kyant0/AndroidLiquidGlass"),
     ),
     "Bộ máy giọng đọc" to listOf(
         ProjectCredit("Piper", "Bộ máy giọng đọc ngoại tuyến", "https://github.com/OHF-Voice/piper1-gpl"),

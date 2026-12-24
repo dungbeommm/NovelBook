@@ -91,14 +91,6 @@ internal fun ReaderDropdownPreference(
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
 ) {
-    val prismalBackdrop = LocalPrismalChromeBackdrop.current
-    if (usePrismalGlass() && prismalBackdrop != null && !LocalInsideReaderWindow.current) {
-        PrismalReaderDropdownPreference(
-            prismalBackdrop, title, items, selectedIndex, onSelectedIndexChange,
-            modifier, enabled, showValue, summary, insideMargin,
-        )
-        return
-    }
     if (useMiuixGlass()) {
         GlassReaderDropdownPreference(
             title,

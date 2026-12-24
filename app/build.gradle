@@ -163,9 +163,13 @@ android {
     }
 }
 
+// Do not bring in a second copy of Miuix glass classes through any transitives.
+configurations.configureEach {
+    exclude group: "top.yukonga.miuix.kmp", module: "miuix-glass"
+    exclude group: "top.yukonga.miuix.kmp", module: "miuix-glass-android"
+}
+
 dependencies {
-    // Published Android target of PrismalAGSL (v1.0.9, MIT; see assets/licenses).
-    implementation "com.github.styropyr0.PrismalAGSL:Prismal-android:v1.0.9"
     implementation project(":tts:Piper")
     implementation project(":tts:ViFast")
     implementation project(":tts:VieNeu")
@@ -197,7 +201,7 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-nav:${miuixVersion}"
     implementation "androidx.navigationevent:navigationevent-compose:1.2.0"
     implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
-    implementation "top.yukonga.miuix.kmp:miuix-glass:${miuixVersion}"
+    implementation project(":miuix-glass-kyant")
     implementation "top.yukonga.miuix.kmp:miuix-icons-symbol:${miuixVersion}"
     implementation "androidx.activity:activity-compose:1.13.0"
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"
@@ -206,7 +210,7 @@ dependencies {
 
     implementation "io.coil-kt:coil-compose:2.7.0"
     // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
-    implementation "io.github.kyant0:backdrop:1.0.6"
+    implementation "io.github.kyant0:backdrop:2.0.2"
     // Trich mau chu dao tu anh bia (nguon mau cho ca giao dien)
     implementation "androidx.palette:palette-ktx:1.0.0"
 
