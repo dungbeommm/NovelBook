@@ -50,19 +50,17 @@ object GlassBottomSheetDefaults {
 
     /** Bottom-sheet material for the current theme. */
     @Composable
-    fun material(): GlassMaterial = dynamicGlassMaterial(
+    fun material(): GlassMaterial = modalPanelMaterial(
         GlassMaterials.dialogGlass(
-            isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+            isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         ),
-        tint = MiuixTheme.colorScheme.surfaceContainer,
-        alpha = 0.72f,
     )
 
     /** Bottom-sheet bloom stroke for the current theme. */
     @Composable
     @ReadOnlyComposable
     fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+        isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         light = GlassEdgeStrokes.MiddleLight,
         dark = GlassEdgeStrokes.MiddleDark,
     )
@@ -80,14 +78,14 @@ object GlassBottomSheetDefaults {
     /** Default material for bottom-sheet header buttons. */
     @Composable
     fun buttonMaterial(): GlassMaterial = dynamicGlassMaterial(
-        GlassMaterials.puredThinGlass(MiuixTheme.colorScheme.background.luminance() < 0.5f),
+        GlassMaterials.puredThinGlass(MiuixTheme.colorScheme.surface.luminance() < 0.5f),
     )
 
     /** The small bloom stroke paired with [buttonMaterial]. */
     @Composable
     @ReadOnlyComposable
     fun buttonStroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+        isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         light = GlassEdgeStrokes.SmallLight,
         dark = GlassEdgeStrokes.SmallDark,
     )
@@ -113,11 +111,7 @@ fun glassBottomSheetSurface(
     stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
-    val panel = glassBottomSheetPanelSurface(backdrop, material, containerColor).invoke(this)
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
-    panel.glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
+    glassBottomSheetPanelSurface(backdrop, material, containerColor, stroke).invoke(this)
 }
 
 @Composable
@@ -125,6 +119,7 @@ internal fun glassBottomSheetPanelSurface(
     backdrop: Backdrop?,
     material: GlassMaterial = GlassBottomSheetDefaults.material(),
     containerColor: Color = GlassBottomSheetDefaults.containerColor(),
+    stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
 ): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val effectiveBackdrop = if (backdrop != null && isRuntimeShaderSupported()) {
         remember(backdrop, scrimColor) { ScrimBackdrop(backdrop, scrimColor) }
@@ -134,27 +129,29 @@ internal fun glassBottomSheetPanelSurface(
     val shape = remember(cornerRadius) {
         GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
     }
-    Modifier.glassPanel(
+    val renderer = LocalGlassRenderer.current
+    val panelStroke = if (renderer == GlassRenderer.Frosted || isOverscroll || effectiveBackdrop == null) null else stroke
+    val panel = Modifier.glassPanel(
         backdrop = effectiveBackdrop,
         shape = shape,
         material = material,
-        stroke = null,
+        stroke = panelStroke,
         shadow = null,
-        shading = false,
-        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
+        shading = !isOverscroll,
+        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(modalFallbackColor(containerColor)) else null,
     )
+    // Keep the original extended fallback stroke (no bottom edge) only on native Miuix.
+    if (effectiveBackdrop == null && renderer == GlassRenderer.Miuix) {
+        panel.glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
+    } else panel
 }
 
 @Composable
-internal fun glassBottomSheetForegroundSurface(
-    stroke: EdgeStroke? = GlassBottomSheetDefaults.stroke(),
-): @Composable BottomSheetSurfaceScope.() -> Modifier = {
+internal fun glassBottomSheetForegroundSurface(): @Composable BottomSheetSurfaceScope.() -> Modifier = {
     val shape = remember(cornerRadius) {
         GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
     }
-    Modifier
-        .clip(shape)
-        .glassBottomSheetEdgeStroke(shape = shape, stroke = stroke, isOverscroll = isOverscroll)
+    Modifier.clip(shape)
 }
 
 private fun Modifier.glassBottomSheetEdgeStroke(

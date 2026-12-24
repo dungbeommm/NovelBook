@@ -44,10 +44,10 @@ fun glassSurface(
         style = visuals.style,
         alpha = visuals.alpha,
         material = visuals.material,
-        stroke = visuals.stroke,
+        stroke = if (LocalGlassRenderer.current == GlassRenderer.Frosted) null else visuals.stroke,
         shadow = visuals.shadow,
-        shading = false,
-        fallback = if (backdrop == null || !isRuntimeShaderSupported()) Modifier.clip(providedShape).background(visuals.containerColor) else null,
+        shading = true,
+        fallback = if (backdrop == null || !isRuntimeShaderSupported()) Modifier.clip(providedShape).background(modalFallbackColor(visuals.containerColor)) else null,
     )
 }
 

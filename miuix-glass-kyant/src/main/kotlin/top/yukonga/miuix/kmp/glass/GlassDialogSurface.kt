@@ -30,18 +30,17 @@ object GlassDialogDefaults {
 
     /** Dialog material for the current theme. */
     @Composable
-    fun material(): GlassMaterial = dynamicGlassMaterial(
+    fun material(): GlassMaterial = modalPanelMaterial(
         GlassMaterials.dialogGlass(
-            isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+            isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         ),
-        alpha = 0.72f,
     )
 
     /** Dialog bloom stroke for the current theme. */
     @Composable
     @ReadOnlyComposable
     fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+        isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         light = GlassEdgeStrokes.SmallLight,
         dark = GlassEdgeStrokes.SmallDark,
     )
@@ -81,9 +80,9 @@ fun glassDialogSurface(
         backdrop = effectiveBackdrop,
         shape = shape,
         material = material,
-        stroke = stroke,
+        stroke = if (LocalGlassRenderer.current == GlassRenderer.Frosted) null else stroke,
         shadow = null,
-        shading = false,
-        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(containerColor) else null,
+        shading = true,
+        fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(modalFallbackColor(containerColor)) else null,
     )
 }

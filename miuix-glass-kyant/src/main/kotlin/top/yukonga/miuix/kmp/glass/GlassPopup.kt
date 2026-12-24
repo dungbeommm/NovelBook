@@ -121,7 +121,7 @@ object GlassPopupDefaults {
     /** Pressed item background color. */
     @Composable
     @ReadOnlyComposable
-    fun itemPressedColor(): Color = if (MiuixTheme.colorScheme.background.luminance() < 0.5f) {
+    fun itemPressedColor(): Color = if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.1f)
     } else {
         Color.Black.copy(alpha = 0.1f)
@@ -130,7 +130,7 @@ object GlassPopupDefaults {
     /** Overlay color for a primary menu behind a secondary menu. */
     @Composable
     @ReadOnlyComposable
-    fun maskColor(): Color = if (MiuixTheme.colorScheme.background.luminance() < 0.5f) {
+    fun maskColor(): Color = if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
         Color.Black.copy(alpha = 0.4f)
     } else {
         Color.White.copy(alpha = 0.4f)
@@ -155,19 +155,17 @@ object GlassPopupDefaults {
 
     /** Default popup material for the current theme. */
     @Composable
-    fun material(): GlassMaterial = dynamicGlassMaterial(
+    fun material(): GlassMaterial = modalPanelMaterial(
         GlassMaterials.popupViewGlass(
-            isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+            isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         ),
-        tint = MiuixTheme.colorScheme.surfaceContainer,
-        alpha = 0.72f,
     )
 
     /** Default popup bloom stroke for the current theme. */
     @Composable
     @ReadOnlyComposable
     fun stroke(): EdgeStroke = GlassEdgeStrokes.forTheme(
-        isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f,
+        isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f,
         light = GlassEdgeStrokes.SmallLight,
         dark = GlassEdgeStrokes.SmallDark,
     )

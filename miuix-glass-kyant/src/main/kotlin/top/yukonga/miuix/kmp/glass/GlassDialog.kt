@@ -12,6 +12,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.layout.DialogMotion
 import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
@@ -79,7 +80,7 @@ fun GlassDialog(
         titleColor = titleColor,
         summary = summary,
         summaryColor = summaryColor,
-        backgroundColor = containerColor,
+        backgroundColor = if (backdrop != null && isRuntimeShaderSupported()) Color.Transparent else containerColor,
         enableWindowDim = enableWindowDim,
         onDismissRequest = onDismissRequest,
         onDismissFinished = onDismissFinished,

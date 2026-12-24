@@ -40,6 +40,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.KyantBottomDock
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
@@ -214,7 +217,7 @@ private class ReaderRailPadding(
 }
 
 @Composable
-private fun ReaderGlassBottomNavigation(
+internal fun ReaderGlassBottomNavigation(
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
     searchOpen: Boolean,
@@ -225,6 +228,21 @@ private fun ReaderGlassBottomNavigation(
 ) {
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
+    if (LocalGlassRenderer.current == GlassRenderer.Kyant && backdrop != null) {
+        KyantBottomDock(
+            items = glassNavigationItems,
+            selectedIndex = selectedPage,
+            onSelect = onSelectPage,
+            backdrop = backdrop,
+            searchIcon = if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
+            searchDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+            searchOpen = searchOpen,
+            onSearch = toggleSearch,
+            visible = visible,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     GlassNavigationBar(
         items = glassNavigationItems,
         selectedIndex = selectedPage,

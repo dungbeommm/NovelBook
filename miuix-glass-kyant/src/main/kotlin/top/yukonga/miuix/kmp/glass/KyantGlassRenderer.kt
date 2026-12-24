@@ -59,7 +59,7 @@ object GlassRendererDiagnostics {
  * coordinates since Kyant does not have Miuix's internal observer scope.
  */
 @Immutable
-private class MiuixSourceAdapter(private val source: Backdrop) : KyantBackdrop {
+internal class MiuixSourceAdapter(private val source: Backdrop) : KyantBackdrop {
     override val isCoordinatesDependent: Boolean get() = source.isCoordinatesDependent
 
     override fun DrawScope.drawBackdrop(

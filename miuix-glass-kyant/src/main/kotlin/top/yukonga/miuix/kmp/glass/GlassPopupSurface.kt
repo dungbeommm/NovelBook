@@ -88,7 +88,7 @@ data class GlassPopupSizing(
 /**
  * Surface appearance of a glass popup.
  *
- * @property style Glass style supplying blur and rim geometry; glass shading is disabled.
+ * @property style Glass style supplying blur, refraction and rim geometry.
  * @property alpha Material opacity multiplier.
  * @property stroke Optional bloom stroke.
  * @property shadow Optional panel shadow.
@@ -387,13 +387,18 @@ internal fun BoxScope.GlassPopupBackground(
     visuals: GlassPopupVisuals,
     modifier: Modifier = Modifier,
     underlayMaterial: GlassMaterial? = null,
+    morphingAnchor: Boolean = false,
 ) {
+    val renderer = LocalGlassRenderer.current
+    val fallbackColor = if (morphingAnchor) visuals.containerColor else modalFallbackColor(visuals.containerColor)
     Box(
         modifier = Modifier.matchParentSize().then(modifier).then(
             if (backdrop == null || !isRuntimeShaderSupported()) {
-                Modifier.background(visuals.containerColor).drawWithContent {
+                Modifier.background(fallbackColor).drawWithContent {
                     drawContent()
-                    visuals.stroke?.let { drawEdgeStroke(shape, it, visuals.alpha) }
+                    if (renderer != GlassRenderer.Frosted) {
+                        visuals.stroke?.let { drawEdgeStroke(shape, it, visuals.alpha) }
+                    }
                 }
             } else if (underlayMaterial != null) {
                 Modifier.glassOnActionBar(
@@ -413,7 +418,7 @@ internal fun BoxScope.GlassPopupBackground(
                     alpha = visuals.alpha,
                     material = visuals.material,
                     stroke = visuals.stroke,
-                    shading = false,
+                    shading = !morphingAnchor,
                 )
             },
         ),

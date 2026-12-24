@@ -405,7 +405,7 @@ private class GlassPipeline(
         other.material == material &&
         other.underlayMaterial == underlayMaterial &&
         other.noiseCoefficient == noiseCoefficient &&
-        other.shading == shading && other.renderer == renderer
+        other.shading == shading && other.renderer == renderer && other.saturationFactor == saturationFactor
 
     override fun equals(other: Any?): Boolean = other is GlassPipeline &&
         other.glassShape == glassShape &&
@@ -417,7 +417,7 @@ private class GlassPipeline(
         other.noiseCoefficient == noiseCoefficient &&
         other.stroke == stroke &&
         other.strokeProvider === strokeProvider &&
-        other.shading == shading && other.renderer == renderer
+        other.shading == shading && other.renderer == renderer && other.saturationFactor == saturationFactor
 
     override fun hashCode(): Int {
         var result = glassShape.hashCode()

@@ -146,7 +146,7 @@ fun GlassBottomSheet(
             startAction = startAction,
             endAction = endAction,
             headerBottomContent = headerBottomContent,
-            backgroundColor = containerColor,
+            backgroundColor = if (blurActive) Color.Transparent else containerColor,
             enableWindowDim = enableWindowDim,
             cornerRadius = cornerRadius,
             sheetMaxWidth = sheetMaxWidth,
@@ -184,16 +184,20 @@ fun GlassBottomSheet(
     }
     val density = LocalDensity.current
     val overhangPx = with(density) { GlassBottomSheetDefaults.ProgressiveBlurOverhang.roundToPx().coerceAtLeast(0) }
-    val blendColors = remember(containerColor) {
-        listOf(BlendColorEntry(containerColor.copy(alpha = 0.2f)))
+    val headerTint = modalHeaderTint(modalFallbackColor(containerColor), blurActive)
+    // The panel is already rendered with its tint. The progressive header
+    // only blurs content passing underneath and adds a light contrast veil.
+    val blendColors = remember(headerTint, blurActive) {
+        listOf(BlendColorEntry(headerTint.copy(alpha = if (blurActive) 0f else 0.2f)))
     }
-    val scrimBrush = remember(containerColor) {
+    val scrimBrush = remember(headerTint, blurActive) {
+        val veil = if (blurActive) 0.22f else 0.50f
         Brush.verticalGradient(
-            0f to containerColor.copy(alpha = 0.50f),
-            0.25f to containerColor.copy(alpha = 0.44f),
-            0.5f to containerColor.copy(alpha = 0.32f),
-            0.75f to containerColor.copy(alpha = 0.16f),
-            0.9f to containerColor.copy(alpha = 0.05f),
+            0f to headerTint.copy(alpha = veil),
+            0.25f to headerTint.copy(alpha = veil * 0.88f),
+            0.5f to headerTint.copy(alpha = veil * 0.64f),
+            0.75f to headerTint.copy(alpha = veil * 0.32f),
+            0.9f to headerTint.copy(alpha = veil * 0.10f),
             1f to Color.Transparent,
         )
     }
@@ -276,9 +280,9 @@ fun GlassBottomSheet(
     val blurColors = BlurDefaults.blurColors(blendColors = blendColors)
 
     val panelSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
-        glassBottomSheetPanelSurface(backdrop, material, containerColor)
+        glassBottomSheetPanelSurface(backdrop, material, containerColor, stroke)
     val foregroundSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
-        glassBottomSheetForegroundSurface(stroke)
+        glassBottomSheetForegroundSurface()
     val backgroundModifier: (@Composable (scrollOffset: () -> Float) -> Modifier)? =
         remember(sheetSurfaceBackdrop) {
             sheetSurfaceBackdrop?.let { surfaceBackdrop ->
@@ -296,7 +300,7 @@ fun GlassBottomSheet(
             }
         }
     val headerBackground: @Composable (scrollOffset: () -> Float, headerHeightPx: () -> Int) -> Unit =
-        remember(sheetSceneBackdrop, maskProgress, overhangPx, blurColors, containerColor, scrimBrush) {
+        remember(sheetSceneBackdrop, maskProgress, overhangPx, blurColors, headerTint, scrimBrush) {
             { scrollOffset, headerHeightPx ->
                 LaunchedEffect(scrollOffset, headerSession) {
                     snapshotFlow { scrollOffset() > 0.5f }
@@ -336,9 +340,9 @@ fun GlassBottomSheet(
                                 Modifier.drawWithCache {
                                     val headerFraction = (headerHeightPx().toFloat() / size.height.coerceAtLeast(1f)).coerceIn(0f, 0.9f)
                                     val fadeBrush = Brush.verticalGradient(
-                                        0f to containerColor,
-                                        (headerFraction * 0.75f) to containerColor,
-                                        headerFraction to containerColor.copy(alpha = 0.85f),
+                                        0f to headerTint,
+                                        (headerFraction * 0.75f) to headerTint,
+                                        headerFraction to headerTint.copy(alpha = 0.85f),
                                         1f to Color.Transparent,
                                     )
                                     onDrawBehind {
@@ -358,6 +362,7 @@ fun GlassBottomSheet(
         startAction = wrappedStartAction,
         endAction = wrappedEndAction,
         headerBottomContent = wrappedHeaderBottomContent,
+        backgroundColor = if (blurActive) Color.Transparent else containerColor,
         enableWindowDim = enableWindowDim,
         cornerRadius = cornerRadius,
         sheetMaxWidth = sheetMaxWidth,

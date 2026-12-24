@@ -855,6 +855,7 @@ fun BoxScope.GlassTransformPopup(
                     shape = shape,
                     visuals = anchorVisuals,
                     underlayMaterial = anchorSurface.underlayMaterial,
+                    morphingAnchor = true,
                 )
             }
             if (drawMenuSurface) {

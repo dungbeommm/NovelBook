@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,16 +14,36 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.ReaderGlassMaterialPreview
 import com.novel.book.app.presentation.components.WallpaperCard
+import com.novel.book.app.presentation.GlassReaderOverlayHost
+import com.novel.book.app.presentation.ReaderGlassBottomNavigation
+import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassRenderer
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.glass.GlassRendererDiagnostics
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -40,6 +61,8 @@ class GlassRendererProbeActivity : ComponentActivity() {
         val mode = testMode ?: if (intent.getBooleanExtra("kyant", false)) ReaderInterfaceMode.KYANT_GLASS else ReaderInterfaceMode.MIUIX_GLASS
         val dark = intent.getBooleanExtra("dark", false)
         val tuned = intent.getBooleanExtra("tuned", false)
+        val scenario = intent.getStringExtra("scenario") ?: ""
+        val blurEnabled = !intent.getBooleanExtra("noBackdrop", false)
         val appearance = MiuixAppearance().withInterfaceMode(mode).withTuning(mode,
             if (tuned) GlassTuning(corner = 35, tint = 0xFF56A7D8.toInt(), edge = 180, light = 180, opacity = 170, refraction = 150)
             else GlassTuning())
@@ -64,7 +87,11 @@ class GlassRendererProbeActivity : ComponentActivity() {
                         Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (testMode == null) {
+                        if (scenario == "dock") {
+                            DockProbe()
+                        } else if (scenario == "popup" || scenario == "sheet") {
+                            ModalProbe(scenario, blurEnabled)
+                        } else if (testMode == null) {
                             ReaderGlassMaterialPreview(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
                         } else {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -84,5 +111,75 @@ class GlassRendererProbeActivity : ComponentActivity() {
     override fun onDestroy() {
         GlassRendererDiagnostics.onFrame = null
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun Pattern(modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxSize()) {
+        val tones = listOf(Color(0xFF356DC3), Color(0xFF238A70), Color(0xFFD98F38), Color(0xFF9D4D9A))
+        val w = size.width / 8
+        repeat(8) { i ->
+            drawRect(tones[i % 4], topLeft = Offset(i * w, 0f), size = Size(w, size.height))
+            drawLine(Color.White.copy(alpha = .8f), Offset(i * w + w / 3f, 0f),
+                Offset(i * w + w / 3f, size.height), strokeWidth = 2.dp.toPx())
+        }
+    }
+}
+
+@Composable
+private fun DockProbe() {
+    val backdrop = rememberLayerBackdrop()
+    var selected by remember { mutableIntStateOf(0) }
+    var search by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Pattern(Modifier.layerBackdrop(backdrop))
+        ReaderGlassBottomNavigation(
+            selectedPage = selected,
+            onSelectPage = { selected = it; search = false; Log.i("GlassRendererProbe", "selected=$it") },
+            searchOpen = search,
+            toggleSearch = { search = !search; Log.i("GlassRendererProbe", "search=$search") },
+            backdrop = backdrop,
+            material = GlassNavigationBarDefaults.material(),
+            visible = true,
+        )
+    }
+}
+
+@Composable
+private fun ModalProbe(scenario: String, blurEnabled: Boolean) {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(scenario) { delay(500); show = true; Log.i("GlassRendererProbe", "modal=$scenario") }
+    GlassReaderOverlayHost(blurEnabled = blurEnabled, overlayTheme = { it() }) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Pattern()
+            if (scenario == "popup") {
+                ReaderAnchoredPopup(
+                    show = show, onDismissRequest = { show = false },
+                    minWidth = 220.dp, maxHeight = 340.dp,
+                    anchor = { Text("Menu", color = Color.White, fontSize = 20.sp) },
+                    content = { ModalProbeContent() },
+                )
+            }
+            if (scenario == "sheet") {
+                ReaderBottomSheet(
+                    show = show, title = "Âm thanh",
+                    onDismissRequest = { show = false },
+                ) { ModalProbeContent() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModalProbeContent() {
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Tốc độ phát", modifier = Modifier.padding(6.dp))
+        Box(Modifier.fillMaxWidth().height(72.dp))
+        WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
+            Text("1.0x")
+            Box(Modifier.height(40.dp))
+        }
+        Text("Đóng", modifier = Modifier.padding(6.dp))
     }
 }
