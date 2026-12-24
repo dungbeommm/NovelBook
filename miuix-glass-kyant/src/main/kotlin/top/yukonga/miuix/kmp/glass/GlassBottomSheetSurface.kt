@@ -138,6 +138,7 @@ internal fun glassBottomSheetPanelSurface(
         stroke = panelStroke,
         shadow = null,
         shading = !isOverscroll,
+        sharedLiquidOptics = true,
         fallback = if (effectiveBackdrop == null) Modifier.clip(shape).background(modalFallbackColor(containerColor)) else null,
     )
     // Keep the original extended fallback stroke (no bottom edge) only on native Miuix.

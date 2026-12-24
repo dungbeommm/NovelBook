@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.SpeakerAvatar
@@ -81,15 +83,23 @@ fun VoiceManagerPage(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val catalog by NovelBookTtsRuntime.state.collectAsStateSafe()
+    val tabs = listOf(Installed, Downloadable, Services)
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    val section = tabs[selectedTab]
     var query by rememberSaveable { mutableStateOf("") }
-    var filtersOpen by remember { mutableStateOf(false) }
     var language by rememberSaveable { mutableStateOf(AllVoices) }
     var tool by rememberSaveable { mutableStateOf(AllVoices) }
     var gender by rememberSaveable { mutableStateOf(AllVoices) }
-    var availability by rememberSaveable { mutableStateOf(AllVoices) }
     var singleVoiceDownloads by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var filtersOpen by remember { mutableStateOf(false) }
     var deleteModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tabScrollStates = listOf(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
+    val tabExpandedStates = listOf(
+        rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
+        rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
+        rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
+    )
+    var expanded by tabExpandedStates[selectedTab]
 
     LaunchedEffect(context) {
         NovelBookTtsRuntime.loadCatalog(context)
@@ -131,16 +141,18 @@ fun VoiceManagerPage(
     val toolOptions = variants.map { it.tool }.distinct().sorted()
     val genderOptions = variants.map { genderLabel(it.gender) }.distinct().sorted()
     val search = voiceSearchKey(query.trim())
-    val activeFilterCount = listOf(language, tool, gender, availability).count { it != AllVoices } +
+    val activeFilterCount = listOf(language, tool, gender).count { it != AllVoices } +
         if (singleVoiceDownloads) 1 else 0
 
     fun matches(value: String, filter: String) = filter == AllVoices || value == filter
     val visible = groups.mapNotNull { group ->
         val filtered = group.variants.filter { variant ->
+            // Filter each variant before showing its group: one named voice may appear in
+            // multiple tabs (e.g. one installed model plus a downloadable version).
             matches(languageLabel(variant.language), language) &&
                 matches(variant.tool, tool) &&
                 matches(genderLabel(variant.gender), gender) &&
-                matches(variant.availability, availability) &&
+                variant.availability == section &&
                 (!singleVoiceDownloads || variant.availability != Downloadable || variant.model?.model?.speakerCount == 1) &&
                 (search.isEmpty() || listOf(group.name, variant.label, variant.model?.model?.description.orEmpty())
                     .any { voiceSearchKey(it).contains(search) })
@@ -148,28 +160,31 @@ fun VoiceManagerPage(
         if (filtered.isEmpty()) null else group.copy(variants = filtered)
     }
 
-    val sections = visible.groupBy { group ->
-        when {
-            group.variants.any { it.availability == Installed } -> Installed
-            group.variants.any { it.availability == Downloadable } -> Downloadable
-            else -> Services
-        }
-    }
+    val firstInstalledKey = if (section == Installed) visible.firstOrNull()?.key else null
 
-    val firstInstalledKey = sections[Installed]?.firstOrNull()?.key
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
-        item("search_filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ReaderFilterTabs(
+                tabs = tabs,
+                selectedTabIndex = selectedTab,
+                onTabSelected = {
+                    focusManager.clearFocus()
+                    selectedTab = it
+                },
+                modifier = Modifier.fillMaxWidth(),
+                minWidth = 112.dp,
+                maxWidth = 170.dp,
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ReaderSearchField(
                     query = query,
                     onQueryChange = { query = it },
@@ -207,50 +222,60 @@ fun VoiceManagerPage(
                 }
             }
         }
-
-        val status = ui.voiceActionStatus ?: catalog.message
-        if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
-            item("status") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
-                    if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
-                    if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = tabScrollStates[selectedTab],
+            contentPadding = PaddingValues(
+                start = SettingsOuterPadding,
+                top = 8.dp,
+                end = SettingsOuterPadding,
+                bottom = 28.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val status = ui.voiceActionStatus ?: catalog.message
+            if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
+                item("status") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
+                        if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+                        if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                 }
             }
-        }
 
-        for (section in listOf(Installed, Downloadable, Services)) {
-            val named = sections[section].orEmpty()
-            if (named.isEmpty()) continue
-            val sectionHeader = if (section == Downloadable) "Có sẵn" else section
-            item("section:$section") { VoiceSectionTitle(sectionHeader, named.size) }
-            items(named, key = { "voice:${it.key}" }, contentType = { "voice_group_card" }) { group ->
-                val defaultOpen = group.key == firstInstalledKey ||
-                    group.variants.any { it.key == ui.selectedVoice } ||
-                    search.isNotEmpty()
-                val open = defaultOpen xor (group.key in expanded)
-                NamedVoiceCard(
-                    group = group,
-                    open = open,
-                    selectedVoice = ui.selectedVoice,
-                    runtimeReady = catalog.runtimeReady,
-                    vm = vm,
-                    onToggle = {
-                        expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
-                    },
-                    onDelete = { deleteModelId = it },
-                )
-            }
-        }
-
-        if (visible.isEmpty() && !catalog.loadingCatalog) {
-            item("empty") {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(
-                        "Không tìm thấy giọng phù hợp.",
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
+            if (visible.isNotEmpty()) {
+                item("section:$section") { VoiceSectionTitle(section, visible.size) }
+                items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
+                    val defaultOpen = group.key == firstInstalledKey ||
+                        group.variants.any { it.key == ui.selectedVoice } ||
+                        search.isNotEmpty()
+                    val open = defaultOpen xor (group.key in expanded)
+                    NamedVoiceCard(
+                        group = group,
+                        open = open,
+                        selectedVoice = ui.selectedVoice,
+                        runtimeReady = catalog.runtimeReady,
+                        vm = vm,
+                        onToggle = {
+                            expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
+                        },
+                        onDelete = { deleteModelId = it },
                     )
+                }
+            }
+
+            if (visible.isEmpty() && !catalog.loadingCatalog) {
+                item("empty") {
+                    Card(Modifier.fillMaxWidth()) {
+                        Text(
+                            if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
+                                "Chưa tải mô hình giọng nào."
+                            } else "Không tìm thấy giọng phù hợp.",
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
+                        )
+                    }
                 }
             }
         }
@@ -272,7 +297,6 @@ fun VoiceManagerPage(
                     VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
                     VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
                     VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    VoiceFilterPreference("Trạng thái", availability, listOf(AllVoices, Installed, Downloadable, Services)) { availability = it }
                     SwitchPreference(
                         title = "Chỉ gói tải về có một giọng",
                         checked = singleVoiceDownloads,
@@ -287,7 +311,6 @@ fun VoiceManagerPage(
                             language = AllVoices
                             tool = AllVoices
                             gender = AllVoices
-                            availability = AllVoices
                             singleVoiceDownloads = false
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -362,8 +385,8 @@ private data class VoiceVariant(
 private data class NamedVoiceGroup(val key: String, val name: String, val variants: List<VoiceVariant>)
 
 private const val AllVoices = "Tất cả"
-private const val Installed = "Đã cài"
-private const val Downloadable = "Có thể tải"
+private const val Installed = "Đã tải"
+private const val Downloadable = "Có sẵn"
 private const val Services = "Nguồn giọng khác"
 private val voiceDiacritics = Regex("\\p{M}+")
 private val voiceNameSpace = Regex("\\s+")
@@ -574,11 +597,13 @@ private fun VoiceFilterPreference(
     options: List<String>,
     onSelected: (String) -> Unit,
 ) {
+    // Keep a previously selected value visible if a catalog refresh removes its last match.
+    val availableOptions = if (selected in options) options else options + selected
     ReaderDropdownPreference(
         title = title,
-        items = options,
-        selectedIndex = options.indexOf(selected).coerceAtLeast(0),
-        onSelectedIndexChange = { index -> options.getOrNull(index)?.let(onSelected) },
+        items = availableOptions,
+        selectedIndex = availableOptions.indexOf(selected).coerceAtLeast(0),
+        onSelectedIndexChange = { index -> availableOptions.getOrNull(index)?.let(onSelected) },
     )
 }
 

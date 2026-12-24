@@ -117,6 +117,7 @@ fun Modifier.glass(
     contentBlendMode: BlendMode = BlendMode.SrcOver,
     enabled: Boolean = true,
     shading: Boolean = true,
+    sharedLiquidOptics: Boolean = false,
 ): Modifier = glassImpl(
     backdrop = backdrop,
     shape = shape,
@@ -130,6 +131,7 @@ fun Modifier.glass(
     contentBlendMode = contentBlendMode,
     enabled = enabled,
     shading = shading,
+    sharedLiquidOptics = sharedLiquidOptics,
 )
 
 /**
@@ -203,6 +205,7 @@ private fun Modifier.glassImpl(
     contentBlendMode: BlendMode,
     enabled: Boolean,
     shading: Boolean,
+    sharedLiquidOptics: Boolean = false,
 ): Modifier = composed {
     // Preserve the original node for the Miuix modes and for special blend
     // contracts that Kyant's drawBackdrop does not expose.
@@ -247,7 +250,7 @@ private fun Modifier.glassImpl(
     ) {
         Modifier.kyantGlass(
             safeBackdrop ?: backdrop, shape, style, alpha, tint, material, underlayMaterial,
-            stroke, strokeProvider, shading,
+            stroke, strokeProvider, shading, sharedLiquidOptics = sharedLiquidOptics,
         )
     } else {
         val frosted = renderer == GlassRenderer.Frosted

@@ -109,6 +109,12 @@ class GlassRendererProbeActivity : ComponentActivity() {
             if (reported.compareAndSet(false, true)) Log.i("GlassRendererProbe", "drawn=${drawn.name}")
         }
         GlassRendererDiagnostics.onDockAccent = { accent -> Log.i("GlassRendererProbe", "dockAccent=${accent.toArgb()}") }
+        val sharedReported = AtomicBoolean(false)
+        GlassRendererDiagnostics.onSharedLiquidSheet = { blur, depth, refraction, opacity ->
+            if (sharedReported.compareAndSet(false, true)) {
+                Log.i("GlassRendererProbe", "sharedSheetOptics=$blur,$depth,$refraction,$opacity")
+            }
+        }
         setContent {
             CompositionLocalProvider(
                 LocalGlassRenderer provides engine,
@@ -151,6 +157,7 @@ class GlassRendererProbeActivity : ComponentActivity() {
     override fun onDestroy() {
         GlassRendererDiagnostics.onFrame = null
         GlassRendererDiagnostics.onDockAccent = null
+        GlassRendererDiagnostics.onSharedLiquidSheet = null
         super.onDestroy()
     }
 }

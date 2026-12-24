@@ -61,6 +61,7 @@ for variant in light dark; do
   capture "dialog_KYANT_GLASS_${variant}" KYANT_GLASS layerDialog --ez dark "$dark"
 done
 capture sheet_KYANT_GLASS_monet KYANT_GLASS layerSheet --ez monet true
+capture sheet_KYANT_GLASS_tuned KYANT_GLASS layerSheet --ez tuned true
 capture sheet_KYANT_GLASS_fallback KYANT_GLASS layerSheet --ez dark true --ez noBackdrop true
 python3 - "$out" <<'PY'
 import re,sys
@@ -90,6 +91,15 @@ for kind in ['popup','dialog']:
     light=sample(f'{kind}_KYANT_GLASS_light','inner'); dark=sample(f'{kind}_KYANT_GLASS_dark','inner')
     assert light[0]>dark[0]+30, f'{kind}: inner card fails theme brightness contrast'
     lines.append(f'{kind}: inner light {light[0]:.1f}, dark {dark[0]:.1f}')
+# Production renderer reports the recipe used by the outer sheet. It must
+# be the same as ordinary Liquid cards, not the wide-modal defaults.
+for variant, expected in [('light',(2,12,24,.22)),('dark',(2,12,24,.27)),('tuned',(2,12,36,.374))]:
+    name=f'sheet_KYANT_GLASS_{variant}'
+    m=re.search(r'sharedSheetOptics=([0-9.,]+)',(out/f'{name}-logcat.txt').read_text())
+    assert m, f'{name}: shared optics callback missing'
+    actual=tuple(float(x) for x in m[1].split(','))
+    assert len(actual)==4 and all(abs(a-b)<.002 for a,b in zip(actual,expected)), f'{name}: wrong optics {actual} expected {expected}'
+    lines.append(f'{name}: outer optics {actual}, same as the shared Liquid recipe')
 for name in ['sheet_KYANT_GLASS_monet','sheet_KYANT_GLASS_fallback']:
     lines.append(f'{name}: inner mean/stddev={sample(name,"inner")}')
 (out/'summary.md').write_text('\n'.join(lines)+'\n')

@@ -46,6 +46,7 @@ val LocalGlassRenderer = staticCompositionLocalOf { GlassRenderer.Miuix }
 object GlassRendererDiagnostics {
     @Volatile var onFrame: ((GlassRenderer) -> Unit)? = null
     @Volatile var onDockAccent: ((Color) -> Unit)? = null
+    @Volatile var onSharedLiquidSheet: ((Float, Float, Float, Float) -> Unit)? = null
 }
 
 /**
@@ -94,6 +95,7 @@ internal fun Modifier.kyantGlass(
     stroke: EdgeStroke?,
     strokeProvider: (() -> EdgeStroke?)?,
     shading: Boolean,
+    sharedLiquidOptics: Boolean = false,
 ): Modifier {
     val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
     val activeStroke = rememberUpdatedState(stroke)
@@ -104,11 +106,14 @@ internal fun Modifier.kyantGlass(
     val tuning = if (inModal) baseTuning.modalInnerTuning() else baseTuning
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    // All ordinary Liquid surfaces share the exact card recipe; preserve
-    // the more contrast-safe modal recipe for full-size panels.
-    val popup = (material?.blurRadius?.value ?: 0f) >= 45f
+    // The sheet explicitly opts into the same optics and live tuning as
+    // ordinary Liquid cards. The independent inner-modal recipe is unchanged.
+    val popup = !sharedLiquidOptics && (material?.blurRadius?.value ?: 0f) >= 45f
     val baseRecipe = liquidOptics(tuning, dark, popup)
     val recipe = if (inModal) baseRecipe.copy(tintOpacity = (0.56f + baseTuning.opacity * 0.002f).coerceIn(0.56f, 0.94f)) else baseRecipe
+    if (sharedLiquidOptics && !inModal) {
+        GlassRendererDiagnostics.onSharedLiquidSheet?.invoke(recipe.blurDp, recipe.lensHeightDp, recipe.lensAmountDp, recipe.tintOpacity)
+    }
     val semanticTint = material?.third?.takeIf { it.mode == top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver }?.color
     val fill = liquidTint(tuning, recipe, alpha, tint, semanticTint)
 

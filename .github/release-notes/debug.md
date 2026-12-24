@@ -16,3 +16,10 @@
 - Nền bottom sheet, dialog và popup tiếp tục lấy nền trang phía sau; các thẻ và điều khiển bên trong dùng lớp kính đục hơn, không lấy trực tiếp chữ hoặc ảnh từ màn hình phía sau.
 - Đồng bộ theo kiểu giao diện hiện tại, màu sáng/tối và Monet; giữ rõ các thành phần đang chọn.
 - Nút nổi về đầu tìm kiếm dùng biểu tượng PageUp gốc Miuix, cuộn danh sách mà không buộc mở rộng thanh tìm kiếm.
+
+## Sắp xếp cài đặt và kho tiện ích
+
+- Nền lớn của bottom sheet Liquid Glass dùng chính bộ thông số của giao diện đang chọn; giữ lớp kính đục hơn cho các thành phần bên trong.
+- Trang Giao diện chia 4 tab: Màu sắc, Kiểu & nền, Bố cục, Tương tác.
+- Trang Trình đọc & giọng AI chia 2 tab; Quản lý mô hình giọng chia Đã tải, Có sẵn, Nguồn giọng khác, giữ tìm kiếm và bộ lọc chung.
+- Thay nút nhập link trên Kho tiện ích bằng tải tất cả tiện ích chưa cài của tab đang chọn; xác nhận số lượng, tải tuần tự, theo dõi tiến độ, xem lỗi và dừng sau lượt hiện tại. Vẫn có thể nhập thủ công từ các lối cũ ngoài nút này.

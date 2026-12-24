@@ -15,6 +15,20 @@ import com.novel.book.app.engine.extensions.NovelBookTab
 import kotlinx.coroutines.flow.StateFlow
 
 @Immutable
+data class NovelBookBulkInstallState(
+    val repoName: String,
+    val total: Int,
+    val installed: Int = 0,
+    val failed: Int = 0,
+    val skipped: Int = 0,
+    val currentName: String? = null,
+    val cancelRequested: Boolean = false,
+    val running: Boolean = true,
+) {
+    val completed: Int get() = installed + failed + skipped
+}
+
+@Immutable
 data class NovelBookUiState(
     val installed: List<NovelBookExtension> = emptyList(),
     val repos: List<NovelBookRepo> = emptyList(),
@@ -23,6 +37,7 @@ data class NovelBookUiState(
     val busyKeys: Set<String> = emptySet(),
     val itemErrors: Map<String, String> = emptyMap(),
     val installingUrl: String? = null,
+    val bulkInstall: NovelBookBulkInstallState? = null,
     val installProgress: Int = -1,
     val statusMessage: String? = null,
     val errorMessage: String? = null,

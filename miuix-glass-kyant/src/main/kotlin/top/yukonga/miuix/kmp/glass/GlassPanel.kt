@@ -41,6 +41,7 @@ fun Modifier.glassPanel(
     shadow: GlassShadow? = GlassShadows.Regular,
     shading: Boolean = true,
     fallback: Modifier? = null,
+    sharedLiquidOptics: Boolean = false,
 ): Modifier = if (backdrop == null || !isRuntimeShaderSupported()) {
     var result: Modifier = this
         .graphicsLayer { this.alpha = alpha }
@@ -61,6 +62,7 @@ fun Modifier.glassPanel(
             material = material,
             stroke = stroke,
             shading = shading,
+            sharedLiquidOptics = sharedLiquidOptics,
         )
 }
 

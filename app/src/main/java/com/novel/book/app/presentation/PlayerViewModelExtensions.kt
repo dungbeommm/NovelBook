@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -9,6 +10,8 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionInstaller
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
+import com.novel.book.app.engine.extensions.missingNovelBookRepoItems
 import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.model.WebSearchHit
 
@@ -36,7 +39,7 @@ private const val AUTO_REFRESH_REPOS_COOLDOWN_MS = 15_000L
  */
 fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
     val now = android.os.SystemClock.elapsedRealtime()
-    if (autoRefreshingRepos) return
+    if (autoRefreshingRepos || ui.value.novelbook.bulkInstall?.running == true) return
     if (!force && now - lastAutoRefreshReposAtMs < AUTO_REFRESH_REPOS_COOLDOWN_MS) return
     autoRefreshingRepos = true
     launchIo {
@@ -68,8 +71,8 @@ fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
 }
 
 fun PlayerViewModel.syncBuiltInNovelBookRepos() {
-    if (ui.value.novelbook.installingUrl != null) return
-    launchIo {
+    synchronized(this) {
+        if (ui.value.novelbook.installingUrl != null || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
             it.copy(
                 novelbook = it.novelbook.copy(
@@ -80,6 +83,8 @@ fun PlayerViewModel.syncBuiltInNovelBookRepos() {
                 )
             )
         }
+    }
+    launchIo {
         runCatching {
             NovelBookExtensionInstaller.syncBuiltInRepos(appCtx())
         }.onSuccess { syncedList ->
@@ -142,8 +147,8 @@ fun PlayerViewModel.consumePendingSettingsRoute() {
 fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
     val clean = rawUrl.trim()
     if (clean.isBlank()) return
-    if (ui.value.novelbook.installingUrl != null) return
-    launchIo {
+    synchronized(this) {
+        if (ui.value.novelbook.installingUrl != null || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
             it.copy(
                 novelbook = it.novelbook.copy(
@@ -154,6 +159,8 @@ fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
                 )
             )
         }
+    }
+    launchIo {
         runCatching {
             NovelBookExtensionInstaller.addOrInstallFromUrl(appCtx(), clean) { pct ->
                 updateUiState {
@@ -198,8 +205,8 @@ fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
 }
 
 fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
-    if (ui.value.novelbook.installingUrl != null) return
-    launchIo {
+    synchronized(this) {
+        if (ui.value.novelbook.installingUrl != null || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
             it.copy(
                 novelbook = it.novelbook.copy(
@@ -210,6 +217,8 @@ fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
                 )
             )
         }
+    }
+    launchIo {
         runCatching {
             val stream = appCtx().contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("Không mở được tệp ZIP đã chọn.")
@@ -244,6 +253,7 @@ fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
 }
 
 fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
+    if (ui.value.novelbook.bulkInstall?.running == true) return
     launchIo {
         val prevPaths = ui.value.novelbook.repoItems[repoUrl].orEmpty().mapTo(HashSet()) { it.path }
         updateUiState {
@@ -286,6 +296,7 @@ fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
 }
 
 fun PlayerViewModel.removeNovelBookRepo(repoUrl: String) {
+    if (ui.value.novelbook.bulkInstall?.running == true) return
     launchIo {
         NovelBookExtensionStore.init(appCtx())
         NovelBookExtensionStore.removeRepo(repoUrl)
@@ -295,8 +306,8 @@ fun PlayerViewModel.removeNovelBookRepo(repoUrl: String) {
 
 fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
     val itemKey = item.path
-    if (itemKey in ui.value.novelbook.busyKeys) return
-    launchIo {
+    synchronized(this) {
+        if (itemKey in ui.value.novelbook.busyKeys || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
             it.copy(
                 novelbook = it.novelbook.copy(
@@ -307,6 +318,8 @@ fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
                 )
             )
         }
+    }
+    launchIo {
         runCatching {
             NovelBookExtensionInstaller.installRepoItem(appCtx(), item)
         }.onSuccess { ext ->
@@ -337,6 +350,106 @@ fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
                 )
             }
         }
+    }
+}
+
+/** A deliberate catalog-only batch. Stop requests finish the active ZIP safely. */
+fun PlayerViewModel.installAllNovelBookRepoItems(repoUrl: String, confirmedItems: List<NovelBookRepoItem>) {
+    val items: List<NovelBookRepoItem>
+    synchronized(this) {
+        val state = ui.value.novelbook
+        if (state.bulkInstall?.running == true || state.installingUrl != null || state.busyKeys.isNotEmpty()) return
+        val repo = state.repos.firstOrNull { it.url == repoUrl } ?: return
+        val confirmedPaths = confirmedItems.mapTo(HashSet()) { it.path }
+        items = missingNovelBookRepoItems(
+            state.repoItems[repoUrl].orEmpty().filter { it.path in confirmedPaths },
+            state.installed,
+        )
+        if (items.isEmpty()) return
+        updateUiState {
+            it.copy(novelbook = it.novelbook.copy(
+                bulkInstall = NovelBookBulkInstallState(repoName = repo.name, total = items.size),
+                busyKeys = it.novelbook.busyKeys + items.map { item -> item.path },
+                itemErrors = it.novelbook.itemErrors - items.map { item -> item.path }.toSet(),
+                statusMessage = null, errorMessage = null,
+            ))
+        }
+    }
+    launchIo {
+        var installedCount = 0
+        var failedCount = 0
+        var skippedCount = 0
+        try {
+            NovelBookExtensionStore.init(appCtx())
+            for (item in items) {
+                if (ui.value.novelbook.bulkInstall?.cancelRequested == true) break
+                updateUiState {
+                    it.copy(novelbook = it.novelbook.copy(
+                        bulkInstall = it.novelbook.bulkInstall?.copy(currentName = item.name),
+                    ))
+                }
+                var failure: String? = null
+                try {
+                    if (NovelBookExtensionStore.allExtensions().any { NovelBookExtensionPolicy.matchesRepoItem(it, item) }) {
+                        skippedCount++
+                    } else {
+                        NovelBookExtensionInstaller.installRepoItem(appCtx(), item)
+                        installedCount++
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failedCount++
+                    failure = e.message?.takeIf { it.isNotBlank() } ?: "Tải tiện ích thất bại."
+                }
+                val snapshot = NovelBookExtensionStore.snapshot()
+                updateUiState {
+                    val book = it.novelbook
+                    it.copy(novelbook = book.copy(
+                        installed = snapshot.installed,
+                        configValues = snapshot.configValues,
+                        busyKeys = book.busyKeys - item.path,
+                        itemErrors = if (failure != null) book.itemErrors + (item.path to failure!!) else book.itemErrors - item.path,
+                        bulkInstall = book.bulkInstall?.copy(
+                            installed = installedCount, failed = failedCount, skipped = skippedCount,
+                            currentName = null,
+                        ),
+                    ))
+                }
+            }
+        } finally {
+            val progress = ui.value.novelbook.bulkInstall
+            val stopped = progress?.cancelRequested == true || installedCount + failedCount + skippedCount < items.size
+            val message = buildString {
+                append(if (stopped) "Đã dừng tải" else "Đã tải xong")
+                append(" · $installedCount đã cài · $failedCount lỗi")
+                if (skippedCount > 0) append(" · $skippedCount bỏ qua")
+                val remaining = items.size - installedCount - failedCount - skippedCount
+                if (remaining > 0) append(" · $remaining chưa tải")
+            }
+            updateUiState {
+                val book = it.novelbook
+                it.copy(novelbook = book.copy(
+                    busyKeys = book.busyKeys - items.map { item -> item.path }.toSet(),
+                    bulkInstall = book.bulkInstall?.copy(
+                        installed = installedCount, failed = failedCount, skipped = skippedCount,
+                        currentName = null, running = false, cancelRequested = stopped,
+                    ),
+                    statusMessage = message,
+                ))
+            }
+            // Refresh only once for the whole batch, not after every archive.
+            refreshExtensionStatus()
+            reloadWebSearchSources()
+        }
+    }
+}
+
+fun PlayerViewModel.stopAllNovelBookRepoItems() {
+    updateUiState {
+        val bulk = it.novelbook.bulkInstall
+        if (bulk?.running != true) it
+        else it.copy(novelbook = it.novelbook.copy(bulkInstall = bulk.copy(cancelRequested = true)))
     }
 }
 
