@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import com.novel.book.app.presentation.screens.SettingsRoute
+import com.novel.book.app.UpdateCacheCleanup
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import java.io.File
@@ -687,6 +688,9 @@ fun PlayerViewModel.installAdBlockExtensionBundle() {
 
 fun PlayerViewModel.refreshStatsAndStorage() {
     launchIo {
+        // The startup cleanup removes the staged old-version cache and obsolete
+        // OTA APKs in the background. Measure only after that job has settled.
+        UpdateCacheCleanup.awaitCompletion()
         val ctx = appCtx()
         val st = ui.value
         val library = st.libraryItems

@@ -57,8 +57,7 @@ fun KyantBottomDock(
         if (visible) delay(GlassMotion.NAV_SHOW_DELAY_MS)
         showScale.animateTo(if (visible) 1f else GlassMotion.NAV_HIDE_SCALE, GlassMotion.navShowHide())
     }
-    val fill = (tuning.tint?.let { Color(it) } ?: if (colors.surface.luminance() >= 0.5f) Color(0xFFFAFAFA) else Color(0xFF121212))
-        .copy(alpha = (0.4f * tuning.opacity / 100f).coerceIn(0f, 1f))
+    val fill = liquidTint(tuning, liquidOptics(tuning, colors.surface.luminance() < 0.5f))
     Row(
         modifier.fillMaxWidth().graphicsLayer {
             val show = showScale.value

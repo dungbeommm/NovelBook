@@ -24,11 +24,12 @@ import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.catalog.utils.InteractiveHighlight
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.shadow.Shadow
 import top.yukonga.miuix.kmp.glass.LocalGlassTuning
+import top.yukonga.miuix.kmp.glass.liquidOptics
+import top.yukonga.miuix.kmp.glass.applyLiquidOptics
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.graphics.luminance
 import com.kyant.shapes.Capsule
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -48,6 +49,7 @@ fun LiquidButton(
 ) {
     val animationScope = rememberCoroutineScope()
     val tuning = LocalGlassTuning.current
+    val optics = liquidOptics(tuning, MiuixTheme.colorScheme.surface.luminance() < .5f)
 
     val interactiveHighlight = remember(animationScope) {
         InteractiveHighlight(
@@ -61,9 +63,7 @@ fun LiquidButton(
                 backdrop = backdrop,
                 shape = { Capsule() },
                 effects = {
-                    colorControls(saturation = 1.5f * tuning.saturation / 100f)
-                    blur(2f.dp.toPx() * tuning.blur / 100f)
-                    lens(12f.dp.toPx() * tuning.depth / 100f, 24f.dp.toPx() * tuning.refraction / 100f)
+                    applyLiquidOptics(optics, tuning)
                 },
                 highlight = { dockHighlight(tuning, 1f) },
                 shadow = { Shadow(alpha = (tuning.shadow / 100f).coerceIn(0f, 1f)) },

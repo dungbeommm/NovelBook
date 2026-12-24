@@ -57,6 +57,7 @@ import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
@@ -131,7 +132,7 @@ internal fun SettingsReaderVoicePage(
                         Text(
                             text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
                             modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(12.dp),
+                                .readerCardMaterial(cs.surfaceContainerHigh, 12.dp).padding(12.dp),
                             fontSize = fontDraft.sp,
                             lineHeight = (fontDraft * 1.4f).sp,
                             color = cs.onSurfaceContainerHigh,

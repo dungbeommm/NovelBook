@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
@@ -225,7 +227,7 @@ internal class WallpaperViewport {
 }
 
 internal val LocalReaderWallpaper = staticCompositionLocalOf<WallpaperScene?> { null }
-internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalPageWallpaperBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalFixedWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 private val LocalWallpaperMotion = staticCompositionLocalOf<() -> Float> { { 0f } }
 
@@ -582,6 +584,33 @@ internal fun WallpaperCard(
     }
 }
 
+/** A shape scales its original rounded corners, retaining square joins and circular badges. */
+private data class TunedCornerSize(val origin: CornerSize, val factor: Float) : CornerSize {
+    override fun toPx(shapeSize: Size, density: Density): Float =
+        origin.toPx(shapeSize, density) * factor
+}
+
+@Composable
+private fun tunedMaterialShape(shape: Shape): Shape {
+    val factor = LocalMiuixAppearance.current.tuning().corner / 100f
+    return remember(shape, factor) {
+        if (factor == 1f || shape === CircleShape || shape !is CornerBasedShape) shape
+        else shape.copy(
+            topStart = TunedCornerSize(shape.topStart, factor),
+            topEnd = TunedCornerSize(shape.topEnd, factor),
+            bottomEnd = TunedCornerSize(shape.bottomEnd, factor),
+            bottomStart = TunedCornerSize(shape.bottomStart, factor),
+        )
+    }
+}
+
+/** Use one material path for card-like Compose rows that retain custom layout/gestures. */
+@Composable
+internal fun Modifier.readerCardMaterial(color: Color, corner: Dp): Modifier {
+    val shape = tunedMaterialShape(RoundedCornerShape(corner))
+    return clip(shape).then(wallpaperMaterial(color, shape))
+}
+
 /** Theme-aware noninteractive Miuix surfaces, with existing content color and elevation. */
 @Composable
 internal fun ReaderMaterialSurface(
@@ -594,12 +623,13 @@ internal fun ReaderMaterialSurface(
     content: @Composable () -> Unit,
 ) {
     val active = useGlassCards() && color.alpha > 0f
+    val resolvedShape = tunedMaterialShape(shape)
     Surface(
-        modifier = modifier, shape = shape, color = if (active) Color.Transparent else color,
+        modifier = modifier, shape = resolvedShape, color = if (active) Color.Transparent else color,
         contentColor = contentColor, border = border, shadowElevation = shadowElevation,
     ) {
         if (active) {
-            Box(Modifier.fillMaxWidth().then(wallpaperMaterial(color, shape)), propagateMinConstraints = true) {
+            Box(Modifier.fillMaxWidth().then(wallpaperMaterial(color, resolvedShape)), propagateMinConstraints = true) {
                 CompositionLocalProvider(LocalInsideReaderMaterial provides true, content = content)
             }
         } else content()

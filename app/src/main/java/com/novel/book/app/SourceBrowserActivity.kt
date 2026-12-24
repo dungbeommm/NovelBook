@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager.LayoutParams
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +108,7 @@ import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -129,6 +132,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -276,10 +280,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     LaunchedEffect(surface) {
                         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
                     }
-                    // WebView renders directly to the window, outside Compose backdrop recording.
-                    ReaderOverlayHost(blurEnabled = false) {
+                    // WebView renders outside Compose; capture once before opening the
+                    // menu, then keep the sample frozen throughout related modals.
+                    val overlayBackdrop = if (useMiuixGlass() && appBlur > 0) {
+                        remember(surface) { BrowserWindowBackdrop(surface) }
+                    } else null
+                    ReaderOverlayHost(blurEnabled = false, externalBackdrop = overlayBackdrop) {
                         ReaderMessageHost {
-                            BrowserScreen(isDarkTheme)
+                            BrowserScreen(isDarkTheme, overlayBackdrop)
                         }
                     }
                 }
@@ -298,7 +306,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
-    private fun BrowserScreen(dark: Boolean) {
+    private fun BrowserScreen(dark: Boolean, overlayBackdrop: BrowserWindowBackdrop?) {
         val cs = MiuixTheme.colorScheme
         val browserInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val webPalette = mapOf(
@@ -333,6 +341,40 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val blurDock = useMiuixGlass() && appBlur > 0
         val overlayOpen = menuOpen || historyOpen || findOpen
+        val menuScope = rememberCoroutineScope()
+        var menuOpening by remember { mutableStateOf(false) }
+        var lastOverlayClosed by remember { mutableStateOf(-1L) }
+        var hadOverlay by remember { mutableStateOf(false) }
+        LaunchedEffect(overlayOpen) {
+            if (overlayOpen) hadOverlay = true
+            else if (hadOverlay) lastOverlayClosed = SystemClock.uptimeMillis()
+        }
+        val openMenu: () -> Unit = {
+            if (!overlayOpen && !menuOpening) {
+                menuOpening = true
+                menuScope.launch {
+                    try {
+                        // Keep the UI responsive if a WebView/window frame is not ready.
+                        // No PixelCopy requests are made while the menu is visible.
+                        if (lastOverlayClosed < 0L || SystemClock.uptimeMillis() - lastOverlayClosed > 550L) {
+                            try {
+                                withTimeoutOrNull(250L) { overlayBackdrop?.captureBeforeOverlay(window) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // Capture is optional; use the renderer's theme fallback.
+                            }
+                        }
+                        // A quick reopen during the exit transition keeps the prior
+                        // clean page sample instead of reading the outgoing sheet.
+                        menuOpen = true
+                    } finally {
+                        menuOpening = false
+                    }
+                }
+            }
+            Unit
+        }
         val requestFocus = remember { FocusRequester() }
         LaunchedEffect(editPopupAddress, keyboardVisible) {
             if (!editPopupAddress) {
@@ -411,7 +453,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                             keyboardVisible = false,
                                             modifier = Modifier,
                                             captureBackdrop = true,
-                                            onMenu = { menuOpen = true },
+                                            onMenu = openMenu,
                                             address = { addressModifier ->
                                                 BrowserAddressPreview(addressModifier) { editPopupAddress = true }
                                             },
@@ -426,7 +468,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             keyboardVisible = keyboardVisible || editPopupAddress,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom)),
-                            onMenu = { menuOpen = true },
+                            onMenu = openMenu,
                             address = { addressModifier ->
                                 BrowserAddressField(
                                     modifier = addressModifier,
@@ -520,7 +562,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             }
         }
         if (loading && visible) {
-            Surface(
+            ReaderMaterialSurface(
                 modifier = modifier.size(52.dp).semantics { contentDescription = "Đang tải trang" },
                 color = MiuixTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(20.dp),

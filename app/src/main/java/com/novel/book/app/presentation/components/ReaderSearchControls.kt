@@ -67,7 +67,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -176,7 +176,7 @@ internal fun ReaderHeaderMorphSlot(
     ) { content() }
 }
 
-internal val LocalSearchSheetBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalSearchSheetBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 @Composable
 internal fun Modifier.readerSearchBackground(opacity: Float = 1f): Modifier {

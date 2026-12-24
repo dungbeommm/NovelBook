@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -63,10 +64,11 @@ private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
 internal fun ReaderOverlayHost(
     blurEnabled: Boolean = true,
     overlayTheme: @Composable (@Composable () -> Unit) -> Unit = { content -> content() },
+    externalBackdrop: Backdrop? = null,
     content: @Composable () -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderOverlayHost(blurEnabled, overlayTheme, content)
+        GlassReaderOverlayHost(blurEnabled, overlayTheme, externalBackdrop, content)
         return
     }
     Scaffold(

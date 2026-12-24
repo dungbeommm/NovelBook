@@ -8,16 +8,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.kyant.backdrop.drawPlainBackdrop
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.lerp
 import kotlin.math.atan2
 import kotlin.math.PI
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -28,10 +25,7 @@ import com.kyant.backdrop.BackdropEffectScope as KyantEffectScope
 import com.kyant.backdrop.drawBackdrop as drawKyantBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.opacity
 import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.highlight.HighlightStyle
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -50,6 +44,7 @@ val LocalGlassRenderer = staticCompositionLocalOf { GlassRenderer.Miuix }
 /** Optional render-frame observer for debug instrumentation. Unset in ordinary app sessions. */
 object GlassRendererDiagnostics {
     @Volatile var onFrame: ((GlassRenderer) -> Unit)? = null
+    @Volatile var onDockAccent: ((Color) -> Unit)? = null
 }
 
 /**
@@ -106,43 +101,15 @@ internal fun Modifier.kyantGlass(
     val tuning = LocalGlassTuning.current
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
-    // Follow Kyant's LiquidButton / LiquidBottomTabs: vibrancy -> blur -> lens,
-    // transparent single fill plus directional optical highlight.
+    // All ordinary Liquid surfaces share the exact card recipe; preserve
+    // the more contrast-safe modal recipe for full-size panels.
     val popup = (material?.blurRadius?.value ?: 0f) >= 45f
-    val baseRecipe = when {
-        popup -> KyantOptics(8f, 24f, 32f, if (dark) 0.55f else 0.50f)
-        shading -> KyantOptics(2f, 12f, 24f, if (dark) 0.27f else 0.22f)
-        else -> KyantOptics(4f, 24f, 32f, if (dark) 0.30f else 0.22f)
-    }
-    val recipe = baseRecipe.copy(
-        blurDp = baseRecipe.blurDp * tuning.blur / 100f,
-        lensHeightDp = baseRecipe.lensHeightDp * tuning.depth / 100f,
-        lensAmountDp = baseRecipe.lensAmountDp * tuning.refraction / 100f,
-        tintOpacity = (baseRecipe.tintOpacity * tuning.opacity / 100f).coerceIn(0f, 1f),
-    )
-    val neutral = lerp(if (dark) Color(0xFF121212) else Color(0xFFFAFAFA), colors.surfaceContainerHigh, 0.24f)
+    val recipe = liquidOptics(tuning, dark, popup)
     val semanticTint = material?.third?.takeIf { it.mode == top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver }?.color
-    val tintBase = tuning.tintColor ?: if (tint.isSpecified) tint.copy(alpha = 1f) else if (semanticTint != null) {
-        lerp(neutral, semanticTint.copy(alpha = 1f), 0.45f)
-    } else neutral
-    val fill = tintBase.copy(alpha = (recipe.tintOpacity * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f))
+    val fill = liquidTint(tuning, recipe, alpha, tint, semanticTint)
 
     val effects: KyantEffectScope.() -> Unit = remember(recipe, alpha, tuning) {
-        render@{
-            if (!size.isSpecified || size.minDimension <= 1f) return@render
-            val blurRadius = recipe.blurDp.dp.toPx()
-            val rimHeight = recipe.lensHeightDp.dp.toPx().coerceAtMost(size.minDimension / 2f)
-            colorControls(saturation = 1.5f * tuning.saturation / 100f)
-            blur(blurRadius)
-            padding = maxOf(padding, blurRadius + rimHeight)
-            lens(
-                refractionHeight = rimHeight,
-                refractionAmount = recipe.lensAmountDp.dp.toPx(),
-                depthEffect = tuning.depth > 0,
-                chromaticAberration = tuning.dispersion,
-            )
-            if (alpha < 1f) opacity(alpha.coerceIn(0f, 1f))
-        }
+        { applyLiquidOptics(recipe, tuning, alpha) }
     }
     val front: DrawScope.() -> Unit = remember(shape) {
         {
@@ -160,16 +127,7 @@ internal fun Modifier.kyantGlass(
             val angle = light?.let {
                 (atan2(it.y - 0.7f, it.x - 0.5f) * (180f / PI.toFloat()))
             } ?: 45f
-            if (tuning.edge == 0 || tuning.light == 0) null else Highlight(
-                width = 1.05.dp * (tuning.edge / 100f),
-                blurRadius = 0.50.dp * (tuning.edgeBlur / 100f),
-                alpha = (alpha * tuning.light / 100f).coerceIn(0f, 1f),
-                style = HighlightStyle.Default(
-                    color = (tuning.rimColor ?: light?.color ?: Color.White).copy(alpha = (0.88f * tuning.light / 100f).coerceIn(0f, 1f)),
-                    angle = angle + tuning.angle,
-                    falloff = 1.2f * tuning.falloff / 100f,
-                ),
-            )
+            liquidHighlight(tuning, alpha, light?.color ?: Color.White, angle)
         }
     }
     return drawKyantBackdrop(
@@ -182,14 +140,6 @@ internal fun Modifier.kyantGlass(
         onDrawFront = front,
     )
 }
-
-@Immutable
-private data class KyantOptics(
-    val blurDp: Float,
-    val lensHeightDp: Float,
-    val lensAmountDp: Float,
-    val tintOpacity: Float,
-)
 
 /**
  * True frosted material: the same independent Miuix source, captured by

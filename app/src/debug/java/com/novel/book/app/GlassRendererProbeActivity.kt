@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.ReaderGlassMaterialPreview
@@ -51,6 +52,8 @@ import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.glass.LocalGlassTuning
 import top.yukonga.miuix.kmp.glass.GlassTuning
 import java.util.concurrent.atomic.AtomicBoolean
@@ -63,6 +66,7 @@ class GlassRendererProbeActivity : ComponentActivity() {
         val mode = testMode ?: if (intent.getBooleanExtra("kyant", false)) ReaderInterfaceMode.KYANT_GLASS else ReaderInterfaceMode.MIUIX_GLASS
         val dark = intent.getBooleanExtra("dark", false)
         val tuned = intent.getBooleanExtra("tuned", false)
+        val monet = intent.getBooleanExtra("monet", false)
         val scenario = intent.getStringExtra("scenario") ?: ""
         val blurEnabled = !intent.getBooleanExtra("noBackdrop", false)
         val appearance = MiuixAppearance().withInterfaceMode(mode).withTuning(mode,
@@ -78,13 +82,14 @@ class GlassRendererProbeActivity : ComponentActivity() {
         GlassRendererDiagnostics.onFrame = { drawn ->
             if (reported.compareAndSet(false, true)) Log.i("GlassRendererProbe", "drawn=${drawn.name}")
         }
+        GlassRendererDiagnostics.onDockAccent = { accent -> Log.i("GlassRendererProbe", "dockAccent=${accent.toArgb()}") }
         setContent {
             CompositionLocalProvider(
                 LocalGlassRenderer provides engine,
                 LocalMiuixAppearance provides appearance,
                 LocalGlassTuning provides appearance.tuning(mode),
             ) {
-                MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
+                ProbeTheme(dark, monet) {
                     Box(
                         Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
                         contentAlignment = Alignment.Center,
@@ -112,8 +117,18 @@ class GlassRendererProbeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         GlassRendererDiagnostics.onFrame = null
+        GlassRendererDiagnostics.onDockAccent = null
         super.onDestroy()
     }
+}
+
+@Composable
+private fun ProbeTheme(dark: Boolean, monet: Boolean, content: @Composable () -> Unit) {
+    if (monet) {
+        val mode = if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight
+        val controller = remember(mode) { ThemeController(mode, keyColor = Color(0xFF42A44A)) }
+        MiuixTheme(controller = controller, content = content)
+    } else MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme(), content = content)
 }
 
 @Composable
@@ -134,6 +149,9 @@ private fun DockProbe() {
     val backdrop = rememberLayerBackdrop()
     var selected by remember { mutableIntStateOf(0) }
     var search by remember { mutableStateOf(false) }
+    val primary = MiuixTheme.colorScheme.primary.toArgb()
+    val monet = MiuixTheme.isDynamicColor
+    LaunchedEffect(primary, monet) { Log.i("GlassRendererProbe", "themePrimary=$primary monet=$monet") }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Pattern(Modifier.layerBackdrop(backdrop))
         ReaderGlassBottomNavigation(

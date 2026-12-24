@@ -96,11 +96,11 @@ import com.novel.book.app.presentation.syncBuiltInNovelBookRepos
 import com.novel.book.app.presentation.autoRefreshNovelBookRepos
 import com.novel.book.app.presentation.selectNovelBookExploreTab
 import com.novel.book.app.presentation.setNovelBookCatalogFilter
-import com.novel.book.app.presentation.theme.nbCardShape
 import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -235,7 +235,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp)).background(cs.surface)
+                    .readerCardMaterial(cs.surface, 22.dp)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -560,7 +560,7 @@ internal fun NovelBookCatalogDownloadSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp)).background(cs.surface)
+                        .readerCardMaterial(cs.surface, 22.dp)
                         .padding(horizontal = 20.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -648,7 +648,7 @@ internal fun NovelBookCatalogDownloadSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp)).background(cs.surface)
+                            .readerCardMaterial(cs.surface, 16.dp)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1377,7 +1377,7 @@ private fun NovelBookRepoCatalogItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainer)
+            .readerCardMaterial(cs.surfaceContainer, 16.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1754,12 +1754,10 @@ private fun ExploreBookRow(
     onClick: () -> Unit = onPlay,
 ) {
     val cs = MiuixTheme.colorScheme
-    val shape = nbCardShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape).background(cs.surface)
-            .clip(shape)
+            .readerCardMaterial(cs.surface, 18.dp)
             .noGrayClick(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,

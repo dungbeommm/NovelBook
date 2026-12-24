@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -46,10 +47,10 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.utils.DampedDragAnimation
 import com.kyant.backdrop.catalog.utils.InteractiveHighlight
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.colorControls
 import top.yukonga.miuix.kmp.glass.LocalGlassTuning
+import top.yukonga.miuix.kmp.glass.liquidOptics
+import top.yukonga.miuix.kmp.glass.liquidTint
+import top.yukonga.miuix.kmp.glass.applyLiquidOptics
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.glass.GlassRendererDiagnostics
 import top.yukonga.miuix.kmp.glass.GlassRenderer
@@ -79,11 +80,11 @@ fun LiquidBottomTabs(
     val selected = selectedTabIndex().coerceIn(0, tabsCount - 1)
     val selectedState = rememberUpdatedState(selected)
     val active = rememberUpdatedState(enabled)
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
-        else Color(0xFF0091FF)
-    val containerColor = (tuning.tint?.let { Color(it) } ?: if (isLightTheme) Color(0xFFFAFAFA) else Color(0xFF121212))
-        .copy(alpha = (0.4f * tuning.opacity / 100f).coerceIn(0f, 1f))
+    val accentColor = if (MiuixTheme.isDynamicColor) MiuixTheme.colorScheme.primary
+        else if (isLightTheme) Color(0xFF0088FF) else Color(0xFF0091FF)
+    SideEffect { GlassRendererDiagnostics.onDockAccent?.invoke(accentColor) }
+    val optics = liquidOptics(tuning, dark = !isLightTheme)
+    val containerColor = liquidTint(tuning, optics)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -169,9 +170,7 @@ fun LiquidBottomTabs(
                     backdrop = backdrop,
                     shape = { Capsule() },
                     effects = {
-                        colorControls(saturation = 1.5f * tuning.saturation / 100f)
-                        blur(8f.dp.toPx() * tuning.blur / 100f)
-                        lens(24f.dp.toPx() * tuning.depth / 100f, 24f.dp.toPx() * tuning.refraction / 100f)
+                        applyLiquidOptics(optics, tuning)
                     },
                     highlight = { dockHighlight(tuning, 1f) },
                     shadow = { Shadow(alpha = (tuning.shadow / 100f).coerceIn(0f, 1f)) },
@@ -211,12 +210,7 @@ fun LiquidBottomTabs(
                         shape = { Capsule() },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
-                            colorControls(saturation = 1.5f * tuning.saturation / 100f)
-                            blur(8f.dp.toPx() * tuning.blur / 100f)
-                            lens(
-                                24f.dp.toPx() * progress * tuning.depth / 100f,
-                                24f.dp.toPx() * progress * tuning.refraction / 100f
-                            )
+                            applyLiquidOptics(optics, tuning, lensProgress = progress)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
@@ -249,11 +243,10 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            10f.dp.toPx() * progress * tuning.depth / 100f,
-                            14f.dp.toPx() * progress * tuning.refraction / 100f,
-                            chromaticAberration = tuning.dispersion
-                        )
+                        // Native selection lens retains its smaller spring-scaled
+                        // optical island, using the shared tuning factors.
+                        applyLiquidOptics(optics, tuning, lensProgress = progress,
+                            heightMultiplier = 10f / 12f, amountMultiplier = 14f / 24f, withBlur = false)
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress

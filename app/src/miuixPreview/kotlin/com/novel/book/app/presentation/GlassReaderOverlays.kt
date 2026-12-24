@@ -44,7 +44,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
@@ -60,7 +60,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 
-internal val LocalOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 internal val LocalRootPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>?> { null }
 
@@ -73,12 +73,16 @@ private class ReaderPopupAnchor {
 internal fun GlassReaderOverlayHost(
     blurEnabled: Boolean,
     overlayTheme: @Composable (@Composable () -> Unit) -> Unit,
+    externalBackdrop: Backdrop? = null,
     content: @Composable () -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
-    val backdrop = if (blurEnabled && isRuntimeShaderSupported()) {
+    // Native AndroidView content cannot be recorded in a Compose layer. A caller
+    // may provide a frozen, independent window sample instead (browser).
+    val capture = if (externalBackdrop == null && blurEnabled && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surfaceColor)
     } else null
+    val backdrop = externalBackdrop ?: capture
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
     CompositionLocalProvider(
         LocalOverlayBackdrop provides backdrop,
@@ -93,7 +97,7 @@ internal fun GlassReaderOverlayHost(
         ) {
             Box(Modifier.fillMaxSize()) {
                 Box(
-                    Modifier.fillMaxSize().then(if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop))
+                    Modifier.fillMaxSize().then(if (capture == null) Modifier else Modifier.layerBackdrop(capture))
                         .background(surfaceColor),
                 ) { content() }
                 val menuScope = this

@@ -53,6 +53,14 @@ adb shell input tap 660 760
 sleep 1
 adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/dock-search.txt"
 grep -F 'search=true' "$out/dock-search.txt" || dock_ok=0
+# Verify real theme accent: the native default is blue, Monet must use
+# the active Miuix primary, and tuning must visibly change the native Dock.
+capture dock_monet KYANT_GLASS dock --ez monet true
+theme_primary=$(sed -n 's/.*themePrimary=\([-0-9]*\) monet=true.*/\1/p' "$out/dock_monet-logcat.txt" | tail -1)
+test -n "$theme_primary"
+grep -F "dockAccent=$theme_primary" "$out/dock_monet-logcat.txt"
+grep -F 'dockAccent=-16742145' "$out/dock-logcat.txt" # 0xff0088ff
+capture dock_tuned KYANT_GLASS dock --ez tuned true
 for panel in popup sheet; do
   for mode in MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
     capture "${panel}_${mode}" "$mode" "$panel" --ez dark true
@@ -71,6 +79,11 @@ w,h=first.size
 region=(0,int(h*.45),int(w*.83),int(h*.55))
 dock_delta=sum(ImageStat.Stat(ImageChops.difference(first.crop(region),selected.crop(region))).mean)/3
 lines.append(f'Dock selection visual delta: {dock_delta:.2f}')
+tuned=Image.open(out/'dock_tuned.png').convert('RGB')
+tuned_delta=sum(ImageStat.Stat(ImageChops.difference(first.crop(region),tuned.crop(region))).mean)/3
+lines.append(f'Shared Liquid tuning visual delta: {tuned_delta:.2f}')
+assert tuned_delta > 1, 'Dock material tuning not visible'
+lines.append('Dock Monet matches theme primary, standard retains Kyant blue.')
 assert dock_delta > .5, 'Dock indicator did not visibly move' 
 for panel in ['popup','sheet']:
     imgs=[Image.open(out/f'{panel}_{mode}.png').convert('RGB') for mode in modes]

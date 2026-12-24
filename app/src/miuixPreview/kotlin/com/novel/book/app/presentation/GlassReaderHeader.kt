@@ -54,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
@@ -78,7 +78,7 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 internal val LocalPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
 
-internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalHeaderBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 @Composable
 @RequiresApi(33)

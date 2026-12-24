@@ -72,6 +72,22 @@ internal class BrowserWindowBackdrop(private val fallback: Color) : Backdrop {
 
     fun invalidate() { draws.trySend(Unit) }
 
+    /**
+     * Freeze the page before a same-window modal opens. Unlike the continuous
+     * dock capture, this never reads back the sheet/popup on subsequent frames.
+     * A failed sample uses the theme fallback rather than stale page pixels.
+     */
+    suspend fun captureBeforeOverlay(window: Window) {
+        sample = null
+        val decor = window.decorView
+        if (!decor.isShown || decor.width <= 0 || decor.height <= 0) return
+        val screen = IntArray(2)
+        decor.getLocationOnScreen(screen)
+        val bounds = Rect(0, 0, decor.width, decor.height)
+        val captured = copy(window, bounds) ?: return
+        sample = Sample(captured, bounds, IntOffset(screen[0], screen[1]))
+    }
+
     @Composable
     fun SampleWindow(window: Window, enabled: Boolean) {
         val decor = window.decorView
