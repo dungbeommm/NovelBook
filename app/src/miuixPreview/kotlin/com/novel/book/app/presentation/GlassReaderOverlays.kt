@@ -204,13 +204,14 @@ internal fun GlassReaderDialog(
     summary: String? = null,
     content: @Composable () -> Unit,
 ) {
+    val backdrop = LocalOverlayBackdrop.current
     GlassDialog(
         show = show,
         title = title,
         summary = summary,
         onDismissRequest = onDismissRequest,
-        backdrop = LocalOverlayBackdrop.current,
-        content = { CompositionLocalProvider(LocalInsideReaderMaterial provides true, content = content) },
+        backdrop = backdrop,
+        content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides backdrop, content = content) },
     )
 }
 
@@ -243,7 +244,8 @@ internal fun GlassReaderBottomSheet(
     ) {
         CompositionLocalProvider(
             LocalSearchSheetBackdrop provides backdrop,
-            LocalInsideReaderMaterial provides true,
+            LocalInsideReaderMaterial provides false,
+            LocalPageWallpaperBackdrop provides backdrop,
             content = content,
         )
     }
@@ -281,7 +283,7 @@ internal fun GlassReaderAnchoredPopup(
             anchorBounds = bounds,
             backdrop = backdrop,
             sizing = GlassPopupSizing(minWidth = minWidth, maxWidth = maxOf(minWidth, 288.dp), maxHeight = maxHeight),
-            content = { content() },
+            content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides backdrop, content = content) },
         )
     }
     DisposableEffect(menus, position) {

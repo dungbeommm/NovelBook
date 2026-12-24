@@ -32,6 +32,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun ReaderGlassMaterialPreview(modifier: Modifier = Modifier, cardMaterial: Boolean = false) {
     val backdrop = rememberLayerBackdrop()
     val colors = MiuixTheme.colorScheme
+    val cardCorner = 20.dp * (top.yukonga.miuix.kmp.glass.LocalGlassTuning.current.corner / 100f)
     Box(modifier.height(110.dp).clip(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             drawRect(colors.surfaceContainerHigh)
@@ -48,7 +49,7 @@ internal fun ReaderGlassMaterialPreview(modifier: Modifier = Modifier, cardMater
             CompositionLocalProvider(LocalInsideReaderMaterial provides false) {
                 Box(sample.then(wallpaperMaterial(
                     colors.surfaceContainer,
-                    shape = RoundedCornerShape(30.dp),
+                    shape = RoundedCornerShape(cardCorner),
                     explicitBackdrop = backdrop,
                 )))
             }

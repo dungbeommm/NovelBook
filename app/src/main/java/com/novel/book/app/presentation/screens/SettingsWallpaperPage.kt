@@ -215,7 +215,7 @@ private fun String.toWallpaperArgb(): Int? {
 }
 
 @Composable
-private fun WallpaperColorDialog(
+internal fun WallpaperColorDialog(
     title: String,
     current: Int?,
     onDismiss: () -> Unit,

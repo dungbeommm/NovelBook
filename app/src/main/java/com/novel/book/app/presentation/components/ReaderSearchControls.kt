@@ -324,7 +324,7 @@ internal fun ReaderFilterTabs(
 
     val themedGlass = useGlassCards()
     val trackModifier = if (themedGlass) {
-        modifier.clip(RoundedCornerShape(15.dp)).then(wallpaperMaterial(trackColor, RoundedCornerShape(15.dp), cardTuning = false))
+        modifier.clip(RoundedCornerShape(50)).then(wallpaperMaterial(trackColor, RoundedCornerShape(50), cardTuning = false))
     } else modifier
     TabRowWithContour(
         tabs = tabs,
@@ -332,7 +332,7 @@ internal fun ReaderFilterTabs(
         onTabSelected = onTabSelected,
         modifier = trackModifier,
         height = 40.dp,
-        cornerRadius = 15.dp,
+        cornerRadius = 20.dp,
         colors = TabRowDefaults.tabRowColors(
             backgroundColor = if (themedGlass) Color.Transparent else trackColor,
             contentColor = colors.onSurface,

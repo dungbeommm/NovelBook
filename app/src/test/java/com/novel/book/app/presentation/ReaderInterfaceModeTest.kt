@@ -31,4 +31,16 @@ class ReaderInterfaceModeTest {
         assertEquals(prior, kyant.withInterfaceMode(ReaderInterfaceMode.MIUIX_GLASS))
         assertEquals(prior.copy(glass = false), kyant.withInterfaceMode(ReaderInterfaceMode.MIUIX))
     }
+    @org.junit.Test fun independentTuningAndReset() {
+        val liquid = top.yukonga.miuix.kmp.glass.GlassTuning(edge = 175, corner = 120, tint = 0xFFBBDDFF.toInt())
+        val frosted = top.yukonga.miuix.kmp.glass.GlassTuning(saturation = 40, corner = 60)
+        val appearance = MiuixAppearance(frostedCardBlur = 65, frostedCardOpacity = 42)
+            .withTuning(ReaderInterfaceMode.KYANT_GLASS, liquid)
+            .withTuning(ReaderInterfaceMode.FROSTED_GLASS, frosted)
+        val restored = appearance.resetTuning(ReaderInterfaceMode.FROSTED_GLASS)
+        org.junit.Assert.assertEquals(liquid, restored.tuning(ReaderInterfaceMode.KYANT_GLASS))
+        org.junit.Assert.assertEquals(top.yukonga.miuix.kmp.glass.GlassTuning(), restored.tuning(ReaderInterfaceMode.FROSTED_GLASS))
+        org.junit.Assert.assertEquals(35, restored.frostedCardBlur)
+        org.junit.Assert.assertEquals(80, restored.frostedCardOpacity)
+    }
 }

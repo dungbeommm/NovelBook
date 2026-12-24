@@ -27,7 +27,7 @@ import com.kyant.backdrop.Backdrop as KyantBackdrop
 import com.kyant.backdrop.BackdropEffectScope as KyantEffectScope
 import com.kyant.backdrop.drawBackdrop as drawKyantBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.opacity
 import com.kyant.backdrop.highlight.Highlight
@@ -103,36 +103,43 @@ internal fun Modifier.kyantGlass(
     val activeStroke = rememberUpdatedState(stroke)
     val dynamicStroke = rememberUpdatedState(strokeProvider)
     val maskCache = remember { ShaderBrushCache() }
+    val tuning = LocalGlassTuning.current
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     // Follow Kyant's LiquidButton / LiquidBottomTabs: vibrancy -> blur -> lens,
     // transparent single fill plus directional optical highlight.
     val popup = (material?.blurRadius?.value ?: 0f) >= 45f
-    val recipe = when {
+    val baseRecipe = when {
         popup -> KyantOptics(8f, 24f, 32f, if (dark) 0.55f else 0.50f)
         shading -> KyantOptics(2f, 12f, 24f, if (dark) 0.27f else 0.22f)
         else -> KyantOptics(4f, 24f, 32f, if (dark) 0.30f else 0.22f)
     }
+    val recipe = baseRecipe.copy(
+        blurDp = baseRecipe.blurDp * tuning.blur / 100f,
+        lensHeightDp = baseRecipe.lensHeightDp * tuning.depth / 100f,
+        lensAmountDp = baseRecipe.lensAmountDp * tuning.refraction / 100f,
+        tintOpacity = (baseRecipe.tintOpacity * tuning.opacity / 100f).coerceIn(0f, 1f),
+    )
     val neutral = lerp(if (dark) Color(0xFF121212) else Color(0xFFFAFAFA), colors.surfaceContainerHigh, 0.24f)
     val semanticTint = material?.third?.takeIf { it.mode == top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver }?.color
-    val tintBase = if (tint.isSpecified) tint.copy(alpha = 1f) else if (semanticTint != null) {
+    val tintBase = tuning.tintColor ?: if (tint.isSpecified) tint.copy(alpha = 1f) else if (semanticTint != null) {
         lerp(neutral, semanticTint.copy(alpha = 1f), 0.45f)
     } else neutral
     val fill = tintBase.copy(alpha = (recipe.tintOpacity * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f))
 
-    val effects: KyantEffectScope.() -> Unit = remember(recipe, alpha) {
+    val effects: KyantEffectScope.() -> Unit = remember(recipe, alpha, tuning) {
         render@{
             if (!size.isSpecified || size.minDimension <= 1f) return@render
             val blurRadius = recipe.blurDp.dp.toPx()
             val rimHeight = recipe.lensHeightDp.dp.toPx().coerceAtMost(size.minDimension / 2f)
-            vibrancy()
+            colorControls(saturation = 1.5f * tuning.saturation / 100f)
             blur(blurRadius)
             padding = maxOf(padding, blurRadius + rimHeight)
             lens(
                 refractionHeight = rimHeight,
                 refractionAmount = recipe.lensAmountDp.dp.toPx(),
-                depthEffect = true,
-                chromaticAberration = true,
+                depthEffect = tuning.depth > 0,
+                chromaticAberration = tuning.dispersion,
             )
             if (alpha < 1f) opacity(alpha.coerceIn(0f, 1f))
         }
@@ -146,21 +153,21 @@ internal fun Modifier.kyantGlass(
     val surface: DrawScope.() -> Unit = remember(fill) { { drawRect(fill) } }
     // Always use Kyant's directional highlight in this mode, translating the
     // Miuix stroke's live primary light direction rather than stacking two rims.
-    val highlight: () -> Highlight? = remember(alpha) {
+    val highlight: () -> Highlight? = remember(alpha, tuning) {
         {
             val current = dynamicStroke.value?.invoke() ?: activeStroke.value
             val light = current?.primary
             val angle = light?.let {
                 (atan2(it.y - 0.7f, it.x - 0.5f) * (180f / PI.toFloat()))
             } ?: 45f
-            Highlight(
-                width = 1.05.dp,
-                blurRadius = 0.50.dp,
-                alpha = alpha.coerceIn(0f, 1f),
+            if (tuning.edge == 0 || tuning.light == 0) null else Highlight(
+                width = 1.05.dp * (tuning.edge / 100f),
+                blurRadius = 0.50.dp * (tuning.edgeBlur / 100f),
+                alpha = (alpha * tuning.light / 100f).coerceIn(0f, 1f),
                 style = HighlightStyle.Default(
-                    color = (light?.color ?: Color.White).copy(alpha = 0.88f),
-                    angle = angle,
-                    falloff = 1.2f,
+                    color = (tuning.rimColor ?: light?.color ?: Color.White).copy(alpha = (0.88f * tuning.light / 100f).coerceIn(0f, 1f)),
+                    angle = angle + tuning.angle,
+                    falloff = 1.2f * tuning.falloff / 100f,
                 ),
             )
         }
@@ -197,8 +204,9 @@ fun Modifier.frostedBackdropMaterial(
     tint: Color,
 ): Modifier {
     val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
-    val effects: KyantEffectScope.() -> Unit = remember(radius) {
-        { blur(radius.toPx().coerceAtLeast(0f)) }
+    val saturation = LocalGlassTuning.current.saturation / 100f
+    val effects: KyantEffectScope.() -> Unit = remember(radius, saturation) {
+        { colorControls(saturation = saturation); blur(radius.toPx().coerceAtLeast(0f)) }
     }
     val fill: DrawScope.() -> Unit = remember(tint) { { drawRect(tint) } }
     return drawPlainBackdrop(

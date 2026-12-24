@@ -5,6 +5,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.runtime.Composable
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import org.json.JSONObject
+import top.yukonga.miuix.kmp.glass.GlassTuning
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
@@ -50,6 +51,10 @@ data class MiuixAppearance(
     val frostedGlass: Boolean = false,
     val frostedCardBlur: Int = 35,
     val frostedCardOpacity: Int = 80,
+    val normalTuning: GlassTuning = GlassTuning(),
+    val miuixTuning: GlassTuning = GlassTuning(),
+    val frostedTuning: GlassTuning = GlassTuning(),
+    val liquidTuning: GlassTuning = GlassTuning(),
     val darkStyle: MiuixDarkStyle = MiuixDarkStyle.ENHANCED,
     val backdropBlur: MiuixBackdropBlur = MiuixBackdropBlur.PROGRESSIVE,
     val storageReminderMiB: Int = 512,
@@ -60,6 +65,29 @@ data class MiuixAppearance(
         glass -> ReaderInterfaceMode.MIUIX_GLASS
         else -> ReaderInterfaceMode.MIUIX
     }
+
+    internal val effectiveInterfaceMode: ReaderInterfaceMode
+        get() = if (supportsMiuixGlass()) interfaceMode else ReaderInterfaceMode.MIUIX
+
+    internal fun tuning(mode: ReaderInterfaceMode = effectiveInterfaceMode): GlassTuning = when (mode) {
+        ReaderInterfaceMode.MIUIX -> normalTuning
+        ReaderInterfaceMode.MIUIX_GLASS -> miuixTuning
+        ReaderInterfaceMode.FROSTED_GLASS -> frostedTuning
+        ReaderInterfaceMode.KYANT_GLASS -> liquidTuning
+    }
+
+    internal fun withTuning(mode: ReaderInterfaceMode, value: GlassTuning) = when (mode) {
+        ReaderInterfaceMode.MIUIX -> copy(normalTuning = value)
+        ReaderInterfaceMode.MIUIX_GLASS -> copy(miuixTuning = value)
+        ReaderInterfaceMode.FROSTED_GLASS -> copy(frostedTuning = value)
+        ReaderInterfaceMode.KYANT_GLASS -> copy(liquidTuning = value)
+    }
+
+    internal fun resetTuning(mode: ReaderInterfaceMode) =
+        withTuning(mode, GlassTuning()).let {
+            if (mode == ReaderInterfaceMode.FROSTED_GLASS) it.copy(frostedCardBlur = 35, frostedCardOpacity = 80)
+            else it
+        }
 
     internal fun withInterfaceMode(mode: ReaderInterfaceMode) = copy(
         glass = mode != ReaderInterfaceMode.MIUIX,
@@ -85,6 +113,10 @@ data class MiuixAppearance(
         .put("frostedGlass", frostedGlass)
         .put("frostedCardBlur", frostedCardBlur)
         .put("frostedCardOpacity", frostedCardOpacity)
+        .put("normalTuning", normalTuning.toJson())
+        .put("miuixTuning", miuixTuning.toJson())
+        .put("frostedTuning", frostedTuning.toJson())
+        .put("liquidTuning", liquidTuning.toJson())
         .put("darkStyle", darkStyle.name)
         .put("backdropBlur", backdropBlur.name)
         .put("storageReminderMiB", storageReminderMiB)
@@ -117,6 +149,10 @@ data class MiuixAppearance(
                 frostedGlass = json.optBoolean("frostedGlass", false),
                 frostedCardBlur = json.optInt("frostedCardBlur", legacyCardBlur).coerceIn(0, 100),
                 frostedCardOpacity = json.optInt("frostedCardOpacity", legacyCardOpacity).coerceIn(0, 80),
+                normalTuning = tuningFromJson(json.optJSONObject("normalTuning")),
+                miuixTuning = tuningFromJson(json.optJSONObject("miuixTuning")),
+                frostedTuning = tuningFromJson(json.optJSONObject("frostedTuning")),
+                liquidTuning = tuningFromJson(json.optJSONObject("liquidTuning")),
                 darkStyle = json.enumValue("darkStyle", defaults.darkStyle),
                 backdropBlur = json.enumValue("backdropBlur", defaults.backdropBlur),
                 storageReminderMiB = json.optInt("storageReminderMiB", defaults.storageReminderMiB)
@@ -135,6 +171,7 @@ internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> 
 }
 
 internal fun PlayerViewModel.setReaderInterfaceMode(mode: ReaderInterfaceMode) {
+    if (mode != ReaderInterfaceMode.MIUIX && !supportsMiuixGlass()) return
     updateUiState {
         val selected = it.miuixAppearance.withInterfaceMode(mode)
         if (mode != ReaderInterfaceMode.MIUIX && it.appBlur <= 0) {
@@ -170,9 +207,47 @@ internal fun supportsMiuixGlass(): Boolean = Build.VERSION.SDK_INT >= Build.VERS
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 @Composable
 internal fun useMiuixGlass(): Boolean =
-    supportsMiuixGlass() && LocalMiuixAppearance.current.interfaceMode != ReaderInterfaceMode.MIUIX
+    supportsMiuixGlass() && LocalMiuixAppearance.current.effectiveInterfaceMode != ReaderInterfaceMode.MIUIX
 
 /** Content materials follow the interface choice, never the presence of wallpaper. */
 @Composable
 internal fun useGlassCards(): Boolean =
-    LocalMiuixAppearance.current.interfaceMode != ReaderInterfaceMode.MIUIX
+    LocalMiuixAppearance.current.effectiveInterfaceMode != ReaderInterfaceMode.MIUIX
+
+private fun GlassTuning.toJson() = JSONObject()
+    .put("corner", corner)
+    .put("blur", blur)
+    .put("opacity", opacity)
+    .put("saturation", saturation)
+    .put("refraction", refraction)
+    .put("depth", depth)
+    .put("edge", edge)
+    .put("edgeBlur", edgeBlur)
+    .put("light", light)
+    .put("angle", angle)
+    .put("falloff", falloff)
+    .put("shadow", shadow)
+    .put("dispersion", dispersion)
+    .put("tint", tint ?: JSONObject.NULL)
+    .put("edgeColor", edgeColor ?: JSONObject.NULL)
+
+private fun tuningFromJson(json: JSONObject?): GlassTuning {
+    if (json == null) return GlassTuning()
+    return GlassTuning(
+        corner = json.optInt("corner", 100).coerceIn(0, 200),
+        blur = json.optInt("blur", 100).coerceIn(0, 200),
+        opacity = json.optInt("opacity", 100).coerceIn(0, 200),
+        saturation = json.optInt("saturation", 100).coerceIn(0, 200),
+        refraction = json.optInt("refraction", 100).coerceIn(0, 200),
+        depth = json.optInt("depth", 100).coerceIn(0, 200),
+        edge = json.optInt("edge", 100).coerceIn(0, 200),
+        edgeBlur = json.optInt("edgeBlur", 100).coerceIn(0, 200),
+        light = json.optInt("light", 100).coerceIn(0, 200),
+        angle = json.optInt("angle", 0).coerceIn(-180, 180),
+        falloff = json.optInt("falloff", 100).coerceIn(25, 200),
+        shadow = json.optInt("shadow", 100).coerceIn(0, 200),
+        dispersion = json.optBoolean("dispersion", true),
+        tint = if (json.has("tint") && !json.isNull("tint")) json.optInt("tint") else null,
+        edgeColor = if (json.has("edgeColor") && !json.isNull("edgeColor")) json.optInt("edgeColor") else null,
+    )
+}

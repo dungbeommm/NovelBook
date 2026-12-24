@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -44,6 +45,7 @@ import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.BackdropPipeline
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.blurWithFullBackdrop
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.effect
@@ -204,7 +206,22 @@ private fun Modifier.glassImpl(
     // Preserve the original node for the Miuix modes and for special blend
     // contracts that Kyant's drawBackdrop does not expose.
     val renderer = LocalGlassRenderer.current
-    if (enabled && contentBlendMode == BlendMode.SrcOver &&
+    val tuning = LocalGlassTuning.current
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val baseStyle = if (dark && style == GlassDefaults.Style) GlassStyles.CommonMediumRegularDark else style
+    val tunedStyle = baseStyle.tuned(tuning)
+    val tunedMaterial = material?.tuned(tuning)
+    val tunedStroke = stroke?.tuned(tuning)
+    val tunedTint = tuning.tintColor?.copy(alpha = (tuning.opacity / 100f).coerceIn(0f, 1f)) ?: tint
+    if (enabled && renderer == GlassRenderer.Frosted && contentBlendMode == BlendMode.SrcOver &&
+        isRuntimeShaderSupported()) {
+        val frostColor = tuning.tintColor ?: material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
+            ?: MiuixTheme.colorScheme.surfaceContainerHigh
+        Modifier.frostedBackdropMaterial(
+            backdrop, shape, (material?.blurRadius?.value ?: 24f).coerceIn(16f, 42f).dp,
+            frostColor.copy(alpha = 0.62f * alpha.coerceIn(0f, 1f)),
+        )
+    } else if (enabled && contentBlendMode == BlendMode.SrcOver &&
         renderer == GlassRenderer.Kyant && isRuntimeShaderSupported()
     ) {
         Modifier.kyantGlass(
@@ -225,15 +242,18 @@ private fun Modifier.glassImpl(
             backdrop = backdrop,
             pipeline = GlassPipeline(
                 glassShape = shape,
-                style = style,
+                style = tunedStyle,
                 alpha = alpha,
-                tint = tint,
-                material = resolvedMaterial,
-                underlayMaterial = if (frosted) null else underlayMaterial,
+                tint = tunedTint,
+                material = if (frosted) resolvedMaterial else tunedMaterial,
+                underlayMaterial = if (frosted) null else underlayMaterial?.tuned(tuning),
                 noiseCoefficient = noiseCoefficient,
-                stroke = if (frosted) null else stroke,
-                strokeProvider = if (frosted) null else strokeProvider,
+                stroke = if (frosted) null else tunedStroke,
+                strokeProvider = if (frosted) null else strokeProvider?.let { provider ->
+                    { provider()?.tuned(tuning) }
+                },
                 renderer = renderer,
+                saturationFactor = tuning.saturation / 100f,
                 shading = shading && renderer != GlassRenderer.Frosted,
             ),
             contentBlendMode = contentBlendMode,
@@ -241,6 +261,40 @@ private fun Modifier.glassImpl(
         )
     }
 }
+
+private fun GlassStyle.tuned(t: GlassTuning): GlassStyle {
+    val opacity = t.opacity / 100f
+    return copy(
+        blend = blend.copy(saturation = blend.saturation * t.saturation / 100f),
+        inner = inner.copy(
+            tint = t.tintColor ?: inner.tint,
+            tintStrength = inner.tintStrength * opacity,
+            colorMix = (inner.colorMix * opacity).coerceIn(0f, 1f),
+        ),
+        edge = edge.copy(width = (edge.width * t.edge / 100f).coerceAtLeast(0.01f)),
+        refract = refract.copy(ior = 1f + (refract.ior - 1f) * t.refraction / 100f),
+        light = light.copy(intensity = light.intensity * t.light / 100f,
+            oppositeIntensity = light.oppositeIntensity * t.light / 100f),
+        blur = blur.copy(small = blur.small * t.blur / 100f, big = blur.big * t.blur / 100f),
+    )
+}
+
+private fun GlassMaterial.tuned(t: GlassTuning): GlassMaterial {
+    fun layer(layer: GlassColorLayer?): GlassColorLayer? = layer?.copy(
+        color = (if (layer.mode == GlassColorBlendMode.SrcOver) t.tintColor ?: layer.color else layer.color)
+            .copy(alpha = (layer.color.alpha * t.opacity / 100f).coerceIn(0f, 1f))
+    )
+    return copy(blurRadius = (blurRadius.value * t.blur / 100f).coerceIn(0f, 70f).dp,
+        first = layer(first) ?: first, second = layer(second), third = layer(third))
+}
+
+private fun EdgeStroke.tuned(t: GlassTuning) = copy(
+    width = width * (t.edge / 100f),
+    bevel = bevel * (t.edge / 100f),
+    color = color.copy(alpha = (color.alpha * t.light / 100f).coerceIn(0f, 1f)),
+    primary = primary.copy(intensity = primary.intensity * t.light / 100f),
+    secondary = secondary.copy(intensity = secondary.intensity * t.light / 100f),
+)
 
 /**
  * Glass pipeline as a value: equal inputs keep the backdrop node, so a recomposition no longer
@@ -257,6 +311,7 @@ private class GlassPipeline(
     private val stroke: EdgeStroke?,
     private val strokeProvider: (() -> EdgeStroke?)?,
     private val renderer: GlassRenderer = GlassRenderer.Miuix,
+    private val saturationFactor: Float = 1f,
     private val shading: Boolean,
 ) : BackdropPipeline {
 
@@ -306,6 +361,7 @@ private class GlassPipeline(
                 if (blend != null) effect(blend)
             }
             if (shading) glassEffect(style, glassShape, alpha, tint)
+            else colorControls(saturation = saturationFactor)
         }
     }
 
@@ -375,6 +431,7 @@ private class GlassPipeline(
         result = 31 * result + (strokeProvider?.hashCode() ?: 0)
         result = 31 * result + shading.hashCode()
         result = 31 * result + renderer.hashCode()
+        result = 31 * result + saturationFactor.hashCode()
         return result
     }
 }
@@ -390,24 +447,23 @@ fun Modifier.glassShadow(
     shape: GlassShape,
     shadow: GlassShadow? = GlassShadows.Regular,
     alpha: Float = 1f,
-): Modifier = if (shadow == null) {
-    this
-} else if (isRuntimeShaderSupported()) {
-    this then GlassShadowElement(shape, shadow, alpha)
-} else {
-    fallbackGlassShadow(shape, shadow) { alpha }
+): Modifier = composed {
+    val intensity = (alpha * LocalGlassTuning.current.shadow / 100f).coerceIn(0f, 1f)
+    if (shadow == null || intensity == 0f) Modifier
+    else if (isRuntimeShaderSupported()) Modifier.then(GlassShadowElement(shape, shadow, intensity))
+    else Modifier.fallbackGlassShadow(shape, shadow) { intensity }
 }
 
 internal fun Modifier.glassShadow(
     shape: GlassShape,
     shadow: GlassShadow?,
     alpha: () -> Float,
-): Modifier = if (shadow == null) {
-    this
-} else if (isRuntimeShaderSupported()) {
-    this then DeferredGlassShadowElement(shape, shadow, alpha)
-} else {
-    fallbackGlassShadow(shape, shadow, alpha)
+): Modifier = composed {
+    val factor = LocalGlassTuning.current.shadow / 100f
+    val resolved = { (alpha() * factor).coerceIn(0f, 1f) }
+    if (shadow == null || factor == 0f) Modifier
+    else if (isRuntimeShaderSupported()) Modifier.then(DeferredGlassShadowElement(shape, shadow, resolved))
+    else Modifier.fallbackGlassShadow(shape, shadow, resolved)
 }
 
 private class GlassShadowElement(

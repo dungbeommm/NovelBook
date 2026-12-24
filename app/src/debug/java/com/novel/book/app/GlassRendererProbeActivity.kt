@@ -27,6 +27,9 @@ import top.yukonga.miuix.kmp.glass.GlassRendererDiagnostics
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.glass.LocalGlassTuning
+import top.yukonga.miuix.kmp.glass.GlassTuning
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A data-independent real Miuix glass scene, launched only by debug tests. */
@@ -35,6 +38,11 @@ class GlassRendererProbeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val testMode = intent.getStringExtra("mode")?.let { runCatching { ReaderInterfaceMode.valueOf(it) }.getOrNull() }
         val mode = testMode ?: if (intent.getBooleanExtra("kyant", false)) ReaderInterfaceMode.KYANT_GLASS else ReaderInterfaceMode.MIUIX_GLASS
+        val dark = intent.getBooleanExtra("dark", false)
+        val tuned = intent.getBooleanExtra("tuned", false)
+        val appearance = MiuixAppearance().withInterfaceMode(mode).withTuning(mode,
+            if (tuned) GlassTuning(corner = 35, tint = 0xFF56A7D8.toInt(), edge = 180, light = 180, opacity = 170, refraction = 150)
+            else GlassTuning())
         val engine = when (mode) {
             ReaderInterfaceMode.KYANT_GLASS -> GlassRenderer.Kyant
             ReaderInterfaceMode.FROSTED_GLASS -> GlassRenderer.Frosted
@@ -48,9 +56,10 @@ class GlassRendererProbeActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(
                 LocalGlassRenderer provides engine,
-                LocalMiuixAppearance provides MiuixAppearance().withInterfaceMode(mode),
+                LocalMiuixAppearance provides appearance,
+                LocalGlassTuning provides appearance.tuning(mode),
             ) {
-                MiuixTheme(colors = lightColorScheme()) {
+                MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
                     Box(
                         Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface),
                         contentAlignment = Alignment.Center,

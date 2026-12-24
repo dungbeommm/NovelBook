@@ -253,7 +253,7 @@ internal fun ProvideReaderWallpaper(
     val background = if (useShader) source else rememberWallpaperBlur(source, options.blur)
     val cardBlur = style.frostedCardBlur
     val extraBlur = (state.options.blur + cardBlur).coerceAtMost(100)
-    val cardBackground = if (style.interfaceMode == ReaderInterfaceMode.FROSTED_GLASS && !useShader && cardBlur > 0 && extraBlur != state.options.blur) {
+    val cardBackground = if (style.effectiveInterfaceMode == ReaderInterfaceMode.FROSTED_GLASS && !useShader && cardBlur > 0 && extraBlur != state.options.blur) {
         rememberWallpaperBlur(source, extraBlur)
     } else null
     val viewport = remember(state) { WallpaperViewport() }
@@ -436,7 +436,9 @@ internal fun wallpaperMaterial(
     cardTuning: Boolean = true,
 ): Modifier {
     val appearance = LocalMiuixAppearance.current
-    val mode = appearance.interfaceMode
+    val mode = appearance.effectiveInterfaceMode
+    val tuning = appearance.tuning(mode)
+    val tintColor = tuning.tint?.let { Color(it).copy(alpha = color.alpha) } ?: color
     val colors = MiuixTheme.colorScheme
     if (mode == ReaderInterfaceMode.MIUIX || color.alpha <= 0f) return Modifier.background(color, shape)
     val frosted = mode == ReaderInterfaceMode.FROSTED_GLASS
@@ -446,7 +448,7 @@ internal fun wallpaperMaterial(
     // Nested cards share a parent material or modal; no duplicate full-area
     // backdrop draw and no layer sampling cycles.
     if (LocalInsideReaderMaterial.current) {
-        val fill = color.copy(alpha = color.alpha * if (frosted) opacity else 0.38f)
+        val fill = tintColor.copy(alpha = color.alpha * if (frosted) opacity else (0.38f * tuning.opacity / 100f).coerceIn(0f, 1f))
         return Modifier.background(fill, shape).border(0.5.dp, strokeColor, shape)
     }
     val scene = LocalReaderWallpaper.current
@@ -454,7 +456,7 @@ internal fun wallpaperMaterial(
     val solid = rememberSolidMaterialBackdrop(colors.surface)
     if (frosted) {
         val material = if (isRuntimeShaderSupported() && live != null && blur > 0) {
-            Modifier.cardTexture(live, color, blur, opacity, shape)
+            Modifier.cardTexture(live, tintColor, blur, opacity, shape)
         } else if (scene?.cardBackground != null && blur > 0) {
             val bitmap = scene.cardBackground
             val position = remember { mutableStateOf<Offset?>(null) }
@@ -470,13 +472,13 @@ internal fun wallpaperMaterial(
                             drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
                         }
                     }
-                    drawRect(color.copy(alpha = color.alpha * opacity))
+                    drawRect(tintColor.copy(alpha = color.alpha * opacity))
                 }
             }
         } else {
             // The blur of a uniform solid is that same color. Only the tint
             // and rim need drawing in this case.
-            Modifier.background(color.copy(alpha = color.alpha * opacity), shape)
+            Modifier.background(tintColor.copy(alpha = color.alpha * opacity), shape)
         }
         return material.border(0.5.dp, strokeColor, shape)
     }
@@ -498,7 +500,7 @@ internal fun wallpaperMaterial(
         shadow = null,
         // The same native component material goes through the selected
         // renderer; the Kyant mode uses its stronger wide lens recipe.
-        shading = mode == ReaderInterfaceMode.MIUIX_GLASS,
+        shading = true,
     )
 }
 
@@ -513,7 +515,7 @@ internal fun Modifier.cardTexture(
     // Shared frosted-only knob. Use the same verified source bridge as the
     // liquid mode but only the upstream blur effect; the tint is an explicit
     // draw pass, not a blend shader that could disappear on some GPUs.
-    val radius = (35f * blur.coerceIn(0, 100) / 35f).coerceAtMost(70f).dp
+    val radius = (if (blur <= 35) blur.coerceAtLeast(0).toFloat() else 35f + (blur.coerceAtMost(100) - 35) * 35f / 65f).dp
     return frostedBackdropMaterial(
         backdrop = backdrop,
         shape = shape,
@@ -550,10 +552,11 @@ internal fun WallpaperCard(
     onLongPress: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val tunedCorner = cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
     val pressFeedback = if (onClick != null || onLongPress != null) PressFeedbackType.Sink else PressFeedbackType.None
     if (!useGlassCards() || colors.color.alpha == 0f) {
         Card(
-            modifier, cornerRadius, insideMargin, colors,
+            modifier, tunedCorner, insideMargin, colors,
             pressFeedbackType = pressFeedback,
             onClick = onClick, onLongPress = onLongPress, content = content,
         )
@@ -561,7 +564,7 @@ internal fun WallpaperCard(
     }
     Card(
         modifier = modifier,
-        cornerRadius = cornerRadius,
+        cornerRadius = tunedCorner,
         insideMargin = PaddingValues(),
         colors = colors.copy(color = Color.Transparent),
         pressFeedbackType = pressFeedback,
@@ -570,7 +573,7 @@ internal fun WallpaperCard(
     ) {
         Column(
             Modifier.fillMaxWidth()
-                .then(wallpaperMaterial(colors.color, RoundedCornerShape(cornerRadius)))
+                .then(wallpaperMaterial(colors.color, RoundedCornerShape(tunedCorner)))
                 .padding(insideMargin),
         ) {
             val column = this

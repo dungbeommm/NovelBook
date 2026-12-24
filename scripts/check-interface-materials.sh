@@ -12,10 +12,16 @@ adb shell settings put system screen_off_timeout 600000
 # Avoid the background Pixel Launcher ANR modal seen in run #104. This is an
 # isolated test emulator; no changes to the user's Android device.
 adb shell settings put global anr_show_background 0
-for mode in MIUIX MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
+for scenario in MIUIX MIUIX_GLASS FROSTED_GLASS KYANT_GLASS MIUIX_GLASS_DARK KYANT_GLASS_TUNED; do
+  mode=$scenario
+  extras=()
+  case "$scenario" in
+    MIUIX_GLASS_DARK) mode=MIUIX_GLASS; extras=(--ez dark true) ;;
+    KYANT_GLASS_TUNED) mode=KYANT_GLASS; extras=(--ez tuned true) ;;
+  esac
   adb shell am force-stop "$package"
   adb logcat -c
-  adb shell am start -W -n "$activity" --es mode "$mode" | tee "$out/$mode-start.txt"
+  adb shell am start -W -n "$activity" --es mode "$mode" "${extras[@]}" | tee "$out/$scenario-start.txt"
   sleep 3
   # Launcher must not be above the probe. The #104 screenshot was covered by
   # a Pixel Launcher ANR dialog even though both render-frame callbacks fired.
@@ -24,24 +30,24 @@ for mode in MIUIX MIUIX_GLASS FROSTED_GLASS KYANT_GLASS; do
     adb shell am force-stop com.android.launcher3 || true
     sleep 2
     focus=$(adb shell dumpsys window | grep -m1 'mCurrentFocus' || true)
-    printf '%s\n' "$focus" | tee "$out/$mode-focus.txt"
+    printf '%s\n' "$focus" | tee "$out/$scenario-focus.txt"
     if [[ "$focus" == *GlassRendererProbeActivity* ]]; then break; fi
-    adb shell am start -W -n "$activity" --es mode "$mode" >/dev/null
+    adb shell am start -W -n "$activity" --es mode "$mode" "${extras[@]}" >/dev/null
   done
-  adb exec-out screencap -p > "$out/$mode.png"
+  adb exec-out screencap -p > "$out/$scenario.png"
   if [[ "$focus" != *GlassRendererProbeActivity* ]]; then
     echo "Unexpected focused window in isolated emulator; cannot compare screenshots."
     exit 1
   fi
-  adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/$mode-logcat.txt"
-  cat "$out/$mode-logcat.txt"
-  grep -F "mode=$mode" "$out/$mode-logcat.txt"
+  adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/$scenario-logcat.txt"
+  cat "$out/$scenario-logcat.txt"
+  grep -F "mode=$mode" "$out/$scenario-logcat.txt"
   case "$mode" in
-    MIUIX_GLASS) grep -F 'drawn=Miuix' "$out/$mode-logcat.txt" ;;
-    FROSTED_GLASS) grep -F 'drawn=Frosted' "$out/$mode-logcat.txt" ;;
-    KYANT_GLASS) grep -F 'drawn=Kyant' "$out/$mode-logcat.txt" ;;
+    MIUIX_GLASS) grep -F 'drawn=Miuix' "$out/$scenario-logcat.txt" ;;
+    FROSTED_GLASS) grep -F 'drawn=Frosted' "$out/$scenario-logcat.txt" ;;
+    KYANT_GLASS) grep -F 'drawn=Kyant' "$out/$scenario-logcat.txt" ;;
   esac
-  if grep -Fq 'FATAL EXCEPTION' "$out/$mode-logcat.txt"; then exit 1; fi
+  if grep -Fq 'FATAL EXCEPTION' "$out/$scenario-logcat.txt"; then exit 1; fi
 done
 python3 - "$out" <<'PY'
 from PIL import Image, ImageChops, ImageStat
@@ -67,4 +73,17 @@ print("\n".join(lines))
 comparison=Image.new('RGB',(samples[0].width*len(samples),samples[0].height))
 for index, sample in enumerate(samples):comparison.paste(sample,(index*sample.width,0))
 comparison.save(out/'four-modes.png')
+dark = Image.open(out/'MIUIX_GLASS_DARK.png').convert('RGB')
+tuned = Image.open(out/'KYANT_GLASS_TUNED.png').convert('RGB')
+# Center of the lower, plain card (no wallpaper): dark glass must stay dark.
+plain_region = (int(w*.28), int(h*.53), int(w*.72), int(h*.57))
+dl = sum(ImageStat.Stat(dark.crop(plain_region)).mean)/3
+ll = sum(ImageStat.Stat(images[1].crop(plain_region)).mean)/3
+assert dl < ll - 20, f'Dark material too light: {dl:.1f} vs {ll:.1f}'
+tuned_delta = sum(ImageStat.Stat(ImageChops.difference(tuned.crop(region), samples[3])).mean)/3
+assert tuned_delta > 2, f'Liquid tuning not visible: {tuned_delta:.2f}'
+with (out/'summary.md').open('a') as f:
+    f.write(f'Dark card: {dl:.1f} vs light {ll:.1f}; tuned Liquid delta {tuned_delta:.2f}\n')
+print(f'Dark card: {dl:.1f} vs light {ll:.1f}; tuned Liquid delta {tuned_delta:.2f}')
+
 PY

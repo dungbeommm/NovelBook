@@ -639,6 +639,7 @@ internal fun NovelBookCatalogDownloadSheet(
                         minWidth = minTabWidth,
                         maxWidth = maxOf(160.dp, minTabWidth),
                         height = 42.dp,
+                        cornerRadius = 21.dp,
                     )
                 }
 

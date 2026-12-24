@@ -82,7 +82,6 @@ import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.readerGlassPanel
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.useGlassCards
-import com.novel.book.app.presentation.components.wallpaperMaterial
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -589,21 +588,15 @@ private fun HomeRecommendations(
 
 @Composable
 private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val themedGlass = useGlassCards()
-    val headingSurface = if (themedGlass) {
-        Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
-            .then(wallpaperMaterial(MiuixTheme.colorScheme.surfaceContainer, androidx.compose.foundation.shape.RoundedCornerShape(16.dp), cardTuning = false))
-    } else Modifier
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().then(headingSurface)
+            modifier = Modifier.fillMaxWidth()
                 .then(if (onSettings != null) Modifier.readerPressClick(
                     onClickLabel = "Tùy chỉnh $title",
                     onClick = onSettings,
                 ) else Modifier)
                 .then(
-                    if (themedGlass) Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    else Modifier.padding(start = TopAppBarDefaults.TitlePadding, end = ReaderPageGutter, top = 2.dp, bottom = 10.dp),
+                    Modifier.padding(start = TopAppBarDefaults.TitlePadding, end = ReaderPageGutter, top = 2.dp, bottom = 10.dp),
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {

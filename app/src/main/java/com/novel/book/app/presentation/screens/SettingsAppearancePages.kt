@@ -273,7 +273,7 @@ internal fun SettingsAppearancePage(
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ArrowPreference(
                         title = "Kiểu giao diện",
-                        summary = appearance.interfaceMode.label,
+                        summary = appearance.effectiveInterfaceMode.label,
                         onClick = onOpenStyle,
                     )
                     SwitchPreference(

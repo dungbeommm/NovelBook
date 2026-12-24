@@ -145,7 +145,7 @@ private fun PlayerSheetCard(
         val cardColors = if (selected) GlassCardDefaults.colors(
             color = colors.primaryContainer.copy(alpha = 0.75f),
             contentColor = colors.onPrimaryContainer,
-        ) else GlassCardDefaults.colors()
+        ) else CardDefaults.defaultColors()
         Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
     } else {
         val cardColors = if (selected) CardDefaults.defaultColors(

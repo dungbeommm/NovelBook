@@ -28,6 +28,7 @@ import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderInterfaceMode
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassTuning
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import com.novel.book.app.presentation.MiuixDarkStyle
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
@@ -123,7 +124,8 @@ fun ReaderTheme(
     CompositionLocalProvider(
         LocalUiStyleConfig provides styleConfig,
         LocalMiuixAppearance provides appearance,
-        LocalGlassRenderer provides when (appearance.interfaceMode) {
+        LocalGlassTuning provides appearance.tuning(),
+        LocalGlassRenderer provides when (appearance.effectiveInterfaceMode) {
             ReaderInterfaceMode.KYANT_GLASS -> GlassRenderer.Kyant
             ReaderInterfaceMode.FROSTED_GLASS -> GlassRenderer.Frosted
             else -> GlassRenderer.Miuix
