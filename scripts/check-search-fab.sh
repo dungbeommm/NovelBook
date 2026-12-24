@@ -48,7 +48,7 @@ PY
   adb logcat -d -s GlassRendererProbe AndroidRuntime > "$out/$mode-logcat.txt"
   grep -F "mode=$mode" "$out/$mode-logcat.txt"
   grep -F 'searchScrolled=true' "$out/$mode-logcat.txt"
-  grep -F 'searchReturnCallback=0:0' "$out/$mode-logcat.txt"
+  grep -F 'searchReturnCallback=0:0 expanded=false' "$out/$mode-logcat.txt"
   test "$(grep -F 'searchScrolled=' "$out/$mode-logcat.txt" | tail -1 | sed 's/.*searchScrolled=//')" = false
   case "$mode" in
     MIUIX_GLASS) grep -F 'drawn=Miuix' "$out/$mode-logcat.txt";;

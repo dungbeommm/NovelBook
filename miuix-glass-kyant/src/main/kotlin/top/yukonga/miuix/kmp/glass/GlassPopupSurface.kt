@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -203,6 +204,7 @@ internal fun GlassPopupSurface(
     scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val capture = rememberModalGlassCapture(backdrop)
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val systemBars = WindowInsets.systemBars
     val displayCutout = WindowInsets.displayCutout
@@ -290,11 +292,13 @@ internal fun GlassPopupSurface(
                 },
             ),
         content = {
-            Box {
-                if (surface != null) {
-                    surface(shape)
-                } else {
-                    GlassPopupBackground(backdrop, shape, visuals)
+            CompositionLocalProvider(LocalModalGlassContent provides false) {
+                Box(modifier = capture?.captureBackground() ?: Modifier) {
+                    if (surface != null) {
+                        surface(shape)
+                    } else {
+                        GlassPopupBackground(backdrop, shape, visuals)
+                    }
                 }
             }
             GlassPopupColumn(
@@ -315,7 +319,7 @@ internal fun GlassPopupSurface(
                         },
                     )
                     .padding(contentPadding),
-                content = content,
+                content = { ModalGlassContent(capture) { content() } },
             )
         },
     ) { measurables, constraints ->

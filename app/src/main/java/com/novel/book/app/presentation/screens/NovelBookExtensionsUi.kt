@@ -111,7 +111,7 @@ import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme

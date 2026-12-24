@@ -60,7 +60,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference

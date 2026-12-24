@@ -3,6 +3,7 @@
 
 package top.yukonga.miuix.kmp.glass
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -206,7 +207,9 @@ private fun Modifier.glassImpl(
     // Preserve the original node for the Miuix modes and for special blend
     // contracts that Kyant's drawBackdrop does not expose.
     val renderer = LocalGlassRenderer.current
-    val tuning = LocalGlassTuning.current
+    val inModal = LocalModalGlassContent.current
+    val baseTuning = LocalGlassTuning.current
+    val tuning = if (inModal) baseTuning.modalInnerTuning() else baseTuning
     val frostedTuning = LocalFrostedMaterialTuning.current
     // Card-like panels honor the absolute Frosted card settings. Navigation
     // chrome retains its intentionally different, readable native recipe.
@@ -216,22 +219,34 @@ private fun Modifier.glassImpl(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val baseStyle = if (dark && style == GlassDefaults.Style) GlassStyles.CommonMediumRegularDark else style
     val tunedStyle = baseStyle.tuned(tuning)
-    val tunedMaterial = material?.tuned(tuning)
+    val tunedMaterial = material?.tuned(tuning)?.let { current ->
+        if (!inModal) current else current.copy(
+            third = GlassColorLayer(
+                (current.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
+                    ?: tuning.tintColor ?: MiuixTheme.colorScheme.surfaceContainerHigh)
+                    .copy(alpha = (0.58f + baseTuning.opacity * 0.002f).coerceIn(0.58f, 0.94f)),
+                GlassColorBlendMode.SrcOver
+            )
+        )
+    }
     val tunedStroke = stroke?.tuned(tuning)
     val tunedTint = tuning.tintColor?.copy(alpha = (tuning.opacity / 100f).coerceIn(0f, 1f)) ?: tint
-    if (enabled && renderer == GlassRenderer.Frosted && contentBlendMode == BlendMode.SrcOver &&
+    val safeBackdrop = if (inModal) LocalModalSurfaceBackdrop.current else backdrop
+    if (inModal && safeBackdrop == null) {
+        Modifier.background(modalFallbackColor(MiuixTheme.colorScheme.surfaceContainerHigh), shape)
+    } else if (enabled && renderer == GlassRenderer.Frosted && contentBlendMode == BlendMode.SrcOver &&
         isRuntimeShaderSupported()) {
         val frostColor = tuning.tintColor ?: material?.third?.takeIf { it.mode == GlassColorBlendMode.SrcOver }?.color
             ?: MiuixTheme.colorScheme.surfaceContainerHigh
         Modifier.frostedBackdropMaterial(
-            backdrop, shape, frostedRadius,
+            safeBackdrop ?: backdrop, shape, frostedRadius,
             frostColor.copy(alpha = frostedOpacity * alpha.coerceIn(0f, 1f)),
         )
     } else if (enabled && contentBlendMode == BlendMode.SrcOver &&
         renderer == GlassRenderer.Kyant && isRuntimeShaderSupported()
     ) {
         Modifier.kyantGlass(
-            backdrop, shape, style, alpha, tint, material, underlayMaterial,
+            safeBackdrop ?: backdrop, shape, style, alpha, tint, material, underlayMaterial,
             stroke, strokeProvider, shading,
         )
     } else {
@@ -245,7 +260,7 @@ private fun Modifier.glassImpl(
             )
         } else material
         Modifier.drawBackdrop(
-            backdrop = backdrop,
+            backdrop = safeBackdrop ?: backdrop,
             pipeline = GlassPipeline(
                 glassShape = shape,
                 style = tunedStyle,

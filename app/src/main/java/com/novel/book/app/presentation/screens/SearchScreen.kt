@@ -37,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -88,6 +87,9 @@ import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.PageUp
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -372,10 +374,6 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     gridState = gridState,
                     enabled = !isLink && hits.isNotEmpty(),
                     smooth = smooth,
-                    onReturnToTop = {
-                        searchFieldExpanded = true
-                        scrollBehavior.state.heightOffset = 0f
-                    },
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .then(safePosition)
                         .padding(end = ReaderPageGutter, bottom = LocalBottomBarInset.current + 16.dp),
@@ -399,6 +397,8 @@ internal fun SearchScrollToTopFab(
     if (!enabled || !gridState.canScrollBackward) return
     val onClick: () -> Unit = {
         scope.launch {
+            // Scroll the grid state directly. Do not reopen the search field
+            // or change the top app bar's scroll-behavior state here.
             if (smooth) gridState.animateScrollToItem(0) else gridState.scrollToItem(0)
             onReturnToTop()
         }
@@ -416,7 +416,7 @@ internal fun SearchScrollToTopFab(
             material = GlassTopAppBarDefaults.buttonMaterial(),
             fill = colors.surfaceContainerHigh,
         ) {
-            Icon(ReaderIcons.ArrowDown, "Về đầu trang", Modifier.size(25.dp).rotate(180f), tint = colors.onSurface)
+            Icon(rememberSymbolPainter(MiuixIcons.Symbol.PageUp), "Về đầu trang", Modifier.size(25.dp), tint = colors.onSurface)
         }
     } else {
         FloatingActionButton(
@@ -425,7 +425,7 @@ internal fun SearchScrollToTopFab(
             minWidth = 56.dp,
             minHeight = 56.dp,
         ) {
-            Icon(ReaderIcons.ArrowDown, "Về đầu trang", Modifier.size(25.dp).rotate(180f), tint = colors.onPrimary)
+            Icon(rememberSymbolPainter(MiuixIcons.Symbol.PageUp), "Về đầu trang", Modifier.size(25.dp), tint = colors.onPrimary)
         }
     }
 }

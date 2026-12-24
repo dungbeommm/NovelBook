@@ -6,6 +6,8 @@ package top.yukonga.miuix.kmp.glass
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -33,6 +35,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -131,21 +134,24 @@ fun GlassBottomSheet(
     scrollOffset: (() -> Float)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val capture = rememberModalGlassCapture(backdrop)
     val blurActive = backdrop != null && isRuntimeShaderSupported()
     val useOpaqueCards = !blurActive && (MiuixTheme.isDynamicColor || MiuixTheme.colorScheme.background.luminance() >= 0.5f)
     val sheetContent: @Composable (PaddingValues) -> Unit = { padding ->
         CompositionLocalProvider(LocalGlassSheetOpaqueCards provides useOpaqueCards) {
-            content(padding)
+            ModalGlassContent(capture) { content(padding) }
         }
     }
     if (!progressiveBlur) {
+        val panel = glassBottomSheetSurface(backdrop, material, stroke, containerColor)
+        CompositionLocalProvider(LocalModalGlassContent provides false) {
         BottomSheetOverlayLayout(
             show = show,
             modifier = modifier,
             title = title,
-            startAction = startAction,
-            endAction = endAction,
-            headerBottomContent = headerBottomContent,
+            startAction = startAction?.let { action -> { ModalGlassContent(capture, action) } },
+            endAction = endAction?.let { action -> { ModalGlassContent(capture, action) } },
+            headerBottomContent = { ModalGlassContent(capture, headerBottomContent) },
             backgroundColor = if (blurActive) Color.Transparent else containerColor,
             enableWindowDim = enableWindowDim,
             cornerRadius = cornerRadius,
@@ -161,10 +167,19 @@ fun GlassBottomSheet(
             renderInRootScaffold = renderInRootScaffold,
             dimColor = dimColor,
             motion = SheetMotion.Glass,
-            overlayHeader = false,
-            surface = glassBottomSheetSurface(backdrop, material, stroke, containerColor),
-            content = sheetContent,
+            // Independent native background slot. Offset regular content by
+            // measured header height (same layout as standard column).
+            overlayHeader = true,
+            surface = panel,
+            foregroundSurface = glassBottomSheetForegroundSurface(),
+            backgroundModifier = { _ -> capture?.captureBackground() ?: Modifier },
+            content = { padding ->
+                Column(Modifier.padding(top = padding.calculateTopPadding())) {
+                    sheetContent(PaddingValues(0.dp))
+                }
+            },
         )
+        }
         return
     }
 
@@ -256,7 +271,7 @@ fun GlassBottomSheet(
         startAction?.let { action ->
             {
                 CompositionLocalProvider(LocalGlassHeaderContext provides headerContext) {
-                    action()
+                    ModalGlassContent(capture, action)
                 }
             }
         }
@@ -265,7 +280,7 @@ fun GlassBottomSheet(
         endAction?.let { action ->
             {
                 CompositionLocalProvider(LocalGlassHeaderContext provides headerContext) {
-                    action()
+                    ModalGlassContent(capture, action)
                 }
             }
         }
@@ -273,22 +288,20 @@ fun GlassBottomSheet(
     val wrappedHeaderBottomContent: @Composable () -> Unit = remember(headerBottomContent, headerContext) {
         {
             CompositionLocalProvider(LocalGlassHeaderContext provides headerContext) {
-                headerBottomContent()
+                ModalGlassContent(capture, headerBottomContent)
             }
         }
     }
     val blurColors = BlurDefaults.blurColors(blendColors = blendColors)
 
-    val panelSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
-        glassBottomSheetPanelSurface(backdrop, material, containerColor, stroke)
+    val panelSurface = glassBottomSheetPanelSurface(backdrop, material, containerColor, stroke)
     val foregroundSurface: @Composable BottomSheetSurfaceScope.() -> Modifier =
         glassBottomSheetForegroundSurface()
-    val backgroundModifier: (@Composable (scrollOffset: () -> Float) -> Modifier)? =
-        remember(sheetSurfaceBackdrop) {
-            sheetSurfaceBackdrop?.let { surfaceBackdrop ->
-                { _ -> Modifier.layerBackdrop(surfaceBackdrop) }
-            }
-        }
+    val backgroundModifier: (@Composable (scrollOffset: () -> Float) -> Modifier) = { _ ->
+        (capture?.captureBackground() ?: Modifier).then(
+            if (sheetSurfaceBackdrop != null) Modifier.layerBackdrop(sheetSurfaceBackdrop) else Modifier
+        )
+    }
     val bodyModifier: (@Composable (scrollOffset: () -> Float) -> Modifier)? =
         remember(sheetSceneBackdrop) {
             sheetSceneBackdrop?.let { sceneBackdrop ->
@@ -355,6 +368,7 @@ fun GlassBottomSheet(
             }
         }
 
+    CompositionLocalProvider(LocalModalGlassContent provides false) {
     BottomSheetOverlayLayout(
         show = show,
         modifier = modifier,
@@ -389,4 +403,5 @@ fun GlassBottomSheet(
         scrollOffset = scrollOffset,
         content = sheetContent,
     )
+    }
 }

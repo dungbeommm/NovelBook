@@ -2,6 +2,7 @@
 // Miuix component implementation and material definitions remain upstream rc06.
 package top.yukonga.miuix.kmp.glass
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -98,13 +99,16 @@ internal fun Modifier.kyantGlass(
     val activeStroke = rememberUpdatedState(stroke)
     val dynamicStroke = rememberUpdatedState(strokeProvider)
     val maskCache = remember { ShaderBrushCache() }
-    val tuning = LocalGlassTuning.current
+    val inModal = LocalModalGlassContent.current
+    val baseTuning = LocalGlassTuning.current
+    val tuning = if (inModal) baseTuning.modalInnerTuning() else baseTuning
     val colors = MiuixTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     // All ordinary Liquid surfaces share the exact card recipe; preserve
     // the more contrast-safe modal recipe for full-size panels.
     val popup = (material?.blurRadius?.value ?: 0f) >= 45f
-    val recipe = liquidOptics(tuning, dark, popup)
+    val baseRecipe = liquidOptics(tuning, dark, popup)
+    val recipe = if (inModal) baseRecipe.copy(tintOpacity = (0.56f + baseTuning.opacity * 0.002f).coerceIn(0.56f, 0.94f)) else baseRecipe
     val semanticTint = material?.third?.takeIf { it.mode == top.yukonga.miuix.kmp.material.GlassColorBlendMode.SrcOver }?.color
     val fill = liquidTint(tuning, recipe, alpha, tint, semanticTint)
 
@@ -153,12 +157,16 @@ fun Modifier.frostedBackdropMaterial(
     radius: Dp,
     tint: Color,
 ): Modifier {
-    val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
+    val inModal = LocalModalGlassContent.current
+    val safe = if (inModal) LocalModalSurfaceBackdrop.current else backdrop
+    if (safe == null) return this.background(modalFallbackColor(tint.copy(alpha = 1f)), shape)
+    val source = remember(safe) { MiuixSourceAdapter(safe) }
+    val innerTint = if (inModal) tint.copy(alpha = (0.60f + tint.alpha * 0.36f).coerceIn(0.60f, 0.94f)) else tint
     val saturation = LocalGlassTuning.current.saturation / 100f
     val effects: KyantEffectScope.() -> Unit = remember(radius, saturation) {
         { colorControls(saturation = saturation); blur(radius.toPx().coerceAtLeast(0f)) }
     }
-    val fill: DrawScope.() -> Unit = remember(tint) { { drawRect(tint) } }
+    val fill: DrawScope.() -> Unit = remember(innerTint) { { drawRect(innerTint) } }
     return drawPlainBackdrop(
         backdrop = source,
         shape = { shape },

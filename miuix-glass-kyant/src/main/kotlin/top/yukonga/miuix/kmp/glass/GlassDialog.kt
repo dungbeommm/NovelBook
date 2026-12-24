@@ -4,6 +4,21 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import top.yukonga.miuix.kmp.material.GlassShape
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.layout.DialogSurfaceScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -80,19 +95,22 @@ fun GlassDialog(
     val centered = largeScreen ?: (windowSize.width >= 840.dp && windowSize.height >= 480.dp)
     val nativeCorner = cornerRadius ?: if (centered) DialogDefaults.CornerRadius
         else (getRoundedCorner() - outsideMargin.width).coerceIn(32.dp, 48.dp)
+    val capture = rememberModalGlassCapture(backdrop)
+    val panel = glassDialogSurface(backdrop, material, stroke, containerColor)
+    val panelScope = remember { mutableStateOf<DialogSurfaceScope?>(null) }
+    CompositionLocalProvider(LocalModalGlassContent provides false) {
     OverlayDialog(
         show = show,
         modifier = modifier,
-        title = title,
-        titleColor = titleColor,
-        summary = summary,
-        summaryColor = summaryColor,
+        // Header belongs to the foreground sibling, with native typography and spacing.
+        title = null,
+        summary = null,
         backgroundColor = if (backdrop != null && isRuntimeShaderSupported()) Color.Transparent else containerColor,
         enableWindowDim = enableWindowDim,
         onDismissRequest = onDismissRequest,
         onDismissFinished = onDismissFinished,
         outsideMargin = outsideMargin,
-        insideMargin = insideMargin,
+        insideMargin = DpSize(0.dp, 0.dp),
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         renderInRootScaffold = renderInRootScaffold,
         maxWidth = maxWidth,
@@ -100,7 +118,45 @@ fun GlassDialog(
         cornerRadius = tunedGlassCorner(nativeCorner),
         dimColor = dimColor,
         motion = DialogMotion.Glass,
-        surface = glassDialogSurface(backdrop, material, stroke, containerColor),
-        content = content,
+        surface = {
+            panelScope.value = this
+            Modifier
+        },
+        content = {
+            Box(Modifier.clip(GlassShape(tunedGlassCorner(nativeCorner)))) {
+                // The native host retains its sizing, motion, scrim, predictive
+                // Back and dismissal. The surface is a separate empty sibling,
+                // so its recording cannot ever include body or header text.
+                val scope = panelScope.value
+                val actualSurface = if (scope != null) panel.invoke(scope)
+                    else Modifier.background(containerColor)
+                Box(Modifier.matchParentSize().then(capture?.captureBackground() ?: Modifier).then(actualSurface))
+                Column(Modifier.padding(horizontal = insideMargin.width, vertical = insideMargin.height)) {
+                    ModalGlassContent(capture) {
+                        title?.let {
+                            Text(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                text = it,
+                                fontSize = MiuixTheme.textStyles.title4.fontSize,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                color = titleColor,
+                            )
+                        }
+                        summary?.let {
+                            Text(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                text = it,
+                                fontSize = MiuixTheme.textStyles.body1.fontSize,
+                                textAlign = TextAlign.Center,
+                                color = summaryColor,
+                            )
+                        }
+                        content()
+                    }
+                }
+            }
+        },
     )
+    }
 }

@@ -10,3 +10,9 @@
 - Rà soát bề mặt thẻ, cửa sổ nổi và các nhóm nội dung để áp dụng kiểu kính và thông số đã chọn nhất quán hơn.
 - Thanh chỉnh thông số chỉ hiện biểu tượng Reset gốc của Miuix khi giá trị lệch mặc định; căn biểu tượng và giá trị trên cùng hàng.
 - Thêm nút nổi Miuix về đầu trang trong danh sách tìm kiếm/khám phá; tự ẩn ở đầu danh sách, đổi vật liệu theo kiểu giao diện hiện tại.
+
+## Phân lớp kính cửa sổ
+
+- Nền bottom sheet, dialog và popup tiếp tục lấy nền trang phía sau; các thẻ và điều khiển bên trong dùng lớp kính đục hơn, không lấy trực tiếp chữ hoặc ảnh từ màn hình phía sau.
+- Đồng bộ theo kiểu giao diện hiện tại, màu sáng/tối và Monet; giữ rõ các thành phần đang chọn.
+- Nút nổi về đầu tìm kiếm dùng biểu tượng PageUp gốc Miuix, cuộn danh sách mà không buộc mở rộng thanh tìm kiếm.

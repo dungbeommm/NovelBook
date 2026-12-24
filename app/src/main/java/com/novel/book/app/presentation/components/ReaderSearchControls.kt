@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.components
 
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
@@ -278,7 +279,7 @@ internal fun ReaderSearchField(
                             modifier = Modifier.clearAndSetSemantics {},
                             style = MiuixTheme.textStyles.main,
                             fontWeight = FontWeight.Medium,
-                            color = colors.onSurfaceContainerHigh,
+                            color = if (LocalModalGlassContent.current && useGlassCards()) colors.onSurfaceVariantActions else colors.onSurfaceContainerHigh,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,

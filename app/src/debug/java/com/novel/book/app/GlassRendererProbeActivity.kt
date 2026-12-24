@@ -12,6 +12,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.collapseHeaderOnScroll
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.ReaderDialog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -51,6 +62,7 @@ import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -59,6 +71,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.glass.GlassRendererDiagnostics
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -113,6 +127,8 @@ class GlassRendererProbeActivity : ComponentActivity() {
                             SearchFabProbe()
                         } else if (scenario == "dock") {
                             DockProbe()
+                        } else if (Build.VERSION.SDK_INT >= 33 && scenario.startsWith("layer")) {
+                            LayeredModalProbe(scenario, blurEnabled)
                         } else if (Build.VERSION.SDK_INT >= 33 && (scenario == "popup" || scenario == "sheet")) {
                             ModalProbe(scenario, blurEnabled)
                         } else if (testMode == null) {
@@ -227,6 +243,12 @@ private fun ModalProbeContent() {
 private fun SearchFabProbe() {
     val state = rememberLazyGridState()
     val backdrop = rememberLayerBackdrop()
+    val scrollBehavior = MiuixScrollBehavior()
+    var headerExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollBehavior) {
+        scrollBehavior.state.heightOffsetLimit = -100f
+        scrollBehavior.state.heightOffset = -100f
+    }
     LaunchedEffect(state) {
         snapshotFlow { state.canScrollBackward }.collect {
             Log.i("GlassRendererProbe", "searchScrolled=$it")
@@ -234,7 +256,10 @@ private fun SearchFabProbe() {
     }
     CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalReaderBlurEnabled provides true) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop).collapseHeaderOnScroll(
+                scrollBehavior = scrollBehavior, controlExpanded = headerExpanded, smooth = true,
+                onCollapse = { headerExpanded = false }, onExpand = { headerExpanded = true },
+            )) {
                 Pattern()
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(1), state = state,
@@ -251,7 +276,7 @@ private fun SearchFabProbe() {
                 }
             }
             SearchScrollToTopFab(state, Modifier.align(Alignment.BottomEnd).padding(18.dp), smooth = true,
-                onReturnToTop = { Log.i("GlassRendererProbe", "searchReturnCallback=${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset}") })
+                onReturnToTop = { Log.i("GlassRendererProbe", "searchReturnCallback=${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset} expanded=$headerExpanded") })
         }
     }
 }
@@ -264,5 +289,75 @@ private fun SliderResetProbe() {
             Log.i("GlassRendererProbe", "sliderSaved=$value")
         }, onChange = { value = it })
         Text("Đổi giá trị", Modifier.clickable { value = 130 }.padding(16.dp))
+    }
+}
+
+/** Production sheet/dialog/popup with a backdrop containing detailed bright and dark objects. */
+@Composable
+@RequiresApi(33)
+private fun LayeredModalProbe(scenario: String, blurEnabled: Boolean) {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(scenario) { delay(500); show = true; Log.i("GlassRendererProbe", "layerModal=$scenario") }
+    GlassReaderOverlayHost(blurEnabled = blurEnabled, overlayTheme = { it() }) {
+        val rawBackdrop = com.novel.book.app.presentation.LocalOverlayBackdrop.current
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Pattern()
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                repeat(8) {
+                    Text("RAW PAGE  •  PLAY  ⏵", modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        color = if (it % 2 == 0) Color.Black else Color.White, fontSize = 28.sp)
+                }
+            }
+            when (scenario) {
+                "layerSheet" -> ReaderBottomSheet(show = show, title = "Điều khiển", onDismissRequest = { show = false }) { LayeredModalContent(rawBackdrop = rawBackdrop) }
+                "layerDialog" -> ReaderDialog(show = show, title = "Điều khiển", onDismissRequest = { show = false }) { LayeredModalContent(rawBackdrop = rawBackdrop) }
+                "layerPopup" -> ReaderAnchoredPopup(show = show, onDismissRequest = { show = false },
+                    minWidth = 260.dp, maxHeight = 420.dp,
+                    anchor = { Text("Menu", color = Color.White, fontSize = 20.sp) },
+                    content = { LayeredModalContent(rawBackdrop = rawBackdrop, compact = true) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.logProbeBounds(label: String): Modifier {
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(coordinates) {
+        val c = coordinates ?: return@LaunchedEffect
+        // Re-evaluate after the translated overlay settles; use actual window coords.
+        repeat(3) {
+            delay(800)
+            if (c.isAttached) {
+                val b = c.boundsInWindow()
+                if (!b.isEmpty) Log.i("GlassRendererProbe", "layerBounds=$label:${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}")
+            }
+        }
+    }
+    return onGloballyPositioned { coordinates = it }
+}
+
+@Composable
+private fun LayeredModalContent(rawBackdrop: Backdrop?, compact: Boolean = false) {
+    val innerScope = LocalModalGlassContent.current
+    val processed = LocalModalSurfaceBackdrop.current
+    val raw = rawBackdrop
+    LaunchedEffect(innerScope, processed, raw) {
+        Log.i("GlassRendererProbe", "layerScope=$innerScope processed=${processed != null} independent=${processed !== raw}")
+    }
+    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Same source region, first an unadorned sheet band, then a real card;
+        // no foreground text in these bands so visual contrast can be measured.
+        Box(Modifier.fillMaxWidth().height(42.dp).logProbeBounds("outer"))
+        WallpaperCard(Modifier.fillMaxWidth().logProbeBounds("inner"), insideMargin = PaddingValues(0.dp)) {
+            Box(Modifier.fillMaxWidth().height(64.dp))
+        }
+        ReaderSearchField(query = "", onQueryChange = {}, label = "Tên chương")
+        ReaderFilterTabs(tabs = listOf("Tất cả", "Đã nghe"), selectedTabIndex = 0, onTabSelected = {})
+        if (!compact) {
+            ReaderMaterialSurface(shape = RoundedCornerShape(20.dp), color = MiuixTheme.colorScheme.surfaceContainer) {
+                Text("Âm lượng 100%", modifier = Modifier.padding(12.dp))
+            }
+        }
     }
 }

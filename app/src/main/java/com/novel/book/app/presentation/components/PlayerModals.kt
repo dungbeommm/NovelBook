@@ -2,11 +2,13 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.components
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,12 +34,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -105,19 +106,18 @@ import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.glass.GlassCardDefaults
-import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
+import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -131,8 +131,6 @@ import com.novel.book.app.presentation.components.readerModalButtonColors
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
 
-private val LocalPlayerGlassCards = staticCompositionLocalOf { false }
-
 @Composable
 private fun PlayerSheetCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
@@ -141,19 +139,21 @@ private fun PlayerSheetCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    if (LocalPlayerGlassCards.current) {
-        val cardColors = if (selected) GlassCardDefaults.colors(
-            color = colors.primaryContainer.copy(alpha = 0.75f),
-            contentColor = colors.onPrimaryContainer,
-        ) else CardDefaults.defaultColors()
-        Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
-    } else {
-        val cardColors = if (selected) CardDefaults.defaultColors(
-            color = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-        ) else CardDefaults.defaultColors()
-        Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
-    }
+    val glass = useGlassCards()
+    // Selection remains semantic (primary outline/check); do not paint a
+    // separate solid primary container over the active inner glass material.
+    val cardColors = if (selected && !glass) CardDefaults.defaultColors(
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
+    ) else CardDefaults.defaultColors()
+    val resolvedModifier = if (selected && glass) {
+        modifier.border(
+            1.dp,
+            colors.primary.copy(alpha = 0.38f),
+            tunedMaterialShape(RoundedCornerShape(CardDefaults.CornerRadius)),
+        )
+    } else modifier
+    Card(resolvedModifier, insideMargin = insideMargin, colors = cardColors, content = content)
 }
 
 /**
@@ -182,17 +182,13 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         insideMargin = DpSize(0.dp, 8.dp),
         defaultWindowInsetsPadding = false,
     ) {
-        val glassCards = ui.isPlayerOpen && ui.activeStory?.isComic != true &&
-            ui.comicImages.isEmpty() && useMiuixGlass()
-        CompositionLocalProvider(LocalPlayerGlassCards provides glassCards) {
-            when (sheet) {
-                "chapters" -> ChapterListSheetContent(vm, ui)
-                "speed", "audio" -> AudioSheetContent(vm, ui)
-                "voice" -> VoicePickerSheetContent(vm, ui)
-                "sleep" -> SleepTimerCardContent(vm, ui)
-                "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
-                else -> Unit
-            }
+        when (sheet) {
+            "chapters" -> ChapterListSheetContent(vm, ui)
+            "speed", "audio" -> AudioSheetContent(vm, ui)
+            "voice" -> VoicePickerSheetContent(vm, ui)
+            "sleep" -> SleepTimerCardContent(vm, ui)
+            "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
+            else -> Unit
         }
     }
 }
@@ -336,6 +332,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     val chapters: @Composable () -> Unit = {
         SmallTitle(
             text = if (searchQuery.isBlank()) "${items.size} chương" else "Kết quả (${items.size})",
+            textColor = if (LocalModalGlassContent.current && useGlassCards()) cs.onSurfaceVariantActions else cs.onBackgroundVariant,
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
         )
 
@@ -365,12 +362,19 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
                     val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
                     val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
-                    val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
+                    val glass = useGlassCards()
+                    val shape = tunedMaterialShape(nbControlShape(12.dp))
+                    // Only the active chapter is a panel. Unselected rows stay
+                    // flat so the list remains clean and inexpensive to draw.
+                    val rowMaterial = if (item.isCurrent) {
+                        Modifier.readerCardMaterial(cs.surfaceContainer, 12.dp).then(
+                            if (glass) Modifier.border(1.dp, cs.primary.copy(alpha = 0.55f), shape) else Modifier,
+                        )
+                    } else Modifier.clip(shape)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(nbControlShape(12.dp))
-                            .background(rowBg)
+                            .then(rowMaterial)
                             .readerPressClick { vm.setChapter(item.index) },
                     ) {
                         Row(
@@ -394,7 +398,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     Text(
                                         text = item.index.toString(),
                                         style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                                        color = if (glass && LocalModalGlassContent.current) cs.onSurfaceVariantActions else cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
                                         maxLines = 1,
                                     )
                                 }
@@ -404,8 +408,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 style = MiuixTheme.textStyles.body1,
                                 fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                 color = when {
-                                    item.isCurrent -> cs.onSurfaceContainer
-                                    isHeard -> cs.onSurfaceVariantSummary
+                                    item.isCurrent -> if (glass) cs.onSurface else cs.onSurfaceContainer
+                                    isHeard -> if (glass && LocalModalGlassContent.current) cs.onSurfaceVariantActions else cs.onSurfaceVariantSummary
                                     else -> cs.onSurface
                                 },
                                 maxLines = 1,
@@ -630,20 +634,24 @@ private fun AudioStepButton(
     enabled: Boolean,
 ) {
     val colors = MiuixTheme.colorScheme
+    val glass = useGlassCards()
     IconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.size(40.dp),
     ) {
         Box(
-            modifier = Modifier.size(diameter).background(colors.secondaryContainer, CircleShape),
+            modifier = Modifier.size(diameter).then(
+                if (glass) Modifier.readerCardMaterial(colors.surfaceContainerHigh, CircleShape)
+                else Modifier.background(colors.secondaryContainer, CircleShape),
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = description,
                 modifier = Modifier.size(16.dp),
-                tint = if (enabled) colors.onSecondaryContainer else colors.disabledOnSecondaryVariant,
+                tint = if (!enabled) colors.disabledOnSecondaryVariant else if (glass) colors.onSurface else colors.onSecondaryContainer,
             )
         }
     }
@@ -947,29 +955,41 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         SheetSectionCard("Thời lượng tuỳ chỉnh") {
             val hours = customMinutes / 60
             val minutes = customMinutes % 60
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NumberPicker(
-                    value = hours,
-                    onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
-                    modifier = Modifier.weight(1f),
-                    range = 0..3,
-                    visibleItemCount = pickerRows,
-                    label = { it.toString().padStart(2, '0') },
-                )
-                Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                NumberPicker(
-                    value = minutes,
-                    onValueChange = { customMinutes = hours * 60 + it },
-                    modifier = Modifier.weight(1f),
-                    range = 0..59,
-                    enabled = hours < 3,
-                    visibleItemCount = pickerRows,
-                    label = { it.toString().padStart(2, '0') },
-                    wrapAround = true,
-                )
+            val cs = MiuixTheme.colorScheme
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Native number-picker gestures remain unchanged. The selected
+                // band itself is an inner material, not a white rectangle.
+                if (useGlassCards()) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(NumberPickerDefaults.ItemHeight)
+                            .readerCardMaterial(cs.surfaceContainerHigh, 12.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NumberPicker(
+                        value = hours,
+                        onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
+                        modifier = Modifier.weight(1f),
+                        range = 0..3,
+                        visibleItemCount = pickerRows,
+                        label = { it.toString().padStart(2, '0') },
+                    )
+                    Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    NumberPicker(
+                        value = minutes,
+                        onValueChange = { customMinutes = hours * 60 + it },
+                        modifier = Modifier.weight(1f),
+                        range = 0..59,
+                        enabled = hours < 3,
+                        visibleItemCount = pickerRows,
+                        label = { it.toString().padStart(2, '0') },
+                        wrapAround = true,
+                    )
+                }
             }
             if (customMinutes < 5) {
                 Text("Tối thiểu 5 phút", style = MiuixTheme.textStyles.body2)

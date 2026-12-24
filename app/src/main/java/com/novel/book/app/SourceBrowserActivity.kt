@@ -980,15 +980,17 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         BasicComponent(
                             modifier = Modifier.fillMaxWidth(),
                             startAction = {
-                                Surface(
+                                val glass = useMiuixGlass()
+                                ReaderMaterialSurface(
+                                    modifier = Modifier.size(40.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                    color = cs.secondaryContainer,
+                                    color = if (glass) cs.surfaceContainerHigh else cs.secondaryContainer,
                                 ) {
-                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Icon(
                                             ReaderIcons.Recent,
                                             null,
-                                            tint = cs.onSecondaryContainer,
+                                            tint = if (glass) cs.onSurface else cs.onSecondaryContainer,
                                         )
                                     }
                                 }

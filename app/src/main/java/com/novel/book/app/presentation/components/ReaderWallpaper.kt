@@ -25,6 +25,8 @@ import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import top.yukonga.miuix.kmp.glass.frostedBackdropMaterial
 import top.yukonga.miuix.kmp.glass.frostedRadiusDp
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
@@ -448,11 +450,13 @@ internal fun wallpaperMaterial(
     val blur = if (cardTuning) appearance.frostedCardBlur else 35
     val opacity = (if (cardTuning) appearance.frostedCardOpacity else 80).coerceIn(0, 80) / 100f
     val strokeColor = colors.onSurface.copy(alpha = if (colors.surface.luminance() < 0.5f) 0.13f else 0.09f)
-    // Every actual card uses its selected renderer, even if it is nested.
-    // The only eligible sources are independent wallpaper/page recordings
-    // or a modal's frozen underlying page. Never sample the parent card itself.
-    val scene = LocalReaderWallpaper.current
-    val live = explicitBackdrop ?: LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current
+    // Actual modal children sample the rendered panel body only, never the raw
+    // page again. The supplied source is recorded outside the child subtree.
+    // When it is unavailable, the safe solid theme source keeps rendering stable.
+    val inModal = LocalModalGlassContent.current
+    val scene = if (inModal) null else LocalReaderWallpaper.current
+    val live = if (inModal) LocalModalSurfaceBackdrop.current
+        else explicitBackdrop ?: LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current
     val solid = rememberSolidMaterialBackdrop(colors.surface)
     if (frosted) {
         val material = if (isRuntimeShaderSupported()) {

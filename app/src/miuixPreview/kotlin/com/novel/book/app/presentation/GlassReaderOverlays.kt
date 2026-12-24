@@ -49,6 +49,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorValue
@@ -127,7 +129,7 @@ internal fun GlassReaderDropdownPreference(
         items = items,
         selectedIndex = selectedIndex,
         onSelectedIndexChange = onSelectedIndexChange,
-        backdrop = LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current,
+        backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current,
         modifier = modifier,
         enabled = enabled,
         showValue = showValue,
@@ -142,7 +144,7 @@ internal fun GlassReaderSourceDropdownPreference(title: String, options: List<Re
     val open = remember { mutableStateOf(false) }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
     val anchor = rememberGlassPopupAnchor()
-    val backdrop = LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+    val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
     val selected = options.firstOrNull { it.selected }
     val colors = MiuixTheme.colorScheme
     val actionColor = if (enabled) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
@@ -208,14 +210,14 @@ internal fun GlassReaderDialog(
     summary: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val backdrop = LocalOverlayBackdrop.current
+    val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
     GlassDialog(
         show = show,
         title = title,
         summary = summary,
         onDismissRequest = onDismissRequest,
         backdrop = backdrop,
-        content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides backdrop, content = content) },
+        content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current, content = content) },
     )
 }
 
@@ -232,7 +234,7 @@ internal fun GlassReaderBottomSheet(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val backdrop = LocalOverlayBackdrop.current
+    val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
     GlassBottomSheet(
         show = show,
         modifier = modifier,
@@ -247,9 +249,9 @@ internal fun GlassReaderBottomSheet(
         renderInRootScaffold = true,
     ) {
         CompositionLocalProvider(
-            LocalSearchSheetBackdrop provides backdrop,
+            LocalSearchSheetBackdrop provides LocalModalSurfaceBackdrop.current,
             LocalInsideReaderMaterial provides false,
-            LocalPageWallpaperBackdrop provides backdrop,
+            LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current,
             content = content,
         )
     }
@@ -267,7 +269,7 @@ internal fun GlassReaderAnchoredPopup(
     content: @Composable () -> Unit,
 ) {
     val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
-    val rootBackdrop = LocalOverlayBackdrop.current
+    val rootBackdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
     val backdrop = if (sampleBackdrop) rootBackdrop else null
     val position = remember { ReaderPopupAnchor() }
     var bounds by remember { mutableStateOf(Rect.Zero) }
@@ -287,7 +289,7 @@ internal fun GlassReaderAnchoredPopup(
             anchorBounds = bounds,
             backdrop = backdrop,
             sizing = GlassPopupSizing(minWidth = minWidth, maxWidth = maxOf(minWidth, 288.dp), maxHeight = maxHeight),
-            content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides backdrop, content = content) },
+            content = { CompositionLocalProvider(LocalInsideReaderMaterial provides false, LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current, content = content) },
         )
     }
     DisposableEffect(menus, position) {
