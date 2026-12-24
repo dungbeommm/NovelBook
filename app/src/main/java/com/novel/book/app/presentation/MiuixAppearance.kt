@@ -151,3 +151,7 @@ internal fun useMiuixGlass(): Boolean =
 @Composable
 internal fun usePrismalGlass(): Boolean =
     LocalMiuixAppearance.current.interfaceMode == ReaderInterfaceMode.PRISMAL
+
+// The Prismal tab component reports external state updates as well as drags.
+internal fun shouldPrismalNavigate(visible: Boolean, active: Int, requested: Int, count: Int): Boolean =
+    visible && requested in 0 until count && requested != active

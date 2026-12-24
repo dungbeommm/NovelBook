@@ -11,8 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import com.styropyr0.prismal.components.PrismalGlassToggle
+import com.styropyr0.prismal.components.PrismalGlassSlider
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.ui.semantics.Role
@@ -21,6 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -157,11 +164,16 @@ internal fun PrismalReaderBottomNavigation(
     val selectState = rememberUpdatedState(onSelectPage)
     val searchState = rememberUpdatedState(toggleSearch)
     val searchOpenState = rememberUpdatedState(searchOpen)
+    val visibleState = rememberUpdatedState(visible)
     val select: (Int) -> Unit = remember {
         { index ->
-            if (index == searchIndex) {
-                if (!searchOpenState.value) searchState.value()
-            } else selectState.value(index)
+            // Upstream also emits onTabSelected after an external index change.
+            // Ignore that echo and the exiting dock to avoid popping a Settings route.
+            if (shouldPrismalNavigate(visibleState.value, activeState.value, index, searchIndex + 1)) {
+                if (index == searchIndex) {
+                    if (!searchOpenState.value) searchState.value()
+                } else selectState.value(index)
+            }
         }
     }
     val selected: () -> Int = remember { { activeState.value } }
@@ -171,38 +183,40 @@ internal fun PrismalReaderBottomNavigation(
         enter = if (smooth) fadeIn() + expandVertically() else EnterTransition.None,
         exit = if (smooth) fadeOut() + shrinkVertically() else ExitTransition.None,
     ) {
-        PrismalGlassBottomTabs(
-            selectedTabIndex = selected,
-            onTabSelected = select,
-            backdrop = backdrop,
-            tabsCount = searchIndex + 1,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            tintDropletContent = false,
-            dropletContentTint = colors.primary,
-            adaptiveLuminance = true,
-            luminance = { colors.surface.luminance() },
-            hapticFeedback = LocalHapticConfig.current.enabled,
-        ) {
-            readerNavigationItems.forEachIndexed { index, (_, item) ->
-                val highlighted = LocalPrismalBottomTabHighlightedIndex.current() == index
+        PrismalReaderColorMode {
+            PrismalGlassBottomTabs(
+                selectedTabIndex = selected,
+                onTabSelected = select,
+                backdrop = backdrop,
+                tabsCount = searchIndex + 1,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                tintDropletContent = false,
+                dropletContentTint = colors.primary,
+                adaptiveLuminance = true,
+                luminance = { colors.surface.luminance() },
+                hapticFeedback = LocalHapticConfig.current.enabled,
+            ) {
+                readerNavigationItems.forEachIndexed { index, (_, item) ->
+                    val highlighted = LocalPrismalBottomTabHighlightedIndex.current() == index
+                    val tint = if (highlighted) colors.primary else colors.onSurface
+                    PrismalGlassBottomTab(
+                        onClick = { if (visible) select(index) },
+                        modifier = Modifier.semantics { this.selected = active == index },
+                    ) {
+                        Icon(item.icon, item.label, modifier = Modifier.size(23.dp), tint = tint)
+                        Text(item.label, style = MiuixTheme.textStyles.footnote2, color = tint, maxLines = 1)
+                    }
+                }
+                val highlighted = LocalPrismalBottomTabHighlightedIndex.current() == searchIndex
                 val tint = if (highlighted) colors.primary else colors.onSurface
                 PrismalGlassBottomTab(
-                    onClick = { if (visible) select(index) },
-                    modifier = Modifier.semantics { this.selected = active == index },
+                    onClick = { if (visible) { if (searchOpen) toggleSearch() else select(searchIndex) } },
+                    modifier = Modifier.semantics { this.selected = active == searchIndex },
                 ) {
-                    Icon(item.icon, item.label, modifier = Modifier.size(23.dp), tint = tint)
-                    Text(item.label, style = MiuixTheme.textStyles.footnote2, color = tint, maxLines = 1)
+                    Icon(if (searchOpen) ReaderIcons.Back else ReaderIcons.Search, if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+                        modifier = Modifier.size(23.dp), tint = tint)
+                    Text("Tìm kiếm", style = MiuixTheme.textStyles.footnote2, color = tint, maxLines = 1)
                 }
-            }
-            val highlighted = LocalPrismalBottomTabHighlightedIndex.current() == searchIndex
-            val tint = if (highlighted) colors.primary else colors.onSurface
-            PrismalGlassBottomTab(
-                onClick = { if (visible) { if (searchOpen) toggleSearch() else select(searchIndex) } },
-                modifier = Modifier.semantics { this.selected = active == searchIndex },
-            ) {
-                Icon(if (searchOpen) ReaderIcons.Back else ReaderIcons.Search, if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                    modifier = Modifier.size(23.dp), tint = tint)
-                Text("Tìm kiếm", style = MiuixTheme.textStyles.footnote2, color = tint, maxLines = 1)
             }
         }
     }
@@ -287,15 +301,70 @@ internal fun ReaderPrismalSwitchPreference(
         onClick = { onCheckedChange(!checked) },
         role = Role.Switch,
         endActions = {
-            PrismalGlassToggle(
-                selected = { checked },
-                onSelect = onCheckedChange,
+            PrismalReaderColorMode {
+                PrismalGlassToggle(
+                    selected = { checked },
+                    onSelect = onCheckedChange,
+                    backdrop = backdrop,
+                    adaptiveLuminance = true,
+                    luminance = { colors.surface.luminance() },
+                    accentColor = colors.primary,
+                    hapticFeedback = LocalHapticConfig.current.enabled,
+                )
+            }
+        },
+    )
+}
+
+// Some Prismal primitives use isSystemInDarkTheme internally. Scope the
+// configuration to these controls so an aggressive app color mode follows
+// NovelBook instead of the device-wide setting.
+@Composable
+private fun PrismalReaderColorMode(content: @Composable () -> Unit) {
+    val config = LocalConfiguration.current
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val themedConfig = remember(config, dark) {
+        Configuration(config).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        }
+    }
+    CompositionLocalProvider(LocalConfiguration provides themedConfig, content = content)
+}
+
+// The upstream slider emits continuously but doesn't have a finish callback.
+// Only use it for the continuous controls whose existing contract matches.
+@Composable
+internal fun ReaderPrismalContinuousSliderPreference(
+    title: String,
+    valueText: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+) {
+    if (!usePrismalGlass()) {
+        SliderPreference(title = title, valueText = valueText, value = value, onValueChange = onValueChange)
+        return
+    }
+    val state = rememberUpdatedState(value)
+    val change = rememberUpdatedState(onValueChange)
+    val colors = MiuixTheme.colorScheme
+    val backdrop = prismalInlineBackdrop()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.weight(1f), color = colors.onSurface)
+            Text(valueText, color = colors.onSurfaceSecondary)
+        }
+        PrismalReaderColorMode {
+            PrismalGlassSlider(
+                value = { state.value.coerceIn(0f, 1f) },
+                onValueChange = { change.value(it.coerceIn(0f, 1f)) },
+                valueRange = 0f..1f,
+                visibilityThreshold = 0.001f,
                 backdrop = backdrop,
-                adaptiveLuminance = true,
-                luminance = { colors.surface.luminance() },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
                 accentColor = colors.primary,
                 hapticFeedback = LocalHapticConfig.current.enabled,
             )
-        },
-    )
+        }
+    }
 }

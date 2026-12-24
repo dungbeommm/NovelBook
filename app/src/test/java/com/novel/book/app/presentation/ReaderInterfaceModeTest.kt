@@ -11,6 +11,13 @@ class ReaderInterfaceModeTest {
         assertEquals(ReaderInterfaceMode.MIUIX, MiuixAppearance(glass = false).interfaceMode)
     }
 
+    @Test fun ignoresSelectionEchoAndHiddenDockInput() {
+        assertFalse(shouldPrismalNavigate(true, 1, 1, 4))
+        assertFalse(shouldPrismalNavigate(false, 1, 2, 4))
+        assertFalse(shouldPrismalNavigate(true, 1, 4, 4))
+        assertTrue(shouldPrismalNavigate(true, 1, 3, 4))
+    }
+
     @Test fun canSwitchAllThreeModesWithoutLosingOtherPreferences() {
         val original = MiuixAppearance(scalePercent = 90, backFollowPercent = 120, squircle = false)
         val prismal = original.withInterfaceMode(ReaderInterfaceMode.PRISMAL)
