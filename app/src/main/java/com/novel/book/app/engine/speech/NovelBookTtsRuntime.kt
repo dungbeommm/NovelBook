@@ -427,7 +427,8 @@ object NovelBookTtsRuntime {
         val requestedModelId = voiceId.substringBefore(':')
         val requestedModel = mutableState.value.models
             .firstOrNull { it.model.id == requestedModelId && it.installed }?.model
-        if (requestedModel?.modelType == PiperOnnx.ENGINE.id()) {
+        val piperOnnxModel = requestedModel?.takeIf { it.modelType == PiperOnnx.ENGINE.id() }
+        if (piperOnnxModel != null) {
             if (text.codePoints().noneMatch { Character.isLetterOrDigit(it) }) {
                 return@withContext pcmToWav(
                     ShortArray(PiperOnnxEngine.SAMPLE_RATE * SILENCE_PAUSE_MS / 1000),
@@ -437,7 +438,7 @@ object NovelBookTtsRuntime {
             engineLock.lock()
             try {
                 val pcm = PiperOnnxEngine.synthesize(
-                    modelDirectory(context, requestedModel.id), requestedModel.id, text, speed,
+                    modelDirectory(context, piperOnnxModel.id), piperOnnxModel.id, text, speed,
                 )
                 return@withContext pcmToWav(pcm, PiperOnnxEngine.SAMPLE_RATE)
             } finally {
