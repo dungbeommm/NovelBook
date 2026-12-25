@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +78,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
+import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -318,6 +324,7 @@ internal fun ReaderFilterTabs(
     minWidth: Dp = TabRowDefaults.TabRowWithContourMinWidth,
     maxWidth: Dp = TabRowDefaults.TabRowWithContourMaxWidth,
     height: Dp = 40.dp,
+    segmented: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
@@ -340,6 +347,37 @@ internal fun ReaderFilterTabs(
     // report a finite natural track size rather than passing Infinity into
     // Miuix's internal tabWidthModifier. Ordinary bounded layouts are unchanged.
     val intrinsicSafe = modifier.then(FilterTabsMeasuredBounds(tabs.size, minWidth, maxWidth, height))
+    if (segmented) {
+        // Native segmented control owns the indicator gesture, motion, and semantics.
+        // Use the same page/modal backdrop and LocalGlassRenderer/LocalGlassTuning
+        // as the rest of the app. Normal/unsupported modes keep a solid track.
+        val renderGlass = themedGlass && isRuntimeShaderSupported()
+        val fallback = rememberSolidMaterialBackdrop(colors.surface)
+        val live = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current
+            else LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current
+        Box(intrinsicSafe, contentAlignment = Alignment.Center) {
+            GlassSegmentedTabRow(
+                tabs = tabs,
+                selectedIndex = selectedTabIndex,
+                onSelect = onTabSelected,
+                backdrop = if (renderGlass) live ?: fallback else null,
+                modifier = Modifier.widthIn(
+                    max = maxWidth * tabs.size + 8.dp * (tabs.size - 1).coerceAtLeast(0) + 6.dp,
+                ).fillMaxWidth(),
+                height = height,
+                tabContentPadding = 4.dp,
+                materialEnabled = renderGlass,
+                surfaceAlpha = if (renderGlass) 1f else 0f,
+                shadow = if (renderGlass) GlassShadows.Float else null,
+                trackColor = if (renderGlass) Color.Transparent
+                    else GlassSegmentedTabRowDefaults.restingTrackColor(),
+                indicatorColor = GlassSegmentedTabRowDefaults.indicatorColor(),
+                selectedContentColor = if (dynamic) colors.primary else colors.onSurface,
+                contentColor = colors.onSurface,
+            )
+        }
+        return
+    }
     val trackModifier = if (themedGlass) {
         intrinsicSafe.clip(RoundedCornerShape(50)).then(wallpaperMaterial(trackColor, RoundedCornerShape(50), cardTuning = false))
     } else intrinsicSafe

@@ -813,6 +813,8 @@ object GlassSegmentedTabRowDefaults {
  * @param shadow The shadow the track casts. `null` removes it.
  * @param material The track's own body. `null` leaves it at the blur selected by [style].
  * @param height Height of the track.
+ * @param materialEnabled Whether this control should resolve and render glass material.
+ * @param tabContentPadding Horizontal label inset, configurable for compact localized tabs.
  * @param trackColor Fill the track wears before the material comes up.
  * @param indicatorColor Fill of the indicator behind the current tab.
  * @param selectedContentColor Colour of the current tab's label.
@@ -823,7 +825,7 @@ fun GlassSegmentedTabRow(
     tabs: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     style: GlassStyle = GlassDefaults.Style,
     alpha: Float = 1f,
@@ -836,12 +838,14 @@ fun GlassSegmentedTabRow(
     indicatorColor: Color = GlassSegmentedTabRowDefaults.indicatorColor(),
     selectedContentColor: Color = if (MiuixTheme.isDynamicColor) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
     contentColor: Color = MiuixTheme.colorScheme.onSurface,
+    tabContentPadding: Dp = GlassSegmentedTabRowDefaults.TabPaddingHorizontal,
+    materialEnabled: Boolean = true,
 ) {
     if (tabs.isEmpty()) return
     val index = selectedIndex.coerceIn(0, tabs.lastIndex)
     val runtimeShaderSupported = isRuntimeShaderSupported()
     val headerContext = LocalGlassHeaderContext.current
-    val resolvedBackdrop = (headerContext?.backdrop ?: backdrop).takeIf { runtimeShaderSupported }
+    val resolvedBackdrop = (headerContext?.backdrop ?: backdrop)?.takeIf { runtimeShaderSupported && materialEnabled }
     val underlayMaterial = headerContext?.underlayMaterial
     val resolvedMaterial = remember(material, underlayMaterial) { material?.withUnderlayBlur(underlayMaterial) }
     val targetRamp = if (resolvedBackdrop != null) surfaceAlpha.coerceIn(0f, 1f) else 0f
@@ -1076,6 +1080,7 @@ fun GlassSegmentedTabRow(
                             contentColor = contentColor,
                             indicatorShape = indicatorShape,
                             onSelect = onSelectState,
+                            tabContentPadding = tabContentPadding,
                         )
                     }
                 }
@@ -1094,6 +1099,7 @@ private fun androidx.compose.foundation.layout.RowScope.GlassSegmentedTabItem(
     contentColor: Color,
     indicatorShape: GlassShape,
     onSelect: (Int) -> Unit,
+    tabContentPadding: Dp,
 ) {
     val contentColorState = animateColorAsState(
         targetValue = if (selected) selectedContentColor else contentColor,
@@ -1139,7 +1145,7 @@ private fun androidx.compose.foundation.layout.RowScope.GlassSegmentedTabItem(
             }
             .focusable()
             .graphicsLayer { this.alpha = pressAlpha.value }
-            .padding(horizontal = GlassSegmentedTabRowDefaults.TabPaddingHorizontal),
+            .padding(horizontal = tabContentPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(

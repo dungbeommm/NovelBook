@@ -117,6 +117,7 @@ internal fun SettingsReaderVoicePage(
             .padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
         ReaderFilterTabs(
+            segmented = true,
             tabs = listOf("Trình đọc", "Giọng AI"),
             selectedTabIndex = pager.currentPage,
             onTabSelected = selectTab,
