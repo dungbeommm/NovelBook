@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -310,24 +309,12 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
         ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
         val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
-        if (sidePane) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                filters.forEachIndexed { index, filter ->
-                    SelectableChipPill(labels[index], ui.chapterFilter == filter) { vm.setChapterFilter(filter) }
-                }
-            }
-        } else {
-            ReaderFilterTabs(
-                tabs = labels,
-                selectedTabIndex = filters.indexOf(ui.chapterFilter),
-                onTabSelected = { vm.setChapterFilter(filters[it]) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
+        ReaderFilterTabs(
+            tabs = labels,
+            selectedTabIndex = filters.indexOf(ui.chapterFilter),
+            onTabSelected = { vm.setChapterFilter(filters[it]) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
     val chapters: @Composable () -> Unit = {
         SmallTitle(

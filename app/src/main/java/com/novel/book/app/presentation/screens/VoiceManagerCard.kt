@@ -178,7 +178,6 @@ fun VoiceManagerPage(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ReaderFilterTabs(
-                segmented = true,
                 tabs = tabs,
                 selectedTabIndex = selectedTab,
                 onTabSelected = {

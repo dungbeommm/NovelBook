@@ -211,7 +211,6 @@ internal fun HomeScreen(
                         onTabSelected = { resumeCategory = StoryCategory.entries[it] },
                         modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
                             .widthIn(max = 380.dp).fillMaxWidth(),
-                        glass = true,
                     )
                     if (visibleResume.isEmpty()) {
                         Text(

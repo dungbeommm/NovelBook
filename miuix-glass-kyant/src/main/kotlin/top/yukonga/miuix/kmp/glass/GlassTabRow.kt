@@ -522,12 +522,14 @@ fun GlassScrollableTabRow(
     tabGap: Dp = GlassTabRowDefaults.TabGap,
     minTabWidth: Dp = GlassTabRowDefaults.MinTabWidth,
     colors: GlassTabColors = GlassTabRowDefaults.primaryColors(),
+    materialEnabled: Boolean = true,
+    shading: Boolean = false,
 ) {
     if (tabs.isEmpty()) return
     val index = selectedIndex.coerceIn(0, tabs.lastIndex)
     val shape = GlassTabRowDefaults.shape(height)
     val headerContext = LocalGlassHeaderContext.current
-    val resolvedBackdrop = (headerContext?.backdrop ?: backdrop)?.takeIf { isRuntimeShaderSupported() }
+    val resolvedBackdrop = (headerContext?.backdrop ?: backdrop)?.takeIf { isRuntimeShaderSupported() && materialEnabled }
     val underlayMaterial = headerContext?.underlayMaterial
     val resolvedMaterial = remember(material, underlayMaterial) { material?.withUnderlayBlur(underlayMaterial) }
     val targetRamp = if (resolvedBackdrop != null) surfaceAlpha.coerceIn(0f, 1f) else 0f
@@ -631,7 +633,7 @@ fun GlassScrollableTabRow(
                                         material = resolvedMaterial,
                                         stroke = stroke,
                                         enabled = showGlass,
-                                        shading = false,
+                                        shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                                     ),
                             )
                         }

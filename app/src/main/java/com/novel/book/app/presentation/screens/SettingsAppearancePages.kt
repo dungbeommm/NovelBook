@@ -148,7 +148,6 @@ internal fun SettingsAppearancePage(
         Modifier.fillMaxSize().padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
         ReaderFilterTabs(
-            segmented = true,
             tabs = tabs,
             selectedTabIndex = pager.currentPage,
             onTabSelected = selectTab,

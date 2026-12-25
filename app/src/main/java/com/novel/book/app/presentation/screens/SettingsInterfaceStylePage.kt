@@ -203,7 +203,6 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
             if (tabs.size > 1) {
                 Spacer(Modifier.height(12.dp))
                 ReaderFilterTabs(
-                    segmented = true,
                     tabs = tabs.map { it.label },
                     selectedTabIndex = pager.currentPage,
                     onTabSelected = selectTab,
