@@ -160,6 +160,15 @@ internal fun SettingsWallpaperPage() {
                 WallpaperSlider("Độ tối hình nền", options.dim, enabled) { value ->
                     wallpaper.update { it.copy(dim = value) }
                 }
+                if (photo) {
+                    SwitchPreference(
+                        title = "Lớp phủ chế độ sáng",
+                        summary = "Phủ nhẹ màu nền giao diện (35%) lên ảnh khi dùng chế độ sáng",
+                        checked = options.lightOverlay,
+                        enabled = enabled,
+                        onCheckedChange = { checked -> wallpaper.update { it.copy(lightOverlay = checked) } },
+                    )
+                }
             }
         }
 

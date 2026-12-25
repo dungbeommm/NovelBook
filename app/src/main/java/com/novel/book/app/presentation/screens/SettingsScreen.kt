@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
@@ -64,8 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -845,7 +842,7 @@ private fun SettingsCategorySection(
         SettingsPreferenceGroup {
             group.items.forEachIndexed { index, category ->
                 if (index > 0) {
-                    HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp))
+                    HorizontalDivider(Modifier.padding(start = 64.dp, end = 16.dp))
                 }
                 ArrowPreference(
                     startAction = { SettingsCategoryIcon(category.id) },
@@ -858,13 +855,6 @@ private fun SettingsCategorySection(
             }
         }
     }
-}
-
-@Composable
-internal fun settingsIconTint(light: Color, dark: Color = lerp(light, Color.White, 0.45f)): Color = when {
-    MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.primary
-    MiuixTheme.colorScheme.surface.luminance() < 0.5f -> dark
-    else -> light
 }
 
 @Composable
@@ -882,18 +872,7 @@ private fun SettingsCategoryIcon(route: String) {
         SettingsRoute.LOGS -> ReaderIcons.Log to Color(0xFF5B38C8)
         else -> ReaderIcons.Info to Color(0xFF2262B9)
     }
-    val colors = MiuixTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val ink = settingsIconTint(accent)
-    val shape = RoundedCornerShape(11.dp)
-    Box(
-        modifier = Modifier.size(36.dp)
-            .background(lerp(colors.surfaceContainer, ink, if (dark) 0.16f else 0.07f), shape)
-            .border(0.5.dp, ink.copy(alpha = 0.18f), shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, Modifier.size(19.dp), tint = ink)
-    }
+    SettingsIconBadge(icon, accent)
 }
 
 // =============================================================================

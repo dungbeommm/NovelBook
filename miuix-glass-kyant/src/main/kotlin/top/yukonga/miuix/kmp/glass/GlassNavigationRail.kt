@@ -542,7 +542,9 @@ private fun GlassNavigationRailPanel(
                 material = material,
                 stroke = stroke,
                 shadow = shadow,
-                shading = false,
+                // Miuix Glass uses the same lens/lighting as card surfaces. Frosted
+                // stays blur-only; Kyant keeps its independent optics.
+                shading = LocalGlassRenderer.current == GlassRenderer.Miuix,
                 fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
                     Modifier
                         .clip(shape)

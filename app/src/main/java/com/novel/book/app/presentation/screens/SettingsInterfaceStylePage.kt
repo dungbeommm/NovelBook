@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +37,8 @@ import com.novel.book.app.presentation.InterfacePresetCodec
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIconButton
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import java.io.ByteArrayOutputStream
@@ -53,7 +60,7 @@ import top.yukonga.miuix.kmp.glass.LocalFrostedMaterialTuning
 import top.yukonga.miuix.kmp.glass.FrostedMaterialTuning
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.setReaderInterfaceMode
@@ -75,8 +82,11 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
         ReaderInterfaceMode.FROSTED_GLASS -> listOf(MaterialGroup.BODY, MaterialGroup.CORNER)
         else -> MaterialGroup.entries
     }
-    var tabIndex by rememberSaveable(selected.name) { mutableStateOf(0) }
-    val group = tabs[tabIndex.coerceIn(tabs.indices)]
+    val pager = key(selected.name) { rememberPagerState(pageCount = { tabs.size }) }
+    val tabScrollStates = key(selected.name) {
+        MaterialGroup.entries.associateWith { group -> key(group) { rememberLazyListState() } }
+    }
+    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
@@ -154,17 +164,11 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
             },
         )
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
-        item("interface_modes") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding)) {
             SettingsPreferenceGroup {
                 ReaderDropdownPreference(
                     title = "Kiểu giao diện",
@@ -174,119 +178,137 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                     enabled = modes.size > 1,
                 )
             }
-        }
-        item("material_preview") {
-            WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
-                ReaderGlassMaterialPreview(Modifier.fillMaxWidth(), cardMaterial = true)
-                Text(
-                    selected.label,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    style = MiuixTheme.textStyles.body1,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                Text(
-                    "Áp dụng cho vật liệu trong ứng dụng, không phụ thuộc hình nền.",
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    style = MiuixTheme.textStyles.footnote1,
-                )
-            }
-        }
-        if (tabs.size > 1) {
-            item("material_tabs") {
+            if (tabs.size > 1) {
+                Spacer(Modifier.height(16.dp))
                 ReaderFilterTabs(
                     tabs = tabs.map { it.label },
-                    selectedTabIndex = tabIndex.coerceIn(tabs.indices),
-                    onTabSelected = { tabIndex = it },
+                    selectedTabIndex = pager.currentPage,
+                    onTabSelected = selectTab,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-        if (group == MaterialGroup.CORNER) item("card_geometry") {
-            SettingsSubHeader("Hình dạng thẻ")
-            SettingsPreferenceGroup {
-                MaterialSlider("Bo góc thẻ", tuning.corner, 0..200, onSave = save) { v -> update { it.copy(corner = v) } }
-            }
-        }
-        if (group == MaterialGroup.BODY) {
-            item("glass_body") {
-                SettingsSubHeader("Vật liệu kính")
-                SettingsPreferenceGroup {
-                    if (selected == ReaderInterfaceMode.FROSTED_GLASS) {
-                        MaterialSlider("Làm mờ nền thẻ", appearance.frostedCardBlur, 0..100, default = 35, onSave = save) { v ->
-                            vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardBlur = v)) }
-                        }
-                        MaterialSlider("Độ đục của thẻ", appearance.frostedCardOpacity, 0..80, default = 80, onSave = save) { v ->
-                            vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardOpacity = v)) }
-                        }
-                    } else {
-                        MaterialSlider("Độ mờ của kính", tuning.blur, 0..200, onSave = save) { v -> update { it.copy(blur = v) } }
-                        MaterialSlider("Cường độ màu kính", tuning.opacity, 0..200, onSave = save) { v -> update { it.copy(opacity = v) } }
-                        MaterialSlider("Khúc xạ", tuning.refraction, 0..200, onSave = save) { v -> update { it.copy(refraction = v) } }
-                        if (selected == ReaderInterfaceMode.KYANT_GLASS) {
-                            MaterialSlider("Độ sâu vùng khúc xạ", tuning.depth, 0..200, onSave = save) { v -> update { it.copy(depth = v) } }
-                        }
-                    }
-                    MaterialSlider("Độ bão hòa", tuning.saturation, 0..200, onSave = save) { v -> update { it.copy(saturation = v) } }
-                    ReaderArrowPreference(title = "Màu kính", summary = if (tuning.tint == null) "Theo bộ màu giao diện" else "Màu tùy chỉnh", onClick = { colorDialog = "tint" })
-                    if (tuning.tint != null) {
-                        ReaderTextButton(text = "Dùng màu tự động", onClick = { update { it.copy(tint = null) }; save() }, modifier = Modifier.fillMaxWidth())
+        ReaderTabPager(
+            pager = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            swipeEnabled = tabs.size > 1 && ui.miuixAppearance.swipePages,
+        ) { page ->
+            val group = tabs[page]
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = tabScrollStates.getValue(group),
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    top = 16.dp,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item("material_preview") {
+                    WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
+                        ReaderGlassMaterialPreview(Modifier.fillMaxWidth(), cardMaterial = true)
+                        Text(
+                            selected.label,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            style = MiuixTheme.textStyles.body1,
+                            modifier = Modifier.padding(top = 10.dp),
+                        )
+                        Text(
+                            "Áp dụng cho vật liệu trong ứng dụng, không phụ thuộc hình nền.",
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            style = MiuixTheme.textStyles.footnote1,
+                        )
                     }
                 }
-            }
-        }
-        if (group == MaterialGroup.RIM) {
-            item("glass_rim") {
-                SettingsSubHeader("Viền kính và ánh sáng")
-                SettingsPreferenceGroup {
-                    MaterialSlider("Độ dày viền", tuning.edge, 0..200, onSave = save) { v -> update { it.copy(edge = v) } }
-                    MaterialSlider("Độ sáng viền", tuning.light, 0..200, onSave = save) { v -> update { it.copy(light = v) } }
-                    if (selected == ReaderInterfaceMode.KYANT_GLASS) {
-                        MaterialSlider("Độ mờ viền", tuning.edgeBlur, 0..200, onSave = save) { v -> update { it.copy(edgeBlur = v) } }
-                        MaterialSlider("Hướng ánh sáng", tuning.angle, -180..180, suffix = "°", default = 0, onSave = save) { v -> update { it.copy(angle = v) } }
-                        MaterialSlider("Độ lan ánh sáng", tuning.falloff, 25..200, onSave = save) { v -> update { it.copy(falloff = v) } }
-                        ReaderArrowPreference(title = "Màu viền kính", summary = if (tuning.edgeColor == null) "Tự động" else "Màu tùy chỉnh", onClick = { colorDialog = "edge" })
-                        if (tuning.edgeColor != null) ReaderTextButton(text = "Dùng màu viền tự động", onClick = { update { it.copy(edgeColor = null) }; save() }, modifier = Modifier.fillMaxWidth())
-                        SwitchPreference(title = "Tán sắc", checked = tuning.dispersion, onCheckedChange = { v -> update { it.copy(dispersion = v) }; save() })
+                if (group == MaterialGroup.CORNER) item("card_geometry") {
+                    SettingsSubHeader("Hình dạng thẻ")
+                    SettingsPreferenceGroup {
+                        MaterialSlider("Bo góc thẻ", tuning.corner, 0..200, onSave = save) { v -> update { it.copy(corner = v) } }
                     }
-                    MaterialSlider("Cường độ bóng", tuning.shadow, 0..200, onSave = save) { v -> update { it.copy(shadow = v) } }
                 }
-            }
-        }
-        item("presets") {
-            SettingsSubHeader("Cấu hình giao diện")
-            SettingsPreferenceGroup {
-                ReaderArrowPreference(
-                    title = "Nhập JSON",
-                    summary = "Nhận diện kiểu kính và xem trước khi áp dụng",
-                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                )
-                ReaderArrowPreference(
-                    title = "Xuất JSON",
-                    summary = selected.label,
-                    onClick = {
-                        exportJson = InterfacePresetCodec.encode(InterfacePreset.fromAppearance(appearance, selected))
-                        exportLauncher.launch("NovelBook-${selected.name.lowercase()}-v1.json")
-                    },
-                )
-            }
-        }
-        item("reset_material") {
-            SettingsPreferenceGroup {
-                ReaderTextButton(
-                    text = "Khôi phục mặc định · ${selected.label}",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { vm.updateMiuixAppearance { it.resetTuning(selected) } },
-                )
-            }
-        }
-        if (!supportsMiuixGlass()) {
-            item("fallback") {
-                Text(
-                    "Thiết bị không hỗ trợ shader kính. Ứng dụng tự dùng Miuix thường.",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                if (group == MaterialGroup.BODY) {
+                    item("glass_body") {
+                        SettingsSubHeader("Vật liệu kính")
+                        SettingsPreferenceGroup {
+                            if (selected == ReaderInterfaceMode.FROSTED_GLASS) {
+                                MaterialSlider("Làm mờ nền thẻ", appearance.frostedCardBlur, 0..100, default = 35, onSave = save) { v ->
+                                    vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardBlur = v)) }
+                                }
+                                MaterialSlider("Độ đục của thẻ", appearance.frostedCardOpacity, 0..80, default = 80, onSave = save) { v ->
+                                    vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardOpacity = v)) }
+                                }
+                            } else {
+                                MaterialSlider("Độ mờ của kính", tuning.blur, 0..200, onSave = save) { v -> update { it.copy(blur = v) } }
+                                MaterialSlider("Cường độ màu kính", tuning.opacity, 0..200, onSave = save) { v -> update { it.copy(opacity = v) } }
+                                MaterialSlider("Khúc xạ", tuning.refraction, 0..200, onSave = save) { v -> update { it.copy(refraction = v) } }
+                                if (selected == ReaderInterfaceMode.KYANT_GLASS) {
+                                    MaterialSlider("Độ sâu vùng khúc xạ", tuning.depth, 0..200, onSave = save) { v -> update { it.copy(depth = v) } }
+                                }
+                            }
+                            MaterialSlider("Độ bão hòa", tuning.saturation, 0..200, onSave = save) { v -> update { it.copy(saturation = v) } }
+                            ReaderArrowPreference(title = "Màu kính", summary = if (tuning.tint == null) "Theo bộ màu giao diện" else "Màu tùy chỉnh", onClick = { colorDialog = "tint" })
+                            if (tuning.tint != null) {
+                                ReaderTextButton(text = "Dùng màu tự động", onClick = { update { it.copy(tint = null) }; save() }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+                if (group == MaterialGroup.RIM) {
+                    item("glass_rim") {
+                        SettingsSubHeader("Viền kính và ánh sáng")
+                        SettingsPreferenceGroup {
+                            MaterialSlider("Độ dày viền", tuning.edge, 0..200, onSave = save) { v -> update { it.copy(edge = v) } }
+                            MaterialSlider("Độ sáng viền", tuning.light, 0..200, onSave = save) { v -> update { it.copy(light = v) } }
+                            if (selected == ReaderInterfaceMode.KYANT_GLASS) {
+                                MaterialSlider("Độ mờ viền", tuning.edgeBlur, 0..200, onSave = save) { v -> update { it.copy(edgeBlur = v) } }
+                                MaterialSlider("Hướng ánh sáng", tuning.angle, -180..180, suffix = "°", default = 0, onSave = save) { v -> update { it.copy(angle = v) } }
+                                MaterialSlider("Độ lan ánh sáng", tuning.falloff, 25..200, onSave = save) { v -> update { it.copy(falloff = v) } }
+                                ReaderArrowPreference(title = "Màu viền kính", summary = if (tuning.edgeColor == null) "Tự động" else "Màu tùy chỉnh", onClick = { colorDialog = "edge" })
+                                if (tuning.edgeColor != null) ReaderTextButton(text = "Dùng màu viền tự động", onClick = { update { it.copy(edgeColor = null) }; save() }, modifier = Modifier.fillMaxWidth())
+                                SwitchPreference(title = "Tán sắc", checked = tuning.dispersion, onCheckedChange = { v -> update { it.copy(dispersion = v) }; save() })
+                            }
+                            MaterialSlider("Cường độ bóng", tuning.shadow, 0..200, onSave = save) { v -> update { it.copy(shadow = v) } }
+                        }
+                    }
+                }
+                item("presets") {
+                    SettingsSubHeader("Cấu hình giao diện")
+                    SettingsPreferenceGroup {
+                        ReaderArrowPreference(
+                            title = "Nhập JSON",
+                            summary = "Nhận diện kiểu kính và xem trước khi áp dụng",
+                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        )
+                        ReaderArrowPreference(
+                            title = "Xuất JSON",
+                            summary = selected.label,
+                            onClick = {
+                                exportJson = InterfacePresetCodec.encode(InterfacePreset.fromAppearance(appearance, selected))
+                                exportLauncher.launch("NovelBook-${selected.name.lowercase()}-v1.json")
+                            },
+                        )
+                    }
+                }
+                item("reset_material") {
+                    SettingsPreferenceGroup {
+                        ReaderTextButton(
+                            text = "Khôi phục mặc định · ${selected.label}",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { vm.updateMiuixAppearance { it.resetTuning(selected) } },
+                        )
+                    }
+                }
+                if (!supportsMiuixGlass()) {
+                    item("fallback") {
+                        Text(
+                            "Thiết bị không hỗ trợ shader kính. Ứng dụng tự dùng Miuix thường.",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -307,7 +329,7 @@ internal fun MaterialSlider(
         keyPoints = listOf(default.toFloat()),
         endActions = {
             // The preference's stock valueText sits at the top of its end-action row.
-            // Put the number and native reset symbol in one centered row instead.
+            // Put the number and native refresh symbol in one centered row instead.
             Row(
                 modifier = Modifier.heightIn(min = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -322,7 +344,7 @@ internal fun MaterialSlider(
                 if (value != default) {
                     ReaderIconButton(onClick = { onChange(default); onSave() }) {
                         Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Reset, defaultSize = 20.dp),
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 20.dp),
                             contentDescription = "Khôi phục ${title.lowercase()} về $default$suffix",
                             modifier = Modifier.size(20.dp),
                             tint = tint,

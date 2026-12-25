@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.utils.MiuixIndication
  * @param size Button diameter.
  * @param shape Button silhouette.
  * @param shadow Shadow beneath the button; `null` disables it.
+ * @param shading Refract and light the backdrop for an explicitly shaded standalone button.
  * @param stroke Optional bloom stroke.
  * @param content Button content.
  */
@@ -76,6 +77,7 @@ fun GlassIconButton(
     fill: Color = LocalGlassHeaderContext.current?.fill ?: GlassTopAppBarDefaults.buttonFill(),
     stroke: EdgeStroke? = LocalGlassHeaderContext.current.let { if (it != null) it.stroke else GlassTopAppBarDefaults.buttonStroke() },
     shadow: GlassShadow? = LocalGlassHeaderContext.current.let { if (it != null) it.shadow else GlassShadows.Regular },
+    shading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -110,6 +112,7 @@ fun GlassIconButton(
         shadow = shadow,
         sharedProgress = headerContext?.materialProgress,
         sharedKeepMaterial = headerContext?.keepMaterial,
+        shading = shading,
         interactionSource = interactionSource,
         modifier = modifier
             .clickable(
@@ -143,6 +146,7 @@ internal fun GlassButtonSurface(
     // Retain State for draw-phase reads; the bar owns the shared animation clock.
     sharedProgress: State<Float>? = null,
     sharedKeepMaterial: Boolean? = null,
+    shading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val popupAnchor = modifier.foldIn<GlassPopupAnchor?>(null) { found, element ->
@@ -213,7 +217,7 @@ internal fun GlassButtonSurface(
                                 material = material,
                                 stroke = stroke.takeIf { keepMaterial },
                                 enabled = keepMaterial,
-                                shading = false,
+                                shading = shading,
                             )
                         }
                     } else {

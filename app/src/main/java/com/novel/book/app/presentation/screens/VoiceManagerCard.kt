@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,8 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.SpeakerAvatar
@@ -84,8 +87,9 @@ fun VoiceManagerPage(
     val focusManager = LocalFocusManager.current
     val catalog by NovelBookTtsRuntime.state.collectAsStateSafe()
     val tabs = listOf(Installed, Downloadable, Services)
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
-    val section = tabs[selectedTab]
+    val pager = rememberPagerState(pageCount = { tabs.size })
+    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    val selectedTab = pager.currentPage
     var query by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf(AllVoices) }
     var tool by rememberSaveable { mutableStateOf(AllVoices) }
@@ -99,7 +103,6 @@ fun VoiceManagerPage(
         rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
         rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
     )
-    var expanded by tabExpandedStates[selectedTab]
 
     LaunchedEffect(context) {
         NovelBookTtsRuntime.loadCatalog(context)
@@ -145,22 +148,26 @@ fun VoiceManagerPage(
         if (singleVoiceDownloads) 1 else 0
 
     fun matches(value: String, filter: String) = filter == AllVoices || value == filter
-    val visible = groups.mapNotNull { group ->
-        val filtered = group.variants.filter { variant ->
-            // Filter each variant before showing its group: one named voice may appear in
-            // multiple tabs (e.g. one installed model plus a downloadable version).
-            matches(languageLabel(variant.language), language) &&
-                matches(variant.tool, tool) &&
-                matches(genderLabel(variant.gender), gender) &&
-                variant.availability == section &&
-                (!singleVoiceDownloads || variant.availability != Downloadable || variant.model?.model?.speakerCount == 1) &&
-                (search.isEmpty() || listOf(group.name, variant.label, variant.model?.model?.description.orEmpty())
-                    .any { voiceSearchKey(it).contains(search) })
-        }
-        if (filtered.isEmpty()) null else group.copy(variants = filtered)
-    }
+    val visibleBySection = remember(groups, language, tool, gender, singleVoiceDownloads, search) {
+        tabs.associateWith { section ->
+            groups.mapNotNull { group ->
+                val filtered = group.variants.filter { variant ->
+                    // Filter each variant before showing its group: one named voice may appear in
+                    // multiple tabs (e.g. one installed model plus a downloadable version).
+                    matches(languageLabel(variant.language), language) &&
+                        matches(variant.tool, tool) &&
+                        matches(genderLabel(variant.gender), gender) &&
+                        variant.availability == section &&
+                        (!singleVoiceDownloads || variant.availability != Downloadable || variant.model?.model?.speakerCount == 1) &&
+                        (search.isEmpty() || listOf(group.name, variant.label, variant.model?.model?.description.orEmpty())
+                            .any { voiceSearchKey(it).contains(search) })
+                }
+                if (filtered.isEmpty()) null else group.copy(variants = filtered)
+            }
 
-    val firstInstalledKey = if (section == Installed) visible.firstOrNull()?.key else null
+        }
+    }
+    val visible = visibleBySection[tabs[selectedTab]].orEmpty()
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -175,7 +182,7 @@ fun VoiceManagerPage(
                 selectedTabIndex = selectedTab,
                 onTabSelected = {
                     focusManager.clearFocus()
-                    selectedTab = it
+                    selectTab(it)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 minWidth = 112.dp,
@@ -222,59 +229,69 @@ fun VoiceManagerPage(
                 }
             }
         }
-        LazyColumn(
+        ReaderTabPager(
+            pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = tabScrollStates[selectedTab],
-            contentPadding = PaddingValues(
-                start = SettingsOuterPadding,
-                top = 8.dp,
-                end = SettingsOuterPadding,
-                bottom = 28.dp + LocalBottomBarInset.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val status = ui.voiceActionStatus ?: catalog.message
-            if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
-                item("status") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
-                        if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
-                        if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            swipeEnabled = ui.miuixAppearance.swipePages,
+        ) { page ->
+            val section = tabs[page]
+            val visible = visibleBySection[section].orEmpty()
+            val firstInstalledKey = if (section == Installed) visible.firstOrNull()?.key else null
+            var expanded by tabExpandedStates[page]
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = tabScrollStates[page],
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    top = 8.dp,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val status = ui.voiceActionStatus ?: catalog.message
+                if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
+                    item("status") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
+                            if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+                            if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
                     }
                 }
-            }
 
-            if (visible.isNotEmpty()) {
-                item("section:$section") { VoiceSectionTitle(section, visible.size) }
-                items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
-                    val defaultOpen = group.key == firstInstalledKey ||
-                        group.variants.any { it.key == ui.selectedVoice } ||
-                        search.isNotEmpty()
-                    val open = defaultOpen xor (group.key in expanded)
-                    NamedVoiceCard(
-                        group = group,
-                        open = open,
-                        selectedVoice = ui.selectedVoice,
-                        runtimeReady = catalog.runtimeReady,
-                        vm = vm,
-                        onToggle = {
-                            expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
-                        },
-                        onDelete = { deleteModelId = it },
-                    )
-                }
-            }
-
-            if (visible.isEmpty() && !catalog.loadingCatalog) {
-                item("empty") {
-                    Card(Modifier.fillMaxWidth()) {
-                        Text(
-                            if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
-                                "Chưa tải mô hình giọng nào."
-                            } else "Không tìm thấy giọng phù hợp.",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
+                if (visible.isNotEmpty()) {
+                    item("section:$section") { VoiceSectionTitle(section, visible.size) }
+                    items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
+                        val defaultOpen = group.key == firstInstalledKey ||
+                            group.variants.any { it.key == ui.selectedVoice } ||
+                            search.isNotEmpty()
+                        val open = defaultOpen xor (group.key in expanded)
+                        NamedVoiceCard(
+                            group = group,
+                            open = open,
+                            selectedVoice = ui.selectedVoice,
+                            runtimeReady = catalog.runtimeReady,
+                            vm = vm,
+                            onToggle = {
+                                expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
+                            },
+                            onDelete = { deleteModelId = it },
                         )
+                    }
+                }
+
+                if (visible.isEmpty() && !catalog.loadingCatalog) {
+                    item("empty") {
+                        Card(Modifier.fillMaxWidth()) {
+                            Text(
+                                if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
+                                    "Chưa tải mô hình giọng nào."
+                                } else "Không tìm thấy giọng phù hợp.",
+                                style = MiuixTheme.textStyles.body2,
+                                color = cs.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             }

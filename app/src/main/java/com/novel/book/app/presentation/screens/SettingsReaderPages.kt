@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,8 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.setKaraokeAutoScroll
@@ -100,7 +103,8 @@ internal fun SettingsReaderVoicePage(
         mutableFloatStateOf(ui.karaokeFontSize.coerceIn(14, 34).toFloat())
     }
     var sourcesSheetOpen by remember { mutableStateOf(false) }
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    val pager = rememberPagerState(pageCount = { 2 })
+    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
 
     val enabledSourceCount = remember(ui.disabledTtsSources) {
         AVAILABLE_TTS_SOURCES.count { it.key !in ui.disabledTtsSources }
@@ -114,111 +118,117 @@ internal fun SettingsReaderVoicePage(
     ) {
         ReaderFilterTabs(
             tabs = listOf("Trình đọc", "Giọng AI"),
-            selectedTabIndex = selectedTab,
-            onTabSelected = { selectedTab = it },
+            selectedTabIndex = pager.currentPage,
+            onTabSelected = selectTab,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
             maxWidth = 170.dp,
         )
-        LazyColumn(
+        ReaderTabPager(
+            pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = tabScrollStates[selectedTab],
-            contentPadding = PaddingValues(
-                start = SettingsOuterPadding,
-                top = 16.dp,
-                end = SettingsOuterPadding,
-                bottom = 28.dp + LocalBottomBarInset.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (selectedTab == 0) item("reader_reading") {
-                Column {
-                    SettingsSubHeader("Cỡ chữ lời truyện")
-                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                        SliderPreference(
-                            title = "Cỡ chữ",
-                            valueText = "${fontDraft.roundToInt()} sp",
-                            value = fontDraft,
-                            onValueChange = { fontDraft = it },
-                            onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
-                            valueRange = 14f..34f,
-                            steps = 19,
-                        )
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(
-                                text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
-                                modifier = Modifier.fillMaxWidth()
-                                    .readerCardMaterial(cs.surfaceContainerHigh, 12.dp).padding(12.dp),
-                                fontSize = fontDraft.sp,
-                                lineHeight = (fontDraft * 1.4f).sp,
-                                color = cs.onSurfaceContainerHigh,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+            swipeEnabled = ui.miuixAppearance.swipePages,
+        ) { selectedTab ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = tabScrollStates[selectedTab],
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    top = 16.dp,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (selectedTab == 0) item("reader_reading") {
+                    Column {
+                        SettingsSubHeader("Cỡ chữ lời truyện")
+                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                            SliderPreference(
+                                title = "Cỡ chữ",
+                                valueText = "${fontDraft.roundToInt()} sp",
+                                value = fontDraft,
+                                onValueChange = { fontDraft = it },
+                                onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
+                                valueRange = 14f..34f,
+                                steps = 19,
+                            )
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
+                                    modifier = Modifier.fillMaxWidth()
+                                        .readerCardMaterial(cs.surfaceContainerHigh, 12.dp).padding(12.dp),
+                                    fontSize = fontDraft.sp,
+                                    lineHeight = (fontDraft * 1.4f).sp,
+                                    color = cs.onSurfaceContainerHigh,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (selectedTab == 0) item("reader_autoplay") {
+                    Column {
+                        SettingsSubHeader("Cuộn trang & chuyển chương")
+                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                            SwitchPreference(
+                                title = "Cuộn theo câu đang đọc",
+                                summary = "Tự cuộn tới lời truyện đang phát",
+                                checked = ui.karaokeAutoScroll,
+                                onCheckedChange = vm::setKaraokeAutoScroll,
+                            )
+                            SwitchPreference(
+                                title = "Tự động chuyển chương",
+                                summary = "Phát tiếp khi hết chương hiện tại",
+                                checked = ui.autoNextChapter,
+                                onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
                             )
                         }
                     }
                 }
-            }
 
-            if (selectedTab == 0) item("reader_autoplay") {
-                Column {
-                    SettingsSubHeader("Cuộn trang & chuyển chương")
-                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                        SwitchPreference(
-                            title = "Cuộn theo câu đang đọc",
-                            summary = "Tự cuộn tới lời truyện đang phát",
-                            checked = ui.karaokeAutoScroll,
-                            onCheckedChange = vm::setKaraokeAutoScroll,
-                        )
-                        SwitchPreference(
-                            title = "Tự động chuyển chương",
-                            summary = "Phát tiếp khi hết chương hiện tại",
-                            checked = ui.autoNextChapter,
-                            onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
-                        )
-                    }
-                }
-            }
-
-            if (selectedTab == 1) item("reader_tts_sources") {
-                Column(Modifier.fillMaxWidth()) {
-                    SettingsSubHeader("Nguồn TTS & mô hình")
-                    SettingsPreferenceGroup {
-                        SwitchPreference(
-                            title = "Nhớ giọng theo từng truyện",
-                            summary = "Dùng lại giọng đã chọn khi mở truyện",
-                            checked = ui.voiceProfileEnabled,
-                            onCheckedChange = { if (it != ui.voiceProfileEnabled) vm.toggleVoiceProfile() },
-                        )
-                        ArrowPreference(
-                            title = "Nguồn giọng đọc",
-                            summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
-                            onClick = { sourcesSheetOpen = true },
-                        )
-                        if (showAiLocal) {
+                if (selectedTab == 1) item("reader_tts_sources") {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsSubHeader("Nguồn TTS & mô hình")
+                        SettingsPreferenceGroup {
+                            SwitchPreference(
+                                title = "Nhớ giọng theo từng truyện",
+                                summary = "Dùng lại giọng đã chọn khi mở truyện",
+                                checked = ui.voiceProfileEnabled,
+                                onCheckedChange = { if (it != ui.voiceProfileEnabled) vm.toggleVoiceProfile() },
+                            )
                             ArrowPreference(
-                                title = "Mô hình giọng AI",
-                                summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
-                                onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
+                                title = "Nguồn giọng đọc",
+                                summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
+                                onClick = { sourcesSheetOpen = true },
+                            )
+                            if (showAiLocal) {
+                                ArrowPreference(
+                                    title = "Mô hình giọng AI",
+                                    summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
+                                    onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
+                                )
+                            }
+                            ArrowPreference(
+                                title = "Giọng tiện ích & nghe thử",
+                                summary = "Tìm kiếm, nghe thử giọng tiện ích và hệ thống",
+                                onClick = { onNavigate(SettingsRoute.VOICE_API) },
                             )
                         }
-                        ArrowPreference(
-                            title = "Giọng tiện ích & nghe thử",
-                            summary = "Tìm kiếm, nghe thử giọng tiện ích và hệ thống",
-                            onClick = { onNavigate(SettingsRoute.VOICE_API) },
-                        )
                     }
                 }
-            }
 
-            if (selectedTab == 1) item("reader_pronunciation") {
-                Column(Modifier.fillMaxWidth()) {
-                    SettingsSubHeader("Phát âm")
-                    SettingsPreferenceGroup {
-                        ArrowPreference(
-                            title = "Quy tắc phát âm",
-                            summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
-                            onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
-                        )
+                if (selectedTab == 1) item("reader_pronunciation") {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsSubHeader("Phát âm")
+                        SettingsPreferenceGroup {
+                            ArrowPreference(
+                                title = "Quy tắc phát âm",
+                                summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
+                                onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
+                            )
+                        }
                     }
                 }
             }

@@ -73,8 +73,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.WallpaperCard as GlassCard
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -228,23 +226,12 @@ private fun AboutRow(
     onClick: () -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val tint = settingsIconTint(accent.light, accent.dark)
     BasicComponent(
         title = title,
         role = Role.Button,
         summary = summary,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        startAction = {
-            Box(
-                Modifier.padding(end = 8.dp).size(32.dp)
-                    .squircleBackground(tint.copy(alpha = if (dark) 0.18f else 0.11f), 9.dp)
-                    .squircleBorder(0.5.dp, tint.copy(alpha = if (dark) 0.14f else 0.20f), 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, Modifier.size(17.dp), tint = tint)
-            }
-        },
+        startAction = { SettingsIconBadge(icon, accent.light, accent.dark) },
         endActions = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (trailing != null) {

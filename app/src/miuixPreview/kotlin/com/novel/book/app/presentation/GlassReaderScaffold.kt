@@ -108,12 +108,16 @@ internal fun GlassReaderScaffold(
     val searchOpen = ui.currentTab == Tab.SEARCH
     val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
+    // All three players use this one surface. Only Miuix needs its native
+    // shading pass enabled here; Liquid and Frosted already select their
+    // own optics through LocalGlassRenderer.
+    val shadeMiuix = LocalGlassRenderer.current == GlassRenderer.Miuix
     val miniPlayerGlass = if (backdrop != null) {
         Modifier.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(readerMiniPlayerCorner(wide)),
             material = dockMaterial,
-            shading = false,
+            shading = shadeMiuix,
             stroke = GlassNavigationBarDefaults.stroke(),
             shadow = GlassShadows.Float,
         )
@@ -228,7 +232,8 @@ internal fun ReaderGlassBottomNavigation(
 ) {
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
-    if (LocalGlassRenderer.current == GlassRenderer.Kyant && backdrop != null) {
+    val renderer = LocalGlassRenderer.current
+    if (renderer == GlassRenderer.Kyant && backdrop != null) {
         KyantBottomDock(
             items = glassNavigationItems,
             selectedIndex = selectedPage,
@@ -261,6 +266,7 @@ internal fun ReaderGlassBottomNavigation(
                 backdrop = backdrop,
                 fill = colors.surfaceContainer,
                 material = material,
+                shading = renderer == GlassRenderer.Miuix,
             ) {
                 Icon(
                     if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,

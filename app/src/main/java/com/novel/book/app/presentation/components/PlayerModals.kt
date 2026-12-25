@@ -584,7 +584,12 @@ private fun VoiceAdjustment(
                 )
                 if (abs(value - 1f) >= 0.01f) {
                     IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(32.dp)) {
-                        Icon(ReaderIcons.Reset, "Đặt lại $controlName", Modifier.size(16.dp))
+                        Icon(
+                            ReaderIcons.Refresh,
+                            "Đặt lại $controlName",
+                            Modifier.size(16.dp),
+                            tint = colors.onSurfaceVariantActions,
+                        )
                     }
                 }
             }

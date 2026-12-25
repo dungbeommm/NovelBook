@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.ReaderInterfaceMode
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
@@ -108,7 +109,14 @@ internal data class WallpaperOptions(
     val animated: Boolean = true,
     val blur: Int = 0,
     val dim: Int = 0,
-)
+    val lightOverlay: Boolean = false,
+) {
+    // A theme-colored veil belongs to the selected photo only, not shader
+    // wallpaper or an empty/disabled image slot.
+    fun lightOverlayAlpha(hasDecodedPhoto: Boolean, isDark: Boolean): Float =
+        if (lightOverlay && enabled && kind == WallpaperKind.IMAGE && hasDecodedPhoto && !isDark) 0.35f
+        else 0f
+}
 
 internal class ReaderWallpaperState(private val context: Context) {
     private val storageName = "main_wallpaper"
@@ -123,6 +131,7 @@ internal class ReaderWallpaperState(private val context: Context) {
             animated = preferences.getBoolean("animated", true),
             blur = preferences.getInt("blur", 0),
             dim = preferences.getInt("dim", 0),
+            lightOverlay = preferences.getBoolean("light_overlay", false),
         ),
     )
         private set
@@ -165,6 +174,7 @@ internal class ReaderWallpaperState(private val context: Context) {
             .putBoolean("animated", next.animated)
             .putInt("blur", next.blur)
             .putInt("dim", next.dim)
+            .putBoolean("light_overlay", next.lightOverlay)
             .apply()
         options = next
     }
@@ -223,6 +233,7 @@ internal class WallpaperScene(
     val cardBackground: Bitmap?,
     val viewport: WallpaperViewport,
     val useShader: Boolean,
+    val lightOverlayColor: Color,
 )
 
 internal class WallpaperViewport {
@@ -262,8 +273,14 @@ internal fun ProvideReaderWallpaper(
         rememberWallpaperBlur(source, extraBlur)
     } else null
     val viewport = remember(state) { WallpaperViewport() }
-    val scene = remember(state, background, cardBackground, viewport, useShader) {
-        WallpaperScene(state, background, cardBackground, viewport, useShader)
+    // Resolve at the actual wallpaper root. Even a player with an independent
+    // flow theme must sample the same wallpaper pixels as the rest of the app.
+    val lightOverlayColor = surface.copy(alpha = options.lightOverlayAlpha(
+        hasDecodedPhoto = showImage && original != null,
+        isDark = LocalUiStyleConfig.current.isDark,
+    ))
+    val scene = remember(state, background, cardBackground, viewport, useShader, lightOverlayColor) {
+        WallpaperScene(state, background, cardBackground, viewport, useShader, lightOverlayColor)
     }
     val backdrop = if (background != null && (useShader || (effect != null && supportsEffects))) rememberLayerBackdrop(backgroundColor = surface) else null
     val motion by rememberUpdatedState(refreshSignal)
@@ -352,9 +369,16 @@ private fun BoxScope.FixedReaderWallpaper(modifier: Modifier, effect: WallpaperK
             )
         }
         Box(Modifier.matchParentSize().drawWithCache {
-            onDrawBehind { drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f)) }
+            onDrawBehind { drawWallpaperOverlays(scene) }
         })
     }
+}
+
+// Only draw on raw wallpaper pixels (after their blur). Captured backdrops
+// already include these overlays, so sampling the fixed layer must not add them again.
+private fun DrawScope.drawWallpaperOverlays(scene: WallpaperScene) {
+    drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+    if (scene.lightOverlayColor.alpha > 0f) drawRect(scene.lightOverlayColor)
 }
 
 @Composable
@@ -389,7 +413,7 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
                             if (bounds.width > 0f && bounds.height > 0f) {
                                 val origin = region.positionInWindow()
                                 drawWallpaperCrop(bitmap, paint, target, bounds.width, bounds.height, bounds.left - origin.x, bounds.top - origin.y)
-                                drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+                                drawWallpaperOverlays(scene)
                             }
                         }
                     }
@@ -473,7 +497,7 @@ internal fun wallpaperMaterial(
                     if (origin != null && bounds.width > 0f && bounds.height > 0f) {
                         clipRect {
                             drawWallpaperCrop(bitmap, paint, target, bounds.width, bounds.height, bounds.left - origin.x, bounds.top - origin.y)
-                            drawRect(Color.Black.copy(alpha = scene.state.options.dim / 100f))
+                            drawWallpaperOverlays(scene)
                         }
                     }
                     drawRect(tintColor.copy(alpha = color.alpha * opacity))
