@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,15 +47,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
@@ -83,8 +78,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
-import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
-import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -346,73 +339,28 @@ internal fun ReaderFilterTabs(
     val spacing = GlassSegmentedTabRowDefaults.TabGap * (tabs.size - 1)
     val rimPadding = GlassSegmentedTabRowDefaults.TrackPadding * 2
     val preferredWidth = maxWidth * tabs.size + spacing + rimPadding
-    val scrollMinWidth = minWidth
 
-    // Measure the actual labels in the active app font/scale. A single track
-    // is the default; switch only when equal slots would truncate a label.
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val labelStyle = MiuixTheme.textStyles.subtitle
-    val widestLabel = remember(tabs, measurer, density, labelStyle) {
-        with(density) {
-            tabs.maxOf { label ->
-                measurer.measure(
-                    text = AnnotatedString(label), style = labelStyle,
-                    maxLines = 1, softWrap = false,
-                ).size.width
-            }.toDp()
-        }
-    }
-    val neededWidth = maxOf(48.dp, widestLabel + tabPadding * 2) * tabs.size + spacing + rimPadding
-
-    // Keep intrinsic popup measurements finite; BoxWithConstraints receives
-    // the actual bounded viewport rather than an infinite preflight width.
+    // One segmented track at every screen width, including narrow windows.
+    // The native component sizes each tab equally; no automatic style switch.
     val intrinsicSafe = modifier.then(FilterTabsMeasuredBounds(tabs.size, minWidth, maxWidth, height))
-    BoxWithConstraints(intrinsicSafe, contentAlignment = Alignment.Center) {
-        val trackWidth = minOf(this.maxWidth, preferredWidth)
-        if (neededWidth > trackWidth) {
-            // Native scrollable pills preserve long/dynamic catalog names and
-            // let the user reach every tab on narrow displays.
-            GlassScrollableTabRow(
-                tabs = tabs,
-                selectedIndex = selectedTabIndex,
-                onSelect = onTabSelected,
-                backdrop = backdrop,
-                modifier = Modifier.widthIn(max = preferredWidth).fillMaxWidth(),
-                height = height,
-                minTabWidth = scrollMinWidth,
-                surfaceAlpha = if (renderGlass) 1f else 0f,
-                materialEnabled = renderGlass,
-                shading = shading,
-                stroke = if (renderGlass) GlassTabRowDefaults.stroke() else null,
-                shadow = if (renderGlass) GlassShadows.Float else null,
-                colors = GlassTabRowDefaults.neutralColors().copy(
-                    selectedContainerColor = if (renderGlass) indicator else indicator.compositeOver(restingTrack),
-                    selectedContentColor = selectedText,
-                    restingContainerColor = if (renderGlass) Color.Transparent else restingTrack,
-                    containerColor = Color.Transparent,
-                    contentColor = colors.onSurface,
-                ),
-            )
-        } else {
-            GlassSegmentedTabRow(
-                tabs = tabs,
-                selectedIndex = selectedTabIndex,
-                onSelect = onTabSelected,
-                backdrop = backdrop,
-                modifier = Modifier.widthIn(max = preferredWidth).fillMaxWidth(),
-                height = height,
-                tabContentPadding = tabPadding,
-                materialEnabled = renderGlass,
-                shading = shading,
-                surfaceAlpha = if (renderGlass) 1f else 0f,
-                shadow = if (renderGlass) GlassShadows.Float else null,
-                trackColor = if (renderGlass) Color.Transparent else restingTrack,
-                indicatorColor = indicator,
-                selectedContentColor = selectedText,
-                contentColor = colors.onSurface,
-            )
-        }
+    Box(intrinsicSafe, contentAlignment = Alignment.Center) {
+        GlassSegmentedTabRow(
+            tabs = tabs,
+            selectedIndex = selectedTabIndex,
+            onSelect = onTabSelected,
+            backdrop = backdrop,
+            modifier = Modifier.widthIn(max = preferredWidth).fillMaxWidth(),
+            height = height,
+            tabContentPadding = tabPadding,
+            materialEnabled = renderGlass,
+            shading = shading,
+            surfaceAlpha = if (renderGlass) 1f else 0f,
+            shadow = if (renderGlass) GlassShadows.Float else null,
+            trackColor = if (renderGlass) Color.Transparent else restingTrack,
+            indicatorColor = indicator,
+            selectedContentColor = selectedText,
+            contentColor = colors.onSurface,
+        )
     }
 }
 
