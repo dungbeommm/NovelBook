@@ -109,6 +109,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -145,9 +146,12 @@ import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
@@ -603,8 +607,9 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         // Drive both the outline and opacity from the same reversible fraction.
         fun morphFraction() = FastOutSlowInEasing.transform(progress.value)
 
-        val translucent = useMiuixGlass() && appBlur > 0
-        val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
+        val renderGlass = useMiuixGlass() && isRuntimeShaderSupported()
+        val shadeMiuix = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix
+        val backdrop = if (captureBackdrop && renderGlass) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
         val shellLayout = Modifier.layout { measurable, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
@@ -622,26 +627,28 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 .graphicsLayer { alpha = morphFraction() },
         ) {
             val shell = Modifier.matchParentSize().then(shellLayout)
-            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                backdrop.SampleWindow(window, visible)
+            if (renderGlass) {
+                // The separate dock window samples the web page. Inline/keyboard
+                // chrome must use an independent solid source to avoid self-capture,
+                // but still use exactly the same dock material and active renderer.
+                if (backdrop != null) backdrop.SampleWindow(window, visible)
+                val materialBackdrop = backdrop ?: rememberSolidMaterialBackdrop(cs.surface)
+                val shellSource = if (backdrop != null) shell.browserBackdropBounds(backdrop) else shell
                 Box(
-                    shell.browserBackdropBounds(backdrop).glassPanel(
-                        backdrop = backdrop,
+                    shellSource.glassPanel(
+                        backdrop = materialBackdrop,
                         shape = GlassShape(corner),
                         material = GlassNavigationBarDefaults.material(),
                         stroke = GlassNavigationBarDefaults.stroke(),
                         shadow = GlassShadows.Float,
-                        shading = false,
+                        shading = shadeMiuix,
                     ),
                 )
             } else {
-                // The inline keyboard/fallback dock cannot sample the Activity
-                // window (it would capture itself). Render from the independent
-                // solid theme source, using the same active material as cards.
                 ReaderMaterialSurface(
                     modifier = shell,
                     shape = RoundedCornerShape(baseCorner),
-                    color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
+                    color = cs.surfaceContainer,
                     shadowElevation = 4.dp,
                 ) {}
             }

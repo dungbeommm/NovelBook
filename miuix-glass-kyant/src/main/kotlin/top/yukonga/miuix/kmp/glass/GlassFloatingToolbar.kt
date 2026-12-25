@@ -73,6 +73,7 @@ object GlassFloatingToolbarDefaults {
  * @param fill Fallback fill colour when [backdrop] is `null`.
  * @param stroke Optional bloom stroke along the silhouette.
  * @param shadow Shadow beneath the toolbar; `null` disables it.
+ * @param shading Whether to enable optical shading for the active glass renderer.
  * @param content Toolbar content.
  */
 @Composable
@@ -88,6 +89,7 @@ fun GlassFloatingToolbar(
     fill: Color = GlassFloatingToolbarDefaults.fill(),
     stroke: EdgeStroke? = GlassFloatingToolbarDefaults.stroke(),
     shadow: GlassShadow? = GlassShadows.Regular,
+    shading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val opacity = surfaceAlpha.coerceIn(0f, 1f)
@@ -102,7 +104,7 @@ fun GlassFloatingToolbar(
                 material = material,
                 stroke = stroke,
                 shadow = shadow,
-                shading = false,
+                shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                 fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
                     Modifier
                         .clip(shape)

@@ -92,6 +92,8 @@ import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -125,6 +127,11 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -1215,7 +1222,10 @@ private fun ComicBottomHudDock(
     onToggleAutoScroll: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val backdrop = LocalHeaderBackdrop.current
+    val renderGlass = useMiuixGlass() && isRuntimeShaderSupported()
+    val liveBackdrop = LocalHeaderBackdrop.current
+    val backdrop = if (renderGlass) liveBackdrop ?: rememberSolidMaterialBackdrop(MiuixTheme.colorScheme.surface) else null
+    val shadeMiuix = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix
     val modifier = Modifier.onSizeChanged { onHeightChanged(it.height) }
         .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(
             WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
@@ -1258,6 +1268,10 @@ private fun ComicBottomHudDock(
             backdrop = backdrop,
             cornerRadius = 24.dp,
             outSidePadding = noPadding,
+            material = GlassNavigationBarDefaults.material(),
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+            shading = shadeMiuix,
             content = controls,
         )
     } else {
