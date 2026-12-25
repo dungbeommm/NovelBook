@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +43,8 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.useGlassCards
+import com.novel.book.app.presentation.components.wallpaperMaterial
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
@@ -209,13 +214,30 @@ fun VoiceManagerPage(
                         style = MiuixTheme.textStyles.body2,
                         color = cs.onSurfaceVariantSummary,
                     )
+                    val filterActive = activeFilterCount > 0
+                    val filterGlass = useGlassCards()
+                    val filterShape = RoundedCornerShape(18.dp)
+                    val filterModifier = if (filterGlass) {
+                        val tint = if (filterActive) cs.primary.copy(alpha = 0.24f) else cs.surfaceContainer
+                        Modifier.clip(filterShape).then(
+                            wallpaperMaterial(tint, filterShape, cardTuning = false),
+                        )
+                    } else Modifier
                     Button(
                         onClick = {
                             focusManager.clearFocus()
                             filtersOpen = true
                         },
-                        colors = if (activeFilterCount > 0) ButtonDefaults.buttonColorsPrimary()
-                        else ButtonDefaults.buttonColors(),
+                        modifier = filterModifier,
+                        colors = when {
+                            filterGlass -> ButtonDefaults.buttonColors(
+                                color = Color.Transparent,
+                                contentColor = if (filterActive) cs.primary else cs.onSurface,
+                            )
+                            filterActive -> ButtonDefaults.buttonColorsPrimary()
+                            else -> ButtonDefaults.buttonColors()
+                        },
+                        cornerRadius = 18.dp,
                         minHeight = 36.dp,
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -282,15 +304,14 @@ fun VoiceManagerPage(
 
                 if (visible.isEmpty() && !catalog.loadingCatalog) {
                     item("empty") {
-                        Card(Modifier.fillMaxWidth()) {
-                            Text(
-                                if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
-                                    "Chưa tải mô hình giọng nào."
-                                } else "Không tìm thấy giọng phù hợp.",
-                                style = MiuixTheme.textStyles.body2,
-                                color = cs.onSurfaceVariantSummary,
-                            )
-                        }
+                        Text(
+                            if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
+                                "Chưa tải mô hình giọng nào."
+                            } else "Không tìm thấy giọng phù hợp.",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                            style = MiuixTheme.textStyles.body2,
+                            color = cs.onSurfaceVariantSummary,
+                        )
                     }
                 }
             }
