@@ -24,6 +24,7 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import com.novel.book.tts.Korva
 import com.novel.book.tts.Piper
+import com.novel.book.tts.PiperOnnx
 import com.novel.book.tts.Supertonic
 import com.novel.book.tts.ViFast
 import com.novel.book.tts.VieNeu
@@ -99,7 +100,7 @@ object NovelBookTtsRuntime {
 
 
     private val engines = listOf(
-        Piper.ENGINE, ViFast.ENGINE, VieNeu.ENGINE, VieNeuNano.ENGINE, Supertonic.ENGINE, Korva.ENGINE,
+        Piper.ENGINE, PiperOnnx.ENGINE, ViFast.ENGINE, VieNeu.ENGINE, VieNeuNano.ENGINE, Supertonic.ENGINE, Korva.ENGINE,
     ).associateBy { it.id() }
     private val requiredNativeLibraries = engines.values.flatMap { it.libraries() }.toSet()
     private val mutableState = MutableStateFlow(NovelBookTtsUiState())
@@ -305,6 +306,7 @@ object NovelBookTtsRuntime {
                     releaseEngine(activeEngine)
                     activeEngine = null
                 }
+                PiperOnnxEngine.release(id)
                 target.parentFile?.mkdirs()
                 val backup = File(stage, "previous-model")
                 if (target.exists() && !target.renameTo(backup)) error("Không thể thay thế model ${model.name}")
@@ -340,6 +342,7 @@ object NovelBookTtsRuntime {
                 releaseEngine(activeEngine)
                 activeEngine = null
             }
+            PiperOnnxEngine.release(id)
             modelDirectory(context, id).deleteRecursively()
         } finally {
             engineLock.unlock()
@@ -419,6 +422,28 @@ object NovelBookTtsRuntime {
 
     suspend fun synthesize(text: String, voiceId: String, speed: Double): ByteArray = withContext(Dispatchers.IO) {
         val context = appContext ?: error("TTS chưa khởi tạo")
+        // Piper ONNX voices run in-app through sherpa-onnx and must not go
+        // through the dex runtime (its engine enum has no piper_onnx).
+        val requestedModelId = voiceId.substringBefore(':')
+        val requestedModel = mutableState.value.models
+            .firstOrNull { it.model.id == requestedModelId && it.installed }?.model
+        if (requestedModel?.modelType == PiperOnnx.ENGINE.id()) {
+            if (text.codePoints().noneMatch { Character.isLetterOrDigit(it) }) {
+                return@withContext pcmToWav(
+                    ShortArray(PiperOnnxEngine.SAMPLE_RATE * SILENCE_PAUSE_MS / 1000),
+                    PiperOnnxEngine.SAMPLE_RATE,
+                )
+            }
+            engineLock.lock()
+            try {
+                val pcm = PiperOnnxEngine.synthesize(
+                    modelDirectory(context, requestedModel.id), requestedModel.id, text, speed,
+                )
+                return@withContext pcmToWav(pcm, PiperOnnxEngine.SAMPLE_RATE)
+            } finally {
+                engineLock.unlock()
+            }
+        }
         if (!mutableState.value.runtimeReady) {
             check("arm64-v8a" in Build.SUPPORTED_ABIS) { "Thiết bị không hỗ trợ runtime giọng đọc ARM64" }
             runCatching { getRuntime(context) }

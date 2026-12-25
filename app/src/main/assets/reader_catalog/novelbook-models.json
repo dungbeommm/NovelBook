@@ -815,5 +815,85 @@
       "Hữu Quân",
       "Xuân Tiên"
     ]
+  },
+  {
+    "id": "halazy_vong1",
+    "name": "Halazy vòng 1",
+    "language": "vi-VN",
+    "size_bytes": 58789507,
+    "description": "Giọng Halazy Piper ONNX vòng 1, đọc thong thả, sửa chuyển câu",
+    "download_url": "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/models/piper-onnx/halazy-vong1.zip",
+    "checksum": "2676b3cc2a405131fd5e5bde300699e743802aa45e8c8ba650b04c156b76052a",
+    "sample_rate": 22050,
+    "num_speakers": 1,
+    "gender": "female",
+    "model_type": "piper_onnx",
+    "model_format": "onnx",
+    "avatar_url": "",
+    "preview_url": "",
+    "note": "",
+    "speaker_names": [
+      "Halazy vòng 1"
+    ]
+  },
+  {
+    "id": "halazy_vong2",
+    "name": "Halazy vòng 2",
+    "language": "vi-VN",
+    "size_bytes": 58789873,
+    "description": "Giọng Halazy Piper ONNX vòng 2, đọc thong thả, sửa chuyển câu",
+    "download_url": "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/models/piper-onnx/halazy-vong2.zip",
+    "checksum": "4e325fe378c372971f333f94363cd33d6c70978005b7b6717952af9512290bcf",
+    "sample_rate": 22050,
+    "num_speakers": 1,
+    "gender": "female",
+    "model_type": "piper_onnx",
+    "model_format": "onnx",
+    "avatar_url": "",
+    "preview_url": "",
+    "note": "",
+    "speaker_names": [
+      "Halazy vòng 2"
+    ]
+  },
+  {
+    "id": "halazy_vong3",
+    "name": "Halazy vòng 3",
+    "language": "vi-VN",
+    "size_bytes": 58791446,
+    "description": "Giọng Halazy Piper ONNX vòng 3, đọc thong thả, sửa chuyển câu",
+    "download_url": "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/models/piper-onnx/halazy-vong3.zip",
+    "checksum": "907f4af8f4c51a57079ac771fd349b31afc9ecc73cb618677ca9f719f2f81ac5",
+    "sample_rate": 22050,
+    "num_speakers": 1,
+    "gender": "female",
+    "model_type": "piper_onnx",
+    "model_format": "onnx",
+    "avatar_url": "",
+    "preview_url": "",
+    "note": "",
+    "speaker_names": [
+      "Halazy vòng 3"
+    ]
+  },
+  {
+    "id": "halazy_vong4",
+    "name": "Halazy vòng 4",
+    "language": "vi-VN",
+    "size_bytes": 58792070,
+    "description": "Giọng Halazy Piper ONNX vòng 4, đọc thong thả, sửa chuyển câu",
+    "download_url": "https://huggingface.co/buckets/uri410/NovelBook_Cloud/resolve/tts/models/piper-onnx/halazy-vong4.zip",
+    "checksum": "9fda57f87370d289de9cc56c07ee4ee99c95537ca55998a7a55f1c763c79d67a",
+    "sample_rate": 22050,
+    "num_speakers": 1,
+    "gender": "female",
+    "model_type": "piper_onnx",
+    "model_format": "onnx",
+    "avatar_url": "",
+    "preview_url": "",
+    "note": "",
+    "speaker_names": [
+      "Halazy vòng 4"
+    ]
   }
 ]

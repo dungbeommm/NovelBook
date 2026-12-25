@@ -169,7 +169,26 @@ configurations.configureEach {
     exclude group: "top.yukonga.miuix.kmp", module: "miuix-glass-android"
 }
 
+// sherpa-onnx publishes its Android AAR only as a GitHub release asset
+// (no Maven Central artifact; the JitPack build for v1.13.2 is broken),
+// so fetch the pinned AAR once at build time instead of committing ~48 MB.
+def sherpaOnnxVersion = "1.13.2"
+def sherpaOnnxAar = file("libs/sherpa-onnx-${sherpaOnnxVersion}.aar")
+tasks.register("downloadSherpaOnnxAar") {
+    outputs.file(sherpaOnnxAar)
+    doLast {
+        if (!sherpaOnnxAar.exists() || sherpaOnnxAar.length() == 0) {
+            sherpaOnnxAar.parentFile.mkdirs()
+            def url = new URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaOnnxVersion}/sherpa-onnx-${sherpaOnnxVersion}.aar")
+            url.withInputStream { input ->
+                sherpaOnnxAar.withOutputStream { output -> output << input }
+            }
+        }
+    }
+}
+
 dependencies {
+    implementation files(sherpaOnnxAar).builtBy(tasks.named("downloadSherpaOnnxAar"))
     implementation project(":tts:Piper")
     implementation project(":tts:ViFast")
     implementation project(":tts:VieNeu")
