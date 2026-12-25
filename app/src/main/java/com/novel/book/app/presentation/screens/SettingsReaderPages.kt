@@ -105,7 +105,7 @@ internal fun SettingsReaderVoicePage(
     }
     var sourcesSheetOpen by remember { mutableStateOf(false) }
     val pager = rememberPagerState(pageCount = { 2 })
-    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
 
     val enabledSourceCount = remember(ui.disabledTtsSources) {
         AVAILABLE_TTS_SOURCES.count { it.key !in ui.disabledTtsSources }
@@ -119,8 +119,8 @@ internal fun SettingsReaderVoicePage(
     ) {
         ReaderFilterTabs(
             tabs = listOf("Trình đọc", "Giọng AI"),
-            selectedTabIndex = pager.currentPage,
-            onTabSelected = selectTab,
+            selectedTabIndex = tabSelection.selectedIndex,
+            onTabSelected = tabSelection.onSelect,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
             maxWidth = 170.dp,
         )

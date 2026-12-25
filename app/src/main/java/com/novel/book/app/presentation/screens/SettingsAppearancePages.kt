@@ -133,7 +133,7 @@ internal fun SettingsAppearancePage(
 
     val tabs = listOf("Màu sắc", "Kiểu & nền", "Bố cục", "Tương tác")
     val pager = rememberPagerState(pageCount = { tabs.size })
-    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
     var rememberedSource by rememberSaveable { mutableStateOf(ColorMode.SYSTEM_WALLPAPER) }
     // Each group keeps its own scroll position when switching tabs.
     val colorScroll = rememberLazyListState()
@@ -149,8 +149,8 @@ internal fun SettingsAppearancePage(
     ) {
         ReaderFilterTabs(
             tabs = tabs,
-            selectedTabIndex = pager.currentPage,
-            onTabSelected = selectTab,
+            selectedTabIndex = tabSelection.selectedIndex,
+            onTabSelected = tabSelection.onSelect,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
             minWidth = 76.dp,
             maxWidth = 112.dp,

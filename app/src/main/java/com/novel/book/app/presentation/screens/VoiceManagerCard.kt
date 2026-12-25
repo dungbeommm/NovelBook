@@ -93,8 +93,8 @@ fun VoiceManagerPage(
     val catalog by NovelBookTtsRuntime.state.collectAsStateSafe()
     val tabs = listOf(Installed, Downloadable, Services)
     val pager = rememberPagerState(pageCount = { tabs.size })
-    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
-    val selectedTab = pager.currentPage
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    val selectedTab = tabSelection.selectedIndex
     var query by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf(AllVoices) }
     var tool by rememberSaveable { mutableStateOf(AllVoices) }
@@ -187,7 +187,7 @@ fun VoiceManagerPage(
                 selectedTabIndex = selectedTab,
                 onTabSelected = {
                     focusManager.clearFocus()
-                    selectTab(it)
+                    tabSelection.onSelect(it)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 minWidth = 112.dp,

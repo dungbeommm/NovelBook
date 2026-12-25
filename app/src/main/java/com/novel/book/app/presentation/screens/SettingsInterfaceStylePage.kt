@@ -88,7 +88,7 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
     val tabScrollStates = key(selected.name) {
         MaterialGroup.entries.associateWith { group -> key(group) { rememberLazyListState() } }
     }
-    val selectTab = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
@@ -204,8 +204,8 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                 Spacer(Modifier.height(12.dp))
                 ReaderFilterTabs(
                     tabs = tabs.map { it.label },
-                    selectedTabIndex = pager.currentPage,
-                    onTabSelected = selectTab,
+                    selectedTabIndex = tabSelection.selectedIndex,
+                    onTabSelected = tabSelection.onSelect,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
