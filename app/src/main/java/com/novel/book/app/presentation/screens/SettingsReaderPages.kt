@@ -58,6 +58,7 @@ import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.components.ReaderDenseInnerCard
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
@@ -508,7 +509,7 @@ internal fun SettingsPronunciationPage(
     ) {
 
         item("pron_form") {
-            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+            ReaderDenseInnerCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

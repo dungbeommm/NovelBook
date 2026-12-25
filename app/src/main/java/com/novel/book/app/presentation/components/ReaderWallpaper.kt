@@ -610,6 +610,54 @@ internal fun WallpaperCard(
     }
 }
 
+/**
+ * Form cards with denser nested controls use the same independently sampled
+ * inner material as modal panels. Record only the empty rendered card body;
+ * never capture the fields or other children into their own backdrop.
+ */
+@Composable
+internal fun ReaderDenseInnerCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = CardDefaults.CornerRadius,
+    insideMargin: PaddingValues = CardDefaults.InsideMargin,
+    colors: CardColors = CardDefaults.defaultColors(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!useGlassCards() || !isRuntimeShaderSupported() || colors.color.alpha == 0f) {
+        WallpaperCard(
+            modifier = modifier, cornerRadius = cornerRadius, insideMargin = insideMargin,
+            colors = colors, content = content,
+        )
+        return
+    }
+    val tunedCorner = cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
+    val renderedBody = wallpaperMaterial(colors.color, RoundedCornerShape(tunedCorner))
+    val bodyBackdrop = rememberLayerBackdrop()
+    Card(
+        modifier = modifier,
+        cornerRadius = tunedCorner,
+        insideMargin = PaddingValues(),
+        colors = colors.copy(color = Color.Transparent),
+        pressFeedbackType = PressFeedbackType.None,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.matchParentSize().layerBackdrop(bodyBackdrop).then(renderedBody),
+            )
+            Column(Modifier.fillMaxWidth().padding(insideMargin)) {
+                val column = this
+                // These locals select the existing dense child optical recipe;
+                // there is no modal window or modal navigation in this card.
+                CompositionLocalProvider(
+                    LocalInsideReaderMaterial provides true,
+                    LocalModalSurfaceBackdrop provides bodyBackdrop,
+                    LocalModalGlassContent provides true,
+                ) { column.content() }
+            }
+        }
+    }
+}
+
 /** A shape scales its original rounded corners, retaining square joins and circular badges. */
 private data class TunedCornerSize(val origin: CornerSize, val factor: Float) : CornerSize {
     override fun toPx(shapeSize: Size, density: Density): Float =
