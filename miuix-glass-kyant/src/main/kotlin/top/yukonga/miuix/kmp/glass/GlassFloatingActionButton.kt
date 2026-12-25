@@ -73,6 +73,7 @@ object GlassFloatingActionButtonDefaults {
  * @param fill Fallback fill colour when backdrop rendering is unavailable.
  * @param stroke Optional bloom stroke.
  * @param shadow Shadow beneath the button; `null` disables it.
+ * @param shading Whether to enable native optical shading for Miuix Glass.
  * @param content Button content.
  */
 @Composable
@@ -88,6 +89,7 @@ fun GlassFloatingActionButton(
     fill: Color = GlassFloatingActionButtonDefaults.fill(),
     stroke: EdgeStroke? = GlassFloatingActionButtonDefaults.stroke(),
     shadow: GlassShadow? = GlassShadows.Regular,
+    shading: Boolean = LocalGlassRenderer.current == GlassRenderer.Miuix,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -111,6 +113,7 @@ fun GlassFloatingActionButton(
         fill = fill,
         stroke = stroke,
         shadow = shadow,
+        shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
         interactionSource = interactionSource,
         modifier = modifier
             .semantics { role = Role.Button }

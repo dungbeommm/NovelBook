@@ -68,6 +68,7 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -406,9 +407,10 @@ internal fun SearchScrollToTopFab(
     val colors = MiuixTheme.colorScheme
     if (useMiuixGlass()) {
         // The main page backdrop includes the visible search results rather
-        // than only wallpaper. In blur-off mode the native button falls back
-        // to a readable solid fill.
+        // than only wallpaper. When live capture is unavailable, use an
+        // independent theme-colour source, keeping the selected glass optics.
         val backdrop = LocalHeaderBackdrop.current ?: LocalPageWallpaperBackdrop.current
+            ?: rememberSolidMaterialBackdrop(colors.surface)
         GlassFloatingActionButton(
             onClick = onClick,
             modifier = modifier,
