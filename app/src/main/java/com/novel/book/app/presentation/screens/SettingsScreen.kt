@@ -107,7 +107,6 @@ import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicC
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import com.novel.book.app.presentation.components.WallpaperCard as Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -842,7 +841,7 @@ private fun SettingsCategorySection(
         SettingsPreferenceGroup {
             group.items.forEachIndexed { index, category ->
                 if (index > 0) {
-                    HorizontalDivider(Modifier.padding(start = 64.dp, end = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(start = 64.dp, end = 16.dp))
                 }
                 ArrowPreference(
                     startAction = { SettingsCategoryIcon(category.id) },
@@ -859,20 +858,20 @@ private fun SettingsCategorySection(
 
 @Composable
 private fun SettingsCategoryIcon(route: String) {
-    val (icon, accent) = when (route) {
-        SettingsRoute.APPEARANCE -> ReaderIcons.Theme to Color(0xFFAB2971)
-        SettingsRoute.READER_VOICE -> ReaderIcons.Earphones to Color(0xFF6549BD)
-        SettingsRoute.STATS -> ReaderIcons.DigitalStatistics to Color(0xFF9B590B)
-        SettingsRoute.STORAGE -> ReaderIcons.Folder to Color(0xFF9A6513)
-        SettingsRoute.BACKUP -> ReaderIcons.Backup to Color(0xFF187760)
-        SettingsRoute.BROWSER -> ReaderIcons.Compass to Color(0xFF2262B9)
-        SettingsRoute.EXTENSIONS -> ReaderIcons.ThirdPartyAppsData to Color(0xFF10757E)
-        SettingsRoute.QUICK_START -> ReaderIcons.Book to Color(0xFF6549BD)
-        SettingsRoute.UPDATE -> ReaderIcons.Update to Color(0xFF3959B8)
-        SettingsRoute.LOGS -> ReaderIcons.Log to Color(0xFF5B38C8)
-        else -> ReaderIcons.Info to Color(0xFF2262B9)
+    val (icon, light, dark) = when (route) {
+        SettingsRoute.APPEARANCE -> Triple(ReaderIcons.Theme, Color(0xFFAB2971), Color(0xFFF58ABC))
+        SettingsRoute.READER_VOICE -> Triple(ReaderIcons.Earphones, Color(0xFF6549BD), Color(0xFFB29AFF))
+        SettingsRoute.STATS -> Triple(ReaderIcons.DigitalStatistics, Color(0xFF9B590B), Color(0xFFF4B45F))
+        SettingsRoute.STORAGE -> Triple(ReaderIcons.Folder, Color(0xFF9A6513), Color(0xFFF2C36E))
+        SettingsRoute.BACKUP -> Triple(ReaderIcons.Backup, Color(0xFF187760), Color(0xFF5BD7B3))
+        SettingsRoute.BROWSER -> Triple(ReaderIcons.Compass, Color(0xFF2262B9), Color(0xFF79B2FF))
+        SettingsRoute.EXTENSIONS -> Triple(ReaderIcons.ThirdPartyAppsData, Color(0xFF10757E), Color(0xFF64D2DE))
+        SettingsRoute.QUICK_START -> Triple(ReaderIcons.Book, Color(0xFF6549BD), Color(0xFFB29AFF))
+        SettingsRoute.UPDATE -> Triple(ReaderIcons.Update, Color(0xFF3959B8), Color(0xFF8EA7FF))
+        SettingsRoute.LOGS -> Triple(ReaderIcons.Log, Color(0xFF5B38C8), Color(0xFFA68BFF))
+        else -> Triple(ReaderIcons.Info, Color(0xFF2262B9), Color(0xFF79B2FF))
     }
-    SettingsIconBadge(icon, accent)
+    SettingsIconBadge(icon, light, dark)
 }
 
 // =============================================================================

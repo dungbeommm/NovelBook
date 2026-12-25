@@ -69,7 +69,6 @@ import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.WallpaperCard as GlassCard
@@ -251,7 +250,7 @@ private fun AboutRow(
 
 @Composable
 private fun AboutDivider(start: Dp = 16.dp) {
-    HorizontalDivider(Modifier.padding(start = start, end = 16.dp))
+    SettingsGlassDivider(Modifier.padding(start = start, end = 16.dp))
 }
 
 private data class AboutDeviceInfo(

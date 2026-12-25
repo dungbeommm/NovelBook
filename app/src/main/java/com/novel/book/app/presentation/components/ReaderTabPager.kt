@@ -34,13 +34,13 @@ internal fun rememberReaderTabSelection(
 internal fun ReaderTabPager(
     pager: PagerState,
     modifier: Modifier = Modifier,
-    swipeEnabled: Boolean = true,
     content: @Composable (Int) -> Unit,
 ) {
     HorizontalPager(
         state = pager,
         modifier = modifier,
-        userScrollEnabled = swipeEnabled,
+        // Programmatic spring transitions remain enabled; horizontal touch belongs to back navigation.
+        userScrollEnabled = false,
         flingBehavior = PagerDefaults.flingBehavior(
             state = pager,
             snapAnimationSpec = PagerNavigationSpringSpec,

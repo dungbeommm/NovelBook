@@ -232,7 +232,6 @@ fun VoiceManagerPage(
         ReaderTabPager(
             pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            swipeEnabled = ui.miuixAppearance.swipePages,
         ) { page ->
             val section = tabs[page]
             val visible = visibleBySection[section].orEmpty()

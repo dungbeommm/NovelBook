@@ -65,6 +65,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.setReaderInterfaceMode
 import com.novel.book.app.presentation.supportsMiuixGlass
+import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.updateMiuixAppearance
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
@@ -73,6 +74,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
+    val compactPreview = useReaderWideLayout()
     val appearance = ui.miuixAppearance
     val selected = appearance.effectiveInterfaceMode
     val tuning = appearance.tuning(selected)
@@ -178,8 +180,28 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                     enabled = modes.size > 1,
                 )
             }
+            // A single live preview is shared by all material groups.
+            // Keep it compact in wide/short windows so controls retain scrolling space.
+            Spacer(Modifier.height(10.dp))
+            WallpaperCard(
+                Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(if (compactPreview) 6.dp else 10.dp),
+            ) {
+                ReaderGlassMaterialPreview(
+                    Modifier.fillMaxWidth().heightIn(max = if (compactPreview) 64.dp else 110.dp),
+                    cardMaterial = true,
+                )
+                if (!compactPreview) {
+                    Text(
+                        "Áp dụng cho vật liệu trong ứng dụng, không phụ thuộc hình nền.",
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
             if (tabs.size > 1) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 ReaderFilterTabs(
                     tabs = tabs.map { it.label },
                     selectedTabIndex = pager.currentPage,
@@ -191,7 +213,6 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
         ReaderTabPager(
             pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            swipeEnabled = tabs.size > 1 && ui.miuixAppearance.swipePages,
         ) { page ->
             val group = tabs[page]
             LazyColumn(
@@ -205,22 +226,6 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item("material_preview") {
-                    WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(12.dp)) {
-                        ReaderGlassMaterialPreview(Modifier.fillMaxWidth(), cardMaterial = true)
-                        Text(
-                            selected.label,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            style = MiuixTheme.textStyles.body1,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                        Text(
-                            "Áp dụng cho vật liệu trong ứng dụng, không phụ thuộc hình nền.",
-                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                            style = MiuixTheme.textStyles.footnote1,
-                        )
-                    }
-                }
                 if (group == MaterialGroup.CORNER) item("card_geometry") {
                     SettingsSubHeader("Hình dạng thẻ")
                     SettingsPreferenceGroup {

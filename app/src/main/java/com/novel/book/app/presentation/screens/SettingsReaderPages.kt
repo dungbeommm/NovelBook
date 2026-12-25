@@ -126,7 +126,6 @@ internal fun SettingsReaderVoicePage(
         ReaderTabPager(
             pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            swipeEnabled = ui.miuixAppearance.swipePages,
         ) { selectedTab ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

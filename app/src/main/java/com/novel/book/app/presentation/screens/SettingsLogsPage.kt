@@ -36,7 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.WallpaperCard as Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
@@ -141,7 +140,7 @@ internal fun SettingsLogsPage() {
                             }
                         },
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(horizontal = 16.dp))
                     ReaderDropdownPreference(
                         title = "Khoảng thời gian",
                         selectedIndex = rangeIndex,
@@ -166,7 +165,7 @@ internal fun SettingsLogsPage() {
                 SettingsSubHeader("Quản lý nhật ký")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ArrowPreference(title = "Đo lại dung lượng", onClick = { refresh++ })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(horizontal = 16.dp))
                     ArrowPreference(
                         title = "Xoá nhật ký trong khoảng đã chọn",
                         enabled = hours != null && !busy,

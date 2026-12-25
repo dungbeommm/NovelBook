@@ -160,7 +160,6 @@ internal fun SettingsAppearancePage(
         ReaderTabPager(
             pager = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            swipeEnabled = ui.miuixAppearance.swipePages,
         ) { selectedTab ->
             LazyColumn(
                 state = scrollStates[selectedTab],
