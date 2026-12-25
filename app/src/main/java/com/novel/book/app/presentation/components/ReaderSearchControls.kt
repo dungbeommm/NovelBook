@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +72,6 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
@@ -319,8 +317,8 @@ internal fun ReaderFilterTabs(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    minWidth: Dp = TabRowDefaults.TabRowWithContourMinWidth,
-    maxWidth: Dp = TabRowDefaults.TabRowWithContourMaxWidth,
+    minWidth: Dp = 76.dp,
+    maxWidth: Dp = 112.dp,
     height: Dp = 40.dp,
 ) {
     if (tabs.isEmpty()) return
@@ -336,12 +334,10 @@ internal fun ReaderFilterTabs(
     val restingTrack = GlassSegmentedTabRowDefaults.restingTrackColor()
     val indicator = GlassSegmentedTabRowDefaults.indicatorColor()
     val tabPadding = 4.dp
-    val spacing = GlassSegmentedTabRowDefaults.TabGap * (tabs.size - 1)
-    val rimPadding = GlassSegmentedTabRowDefaults.TrackPadding * 2
-    val preferredWidth = maxWidth * tabs.size + spacing + rimPadding
 
     // One segmented track at every screen width, including narrow windows.
-    // The native component sizes each tab equally; no automatic style switch.
+    // Respect the parent's available width so the labels have room. The old
+    // contour maxWidth was an intrinsic fallback, not a segmented width cap.
     val intrinsicSafe = modifier.then(FilterTabsMeasuredBounds(tabs.size, minWidth, maxWidth, height))
     Box(intrinsicSafe, contentAlignment = Alignment.Center) {
         GlassSegmentedTabRow(
@@ -349,7 +345,7 @@ internal fun ReaderFilterTabs(
             selectedIndex = selectedTabIndex,
             onSelect = onTabSelected,
             backdrop = backdrop,
-            modifier = Modifier.widthIn(max = preferredWidth).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             height = height,
             tabContentPadding = tabPadding,
             materialEnabled = renderGlass,
@@ -371,7 +367,8 @@ private data class FilterTabsMeasuredBounds(
     val trackHeight: Dp,
 ) : LayoutModifier {
     private fun width(tab: Dp): Dp = (tab * count.coerceAtLeast(1) +
-        5.dp * (count - 1).coerceAtLeast(0) + 10.dp).coerceAtMost(440.dp)
+        GlassSegmentedTabRowDefaults.TabGap * (count - 1).coerceAtLeast(0) +
+        GlassSegmentedTabRowDefaults.TrackPadding * 2).coerceAtMost(440.dp)
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val bounded = if (constraints.hasBoundedWidth) constraints else
