@@ -97,8 +97,8 @@ internal object SpeechAudioPolicy {
     // Voice1 (Halazy): doc lien mach doan dai, model da tu nghi o dau cau
     // (dau cham doc nhu cham phay) nen nghi duoi phai ngan, tranh nghi hai lan.
     // Tong chuyen cau muc tieu ~0.35-0.45s nhu ban tool HF da duyet.
-    const val VOICE1_MAX_CHUNK = 1000
-    const val VOICE1_FIRST_CHUNK = 400
+    const val VOICE1_MAX_CHUNK = 600 // vua phai: chuoi phoneme qua dai lam giong mo
+    const val VOICE1_FIRST_CHUNK = 300
     const val VOICE1_PAUSE_COMMA_MS = 120
     const val VOICE1_PAUSE_OTHER_MS = 200
     const val VOICE1_PAUSE_PARAGRAPH_MS = 300
