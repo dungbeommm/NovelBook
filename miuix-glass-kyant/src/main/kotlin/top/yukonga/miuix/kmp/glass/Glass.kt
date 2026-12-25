@@ -176,6 +176,7 @@ internal fun Modifier.glassOnActionBar(
     underlayMaterial: GlassMaterial,
     stroke: EdgeStroke?,
     enabled: Boolean = true,
+    shading: Boolean = false,
 ): Modifier = glassImpl(
     backdrop = backdrop,
     shape = shape,
@@ -188,7 +189,7 @@ internal fun Modifier.glassOnActionBar(
     stroke = stroke,
     contentBlendMode = BlendMode.SrcOver,
     enabled = enabled,
-    shading = false,
+    shading = shading,
 )
 
 private fun Modifier.glassImpl(

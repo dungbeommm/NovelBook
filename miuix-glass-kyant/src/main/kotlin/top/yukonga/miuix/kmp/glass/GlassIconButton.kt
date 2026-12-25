@@ -77,7 +77,9 @@ fun GlassIconButton(
     fill: Color = LocalGlassHeaderContext.current?.fill ?: GlassTopAppBarDefaults.buttonFill(),
     stroke: EdgeStroke? = LocalGlassHeaderContext.current.let { if (it != null) it.stroke else GlassTopAppBarDefaults.buttonStroke() },
     shadow: GlassShadow? = LocalGlassHeaderContext.current.let { if (it != null) it.shadow else GlassShadows.Regular },
-    shading: Boolean = false,
+    // Header buttons follow the selected material: Mi Glass gets its native
+    // optical edge/refraction, while Frosted keeps the blur-only recipe.
+    shading: Boolean = LocalGlassHeaderContext.current != null && LocalGlassRenderer.current == GlassRenderer.Miuix,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -207,6 +209,7 @@ internal fun GlassButtonSurface(
                                 underlayMaterial = underlayMaterial,
                                 stroke = stroke.takeIf { keepMaterial },
                                 enabled = keepMaterial,
+                                shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                             )
                         } else {
                             Modifier.glass(

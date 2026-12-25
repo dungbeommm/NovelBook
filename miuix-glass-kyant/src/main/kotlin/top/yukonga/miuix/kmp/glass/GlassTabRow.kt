@@ -840,6 +840,7 @@ fun GlassSegmentedTabRow(
     contentColor: Color = MiuixTheme.colorScheme.onSurface,
     tabContentPadding: Dp = GlassSegmentedTabRowDefaults.TabPaddingHorizontal,
     materialEnabled: Boolean = true,
+    shading: Boolean = false,
 ) {
     if (tabs.isEmpty()) return
     val index = selectedIndex.coerceIn(0, tabs.lastIndex)
@@ -941,6 +942,7 @@ fun GlassSegmentedTabRow(
                     underlayMaterial = underlayMaterial,
                     stroke = stroke,
                     enabled = showGlass,
+                    shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                 )
             } else {
                 Modifier.glass(
@@ -951,7 +953,7 @@ fun GlassSegmentedTabRow(
                     material = resolvedMaterial,
                     stroke = stroke,
                     enabled = showGlass,
-                    shading = false,
+                    shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                 )
             }
             Box(

@@ -78,6 +78,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
@@ -367,6 +369,7 @@ internal fun ReaderFilterTabs(
                 height = height,
                 tabContentPadding = 4.dp,
                 materialEnabled = renderGlass,
+                shading = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix,
                 surfaceAlpha = if (renderGlass) 1f else 0f,
                 shadow = if (renderGlass) GlassShadows.Float else null,
                 trackColor = if (renderGlass) Color.Transparent

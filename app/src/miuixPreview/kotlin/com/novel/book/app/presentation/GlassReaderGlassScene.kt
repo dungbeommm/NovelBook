@@ -32,6 +32,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassColorBlendMode
@@ -105,6 +107,7 @@ internal fun GlassReaderHeaderButton(
     GlassIconButton(
         onClick = { if (enabled) onClick() },
         backdrop = safeBackdrop,
+        shading = LocalGlassRenderer.current == GlassRenderer.Miuix,
         modifier = if (enabled) modifier else modifier.alpha(0.42f).clearAndSetSemantics { disabled() },
     ) { content() }
 }
