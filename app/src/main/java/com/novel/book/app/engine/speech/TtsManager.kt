@@ -173,7 +173,7 @@ object TtsManager {
         val modelId = voiceKey.substringAfter(':').substringBefore(':')
         if (!modelId.equals("voice1", ignoreCase = true)) return text
         var out = text.replace(Regex("[\\(\\)\\[\\]\\{\\}<>«»「」『』【】]"), " ")
-        out = out.replace(Regex("\\n\\s*\\n+"), "\n")
+        out = out.replace(Regex("\\s+"), " ") // gop moi khoang trang/xuong dong/dong trong thanh 1 dau cach
         out = out.replace("...", ";").replace("…", ";")
         out = out.replace(Regex("(?<!\\d)\\.(?!\\d)"), ";")
         return out.replace(Regex("[ \\t]+"), " ").trim()
