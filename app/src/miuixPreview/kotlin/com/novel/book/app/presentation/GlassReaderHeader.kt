@@ -33,12 +33,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -134,6 +136,9 @@ internal fun GlassReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
+    titleAlpha: () -> Float = { 1f },
+    backgroundAlpha: () -> Float = { 1f },
+    contentScrolled: Boolean? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {
@@ -155,6 +160,11 @@ internal fun GlassReaderTopAppBar(
         Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
     }
     val backdrop = LocalHeaderBackdrop.current
+    val scrolled by remember(scrollBehavior, contentScrolled) {
+        derivedStateOf {
+            contentScrolled ?: (scrollBehavior?.state?.let { it.contentOffset < -1f || it.overscrollOffset < -1f } ?: true)
+        }
+    }
     if (backdrop != null) {
         val blurMode = LocalMiuixAppearance.current.backdropBlur
         val gaussian = blurMode == MiuixBackdropBlur.GAUSSIAN
@@ -175,7 +185,7 @@ internal fun GlassReaderTopAppBar(
                     blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))),
                 )
                 Box(
-                    Modifier.matchParentSize().textureBlur(
+                    Modifier.matchParentSize().graphicsLayer { this.alpha = backgroundAlpha().coerceIn(0f, 1f) }.textureBlur(
                         backdrop = backdrop,
                         shape = RectangleShape,
                         blurRadius = 10f,
@@ -186,12 +196,14 @@ internal fun GlassReaderTopAppBar(
             GlassTopAppBar(
                 contentModifier = contentModifier,
                 title = title,
+                isContentScrolled = scrolled,
                 expandable = expandable && !wide,
                 progressiveBlur = blurMode == MiuixBackdropBlur.PROGRESSIVE,
                 backdrop = backdrop,
                 bandBrush = bandBrush,
                 scrollBehavior = scrollBehavior,
-                titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
+                titleAlpha = { titleAlpha() * (if (sharesNavigationRow) rail?.progress ?: 1f else 1f) },
+                backgroundAlpha = backgroundAlpha,
                 centerObstructionStart = centerObstructionStart,
                 defaultWindowInsetsPadding = false,
                 navigationIcon = navigationIcon,
@@ -200,10 +212,12 @@ internal fun GlassReaderTopAppBar(
             )
         }
     } else {
+        val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
         TopAppBar(
-            modifier = Modifier.background(color).then(contentModifier),
+            modifier = Modifier.background(barColor).then(contentModifier),
             title = if (sharesNavigationRow && rail?.expanded == false) "" else title,
-            color = color,
+            color = barColor,
+            titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha().coerceIn(0f, 1f)),
             expandable = expandable && !wide,
             defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,

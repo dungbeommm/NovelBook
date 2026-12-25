@@ -65,6 +65,9 @@ internal fun ReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
+    titleAlpha: () -> Float = { 1f },
+    backgroundAlpha: () -> Float = { 1f },
+    contentScrolled: Boolean? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     if (useMiuixGlass()) {
@@ -76,6 +79,9 @@ internal fun ReaderTopAppBar(
             navigationIcon,
             actions,
             hideTitleWithTopNavigation,
+            titleAlpha = titleAlpha,
+            backgroundAlpha = backgroundAlpha,
+            contentScrolled = contentScrolled,
             bottomContent = bottomContent,
         )
         return
@@ -89,11 +95,13 @@ internal fun ReaderTopAppBar(
     }
     val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
-    val headerBackground = Modifier.background(color)
+    val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
+    val headerBackground = Modifier.background(barColor)
     TopAppBar(
         modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,
-        color = color,
+        color = barColor,
+        titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha().coerceIn(0f, 1f)),
         expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,

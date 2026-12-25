@@ -4,6 +4,7 @@ import android.os.Build
 import android.system.Os
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,30 +15,39 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.ReaderPageBackdrop
+import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.abouteffect.BgEffectBackground
-import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import top.yukonga.miuix.kmp.basic.Icon
-import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,12 +58,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -64,9 +74,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -84,121 +97,198 @@ internal fun SettingsAboutPage(
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val version = LocalAppUpdateState.current.versionSummary
-    val scroll = rememberScrollState()
-    var heroHeight by remember { mutableIntStateOf(0) }
-    val progress = { if (heroHeight > 0) (scroll.value.toFloat() / heroHeight).coerceIn(0f, 1f) else 0f }
-    val showTitle by remember { derivedStateOf { heroHeight > 0 && scroll.value >= heroHeight * 0.45f } }
-    val heroCollapsed by remember { derivedStateOf { heroHeight > 0 && scroll.value >= heroHeight } }
-    val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(200), label = "About title")
-    val barAlpha by animateFloatAsState(if (heroCollapsed) 1f else 0f, tween(200), label = "About bar")
+    val listState = rememberLazyListState()
+    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    var logoHeight by remember { mutableIntStateOf(0) }
     val colors = MiuixTheme.colorScheme
-    val heroBrush = Brush.linearGradient(
-        if (colors.surface.luminance() < 0.5f) listOf(Color(0xFF85DCEA), Color(0xFFA9A4FF))
-        else listOf(Color(0xFF155D7B), Color(0xFF5044A6)),
-    )
+    val scrollProgress by remember(listState) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else {
+                val spacer = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "about_logo_spacer" }
+                if (spacer != null && spacer.size > 0) {
+                    (listState.firstVisibleItemScrollOffset.toFloat() / spacer.size).coerceIn(0f, 1f)
+                } else 0f
+            }
+        }
+    }
+    val showTitle by remember { derivedStateOf { scrollProgress >= 0.45f } }
+    val collapsed by remember { derivedStateOf { scrollProgress >= 1f } }
+    val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(200), label = "About title")
+    val barAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(200), label = "About bar")
+    val dark = colors.background.luminance() < 0.5f
+    val logoBlend = remember(dark) {
+        if (dark) listOf(
+            BlendColorEntry(Color(0xe6a1a1a1), BlurBlendMode.ColorDodge),
+            BlendColorEntry(Color(0x4de6e6e6), BlurBlendMode.LinearLight),
+            BlendColorEntry(Color(0xff1af500), BlurBlendMode.Lab),
+        ) else listOf(
+            BlendColorEntry(Color(0xcc4a4a4a), BlurBlendMode.ColorBurn),
+            BlendColorEntry(Color(0xff4f4f4f), BlurBlendMode.LinearLight),
+            BlendColorEntry(Color(0xff1af200), BlurBlendMode.Lab),
+        )
+    }
+    // About owns its OS3 background and records it separately from the logo
+    // and scrolling controls, following the Miuix sample's layout.
+    val shaderSupported = isRuntimeShaderSupported()
+    val logoBackdrop = if (shaderSupported) rememberLayerBackdrop() else null
+    val bottomInset = LocalBottomBarInset.current
     fun Modifier.heroFade(start: Float) = graphicsLayer {
-        val fraction = ((progress() - start) / 0.28f).coerceIn(0f, 1f)
+        val fraction = ((scrollProgress - start) / 0.15f).coerceIn(0f, 1f)
         alpha = 1f - fraction
         scaleX = 1f - fraction * 0.05f
         scaleY = scaleX
     }
-    val bottomInset = LocalBottomBarInset.current
+
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            containerColor = wallpaperSurfaceColor(colors.surface),
+            containerColor = colors.surface,
             topBar = {
-                Box(
-                    Modifier.fillMaxWidth().drawBehind { drawRect(colors.surface.copy(alpha = barAlpha)) }
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .height(56.dp).padding(horizontal = 12.dp),
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-                        Icon(ReaderIcons.ChevronBackward, "Quay lại", Modifier.size(28.dp))
-                    }
-                    Text(
-                        "NovelBook",
-                        style = MiuixTheme.textStyles.title3,
-                        modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = titleAlpha },
-                    )
-                    IconButton(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        onClick = {
+                ReaderTopAppBar(
+                    title = "Giới thiệu",
+                    expandable = false,
+                    color = colors.surface,
+                    scrollBehavior = topAppBarScrollBehavior,
+                    titleAlpha = { titleAlpha },
+                    backgroundAlpha = { barAlpha },
+                    contentScrolled = listState.canScrollBackward,
+                    navigationIcon = {
+                        ReaderGlassHeaderButton(onClick = onBack) {
+                            Icon(ReaderIcons.Back, "Quay lại")
+                        }
+                    },
+                    actions = {
+                        ReaderGlassHeaderButton(onClick = {
                             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
                                 ClipData.newPlainText("NovelBook", "NovelBook $version\n${context.packageName}"),
                             )
-                        },
-                    ) {
-                        Icon(ReaderIcons.Copy, "Sao chép phiên bản")
-                    }
-                }
+                        }) {
+                            Icon(ReaderIcons.Copy, "Sao chép phiên bản")
+                        }
+                    },
+                )
             },
         ) { insets ->
-            BoxWithConstraints(Modifier.fillMaxSize().then(backdropModifier), contentAlignment = Alignment.TopCenter) {
-                if (LocalReaderWallpaper.current?.background == null) {
-                    BgEffectBackground(
-                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = 1f - progress() },
-                        dynamicBackground = animateBackground,
-                        isFullSize = true,
-                    ) {}
-                }
-                val heroSize = (maxHeight * 0.36f).coerceIn(210.dp, 300.dp)
-                Column(
-                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .widthIn(max = 600.dp).fillMaxSize()
-                        .overScrollVertical()
-                        .verticalScroll(scroll, overscrollEffect = null)
-                        .padding(
-                            start = SettingsOuterPadding,
-                            end = SettingsOuterPadding,
-                            top = insets.calculateTopPadding(),
-                            bottom = bottomInset + 32.dp,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            BoxWithConstraints(Modifier.fillMaxSize().then(backdropModifier).background(colors.surface), contentAlignment = Alignment.TopCenter) {
+                val shortWindow = maxHeight < 420.dp
+                val logoTop = insets.calculateTopPadding() + if (shortWindow) 20.dp else 92.dp
+                val spacerTail = if (shortWindow) 32.dp else 126.dp
+                val density = LocalDensity.current
+                BgEffectBackground(
+                    modifier = Modifier.fillMaxSize(),
+                    bgModifier = if (logoBackdrop != null) Modifier.layerBackdrop(logoBackdrop).background(colors.surface) else Modifier,
+                    dynamicBackground = animateBackground && shaderSupported && !collapsed,
+                    isOs3Effect = true,
+                    isFullSize = true,
+                    alpha = { 1f - scrollProgress },
                 ) {
                     Box(
-                        Modifier.fillMaxWidth().height(heroSize).onSizeChanged { heroHeight = it.height },
-                        contentAlignment = Alignment.Center,
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SelectedLauncherAppIcon(Modifier.size(96.dp).heroFade(0.32f))
-                            Text(
-                                "NovelBook",
-                                modifier = Modifier.heroFade(0.18f),
-                                style = MiuixTheme.textStyles.title1.copy(brush = heroBrush, fontSize = 36.sp),
-                            )
-                            Text(
-                                version,
-                                modifier = Modifier.heroFade(0.05f).padding(horizontal = 12.dp),
-                                color = colors.onSurfaceSecondary,
-                                style = MiuixTheme.textStyles.footnote1,
-                                textAlign = TextAlign.Center,
-                            )
+                        Layout(
+                            modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
+                            content = {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(top = logoTop),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    SelectedLauncherAppIcon(Modifier.size(88.dp).heroFade(0.35f))
+                                    Text(
+                                        "NovelBook",
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 5.dp)
+                                            .heroFade(0.20f)
+                                            .then(
+                                                if (logoBackdrop != null) Modifier.textureBlur(
+                                                    backdrop = logoBackdrop,
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    blurRadius = 100f,
+                                                    noiseCoefficient = BlurDefaults.NoiseCoefficient,
+                                                    colors = BlurDefaults.blurColors(blendColors = logoBlend),
+                                                    contentBlendMode = BlendMode.DstIn,
+                                                ) else Modifier,
+                                            ),
+                                        color = colors.onBackground,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 35.sp,
+                                    )
+                                    Text(
+                                        version,
+                                        modifier = Modifier.fillMaxWidth().heroFade(0.05f).padding(horizontal = 12.dp),
+                                        color = colors.onSurfaceVariantSummary,
+                                        fontSize = 14.sp,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize()
+                                        .overScrollVertical()
+                                        .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+                                    overscrollEffect = null,
+                                    contentPadding = PaddingValues(
+                                        top = insets.calculateTopPadding(),
+                                        start = SettingsOuterPadding,
+                                        end = SettingsOuterPadding,
+                                    ),
+                                ) {
+                                    item(key = "about_logo_spacer") {
+                                        val spacerHeight = with(density) {
+                                            (logoHeight - insets.calculateTopPadding().roundToPx() + spacerTail.roundToPx())
+                                                .coerceAtLeast(0).toDp()
+                                        }
+                                        Spacer(Modifier.fillMaxWidth().height(spacerHeight))
+                                    }
+                                    item(key = "about_content") {
+                                        CompositionLocalProvider(LocalPageWallpaperBackdrop provides (logoBackdrop ?: LocalPageWallpaperBackdrop.current)) {
+                                            Box {
+                                                Spacer(Modifier.fillParentMaxHeight())
+                                                Column(
+                                                    Modifier.fillMaxWidth().padding(bottom = bottomInset + 32.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    InformationCard {
+                                                        AboutRow("Mã nguồn dự án", ReaderIcons.Link, AboutIconColor.Indigo, trailing = "GitHub", external = true) {
+                                                            uri.openUri("https://github.com/dungbeommm/NovelBook")
+                                                        }
+                                                        AboutDivider(60.dp)
+                                                        AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, trailing = "Telegram", external = true) {
+                                                            uri.openUri("https://t.me/novelbook_app")
+                                                        }
+                                                        AboutDivider(60.dp)
+                                                        AboutRow("Ghi công", ReaderIcons.Info, AboutIconColor.Pink, onClick = onOpenCredits)
+                                                    }
+                                                    InformationCard {
+                                                        AboutRow(
+                                                            "Thiết bị và phiên bản",
+                                                            ReaderIcons.Device,
+                                                            AboutIconColor.Purple,
+                                                            summary = "${Build.VERSION.INCREMENTAL.substringBeforeLast('.', Build.VERSION.INCREMENTAL)} · Android ${Build.VERSION.RELEASE}",
+                                                            onClick = onOpenEnvironment,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        ) { measurables, constraints ->
+                            val relaxed = constraints.copy(minWidth = 0, minHeight = 0)
+                            val logo = measurables[0].measure(relaxed)
+                            if (logoHeight != logo.height) logoHeight = logo.height
+                            val list = measurables[1].measure(relaxed)
+                            layout(
+                                constraints.constrainWidth(maxOf(logo.width, list.width)),
+                                constraints.constrainHeight(maxOf(logo.height, list.height)),
+                            ) {
+                                logo.placeRelative(0, 0)
+                                list.placeRelative(0, 0)
+                            }
                         }
-                    }
-                    InformationCard {
-                        AboutRow("Mã nguồn dự án", ReaderIcons.Link, AboutIconColor.Indigo, trailing = "GitHub", external = true) {
-                            uri.openUri("https://github.com/dungbeommm/NovelBook")
-                        }
-                        AboutDivider(60.dp)
-                        AboutRow("Kênh cập nhật", ReaderIcons.Share, AboutIconColor.Blue, trailing = "Telegram", external = true) {
-                            uri.openUri("https://t.me/novelbook_app")
-                        }
-                        AboutDivider(60.dp)
-                        AboutRow("Ghi công", ReaderIcons.Info, AboutIconColor.Pink, onClick = onOpenCredits)
-                    }
-                    InformationCard {
-                        AboutRow(
-                            "Thiết bị và phiên bản",
-                            ReaderIcons.Device,
-                            AboutIconColor.Purple,
-                            summary = "${Build.VERSION.INCREMENTAL.substringBeforeLast('.', Build.VERSION.INCREMENTAL)} · Android ${Build.VERSION.RELEASE}",
-                            onClick = onOpenEnvironment,
-                        )
                     }
                 }
             }
