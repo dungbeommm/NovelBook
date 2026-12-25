@@ -140,7 +140,7 @@ object TtsManager {
             return null
         }
         return try {
-            val audio = provider.synthesize(text, voiceId, speed, pitch)
+            val audio = provider.synthesize(normalizeVoice1Text(text, key), voiceId, speed, pitch)
             if (audio == null || audio.isEmpty()) {
                 val detail = when (provider) {
                     is AndroidTtsProvider -> provider.lastError
@@ -162,6 +162,21 @@ object TtsManager {
             noteError(e.message?.takeIf { it.isNotBlank() } ?: "Lỗi TTS: ${e.javaClass.simpleName}")
             null
         }
+    }
+
+    /**
+     * Quy tac doc rieng cho Voice1 (Halazy), giong ban tool HF da duyet:
+     * bo moi loai ngoac, gop dong trong, dau cham doc nhu cham phay.
+     * Giu nguyen dau cau khac. Giong khac khong doi.
+     */
+    private fun normalizeVoice1Text(text: String, voiceKey: String): String {
+        val modelId = voiceKey.substringAfter(':').substringBefore(':')
+        if (!modelId.equals("voice1", ignoreCase = true)) return text
+        var out = text.replace(Regex("[\\(\\)\\[\\]\\{\\}<>«»「」『』【】]"), " ")
+        out = out.replace(Regex("\\n\\s*\\n+"), "\n")
+        out = out.replace("...", ";").replace("…", ";")
+        out = out.replace(Regex("(?<!\\d)\\.(?!\\d)"), ";")
+        return out.replace(Regex("[ \\t]+"), " ").trim()
     }
 
     fun getAllVoices(): List<JsonObject> {

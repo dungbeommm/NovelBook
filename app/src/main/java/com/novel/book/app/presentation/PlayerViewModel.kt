@@ -2503,6 +2503,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val tailPauseMs = SpeechAudioPolicy.tailSilenceMs(
                     s.sentences.getOrNull(i).orEmpty(),
                     isParagraphEnd = i in paragraphEndIndices,
+                    voiceId = s.selectedVoice,
                 )
                 val exact = ((decoded.durationMs + tailPauseMs) / s.speed.coerceIn(0.5f, 3.0f))
                     .toLong().coerceAtLeast(1L)

@@ -94,16 +94,37 @@ internal object SpeechAudioPolicy {
     const val PAUSE_OTHER_MS = 450        // 0.45s: dau cham (.) va toan bo dau khac
     const val PAUSE_PARAGRAPH_MS = 600    // 0.60s: xuong dong (ngat doan)
 
+    // Voice1 (Halazy): doc lien mach doan dai, model da tu nghi o dau cau
+    // (dau cham doc nhu cham phay) nen nghi duoi phai ngan, tranh nghi hai lan.
+    // Tong chuyen cau muc tieu ~0.35-0.45s nhu ban tool HF da duyet.
+    const val VOICE1_MAX_CHUNK = 1000
+    const val VOICE1_FIRST_CHUNK = 400
+    const val VOICE1_PAUSE_COMMA_MS = 120
+    const val VOICE1_PAUSE_OTHER_MS = 200
+    const val VOICE1_PAUSE_PARAGRAPH_MS = 300
+
+    fun isVoice1(voiceId: String?): Boolean {
+        if (voiceId.isNullOrBlank()) return false
+        val parts = voiceId.split(':')
+        return parts.any { it.equals("voice1", ignoreCase = true) }
+    }
+
     fun tailSilenceMs(
         text: String,
         isParagraphEnd: Boolean = false,
+        voiceId: String? = null,
     ): Int {
-        if (isParagraphEnd) return PAUSE_PARAGRAPH_MS
+        val voice1 = isVoice1(voiceId)
+        if (isParagraphEnd) {
+            return if (voice1) VOICE1_PAUSE_PARAGRAPH_MS else PAUSE_PARAGRAPH_MS
+        }
         val trimmed = text.trimEnd().trimEnd(*CLOSING_CHARS).trimEnd()
-        if (trimmed.isEmpty()) return PAUSE_OTHER_MS
+        if (trimmed.isEmpty()) {
+            return if (voice1) VOICE1_PAUSE_OTHER_MS else PAUSE_OTHER_MS
+        }
         return when (trimmed.last()) {
-            ',', '，' -> PAUSE_COMMA_MS
-            else -> PAUSE_OTHER_MS
+            ',', '，' -> if (voice1) VOICE1_PAUSE_COMMA_MS else PAUSE_COMMA_MS
+            else -> if (voice1) VOICE1_PAUSE_OTHER_MS else PAUSE_OTHER_MS
         }
     }
 
@@ -143,8 +164,15 @@ fun splitIntoChunks(
     voiceId: String? = null,
 ): List<String> {
     val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
-    val maxChunk = policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
-    val batchSize = policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
+    val voice1 = SpeechAudioPolicy.isVoice1(voiceId)
+    val maxChunk = if (voice1) {
+        SpeechAudioPolicy.VOICE1_MAX_CHUNK
+    } else {
+        policy?.maxLength?.takeIf { it > 0 } ?: SpeechAudioPolicy.MAX_CHUNK
+    }
+    // Voice1: gop nhieu cau thanh mot doan dai doc lien mach, khong reset giong
+    // tung cau. Chunk dau ngan hon de phat nhanh.
+    val batchSize = if (voice1) 50 else policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
     if (batchSize <= 1) {
         return SentenceSegments.split(text, maxChunk, firstOnly)
     }
@@ -156,7 +184,8 @@ fun splitIntoChunks(
     var countInBuf = 0
     for (sentence in rawSentences) {
         val addLen = if (buf.isEmpty()) sentence.length else separator.length + sentence.length
-        if (countInBuf > 0 && (countInBuf >= batchSize || buf.length + addLen > maxChunk)) {
+        val limit = if (voice1 && firstOnly) SpeechAudioPolicy.VOICE1_FIRST_CHUNK else maxChunk
+        if (countInBuf > 0 && (countInBuf >= batchSize || buf.length + addLen > limit)) {
             merged.add(buf.toString())
             if (firstOnly) return merged
             buf.setLength(0)
