@@ -57,6 +57,3 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
-
-# Piper ONNX engine (sherpa-onnx JNI + Kotlin API).
--keep class com.k2fsa.sherpa.onnx.** { *; }
