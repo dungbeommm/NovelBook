@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +73,7 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
@@ -80,7 +83,6 @@ import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookBulkMode
-import com.novel.book.app.engine.extensions.novelBookRepoBatchItems
 import com.novel.book.app.engine.extensions.sameBatchArchive
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -378,8 +380,6 @@ internal fun NovelBookImportExtensionDialog(
     }
 }
 
-private enum class CatalogFilterTab { ALL, MISSING, UPDATABLE, INSTALLED, ADDON, WEB_NOVEL }
-
 private val ADDON_ITEM_TYPES = setOf(
     "addon", "add-on", "extra", "utility", "tool", "plugin",
     "bridge", "link-bridge", "translate", "adblock", "module", "moduleext", "extension",
@@ -408,7 +408,7 @@ internal enum class InstalledExtensionCategory(val catalogUrl: String) {
     }
 }
 
-private fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
+internal fun isAddonCatalogItem(item: NovelBookRepoItem): Boolean {
     val t = item.type.trim().lowercase()
     if (t in ADDON_ITEM_TYPES) return true
     val text = "${item.name} ${item.description}".lowercase()
@@ -564,13 +564,14 @@ internal fun NovelBookCatalogPage(
     val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
     val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
-    val batchItems = remember(rawItems, novelbook.installed, novelbook.itemErrors) {
-        NovelBookBulkMode.entries.associateWith { mode ->
-            novelBookRepoBatchItems(rawItems, novelbook.installed, mode, novelbook.itemErrors.keys)
-        }
+    val repoCache = remember { CatalogRepoCache() }
+    val repoData = remember(activeRepo?.url, rawItems, novelbook.installed) {
+        repoCache.get(activeRepo?.url.orEmpty(), rawItems, novelbook.installed)
+    }
+    val batchItems = remember(repoData, novelbook.itemErrors.keys) {
+        repoData.batches(novelbook.itemErrors.keys)
     }
     val retryItems = batchItems.getValue(NovelBookBulkMode.RETRY_FAILED)
-    val eligibleUpdatePaths = batchItems.getValue(NovelBookBulkMode.UPDATE).mapTo(HashSet()) { it.path }
     val bulk = novelbook.bulkInstall
     val bulkRunning = bulk?.running == true
     val canBulkStart = activeRepo != null && !bulkRunning &&
@@ -584,17 +585,9 @@ internal fun NovelBookCatalogPage(
         if (!navigationEnabled) downloadExpanded = false
     }
 
-    val installedByPath = remember(rawItems, novelbook.installed) {
-        rawItems.associate { item ->
-            item.path to novelbook.installed.firstOrNull { ext ->
-                NovelBookExtensionPolicy.matchesRepoItem(ext, item)
-            }
-        }
-    }
-    val installedCount = remember(installedByPath) {
-        installedByPath.values.count { it != null }
-    }
-    val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
+    val installedByPath = repoData.installedByPath
+    val installedCount = repoData.installedCount
+    val addonCount = repoData.addonCount
     val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
     LaunchedEffect(addonCount, webNovelCount) {
@@ -605,27 +598,26 @@ internal fun NovelBookCatalogPage(
         }
     }
 
-    val filteredCatalogItems = remember(rawItems, installedByPath, selectedTab, novelbook.catalogFilterQuery, recentFirst, eligibleUpdatePaths) {
-        filterAndSortCatalogItems(
-            rawItems = rawItems,
-            installedByPath = installedByPath,
-            selectedTab = selectedTab,
-            filterQuery = novelbook.catalogFilterQuery,
-            recentFirst = recentFirst,
-            eligibleUpdatePaths = eligibleUpdatePaths,
-        )
+    val selection = remember(repoData, selectedTab, novelbook.catalogFilterQuery, recentFirst) {
+        repoData.select(selectedTab, novelbook.catalogFilterQuery, recentFirst)
     }
 
+    val catalogListState = rememberLazyListState()
     val catalogContext = LocalContext.current
-    LaunchedEffect(filteredCatalogItems, installedByPath) {
-        if (filteredCatalogItems.isEmpty()) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            val loader = Coil.imageLoader(catalogContext)
-            for (item in filteredCatalogItems) {
-                val model: Any = installedByPath[item.path]?.localIconFileFast()
-                    ?: normalizeIconUrl(item.icon)
-                    ?: continue
-                loader.enqueue(buildExtensionIconRequest(catalogContext, model))
+    LaunchedEffect(selection, repoData, navigationEnabled, catalogContext) {
+        if (!navigationEnabled || selection.items.isEmpty()) return@LaunchedEffect
+        val loader = Coil.imageLoader(catalogContext)
+        // Lazy rows load their own visible images. Warm only the next few rows
+        // with the same Coil cache keys, and let cancellation stop obsolete work.
+        snapshotFlow {
+            selection.prefetchStart(catalogListState.layoutInfo.visibleItemsInfo.lastOrNull()?.key)
+        }.collectLatest { start ->
+            if (start != null) withContext(Dispatchers.IO) {
+                selection.upcoming(start).mapNotNull { item ->
+                    installedByPath[item.path]?.localIconFileFast() ?: normalizeIconUrl(item.icon)
+                }.distinct().forEach { model ->
+                    loader.execute(buildExtensionIconRequest(catalogContext, model))
+                }
             }
         }
     }
@@ -722,6 +714,7 @@ internal fun NovelBookCatalogPage(
             onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
         ) {
             LazyColumn(
+                state = catalogListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = SettingsOuterPadding,
@@ -977,7 +970,8 @@ internal fun NovelBookCatalogPage(
                         rawItems = rawItems,
                         installedByPath = installedByPath,
                         selectedTab = selectedTab,
-                        precomputedItems = filteredCatalogItems,
+                        precomputedItems = selection.items,
+                        precomputedKeys = selection.keys,
                     )
                 }
             }
@@ -1450,54 +1444,6 @@ private fun NovelBookInstalledExtensionCard(
     }
 }
 
-private fun filterAndSortCatalogItems(
-    rawItems: List<NovelBookRepoItem>,
-    installedByPath: Map<String, NovelBookExtension?>,
-    selectedTab: CatalogFilterTab,
-    filterQuery: String,
-    recentFirst: Boolean = false,
-    eligibleUpdatePaths: Set<String>? = null,
-): List<NovelBookRepoItem> {
-    val k = filterQuery.trim().lowercase()
-    return rawItems.withIndex().filter { (_, item) ->
-        val installed = installedByPath[item.path]
-        val tabMatch = when (selectedTab) {
-            CatalogFilterTab.ALL -> true
-            CatalogFilterTab.MISSING -> installed == null
-            CatalogFilterTab.INSTALLED -> installed != null
-            CatalogFilterTab.ADDON -> isAddonCatalogItem(item)
-            CatalogFilterTab.WEB_NOVEL -> !isAddonCatalogItem(item)
-            CatalogFilterTab.UPDATABLE -> eligibleUpdatePaths?.contains(item.path) ?:
-                (installed != null && item.version > installed.metadata.version)
-        }
-        if (!tabMatch) return@filter false
-        if (k.isBlank()) return@filter true
-        item.name.lowercase().contains(k) ||
-            item.author.lowercase().contains(k) ||
-            item.source.lowercase().contains(k) ||
-            item.description.lowercase().contains(k)
-    }.let { matched ->
-        when {
-            recentFirst -> matched.sortedWith(
-                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) -> item.updatedAt }
-                    .thenBy { (idx, _) -> idx }
-            )
-            selectedTab == CatalogFilterTab.ALL -> matched.sortedWith(
-                compareBy<IndexedValue<NovelBookRepoItem>> { (_, item) ->
-                    val inst = installedByPath[item.path]
-                    when {
-                        (eligibleUpdatePaths?.contains(item.path) ?: (inst != null && item.version > inst.metadata.version)) -> 0
-                        inst == null -> 1
-                        else -> 2
-                    }
-                }.thenByDescending { (_, item) -> item.updatedAt }
-                    .thenBy { (idx, _) -> idx }
-            )
-            else -> matched
-        }
-    }.map { it.value }
-}
-
 private fun LazyListScope.novelbookReposCatalogItems(
     vm: PlayerViewModel,
     ui: UiState,
@@ -1506,6 +1452,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
     installedByPath: Map<String, NovelBookExtension?>,
     selectedTab: CatalogFilterTab,
     precomputedItems: List<NovelBookRepoItem>? = null,
+    precomputedKeys: List<String>? = null,
 ) {
     val novelbook = ui.novelbook
     val filterQuery = novelbook.catalogFilterQuery
@@ -1542,15 +1489,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
             }
         }
     } else {
-        val seenKeys = HashMap<String, Int>(filteredItems.size)
-        val stableKeys = ArrayList<String>(filteredItems.size)
-        val repoPrefix = activeRepo?.url.orEmpty()
-        for (item in filteredItems) {
-            val base = "repo_item_${repoPrefix}_${item.path}"
-            val dup = seenKeys[base] ?: 0
-            seenKeys[base] = dup + 1
-            stableKeys.add(if (dup == 0) base else "${base}_$dup")
-        }
+        val stableKeys = precomputedKeys ?: catalogItemKeys(activeRepo?.url.orEmpty(), filteredItems)
         itemsIndexed(
             items = filteredItems,
             key = { index, _ -> stableKeys[index] },

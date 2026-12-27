@@ -26,14 +26,27 @@ internal fun novelBookRepoBatchItems(
     installed: List<NovelBookExtension>,
     mode: NovelBookBulkMode,
     failedPaths: Set<String> = emptySet(),
+): List<NovelBookRepoItem> = novelBookRepoBatchItemsFromMatches(
+    items.sortedByDescending { it.version }, mode, failedPaths,
+) { item -> installed.filter { NovelBookExtensionPolicy.matchesRepoItem(it, item) } }
+
+/**
+ * Catalog presentation may already know every matching install. Reuse that immutable
+ * snapshot and the version-ordered rows without changing the actual installer policy.
+ */
+internal fun novelBookRepoBatchItemsFromMatches(
+    versionOrderedItems: List<NovelBookRepoItem>,
+    mode: NovelBookBulkMode,
+    failedPaths: Set<String> = emptySet(),
+    matchingInstalls: (NovelBookRepoItem) -> List<NovelBookExtension>,
 ): List<NovelBookRepoItem> {
     val chosenPaths = HashSet<String>()
     val chosenIds = HashSet<String>()
-    return items.sortedByDescending { it.version }.filter { item ->
+    return versionOrderedItems.filter { item ->
         val path = item.path.trim()
         val host = NovelBookExtensionPolicy.normalizeHost(item.source)
         val name = item.name.trim().lowercase(Locale.ROOT)
-        val matches = installed.filter { NovelBookExtensionPolicy.matchesRepoItem(it, item) }
+        val matches = matchingInstalls(item)
         val idSeed = matches.singleOrNull()?.let { "installed:${it.id}" }
             ?: listOf(host.ifBlank { name }, name, path.lowercase(Locale.ROOT)).joinToString("|")
         path.isNotBlank() && NovelBookExtensionPolicy.isSupportedType(item.type) &&
