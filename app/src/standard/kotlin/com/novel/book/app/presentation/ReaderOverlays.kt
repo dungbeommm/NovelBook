@@ -198,6 +198,7 @@ internal fun ReaderBottomSheet(
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
     enableNestedScroll: Boolean = true,
+    endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
@@ -208,16 +209,17 @@ internal fun ReaderBottomSheet(
     }
     if (useMiuixGlass()) {
         GlassReaderBottomSheet(
-            show,
-            onDismissRequest,
-            title,
-            startAction,
-            safeMargin,
-            defaultWindowInsetsPadding,
-            sheetMaxWidth,
-            modifier,
-            enableNestedScroll,
-            safeContent,
+            show = show,
+            onDismissRequest = onDismissRequest,
+            title = title,
+            startAction = startAction,
+            insideMargin = safeMargin,
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+            sheetMaxWidth = sheetMaxWidth,
+            modifier = modifier,
+            enableNestedScroll = enableNestedScroll,
+            endAction = endAction,
+            content = safeContent,
         )
         return
     }
@@ -229,6 +231,7 @@ internal fun ReaderBottomSheet(
         cornerRadius = corner,
         title = title,
         startAction = startAction,
+        endAction = endAction,
         onDismissRequest = onDismissRequest,
         backgroundColor = readerSheetBackground(),
         insideMargin = safeMargin,

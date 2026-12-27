@@ -233,6 +233,7 @@ internal fun GlassReaderBottomSheet(
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
     enableNestedScroll: Boolean = true,
+    endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
@@ -242,6 +243,7 @@ internal fun GlassReaderBottomSheet(
         modifier = modifier,
         title = title,
         startAction = startAction,
+        endAction = endAction,
         onDismissRequest = onDismissRequest,
         backdrop = backdrop,
         insideMargin = insideMargin,

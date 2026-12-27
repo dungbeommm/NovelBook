@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -84,6 +85,7 @@ import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
@@ -449,6 +451,7 @@ internal fun NovelBookCatalogDownloadSheet(
     var recentFirst by remember { mutableStateOf(false) }
     var pendingBulk by remember { mutableStateOf<PendingCatalogBulk?>(null) }
     var downloadExpanded by remember { mutableStateOf(false) }
+    val catalogListState = rememberLazyListState()
 
     // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
     // nếu chưa có hoặc còn dùng kho ext.json cũ.
@@ -533,6 +536,12 @@ internal fun NovelBookCatalogDownloadSheet(
         )
     }
 
+    // Reset to the first complete item when changing the repo, status, search or sort.
+    // Catalog refreshes preserve the user's scroll position.
+    LaunchedEffect(activeRepo?.url, selectedTab, novelbook.catalogFilterQuery, recentFirst) {
+        if (activeRepo != null) catalogListState.scrollToItem(0)
+    }
+
     val sheetContext = LocalContext.current
     LaunchedEffect(filteredCatalogItems, installedByPath) {
         if (filteredCatalogItems.isEmpty()) return@LaunchedEffect
@@ -549,9 +558,49 @@ internal fun NovelBookCatalogDownloadSheet(
 
     ReaderBottomSheet(
         show = true,
+        title = "Kho tiện ích",
         enableNestedScroll = false,
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
+        endAction = {
+            ReaderAnchoredPopup(
+                show = downloadExpanded,
+                onDismissRequest = { downloadExpanded = false },
+                maxHeight = 240.dp,
+                minWidth = 220.dp,
+                anchor = {
+                    ReaderGlassHeaderButton(
+                        onClick = { downloadExpanded = true },
+                        enabled = canBulkInstall,
+                    ) {
+                        if (bulkRunning) {
+                            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(ReaderIcons.Download, "Tải tiện ích", Modifier.size(21.dp))
+                        }
+                    }
+                },
+            ) {
+                val modes = buildList {
+                    add(NovelBookBulkMode.MISSING)
+                    add(NovelBookBulkMode.UPDATE)
+                    add(NovelBookBulkMode.COMBINED)
+                    if (retryItems.isNotEmpty()) add(NovelBookBulkMode.RETRY_FAILED)
+                }
+                modes.forEach { mode ->
+                    val items = batchItems.getValue(mode)
+                    val title = "${mode.catalogActionTitle()} (${items.size})"
+                    val enabled = canBulkStart && items.isNotEmpty()
+                    val onClick = {
+                        downloadExpanded = false
+                        activeRepo?.let { pendingBulk = PendingCatalogBulk(it, mode, items) }
+                        Unit
+                    }
+                    if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
+                    else BasicComponent(title = title, enabled = enabled, onClick = onClick)
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -562,53 +611,6 @@ internal fun NovelBookCatalogDownloadSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Kho tiện ích", modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.title3, color = cs.onSurface)
-                ReaderAnchoredPopup(
-                    show = downloadExpanded,
-                    onDismissRequest = { downloadExpanded = false },
-                    maxHeight = 240.dp,
-                    minWidth = 220.dp,
-                    anchor = {
-                        Button(
-                            onClick = { downloadExpanded = true },
-                            enabled = canBulkInstall,
-                            minHeight = 36.dp,
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = readerModalButtonColors(),
-                        ) {
-                            Icon(ReaderIcons.Download, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Tải")
-                            Icon(ReaderIcons.ArrowDown, null, Modifier.size(16.dp))
-                        }
-                    },
-                ) {
-                    val modes = buildList {
-                        add(NovelBookBulkMode.MISSING)
-                        add(NovelBookBulkMode.UPDATE)
-                        add(NovelBookBulkMode.COMBINED)
-                        if (retryItems.isNotEmpty()) add(NovelBookBulkMode.RETRY_FAILED)
-                    }
-                    modes.forEach { mode ->
-                        val items = batchItems.getValue(mode)
-                        val title = "${mode.catalogActionTitle()} (${items.size})"
-                        val enabled = canBulkStart && items.isNotEmpty()
-                        val onClick = {
-                            downloadExpanded = false
-                            activeRepo?.let { pendingBulk = PendingCatalogBulk(it, mode, items) }
-                            Unit
-                        }
-                        if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
-                        else BasicComponent(title = title, enabled = enabled, onClick = onClick)
-                    }
-                }
-            }
             pendingBulk?.let { pending ->
                 val stillEligible = activeRepo?.url == pending.repo.url &&
                     pending.items.isNotEmpty() &&
@@ -811,8 +813,12 @@ internal fun NovelBookCatalogDownloadSheet(
                         if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
                     }
                     if (filters.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            filters.forEach { (filter, title) ->
                                 Button(
                                     onClick = { selectedTab = filter },
                                     colors = if (selectedTab == filter) readerModalButtonColors(GlassDialogButtonRole.Primary)
@@ -821,16 +827,6 @@ internal fun NovelBookCatalogDownloadSheet(
                                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
                                     Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
-                                }
-                            }
-                            item(key = "catalog_recent_sort") {
-                                Button(
-                                    onClick = { recentFirst = !recentFirst },
-                                    colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
-                                    minHeight = 36.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text("Mới cập nhật", style = MiuixTheme.textStyles.body2, maxLines = 1)
                                 }
                             }
                         }
@@ -872,12 +868,29 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
 
-                Text(
-                    if (repoBusy) "Đang làm mới kho…" else
-                        "${rawItems.size} tiện ích · $installedCount đã cài",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceVariantSummary,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        if (repoBusy) "Đang làm mới kho…" else
+                            "${rawItems.size} tiện ích · $installedCount đã cài",
+                        modifier = Modifier.weight(1f),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary,
+                    )
+                    Button(
+                        onClick = { recentFirst = !recentFirst },
+                        colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
+                        minHeight = 32.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(ReaderIcons.Sort1, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Mới cập nhật", style = MiuixTheme.textStyles.footnote2, maxLines = 1)
+                    }
+                }
                 ReaderPullToRefresh(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                     enabled = activeRepo != null,
@@ -886,8 +899,9 @@ internal fun NovelBookCatalogDownloadSheet(
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth(),
+                        state = catalogListState,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                     ) {
                         novelbookReposCatalogItems(
                             vm = vm,
