@@ -37,6 +37,9 @@ import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderIconButton
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
@@ -86,6 +89,11 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -251,7 +259,7 @@ internal fun LibraryScreen(
         (selectedStory ?: previousSelectedStory)?.let { story ->
             ReaderGlassActionBar(
                 items = listOf(
-                    ReaderGlassAction(ReaderIcons.Read, "Thông tin"),
+                    ReaderGlassAction(ReaderIcons.Info, "Thông tin"),
                     ReaderGlassAction(if (story.isComic) ReaderIcons.Book else ReaderIcons.Play, if (story.isComic) "Đọc tiếp" else "Nghe tiếp"),
                     ReaderGlassAction(ReaderIcons.Delete, "Xoá"),
                     ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
@@ -407,6 +415,19 @@ private fun BookCard(
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val coverCorner = rememberCoverCornerDp()
+    val glassInterface = useMiuixGlass()
+    val renderGlass = glassInterface && isRuntimeShaderSupported()
+    // Record the actual cover only when the contextual icon overlays it. The
+    // icon is a sibling of CoverArt, never a descendant of the recorded layer.
+    val coverBackdrop = if (renderGlass && !wide) {
+        rememberLayerBackdrop(backgroundColor = cs.surface)
+    } else null
+    // The wide card's button is beside the title, not on the cover: follow the
+    // existing GlassReaderHeaderButton's independent wallpaper/solid source.
+    val wideBackdrop = if (renderGlass && wide) {
+        val fallback = rememberSolidMaterialBackdrop(cs.surface)
+        LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current ?: fallback
+    } else null
 
     val progress = if (showProgress) libraryProgressPercent(story) else null
     val menu: @Composable () -> Unit = {
@@ -419,11 +440,17 @@ private fun BookCard(
                 modifier = Modifier.size(18.dp),
             )
         }
-        if (useMiuixGlass()) {
-            // The old overflow trigger used this native floating glass surface
-            // with its default fill/material/stroke/shadow. Do not sample the
-            // enclosing cover or grid (an ancestor capture) as its backdrop.
-            GlassIconButton(onClick = onMenuClick, size = 30.dp, content = menuIcon)
+        if (glassInterface) {
+            // Keep the original native button's material/fill/rim/press. Its
+            // explicit source is independent of the action and enclosing grid.
+            GlassIconButton(
+                onClick = onMenuClick,
+                backdrop = coverBackdrop ?: wideBackdrop,
+                inheritTopBarMaterial = false,
+                size = 30.dp,
+                shading = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix,
+                content = menuIcon,
+            )
         } else {
             ReaderIconButton(
                 onClick = onMenuClick,
@@ -501,7 +528,8 @@ private fun BookCard(
             CoverArt(
                 story = story,
                 corner = 0.dp,
-                modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.72f)
+                    .then(if (coverBackdrop != null) Modifier.layerBackdrop(coverBackdrop) else Modifier),
                 sizeHintPx = 420,
                 asynchronousFallback = true,
             )
