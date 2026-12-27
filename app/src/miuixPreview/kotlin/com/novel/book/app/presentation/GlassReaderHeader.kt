@@ -169,8 +169,8 @@ internal fun GlassReaderTopAppBar(
     if (backdrop != null || blurOff) {
         val gaussian = blurMode == MiuixBackdropBlur.GAUSSIAN
         val bandColor = if (wide) MiuixTheme.colorScheme.surface else color
-        val bandBrush = remember(bandColor, gaussian, blurOff) {
-            if (gaussian || blurOff) SolidColor(Color.Transparent) else GlassTopAppBarDefaults.bandBrush(bandColor)
+        val bandBrush = remember(bandColor, gaussian) {
+            if (gaussian) SolidColor(Color.Transparent) else GlassTopAppBarDefaults.bandBrush(bandColor)
         }
         val centerObstructionStart = if (!sharesNavigationRow && rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) {
             rail.collapsedStart
@@ -203,7 +203,7 @@ internal fun GlassReaderTopAppBar(
                 bandBrush = bandBrush,
                 scrollBehavior = scrollBehavior,
                 titleAlpha = { titleAlpha() * (if (sharesNavigationRow) rail?.progress ?: 1f else 1f) },
-                backgroundAlpha = if (blurOff) { { 0f } } else backgroundAlpha,
+                backgroundAlpha = backgroundAlpha,
                 centerObstructionStart = centerObstructionStart,
                 defaultWindowInsetsPadding = false,
                 navigationIcon = navigationIcon,
