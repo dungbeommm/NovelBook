@@ -714,7 +714,6 @@ internal fun NovelBookCatalogDownloadSheet(
                         onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
                         minWidth = minTabWidth,
                         maxWidth = maxOf(160.dp, minTabWidth),
-                        height = 42.dp,
                     )
                 }
 

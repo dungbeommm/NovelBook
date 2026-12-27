@@ -128,7 +128,7 @@ internal fun LibraryCategoryTabs(
         selectedTabIndex = selectedCategory.ordinal,
         onTabSelected = { onCategorySelected(StoryCategory.entries[it]) },
         modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-            .widthIn(max = 380.dp).fillMaxWidth(),
+            .fillMaxWidth(),
     )
 }
 

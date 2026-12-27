@@ -154,7 +154,6 @@ internal fun SettingsAppearancePage(
             modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
             minWidth = 76.dp,
             maxWidth = 112.dp,
-            height = 42.dp,
         )
         Spacer(Modifier.height(12.dp))
         ReaderTabPager(
