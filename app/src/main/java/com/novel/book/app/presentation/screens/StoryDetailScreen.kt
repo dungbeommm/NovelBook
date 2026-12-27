@@ -4,6 +4,8 @@ import com.novel.book.app.presentation.components.ReaderChapterList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -47,6 +49,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,6 +68,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.StorySourceType
+import com.novel.book.app.presentation.ReaderAnchoredPopup
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -81,6 +86,7 @@ import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -97,6 +103,7 @@ import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
 import com.novel.book.app.presentation.useReaderWideLayout
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -115,9 +122,11 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StoryDetailScreen(
     vm: PlayerViewModel,
@@ -307,24 +316,24 @@ fun StoryDetailScreen(
             ) {
                 val twoPanes = maxWidth >= 540.dp && (wide || maxWidth > maxHeight)
                 val storyHero: @Composable (Modifier) -> Unit = { modifier ->
-                    Card(
-                        modifier = modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(16.dp),
+                    Column(
+                        modifier = modifier.fillMaxWidth()
+                            .padding(end = if (twoPanes) 8.dp else 0.dp),
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
                             CoverArt(
                                 story = story,
                                 corner = coverCorner,
-                                modifier = Modifier.width(if (twoPanes) 76.dp else 92.dp).aspectRatio(0.70f),
+                                modifier = Modifier.width(76.dp).aspectRatio(0.70f),
                                 showProgressBar = false,
                                 sizeHintPx = 360,
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = story.title.ifBlank { "Truyện" },
@@ -333,7 +342,7 @@ fun StoryDetailScreen(
                                         lineBreak = LineBreak.Heading,
                                     ),
                                     color = cs.onSurface,
-                                    maxLines = 4,
+                                    maxLines = if (twoPanes) 4 else 3,
                                     overflow = TextOverflow.Ellipsis,
                                     onTextLayout = { titleClipped = it.hasVisualOverflow },
                                 )
@@ -351,13 +360,11 @@ fun StoryDetailScreen(
                                     text = storyMetadata,
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = cs.onSurfaceSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         if (listeningFraction > 0f) {
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(8.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -550,7 +557,11 @@ fun StoryDetailScreen(
 
                         StoryDetailTab.CHAPTERS -> {
                             item(key = "toc_header", contentType = "toc_header") {
-                                DetailCard(insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -566,18 +577,18 @@ fun StoryDetailScreen(
                                             color = cs.onSurfaceVariantSummary,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        DetailAction(
-                                            label = if (detail.reverseChapters) "Mới nhất" else "Cũ nhất",
-                                            icon = ReaderIcons.Sort1,
-                                            onClick = {
-                                                haptics.tick()
-                                                vm.toggleDetailChapterOrder()
+                                        DetailChapterOrderPopup(
+                                            reverse = detail.reverseChapters,
+                                            onSelect = { reverse ->
+                                                if (reverse != detail.reverseChapters) {
+                                                    haptics.tick()
+                                                    vm.toggleDetailChapterOrder()
+                                                }
                                             },
                                         )
                                     }
                                     ComicChapterLanguagePicker(languages, chapterLanguage) { selectedLanguage = it }
                                     if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
-                                        Spacer(Modifier.height(8.dp))
                                         ReaderSearchField(
                                             query = detail.chapterSearchQuery,
                                             onQueryChange = vm::setDetailChapterSearch,
@@ -619,9 +630,11 @@ fun StoryDetailScreen(
                                     key = { _, item -> "detail_ch_${item.index}_${item.url}" },
                                     contentType = { _, _ -> "detail_chapter" },
                                 ) { idx, item ->
-                                    val prevSection = displayedChapters.getOrNull(idx - 1)?.section.orEmpty()
+                                    val startsGroup = idx == 0 || displayedChapters[idx - 1].section != item.section
+                                    val endsGroup = idx == displayedChapters.lastIndex || displayedChapters[idx + 1].section != item.section
                                     Column {
-                                        if (item.section.isNotBlank() && item.section != prevSection) {
+                                        if (startsGroup) Spacer(Modifier.height(8.dp))
+                                        if (item.section.isNotBlank() && startsGroup) {
                                             SmallTitle(
                                                 text = item.section,
                                                 modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
@@ -635,6 +648,8 @@ fun StoryDetailScreen(
                                             playing = isActiveChapter && ui.isPlaying,
                                             buffering = isActiveChapter && ui.isBuffering,
                                             smooth = smooth,
+                                            startsGroup = startsGroup,
+                                            endsGroup = endsGroup,
                                             onClick = {
                                                 haptics.tap()
                                                 when {
@@ -707,7 +722,7 @@ fun StoryDetailScreen(
                                 state = landscapeListState,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
                                 content = sections,
                             )
                         }
@@ -727,20 +742,27 @@ fun StoryDetailScreen(
                             refreshing = busy,
                             onRefresh = refresh,
                             state = portraitListState,
+                            // Native stickyHeader sticks to the viewport edge, so keep
+                            // that edge below the current (collapsible) app-bar inset.
                             modifier = Modifier.fillMaxSize()
-                                .padding(bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp)
+                                .padding(
+                                    top = padding.calculateTopPadding(),
+                                    bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp,
+                                )
                                 .then(actionBarCapture.modifier),
                             contentPadding = PaddingValues(
-                                top = padding.calculateTopPadding() + 4.dp,
+                                top = 4.dp,
                                 bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
                         ) {
                             item(key = "story_hero", contentType = "story_hero") {
                                 storyHero(Modifier.padding(horizontal = ReaderPageGutter))
                             }
-                            item(key = "story_tabs", contentType = "story_tabs") {
-                                storyTabs()
+                            stickyHeader(key = "story_tabs", contentType = "story_tabs") {
+                                Box(Modifier.fillMaxWidth().background(wallpaperSurfaceColor(cs.surface))) {
+                                    storyTabs()
+                                }
                             }
                             sections(this)
                         }
@@ -849,6 +871,50 @@ private fun DetailLoadingRow(label: String) {
 }
 
 @Composable
+private fun DetailChapterOrderPopup(
+    reverse: Boolean,
+    onSelect: (Boolean) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ReaderAnchoredPopup(
+        show = expanded,
+        onDismissRequest = { expanded = false },
+        maxHeight = 180.dp,
+        anchor = {
+            DetailAction(
+                label = if (reverse) "Mới nhất" else "Cũ nhất",
+                icon = ReaderIcons.Sort1,
+                onClick = { expanded = true },
+                minHeight = 36.dp,
+                showDropdownArrow = true,
+            )
+        },
+    ) {
+        listOf(false to "Cũ nhất", true to "Mới nhất").forEach { (choice, label) ->
+            val chosen = choice == reverse
+            val choose: () -> Unit = {
+                expanded = false
+                if (!chosen) onSelect(choice)
+            }
+            if (useMiuixGlass()) {
+                GlassPopupItem(text = label, selected = chosen, onClick = choose)
+            } else {
+                BasicComponent(
+                    title = label,
+                    modifier = Modifier.semantics { selected = chosen },
+                    endActions = {
+                        if (chosen) {
+                            Icon(ReaderIcons.Ok, "Đã chọn", modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    onClick = choose,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun DetailAction(
     label: String,
     icon: ImageVector,
@@ -857,6 +923,7 @@ internal fun DetailAction(
     emphasized: Boolean = false,
     showIcon: Boolean = true,
     minHeight: Dp = 48.dp,
+    showDropdownArrow: Boolean = false,
 ) {
     Button(
         modifier = modifier,
@@ -870,6 +937,10 @@ internal fun DetailAction(
             Spacer(Modifier.width(6.dp))
         }
         Text(label, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+        if (showDropdownArrow) {
+            Spacer(Modifier.width(4.dp))
+            Icon(ReaderIcons.ArrowDown, null, Modifier.size(14.dp))
+        }
     }
 }
 
@@ -912,6 +983,8 @@ private fun DetailChapterRow(
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
+    startsGroup: Boolean,
+    endsGroup: Boolean,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
@@ -929,54 +1002,71 @@ private fun DetailChapterRow(
             "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
-    DetailCard(colors = CardDefaults.defaultColors(color = color)) {
-        BasicComponent(
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            endActions = {
-                if (chapter.locked) {
-                    Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
-                } else if (isComic) {
-                    Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
-                } else if (chapter.isCurrent || playing || buffering) {
-                    ReaderPlayPauseIcon(
-                        playing = playing,
-                        buffering = buffering,
-                        smooth = smooth,
-                        iconSize = 20.dp,
-                        tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
-                    )
-                } else {
-                    Icon(
-                        painterResource(R.drawable.melox_player_play),
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariantActions,
-                        modifier = Modifier.size(20.dp),
+    // Reuse the same joined lazy-row shape/material as the pronunciation rules.
+    // Only the first and last rows of each visible section have rounded outer corners.
+    val groupedIndex = if (startsGroup) 0 else 1
+    val groupedCount = groupedIndex + if (endsGroup) 1 else 2
+    val shape = nbGroupedTileShape(
+        index = groupedIndex,
+        count = groupedCount,
+        outerCorner = CardDefaults.CornerRadius,
+        innerCorner = 0.dp,
+    )
+    ReaderMaterialSurface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+        shape = shape,
+        color = color,
+    ) {
+        Column {
+            BasicComponent(
+                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                endActions = {
+                    if (chapter.locked) {
+                        Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
+                    } else if (isComic) {
+                        Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
+                    } else if (chapter.isCurrent || playing || buffering) {
+                        ReaderPlayPauseIcon(
+                            playing = playing,
+                            buffering = buffering,
+                            smooth = smooth,
+                            iconSize = 20.dp,
+                            tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
+                        )
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.melox_player_play),
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariantActions,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+                role = Role.Button,
+                onClickLabel = when {
+                    isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
+                    playing -> "Tạm dừng chương ${chapter.index}"
+                    else -> "Nghe chương ${chapter.index}"
+                },
+                onClick = onClick,
+            ) {
+                Text(
+                    text = chapter.title.ifBlank { "Chương ${chapter.index}" },
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (chapter.isCurrent) cs.primary else cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (status != null) {
+                    Text(
+                        text = status,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary,
                     )
                 }
-            },
-            role = Role.Button,
-            onClickLabel = when {
-                isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
-                playing -> "Tạm dừng chương ${chapter.index}"
-                else -> "Nghe chương ${chapter.index}"
-            },
-            onClick = onClick,
-        ) {
-            Text(
-                text = chapter.title.ifBlank { "Chương ${chapter.index}" },
-                style = MiuixTheme.textStyles.body1,
-                fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (chapter.isCurrent) cs.primary else cs.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (status != null) {
-                Text(
-                    text = status,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceVariantSummary,
-                )
             }
+            if (!endsGroup) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
         }
     }
 }
