@@ -247,7 +247,7 @@ fun GlassActionBar(
                                         },
                                 )
                                 Box(
-                                    modifier = Modifier.graphicsLayer { this.alpha = if (actionEnabled) pressAlpha else 0.38f.value }.padding(
+                                    modifier = Modifier.graphicsLayer { this.alpha = if (actionEnabled) pressAlpha.value else 0.38f }.padding(
                                         horizontal = GlassNavigationBarDefaults.IndicatorOverhang,
                                         vertical = GlassNavigationBarDefaults.ContentPaddingVertical,
                                     ),
