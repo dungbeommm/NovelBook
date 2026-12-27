@@ -104,7 +104,7 @@ import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -431,10 +431,11 @@ internal fun SettingsAppearancePage(
                                     )
                                     if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
                                         val range = MiuixAppearance.backFollowRange
-                                        val followPercent = followDraft.roundToInt()
-                                        SliderPreference(
+                                        PreciseSliderPreference(
                                             title = "Tỷ lệ bám tay",
-                                            valueText = if (followPercent == 100) "100% (1:1)" else "$followPercent%",
+                                            valueText = { if (it.roundToInt() == 100) "100% (1:1)" else "${it.roundToInt()}%" },
+                                            defaultValue = 100f,
+                                            inputUnit = "%",
                                             value = followDraft,
                                             onValueChange = { followDraft = it },
                                             onValueChangeFinished = {
@@ -502,9 +503,11 @@ internal fun SettingsAppearancePage(
                                             checked = appearance.scrollEndHaptic,
                                             onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
                                         )
-                                        SliderPreference(
+                                        PreciseSliderPreference(
                                             title = "Cường độ rung",
-                                            valueText = "${intensityDraft.roundToInt()}%",
+                                            valueText = { "${it.roundToInt()}%" },
+                                            defaultValue = 55f,
+                                            inputUnit = "%",
                                             value = intensityDraft,
                                             onValueChange = { intensityDraft = it },
                                             onValueChangeFinished = {

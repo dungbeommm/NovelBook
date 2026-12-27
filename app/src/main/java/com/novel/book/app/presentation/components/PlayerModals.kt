@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,7 +94,6 @@ import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,7 +110,7 @@ import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
 import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
-import top.yukonga.miuix.kmp.preference.SliderPreference
+
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -510,11 +508,14 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     PlayerSheetColumn {
         PlayerSheetCard {
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Âm lượng",
-                valueText = "${(ui.playerVolume * 100).roundToInt()}%",
-                value = ui.playerVolume,
-                onValueChange = vm::setPlayerVolume,
+                valueText = { "${it.roundToInt()}%" },
+                value = ui.playerVolume * 100f,
+                defaultValue = 100f,
+                inputUnit = "%",
+                valueRange = 0f..100f,
+                onValueChange = { vm.setPlayerVolume(it / 100f) },
                 sliderHeight = if (wide) 20.dp else 24.dp,
                 startAction = { Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp)) },
             )
@@ -548,44 +549,27 @@ private fun VoiceAdjustment(
 ) {
     val min = 0.5f
     val sliderHeight = 24.dp
-    // SliderPreference adds this gap above its track even when the title is absent.
-    val sliderTopGap = 8.dp
     val locale = LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
     val controlName = title.lowercase(locale)
-    val colors = MiuixTheme.colorScheme
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
-    BasicComponent(
+    PreciseSliderPreference(
         title = title,
+        value = value,
+        onValueChange = changeStep,
+        valueRange = min..max,
+        defaultValue = 1f,
+        decimalPlaces = 2,
+        inputUnit = valueSuffix.trim(),
+        valueText = { formatter.format(it.toDouble()) + valueSuffix },
+        sliderHeight = sliderHeight,
         startAction = { Icon(icon, null, Modifier.size(20.dp)) },
-        endActions = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    formatter.format(value.toDouble()) + valueSuffix,
-                    color = colors.onSurfaceVariantActions,
-                    style = MiuixTheme.textStyles.body2,
-                )
-                if (abs(value - 1f) >= 0.01f) {
-                    IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            ReaderIcons.Refresh,
-                            "Đặt lại $controlName",
-                            Modifier.size(16.dp),
-                            tint = colors.onSurfaceVariantActions,
-                        )
-                    }
-                }
-            }
-        },
         bottomAction = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AudioStepButton(
@@ -594,17 +578,6 @@ private fun VoiceAdjustment(
                     diameter = sliderHeight,
                     onClick = { changeStep(value - increment) },
                     enabled = value > min,
-                )
-                SliderPreference(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(sliderHeight + sliderTopGap)
-                        .offset(y = -(sliderTopGap / 2)),
-                    value = value,
-                    onValueChange = changeStep,
-                    valueRange = min..max,
-                    sliderHeight = sliderHeight,
-                    insideMargin = PaddingValues(0.dp),
                 )
                 AudioStepButton(
                     icon = ReaderIcons.Add,
@@ -778,9 +751,11 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Lời truyện")
         PlayerSheetCard {
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Cỡ chữ",
-                valueText = "${ui.karaokeFontSize} sp",
+                valueText = { "${it.roundToInt()} sp" },
+                defaultValue = 24f,
+                inputUnit = "sp",
                 value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
                 onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
                 valueRange = 14f..34f,

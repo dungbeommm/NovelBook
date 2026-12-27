@@ -4,10 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,7 +36,6 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
-import com.novel.book.app.presentation.components.ReaderIconButton
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -52,16 +48,13 @@ import com.novel.book.app.presentation.components.ReaderGlassMaterialPreview
 import com.novel.book.app.presentation.components.WallpaperCard
 import com.novel.book.app.presentation.components.ReaderTextButton
 import com.novel.book.app.presentation.components.ReaderArrowPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.glass.GlassTuning
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassTuning
 import top.yukonga.miuix.kmp.glass.LocalFrostedMaterialTuning
 import top.yukonga.miuix.kmp.glass.FrostedMaterialTuning
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.setReaderInterfaceMode
 import com.novel.book.app.presentation.supportsMiuixGlass
@@ -69,7 +62,6 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.updateMiuixAppearance
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -324,40 +316,17 @@ internal fun MaterialSlider(
     title: String, value: Int, range: IntRange,
     suffix: String = "%", default: Int = 100, onSave: () -> Unit, onChange: (Int) -> Unit,
 ) {
-    SliderPreference(
+    PreciseSliderPreference(
         title = title,
         value = value.toFloat(),
         onValueChange = { onChange(it.roundToInt().coerceIn(range)) },
         onValueChangeFinished = onSave,
         valueRange = range.first.toFloat()..range.last.toFloat(),
+        defaultValue = default.toFloat(),
         showKeyPoints = true,
         keyPoints = listOf(default.toFloat()),
-        endActions = {
-            // The preference's stock valueText sits at the top of its end-action row.
-            // Put the number and native refresh symbol in one centered row instead.
-            Row(
-                modifier = Modifier.heightIn(min = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-                Text(
-                    text = "$value$suffix",
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    color = tint,
-                )
-                if (value != default) {
-                    ReaderIconButton(onClick = { onChange(default); onSave() }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 20.dp),
-                            contentDescription = "Khôi phục ${title.lowercase()} về $default$suffix",
-                            modifier = Modifier.size(20.dp),
-                            tint = tint,
-                        )
-                    }
-                }
-            }
-        },
+        valueText = { "${it.roundToInt()}$suffix" },
+        inputUnit = suffix,
     )
 }
 

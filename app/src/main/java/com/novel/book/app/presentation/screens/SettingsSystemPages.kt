@@ -99,7 +99,7 @@ import top.yukonga.miuix.kmp.basic.BadgedBox
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -251,9 +251,11 @@ internal fun SettingsStoragePage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Nhắc khi sử dụng",
-                valueText = formatByteSize(draft.roundToInt() * bytesPerMiB),
+                valueText = { formatByteSize(it.roundToInt() * bytesPerMiB) },
+                defaultValue = 512f,
+                inputUnit = "MiB",
                 value = draft,
                 onValueChange = { draft = it },
                 valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -745,9 +747,11 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         var zoomDraft by remember(ui.browserTextZoom) {
                             mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
                         }
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Tỉ lệ hiển thị",
-                            valueText = "${zoomDraft.roundToInt()}%",
+                            valueText = { "${it.roundToInt()}%" },
+                            defaultValue = 100f,
+                            inputUnit = "%",
                             insideMargin = PaddingValues(vertical = 8.dp),
                             value = zoomDraft,
                             onValueChange = { zoomDraft = it },

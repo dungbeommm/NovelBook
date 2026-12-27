@@ -55,7 +55,7 @@ import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import com.novel.book.app.presentation.components.ReaderDenseInnerCard
@@ -143,9 +143,11 @@ internal fun SettingsReaderVoicePage(
                     Column {
                         SettingsSubHeader("Cỡ chữ lời truyện")
                         Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                            SliderPreference(
+                            PreciseSliderPreference(
                                 title = "Cỡ chữ",
-                                valueText = "${fontDraft.roundToInt()} sp",
+                                valueText = { "${it.roundToInt()} sp" },
+                                defaultValue = 24f,
+                                inputUnit = "sp",
                                 value = fontDraft,
                                 onValueChange = { fontDraft = it },
                                 onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },

@@ -132,7 +132,7 @@ import top.yukonga.miuix.kmp.glass.GlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
@@ -1403,17 +1403,24 @@ private fun ComicReaderSettingsSheet(
             if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Khoảng cách giữa các trang",
-                            valueText = "${ui.comicImageSpacingDp} dp",
-                            value = ui.comicImageSpacingDp / 24f,
-                            onValueChange = { vm.setComicImageSpacingDp((it * 24f).roundToInt()) },
+                            valueText = { "${it.roundToInt()} dp" },
+                            value = ui.comicImageSpacingDp.toFloat(),
+                            valueRange = 0f..24f,
+                            defaultValue = 0f,
+                            inputUnit = "dp",
+                            onValueChange = { vm.setComicImageSpacingDp(it.roundToInt()) },
                         )
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Tốc độ cuộn tự động",
-                            valueText = String.format(Locale.US, "%.1fx", ui.comicAutoScrollSpeed),
-                            value = ((ui.comicAutoScrollSpeed - 0.4f) / 2.6f).coerceIn(0f, 1f),
-                            onValueChange = { vm.setComicAutoScrollSpeed(0.4f + it * 2.6f) },
+                            valueText = { String.format(Locale.US, "%.1fx", it) },
+                            value = ui.comicAutoScrollSpeed.coerceIn(0.4f, 3f),
+                            valueRange = 0.4f..3f,
+                            defaultValue = 1f,
+                            decimalPlaces = 2,
+                            inputUnit = "×",
+                            onValueChange = vm::setComicAutoScrollSpeed,
                         )
                     }
                 }
@@ -1436,12 +1443,16 @@ private fun ComicReaderSettingsSheet(
                         },
                     )
                     if (!autoBrightness) {
-                        val manualFrac = ((ui.comicBrightness - 0.05f) / 0.95f).coerceIn(0f, 1f)
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Độ sáng trình đọc",
-                            valueText = "${(ui.comicBrightness * 100f).roundToInt()}%",
-                            value = manualFrac,
-                            onValueChange = { vm.setComicBrightness(0.05f + it * 0.95f) },
+                            valueText = { "${it.roundToInt()}%" },
+                            value = (ui.comicBrightness * 100f).coerceIn(5f, 100f),
+                            valueRange = 5f..100f,
+                            defaultValue = 70f,
+                            inputUnit = "%",
+                            defaultText = "Theo hệ thống",
+                            onReset = { vm.setComicBrightness(-1f) },
+                            onValueChange = { vm.setComicBrightness(it / 100f) },
                         )
                     }
                     SwitchPreference(

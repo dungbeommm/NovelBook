@@ -46,7 +46,7 @@ import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
@@ -284,10 +284,12 @@ private fun WallpaperSlider(
     onSave: (Int) -> Unit,
 ) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    SliderPreference(
+    PreciseSliderPreference(
         title = title,
         value = draft,
-        valueText = "${draft.roundToInt()}%",
+        valueText = { "${it.roundToInt()}%" },
+        defaultValue = 0f,
+        inputUnit = "%",
         enabled = enabled,
         onValueChange = { draft = it },
         onValueChangeFinished = { onSave(draft.roundToInt().coerceIn(0, maxPercent)) },
