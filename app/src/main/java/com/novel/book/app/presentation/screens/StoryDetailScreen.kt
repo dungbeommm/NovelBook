@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderChapterList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -669,6 +670,9 @@ fun StoryDetailScreen(
                         }
                     }
                 }
+                val scrollChapters = if (effectiveTab == StoryDetailTab.CHAPTERS) displayedChapters else emptyList()
+                val refresh: (() -> Unit)? = if (story.sourceType == StorySourceType.ONLINE) vm::refreshStoryDetail else null
+                val busy = detail.refreshingChapters || detail.loadingChapters || detail.loadingDetail
                 if (twoPanes) {
                     val overviewWidth = (maxWidth * 0.38f).coerceIn(212.dp, 360.dp)
                     val headerInset = padding.calculateTopPadding()
@@ -688,7 +692,10 @@ fun StoryDetailScreen(
                         }
                         Column(Modifier.weight(1f).fillMaxHeight().padding(top = headerInset + 4.dp)) {
                             storyTabs()
-                            LazyColumn(
+                            ReaderChapterList(
+                                chapters = scrollChapters,
+                                refreshing = busy,
+                                onRefresh = refresh,
                                 state = landscapeListState,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
@@ -698,7 +705,10 @@ fun StoryDetailScreen(
                         }
                     }
                 } else {
-                    LazyColumn(
+                    ReaderChapterList(
+                        chapters = scrollChapters,
+                        refreshing = busy,
+                        onRefresh = refresh,
                         state = portraitListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(

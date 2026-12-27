@@ -93,6 +93,7 @@ internal fun ReaderDropdownPreference(
     showValue: Boolean = true,
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
+    startAction: @Composable (() -> Unit)? = null,
 ) {
     if (useMiuixGlass()) {
         GlassReaderDropdownPreference(
@@ -105,6 +106,7 @@ internal fun ReaderDropdownPreference(
             showValue,
             summary,
             insideMargin,
+            startAction,
         )
         return
     }
@@ -121,6 +123,7 @@ internal fun ReaderDropdownPreference(
                 showValue = showValue,
                 summary = summary,
                 insideMargin = insideMargin,
+                startAction = startAction,
                 maxHeight = 432.dp,
             )
         } else {
@@ -134,6 +137,7 @@ internal fun ReaderDropdownPreference(
                 showValue = showValue,
                 summary = summary,
                 insideMargin = insideMargin,
+                startAction = startAction,
                 maxHeight = 432.dp,
             )
         }
@@ -197,6 +201,7 @@ internal fun ReaderBottomSheet(
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
+    enableNestedScroll: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
@@ -215,6 +220,7 @@ internal fun ReaderBottomSheet(
             defaultWindowInsetsPadding,
             sheetMaxWidth,
             modifier,
+            enableNestedScroll,
             safeContent,
         )
         return
@@ -222,6 +228,7 @@ internal fun ReaderBottomSheet(
     val corner = BottomSheetDefaults.cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
     WindowBottomSheet(
         show = show,
+        enableNestedScroll = enableNestedScroll,
         modifier = modifier.standardWindowShadow(corner),
         cornerRadius = corner,
         title = title,

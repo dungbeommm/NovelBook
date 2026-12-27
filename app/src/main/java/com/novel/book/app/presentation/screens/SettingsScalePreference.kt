@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -56,6 +58,7 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
 
     ArrowPreference(
         title = title,
+        startAction = { ReaderRichTooltip(ReaderTip.Scale) },
         summary = summary,
         endActions = { Text("$percent%", color = colors.onSurfaceVariantActions) },
         holdDownState = editing,

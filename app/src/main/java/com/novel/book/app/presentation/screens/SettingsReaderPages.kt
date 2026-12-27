@@ -1,4 +1,7 @@
 package com.novel.book.app.presentation.screens
+
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -200,12 +203,14 @@ internal fun SettingsReaderVoicePage(
                             )
                             ArrowPreference(
                                 title = "Nguồn giọng đọc",
+                                startAction = { ReaderRichTooltip(ReaderTip.Speech) },
                                 summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
                                 onClick = { sourcesSheetOpen = true },
                             )
                             if (showAiLocal) {
                                 ArrowPreference(
                                     title = "Mô hình giọng AI",
+                                    startAction = { ReaderRichTooltip(ReaderTip.Models) },
                                     summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
                                     onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
                                 )
@@ -225,6 +230,7 @@ internal fun SettingsReaderVoicePage(
                         SettingsPreferenceGroup {
                             ArrowPreference(
                                 title = "Quy tắc phát âm",
+                                startAction = { ReaderRichTooltip(ReaderTip.Pronunciation) },
                                 summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
                                 onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
                             )

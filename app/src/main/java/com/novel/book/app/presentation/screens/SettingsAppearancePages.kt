@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -218,6 +220,7 @@ internal fun SettingsAppearancePage(
                                     )
                                     ReaderDropdownPreference(
                                         title = "Kiểu nền tối",
+                                        startAction = { ReaderRichTooltip(ReaderTip.Dark) },
                                         summary = "Áp dụng khi giao diện dùng chế độ tối",
                                         items = MiuixDarkStyle.entries.map { it.label } + "Đen tuyền AMOLED",
                                         selectedIndex = if (ui.amoledDark) MiuixDarkStyle.entries.size else ui.miuixAppearance.darkStyle.ordinal,
@@ -252,6 +255,7 @@ internal fun SettingsAppearancePage(
                                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                                     SwitchPreference(
                                         title = "Màu động Monet",
+                                        endActions = { ReaderRichTooltip(ReaderTip.Monet) },
                                         checked = monetEnabled,
                                         onCheckedChange = { enabled ->
                                             if (!enabled) rememberedSource = ui.colorMode
@@ -314,11 +318,13 @@ internal fun SettingsAppearancePage(
                                     )
                                     SwitchPreference(
                                         title = "Góc bo Squircle",
+                                        endActions = { ReaderRichTooltip(ReaderTip.Squircle) },
                                         checked = appearance.squircle,
                                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
                                     )
                                     ReaderDropdownPreference(
                                         title = "Làm mờ thanh đầu",
+                                        startAction = { ReaderRichTooltip(ReaderTip.Header) },
                                         summary = "Điều chỉnh lấy mẫu nền của thanh đầu và điều hướng, độc lập với vật liệu thẻ.",
                                         items = MiuixBackdropBlur.entries.map { it.label },
                                         selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
@@ -381,6 +387,7 @@ internal fun SettingsAppearancePage(
                                     )
                                     ReaderDropdownPreference(
                                         title = "Tần số quét màn hình",
+                                        startAction = { ReaderRichTooltip(ReaderTip.FrameRate) },
                                         items = frameRates.map { it.second },
                                         selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
                                         onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
@@ -403,6 +410,7 @@ internal fun SettingsAppearancePage(
                                     if (appearance.swipePages) {
                                         ReaderDropdownPreference(
                                             title = "Kiểu cử chỉ đổi trang",
+                                            startAction = { ReaderRichTooltip(ReaderTip.Pager) },
                                             items = MiuixPagerGesture.entries.map { it.label },
                                             selectedIndex = appearance.pagerGesture.ordinal,
                                             onSelectedIndexChange = { index ->
@@ -424,6 +432,7 @@ internal fun SettingsAppearancePage(
                                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                                     ReaderDropdownPreference(
                                         title = "Chuyển trang và xem trước khi quay lại",
+                                        startAction = { ReaderRichTooltip(ReaderTip.Back) },
                                         summary = "Dùng chung trong Cài đặt và các màn hình khác",
                                         items = BackPreviewStyle.entries.map { it.label },
                                         selectedIndex = ui.backPreviewStyle.ordinal,
@@ -434,6 +443,7 @@ internal fun SettingsAppearancePage(
                                         val followPercent = followDraft.roundToInt()
                                         SliderPreference(
                                             title = "Tỷ lệ bám tay",
+                                            startAction = { ReaderRichTooltip(ReaderTip.Follow) },
                                             valueText = if (followPercent == 100) "100% (1:1)" else "$followPercent%",
                                             value = followDraft,
                                             onValueChange = { followDraft = it },
@@ -504,6 +514,7 @@ internal fun SettingsAppearancePage(
                                         )
                                         SliderPreference(
                                             title = "Cường độ rung",
+                                            startAction = { ReaderRichTooltip(ReaderTip.Haptic) },
                                             valueText = "${intensityDraft.roundToInt()}%",
                                             value = intensityDraft,
                                             onValueChange = { intensityDraft = it },
@@ -741,7 +752,10 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 
         item("player_backdrop_section") {
             Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Nền trình phát")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsSubHeader("Nền trình phát", Modifier.weight(1f))
+                    ReaderRichTooltip(ReaderTip.Flow)
+                }
                 SettingsPreferenceGroup {
                     PlayerBackdropStyle.entries.forEach { style ->
                         SettingsRadioTile(

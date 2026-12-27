@@ -1,4 +1,6 @@
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -189,6 +191,7 @@ internal fun SettingsAccountPage(
             SettingsPreferenceGroup {
                 BasicComponent(
                     title = "Đồng bộ Google Drive",
+                    endActions = { ReaderRichTooltip(ReaderTip.Drive) },
                     summary = when {
                         !signedIn -> "Đăng nhập Google để bật sao lưu đám mây"
                         ui.lastDriveSyncAt > 0L -> "Lần đồng bộ gần nhất · ${formatRelativeTime(ui.lastDriveSyncAt)}"

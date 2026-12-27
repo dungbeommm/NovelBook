@@ -1,4 +1,7 @@
 package com.novel.book.app.presentation.screens
+
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -253,6 +256,7 @@ internal fun SettingsStoragePage(
             Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
             SliderPreference(
                 title = "Nhắc khi sử dụng",
+                startAction = { ReaderRichTooltip(ReaderTip.Storage) },
                 valueText = formatByteSize(draft.roundToInt() * bytesPerMiB),
                 value = draft,
                 onValueChange = { draft = it },
@@ -368,6 +372,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                     }
                     SwitchPreference(
                         title = "Tự động sao lưu",
+                        endActions = { ReaderRichTooltip(ReaderTip.Drive) },
                         summary = "Sao lưu lên Drive sau khi đăng nhập và khi dữ liệu thay đổi.",
                         checked = ui.driveAutoSync,
                         onCheckedChange = vm::setDriveAutoSync,
@@ -424,6 +429,7 @@ internal fun SettingsBackupPage(vm: PlayerViewModel, ui: UiState, onManageAccoun
                     )
                     ReaderDropdownPreference(
                         title = "Số bản giữ lại",
+                        startAction = { ReaderRichTooltip(ReaderTip.Retention) },
                         items = retentionOptions.map { "$it bản" },
                         selectedIndex = retentionOptions.indexOf(ui.backupRetentionCount),
                         onSelectedIndexChange = { vm.setBackupRetention(retentionOptions[it]) },
@@ -633,6 +639,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 SettingsPreferenceGroup {
                     SettingsToggleTile(
                         title = "Chặn quảng cáo",
+                        help = { ReaderRichTooltip(ReaderTip.Ads) },
                         subtitle = "Ẩn quảng cáo và chặn trình theo dõi trên các trang web",
                         checked = adBlock.enabled,
                         onCheckedChange = { vm.setBrowserAdBlockEnabled(it) },
@@ -691,6 +698,7 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                 SettingsPreferenceGroup {
                     SettingsGroupedTile(
                         title = "DNS tích hợp (Private DNS)",
+                        leadingContent = { ReaderRichTooltip(ReaderTip.Dns) },
                         subtitle = dnsProvider.label,
                         shape = RectangleShape,
                         trailingContent = { Icon(ReaderIcons.ChevronForward, null, tint = cs.onSurfaceVariantSummary) },

@@ -2,6 +2,7 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.screens
+import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -520,6 +521,7 @@ internal fun NovelBookCatalogDownloadSheet(
     ReaderBottomSheet(
         show = true,
         title = "Kho tiện ích",
+        enableNestedScroll = false,
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
     ) {
@@ -787,22 +789,27 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                ReaderPullToRefresh(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    enabled = activeRepo != null,
+                    busy = repoBusy || bulkRunning,
+                    onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
                 ) {
-                    novelbookReposCatalogItems(
-                        vm = vm,
-                        ui = ui,
-                        activeRepo = activeRepo,
-                        rawItems = rawItems,
-                        installedByPath = installedByPath,
-                        selectedTab = selectedTab,
-                        precomputedItems = filteredCatalogItems,
-                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        novelbookReposCatalogItems(
+                            vm = vm,
+                            ui = ui,
+                            activeRepo = activeRepo,
+                            rawItems = rawItems,
+                            installedByPath = installedByPath,
+                            selectedTab = selectedTab,
+                            precomputedItems = filteredCatalogItems,
+                        )
+                    }
                 }
             }
         }

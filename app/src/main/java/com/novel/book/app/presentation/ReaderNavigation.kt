@@ -161,7 +161,6 @@ internal fun useReaderWideLayout(): Boolean {
 private val readerTravelSpring = spring<Float>(dampingRatio = 0.92f, stiffness = 460f)
 private val playerSettleSpring = spring<Float>(dampingRatio = 0.94f, stiffness = 460f)
 private val pageSlideSpring = spring<IntOffset>(dampingRatio = 1f, stiffness = 480f)
-private val pageSlideFloatSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
 // Interactive navigation uses a short local settle even if decorative animations are disabled.
 private object ReaderGestureDurationScale : MotionDurationScale {
@@ -546,7 +545,6 @@ private fun ReaderTabs(
     searchPreview: Modifier,
 ) {
     val surface = MiuixTheme.colorScheme.surface
-    val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
     val scrollBehaviors = readerTabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
@@ -559,7 +557,6 @@ private fun ReaderTabs(
         if (searchOpen) vm.prepareWebSearchSources()
     }
     val tabIndex = readerTabs.indexOf(ui.currentTab)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
@@ -600,17 +597,6 @@ private fun ReaderTabs(
         }
     }
 
-    val searchSlide = remember { Animatable(if (searchOpen) 1f else 0f) }
-    val searchVisible by remember(searchOpen) {
-        derivedStateOf { searchOpen || searchSlide.value > 0.001f }
-    }
-    LaunchedEffect(searchOpen, ui.backPreviewStyle) {
-        val destination = if (searchOpen) 1f else 0f
-        if (ui.backPreviewStyle == BackPreviewStyle.OFF) searchSlide.snapTo(destination)
-        else withContext(ReaderGestureDurationScale) {
-            searchSlide.animateTo(destination, pageSlideFloatSpring)
-        }
-    }
     Box(Modifier.fillMaxSize()) {
         ReaderPageBackdrop { backdropModifier ->
             Scaffold(
@@ -685,25 +671,13 @@ private fun ReaderTabs(
                 }
             }
         }
-        if (searchVisible) {
-            Box(
-                Modifier.fillMaxSize()
-                    .then(if (searchOpen) Modifier else Modifier.clearAndSetSemantics {})
-                    .graphicsLayer {
-                        translationX = size.width * readerPageOffsetFraction(
-                            ui.backPreviewStyle, searchSlide.value.coerceIn(0f, 1f) - 1f, rtl,
-                        )
-                        if (ui.backPreviewStyle == BackPreviewStyle.OFF && !searchOpen) alpha = 0f
-                        clip = true
-                    }
-                    .then(searchPreview)
-                    .background(searchSurface),
-            ) {
-                pageState.SaveableStateProvider(Tab.SEARCH.name) {
-                    SearchScreen(vm, ui, onBack = vm::goBack)
-                }
-            }
-        }
+        SearchScreen(
+            vm = vm,
+            ui = ui,
+            expanded = searchOpen,
+            modifier = searchPreview.then(if (searchOpen) Modifier else Modifier.clearAndSetSemantics {}),
+            onBack = vm::goBack,
+        )
     }
 }
 

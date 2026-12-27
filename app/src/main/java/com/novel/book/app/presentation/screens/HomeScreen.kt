@@ -1,5 +1,6 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import com.novel.book.app.presentation.components.readerPressClick
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -65,13 +65,11 @@ import com.novel.book.app.presentation.ReaderSourceDropdownPreference
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
-import com.novel.book.app.presentation.StandardWallpaperChromeOpacity
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderMenuAction
-import com.novel.book.app.presentation.components.LocalReaderWallpaper
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
@@ -79,8 +77,6 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
-import com.novel.book.app.presentation.readerGlassPanel
-import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
@@ -166,68 +162,78 @@ internal fun HomeScreen(
             reportHomeReady()
         }
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().consumeWindowInsets(padding)
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(
-            top = padding.calculateTopPadding() + 4.dp,
-            bottom = 16.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ReaderPullToRefresh(
+        scrollBehavior = scrollBehavior,
+        busy = audio.state.loading || comics.state.loading,
+        enabled = audio.hasSource || comics.hasSource,
+        headerInset = padding.calculateTopPadding(),
+        onRefresh = {
+            if (audio.hasSource) audio.retry()
+            if (comics.hasSource) comics.retry()
+        },
     ) {
-        item(key = "audio_recommendations", contentType = "recommendations") {
-            HomeRecommendations(
-                title = "Đề xuất truyện audio",
-                hasSource = audio.hasSource,
-                unavailableSelection = audio.unavailableSelection,
-                onSettings = { showRecommendationSettings = true },
-                recommendations = audio.state,
-                onBrowseSources = vm::openExtensionsSettings,
-                onRetry = audio.retry,
-                onOpen = vm::openStoryDetailFromExplore,
-            )
-        }
-        item(key = "comic_recommendations", contentType = "recommendations") {
-            HomeRecommendations(
-                title = "Đề xuất truyện tranh",
-                hasSource = comics.hasSource,
-                unavailableSelection = comics.unavailableSelection,
-                onSettings = { showRecommendationSettings = true },
-                recommendations = comics.state,
-                onBrowseSources = vm::openExtensionsSettings,
-                onRetry = comics.retry,
-                onOpen = vm::openStoryDetailFromExplore,
-            )
-        }
-        if (resumeStories.isNotEmpty()) {
-            item(key = "resume", contentType = "resume_section") {
-                val resumeTabs = remember {
-                    StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
-                }
-                HomeSection("Đọc và nghe tiếp") {
-                    ReaderFilterTabs(
-                        tabs = resumeTabs,
-                        selectedTabIndex = resumeCategory.ordinal,
-                        onTabSelected = { resumeCategory = StoryCategory.entries[it] },
-                        modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
-                            .widthIn(max = 380.dp).fillMaxWidth(),
-                    )
-                    if (visibleResume.isEmpty()) {
-                        Text(
-                            "Chưa có truyện trong mục này",
-                            modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = 16.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item(key = "audio_recommendations", contentType = "recommendations") {
+                HomeRecommendations(
+                    title = "Đề xuất truyện audio",
+                    hasSource = audio.hasSource,
+                    unavailableSelection = audio.unavailableSelection,
+                    onSettings = { showRecommendationSettings = true },
+                    recommendations = audio.state,
+                    onBrowseSources = vm::openExtensionsSettings,
+                    onRetry = audio.retry,
+                    onOpen = vm::openStoryDetailFromExplore,
+                )
+            }
+            item(key = "comic_recommendations", contentType = "recommendations") {
+                HomeRecommendations(
+                    title = "Đề xuất truyện tranh",
+                    hasSource = comics.hasSource,
+                    unavailableSelection = comics.unavailableSelection,
+                    onSettings = { showRecommendationSettings = true },
+                    recommendations = comics.state,
+                    onBrowseSources = vm::openExtensionsSettings,
+                    onRetry = comics.retry,
+                    onOpen = vm::openStoryDetailFromExplore,
+                )
+            }
+            if (resumeStories.isNotEmpty()) {
+                item(key = "resume", contentType = "resume_section") {
+                    val resumeTabs = remember {
+                        StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
+                    }
+                    HomeSection("Đọc và nghe tiếp") {
+                        ReaderFilterTabs(
+                            tabs = resumeTabs,
+                            selectedTabIndex = resumeCategory.ordinal,
+                            onTabSelected = { resumeCategory = StoryCategory.entries[it] },
+                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
+                                .widthIn(max = 380.dp).fillMaxWidth(),
                         )
-                    } else {
-                        HomeActivityList(
-                            stories = visibleResume,
-                            ui = ui,
-                            onOpen = { vm.openStoryDetail(it) },
-                            onPlay = { story ->
-                                if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
-                            },
-                        )
+                        if (visibleResume.isEmpty()) {
+                            Text(
+                                "Chưa có truyện trong mục này",
+                                modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        } else {
+                            HomeActivityList(
+                                stories = visibleResume,
+                                ui = ui,
+                                onOpen = { vm.openStoryDetail(it) },
+                                onPlay = { story ->
+                                    if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                                },
+                            )
+                        }
                     }
                 }
             }

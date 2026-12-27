@@ -191,6 +191,7 @@ fun PlayerViewModel.setDetailChapterSearch(query: String) {
 
 fun PlayerViewModel.refreshStoryDetail() {
     val detail = currentUi().storyDetail
+    if (detail.refreshingChapters || detail.loadingChapters || detail.loadingDetail) return
     val story = detail.story ?: return
     val url = detail.storyUrl.ifBlank { story.storyUrl.orEmpty() }
     updateUiState {

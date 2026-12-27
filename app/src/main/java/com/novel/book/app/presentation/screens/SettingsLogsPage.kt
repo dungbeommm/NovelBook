@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import android.content.Intent
 import android.os.SystemClock
 import android.text.format.Formatter
@@ -120,6 +122,7 @@ internal fun SettingsLogsPage() {
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ReaderDropdownPreference(
                         title = "Mức ghi",
+                        startAction = { ReaderRichTooltip(ReaderTip.Logs) },
                         items = logLevels,
                         selectedIndex = level.ordinal,
                         enabled = !busy,

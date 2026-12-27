@@ -253,18 +253,19 @@ fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
 }
 
 fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
-    if (ui.value.novelbook.bulkInstall?.running == true) return
+    val current = ui.value.novelbook
+    if (current.bulkInstall?.running == true || repoUrl in current.busyKeys) return
+    // Claim the active tab before dispatching so the toolbar and pull share a single request.
+    updateUiState {
+        it.copy(
+            novelbook = it.novelbook.copy(
+                busyKeys = it.novelbook.busyKeys + repoUrl,
+                errorMessage = null,
+            ),
+        )
+    }
     launchIo {
-        val prevPaths = ui.value.novelbook.repoItems[repoUrl].orEmpty().mapTo(HashSet()) { it.path }
-        updateUiState {
-            it.copy(
-                novelbook = it.novelbook.copy(
-                    busyKeys = it.novelbook.busyKeys + repoUrl,
-                    itemErrors = it.novelbook.itemErrors - prevPaths,
-                    errorMessage = null,
-                )
-            )
-        }
+        val prevPaths = current.repoItems[repoUrl].orEmpty().mapTo(HashSet()) { it.path }
         runCatching {
             NovelBookExtensionInstaller.refreshRepo(appCtx(), repoUrl)
         }.onSuccess { synced ->

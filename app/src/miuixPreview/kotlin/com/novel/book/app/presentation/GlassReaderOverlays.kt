@@ -123,6 +123,7 @@ internal fun GlassReaderDropdownPreference(
     showValue: Boolean = true,
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
+    startAction: @Composable (() -> Unit)? = null,
 ) {
     GlassDropdownPreference(
         title = title,
@@ -135,6 +136,7 @@ internal fun GlassReaderDropdownPreference(
         showValue = showValue,
         summary = summary,
         insideMargin = insideMargin,
+        startAction = startAction,
     )
 }
 
@@ -232,11 +234,13 @@ internal fun GlassReaderBottomSheet(
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
+    enableNestedScroll: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalOverlayBackdrop.current
     GlassBottomSheet(
         show = show,
+        enableNestedScroll = enableNestedScroll,
         modifier = modifier,
         title = title,
         startAction = startAction,

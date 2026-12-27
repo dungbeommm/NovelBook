@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderTip
+import com.novel.book.app.presentation.components.ReaderRichTooltip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -229,7 +231,7 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                 if (group == MaterialGroup.CORNER) item("card_geometry") {
                     SettingsSubHeader("Hình dạng thẻ")
                     SettingsPreferenceGroup {
-                        MaterialSlider("Bo góc thẻ", tuning.corner, 0..200, onSave = save) { v -> update { it.copy(corner = v) } }
+                        MaterialSlider(ReaderTip.Corner, tuning.corner, 0..200, onSave = save) { v -> update { it.copy(corner = v) } }
                     }
                 }
                 if (group == MaterialGroup.BODY) {
@@ -237,21 +239,21 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                         SettingsSubHeader("Vật liệu kính")
                         SettingsPreferenceGroup {
                             if (selected == ReaderInterfaceMode.FROSTED_GLASS) {
-                                MaterialSlider("Làm mờ nền thẻ", appearance.frostedCardBlur, 0..100, default = 35, onSave = save) { v ->
+                                MaterialSlider(ReaderTip.FrostBlur, appearance.frostedCardBlur, 0..100, default = 35, onSave = save) { v ->
                                     vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardBlur = v)) }
                                 }
-                                MaterialSlider("Độ đục của thẻ", appearance.frostedCardOpacity, 0..80, default = 80, onSave = save) { v ->
+                                MaterialSlider(ReaderTip.FrostOpacity, appearance.frostedCardOpacity, 0..80, default = 80, onSave = save) { v ->
                                     vm.updateUiState { it.copy(miuixAppearance = it.miuixAppearance.copy(frostedCardOpacity = v)) }
                                 }
                             } else {
-                                MaterialSlider("Độ mờ của kính", tuning.blur, 0..200, onSave = save) { v -> update { it.copy(blur = v) } }
-                                MaterialSlider("Cường độ màu kính", tuning.opacity, 0..200, onSave = save) { v -> update { it.copy(opacity = v) } }
-                                MaterialSlider("Khúc xạ", tuning.refraction, 0..200, onSave = save) { v -> update { it.copy(refraction = v) } }
+                                MaterialSlider(ReaderTip.Blur, tuning.blur, 0..200, onSave = save) { v -> update { it.copy(blur = v) } }
+                                MaterialSlider(ReaderTip.Tint, tuning.opacity, 0..200, onSave = save) { v -> update { it.copy(opacity = v) } }
+                                MaterialSlider(ReaderTip.Refraction, tuning.refraction, 0..200, onSave = save) { v -> update { it.copy(refraction = v) } }
                                 if (selected == ReaderInterfaceMode.KYANT_GLASS) {
-                                    MaterialSlider("Độ sâu vùng khúc xạ", tuning.depth, 0..200, onSave = save) { v -> update { it.copy(depth = v) } }
+                                    MaterialSlider(ReaderTip.Depth, tuning.depth, 0..200, onSave = save) { v -> update { it.copy(depth = v) } }
                                 }
                             }
-                            MaterialSlider("Độ bão hòa", tuning.saturation, 0..200, onSave = save) { v -> update { it.copy(saturation = v) } }
+                            MaterialSlider(ReaderTip.Saturation, tuning.saturation, 0..200, onSave = save) { v -> update { it.copy(saturation = v) } }
                             ReaderArrowPreference(title = "Màu kính", summary = if (tuning.tint == null) "Theo bộ màu giao diện" else "Màu tùy chỉnh", onClick = { colorDialog = "tint" })
                             if (tuning.tint != null) {
                                 ReaderTextButton(text = "Dùng màu tự động", onClick = { update { it.copy(tint = null) }; save() }, modifier = Modifier.fillMaxWidth())
@@ -263,17 +265,22 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
                     item("glass_rim") {
                         SettingsSubHeader("Viền kính và ánh sáng")
                         SettingsPreferenceGroup {
-                            MaterialSlider("Độ dày viền", tuning.edge, 0..200, onSave = save) { v -> update { it.copy(edge = v) } }
-                            MaterialSlider("Độ sáng viền", tuning.light, 0..200, onSave = save) { v -> update { it.copy(light = v) } }
+                            MaterialSlider(ReaderTip.Edge, tuning.edge, 0..200, onSave = save) { v -> update { it.copy(edge = v) } }
+                            MaterialSlider(ReaderTip.Light, tuning.light, 0..200, onSave = save) { v -> update { it.copy(light = v) } }
                             if (selected == ReaderInterfaceMode.KYANT_GLASS) {
-                                MaterialSlider("Độ mờ viền", tuning.edgeBlur, 0..200, onSave = save) { v -> update { it.copy(edgeBlur = v) } }
-                                MaterialSlider("Hướng ánh sáng", tuning.angle, -180..180, suffix = "°", default = 0, onSave = save) { v -> update { it.copy(angle = v) } }
-                                MaterialSlider("Độ lan ánh sáng", tuning.falloff, 25..200, onSave = save) { v -> update { it.copy(falloff = v) } }
+                                MaterialSlider(ReaderTip.EdgeBlur, tuning.edgeBlur, 0..200, onSave = save) { v -> update { it.copy(edgeBlur = v) } }
+                                MaterialSlider(ReaderTip.Angle, tuning.angle, -180..180, suffix = "°", default = 0, onSave = save) { v -> update { it.copy(angle = v) } }
+                                MaterialSlider(ReaderTip.Falloff, tuning.falloff, 25..200, onSave = save) { v -> update { it.copy(falloff = v) } }
                                 ReaderArrowPreference(title = "Màu viền kính", summary = if (tuning.edgeColor == null) "Tự động" else "Màu tùy chỉnh", onClick = { colorDialog = "edge" })
                                 if (tuning.edgeColor != null) ReaderTextButton(text = "Dùng màu viền tự động", onClick = { update { it.copy(edgeColor = null) }; save() }, modifier = Modifier.fillMaxWidth())
-                                SwitchPreference(title = "Tán sắc", checked = tuning.dispersion, onCheckedChange = { v -> update { it.copy(dispersion = v) }; save() })
+                                SwitchPreference(
+                                    title = "Tán sắc",
+                                    endActions = { ReaderRichTooltip(ReaderTip.Dispersion) },
+                                    checked = tuning.dispersion,
+                                    onCheckedChange = { v -> update { it.copy(dispersion = v) }; save() },
+                                )
                             }
-                            MaterialSlider("Cường độ bóng", tuning.shadow, 0..200, onSave = save) { v -> update { it.copy(shadow = v) } }
+                            MaterialSlider(ReaderTip.Shadow, tuning.shadow, 0..200, onSave = save) { v -> update { it.copy(shadow = v) } }
                         }
                     }
                 }
@@ -321,9 +328,10 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 internal fun MaterialSlider(
-    title: String, value: Int, range: IntRange,
+    tip: ReaderTip, value: Int, range: IntRange,
     suffix: String = "%", default: Int = 100, onSave: () -> Unit, onChange: (Int) -> Unit,
 ) {
+    val title = tip.title
     SliderPreference(
         title = title,
         value = value.toFloat(),
@@ -340,6 +348,7 @@ internal fun MaterialSlider(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                ReaderRichTooltip(tip)
                 val tint = MiuixTheme.colorScheme.onSurfaceVariantActions
                 Text(
                     text = "$value$suffix",

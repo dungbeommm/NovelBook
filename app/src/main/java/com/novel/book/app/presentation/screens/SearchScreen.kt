@@ -1,13 +1,18 @@
 package com.novel.book.app.presentation.screens
 
-import com.novel.book.app.presentation.components.wallpaperSurfaceColor
+import com.novel.book.app.model.BackPreviewStyle
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.TextFieldState
+import com.novel.book.app.presentation.components.ReaderSearchOverlay
+import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -24,18 +28,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import com.novel.book.app.presentation.components.ReaderHeaderMorphMillis
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,26 +58,21 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
-import com.novel.book.app.presentation.components.collapseHeaderOnScroll
-import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.LocalHeaderBackdrop
-import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.ReaderPageBackdrop
-import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.openStoryDetailFromSearch
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -92,9 +85,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -102,37 +92,93 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
+internal fun SearchScreen(
+    vm: PlayerViewModel,
+    ui: UiState,
+    expanded: Boolean,
+    modifier: Modifier,
+    onBack: () -> Unit,
+) {
+    val gridState = rememberLazyGridState()
+    val input = remember(vm) { TextFieldState(vm.currentUi().searchQuery) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(input, vm) {
+        snapshotFlow { input.text.toString() }.collect { vm.setSearchQuery(it) }
+    }
+    fun submitSearch(value: String) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        vm.setSearchQuery(value)
+        if (vm.isLinkQuery(value)) vm.analyzeFromSearch(value) else vm.searchWeb(value)
+    }
+
+    val foreground = !ui.storyDetail.isOpen && !ui.isPlayerOpen && ui.standaloneSettingsRoute == null &&
+        ui.sheet == null && !ui.pasteOpen && ui.novelbook.exploreExt == null
+    ReaderSearchOverlay(
+        expanded = expanded,
+        label = "Tên truyện, tác giả hoặc liên kết",
+        modifier = modifier,
+        onDismiss = onBack,
+        handleBack = false,
+        animate = ui.backPreviewStyle != BackPreviewStyle.OFF,
+        focusOnOpen = foreground,
+        inputState = input,
+        onSubmit = ::submitSearch,
+        scrollOffset = {
+            if (gridState.firstVisibleItemIndex > 0) Float.MAX_VALUE
+            else gridState.firstVisibleItemScrollOffset.toFloat()
+        },
+    ) { _, headerInset ->
+        SearchResults(vm, ui, gridState, headerInset, ::submitSearch)
+    }
+}
+
+@Composable
+private fun SearchResults(
+    vm: PlayerViewModel,
+    ui: UiState,
+    gridState: LazyGridState,
+    headerInset: Dp,
+    submitSearch: (String) -> Unit,
+) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val scrollBehavior = MiuixScrollBehavior()
-    val gridState = rememberLazyGridState()
-    val wide = useReaderWideLayout()
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    var searchFieldExpanded by rememberSaveable { mutableStateOf(true) }
-    var focusSearchField by remember { mutableStateOf(false) }
-    val queryFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(searchFieldExpanded, focusSearchField) {
-        if (searchFieldExpanded && focusSearchField) {
-            withFrameNanos { }
-            if (smooth) delay(ReaderHeaderMorphMillis.toLong())
-            queryFocusRequester.requestFocus()
-            keyboard?.show()
-            focusSearchField = false
+    LaunchedEffect(gridState) {
+        gridState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
         }
     }
-    val openBrowser = {
+    val wide = useReaderWideLayout()
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    fun dismissInput() {
+        focusManager.clearFocus()
         keyboard?.hide()
+    }
+    val openBrowser = {
+        dismissInput()
         context.startActivity(
             SourceBrowserActivity.createIntent(context, BrowserOpenPolicy.HOME, vm),
         )
     }
     val openExtensions = {
-        keyboard?.hide()
+        dismissInput()
         vm.openExtensionsSettings()
     }
     val query = ui.searchQuery
+    val source = ui.selectedWebSearchSource
+    var previousQuery by remember { mutableStateOf(query to source) }
+    LaunchedEffect(query, source) {
+        val current = query to source
+        if (previousQuery != current) {
+            previousQuery = current
+            gridState.requestScrollToItem(0)
+        }
+    }
     val isLink = vm.isLinkQuery(query)
     val isBrowsing = query.isBlank()
     val isComicSource = remember(ui.selectedWebSearchSource, ui.novelbook.installed) {
@@ -151,93 +197,14 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val nextPage = if (isBrowsing) explore.nextPage else ui.webSearchNextPage
     val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
 
-    val collapsedSearch: @Composable () -> Unit = {
-        ReaderGlassHeaderButton(
-            onClick = {
-                focusSearchField = true
-                searchFieldExpanded = true
-            },
-            enabled = !searchFieldExpanded,
-            modifier = Modifier.size(SearchActionSize),
-        ) {
-            Icon(ReaderIcons.Search, "Mở ô tìm kiếm", Modifier.size(22.dp))
-        }
-    }
-
-    fun submitSearch(value: String) {
-        if (value.isBlank()) return
-        focusManager.clearFocus()
-        keyboard?.hide()
-        if (vm.isLinkQuery(value)) vm.analyzeFromSearch(value) else vm.searchWeb(value)
-    }
-
     ReaderPageBackdrop { backdropModifier ->
-        Scaffold(
-            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxSize()
-                .collapseHeaderOnScroll(
-                    scrollBehavior = scrollBehavior,
-                    controlExpanded = searchFieldExpanded,
-                    smooth = smooth,
-                    onCollapse = {
-                        if (searchFieldExpanded) {
-                            searchFieldExpanded = false
-                            focusSearchField = false
-                            focusManager.clearFocus()
-                            keyboard?.hide()
-                        }
-                    },
-                    onExpand = { searchFieldExpanded = true },
-                ),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                ReaderTopAppBar(
-                    title = "Tìm kiếm",
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ReaderGlassHeaderButton(onClick = onBack, modifier = Modifier.size(SearchActionSize)) {
-                                Icon(ReaderIcons.Back, "Quay lại", Modifier.size(22.dp))
-                            }
-                            if (wide) {
-                                ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
-                            }
-                        }
-                    },
-                    actions = {
-                        if (!wide) {
-                            ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
-                        }
-                        ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
-                            Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(25.dp))
-                        }
-                        ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
-                            Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))
-                        }
-                    },
-                    bottomContent = {
-                        ReaderHeaderMorphSlot(searchFieldExpanded, expandedSlot = true, smooth = smooth) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ReaderSearchField(
-                                    query = query,
-                                    onQueryChange = vm::setSearchQuery,
-                                    onSearch = ::submitSearch,
-                                    label = "Tên truyện, tác giả hoặc liên kết",
-                                    modifier = Modifier.weight(1f),
-                                    inputModifier = Modifier.focusRequester(queryFocusRequester),
-                                )
-                            }
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            ReaderPullToRefresh(
+                enabled = !isLink && ui.webSearchSources.isNotEmpty(),
+                busy = isLoading || loadingMore,
+                headerInset = headerInset,
+                onRefresh = { if (isBrowsing) vm.refreshSearchExplore() else submitSearch(query) },
+            ) {
                 LazyVerticalGrid(
                     state = gridState,
                     columns = when {
@@ -251,12 +218,25 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     contentPadding = PaddingValues(
                         start = ReaderPageGutter,
                         end = ReaderPageGutter,
-                        top = padding.calculateTopPadding() + 8.dp,
+                        top = headerInset,
                         bottom = (if (!isLink && hits.isNotEmpty()) 80.dp else 24.dp) + LocalBottomBarInset.current,
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item(key = "search_tools", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
+                                Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(25.dp))
+                            }
+                            ReaderGlassHeaderButton(onClick = openExtensions, modifier = Modifier.size(SearchActionSize)) {
+                                Icon(ReaderIcons.ThirdPartyAppsData, "Tiện ích mở rộng", Modifier.size(22.dp))
+                            }
+                        }
+                    }
                     if (isLink) {
                         item(key = "link", span = { GridItemSpan(maxLineSpan) }) {
                             Card {
@@ -338,16 +318,16 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                                 ComicSearchResultCard(
                                     hit = hit,
                                     opening = ui.webOpeningUrl == hit.url,
-                                    onOpen = { vm.openStoryDetailFromSearch(hit) },
-                                    onRead = { vm.playFirstChapter(hit) },
+                                    onOpen = { dismissInput(); vm.openStoryDetailFromSearch(hit) },
+                                    onRead = { dismissInput(); vm.playFirstChapter(hit) },
                                 )
                             } else {
                                 SearchResultRow(
                                     hit = hit,
                                     opening = ui.webOpeningUrl == hit.url,
-                                    onOpen = { vm.openStoryDetailFromSearch(hit) },
-                                    onPlay = { vm.playFirstChapter(hit) },
-                                    onOpenLink = { vm.analyzeFromSearch(hit.url) },
+                                    onOpen = { dismissInput(); vm.openStoryDetailFromSearch(hit) },
+                                    onPlay = { dismissInput(); vm.playFirstChapter(hit) },
+                                    onOpenLink = { dismissInput(); vm.analyzeFromSearch(hit.url) },
                                 )
                             }
                         }
@@ -355,7 +335,7 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                             item(key = "load_more", contentType = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                                 TextButton(
                                     text = if (loadingMore) "Đang tải…" else "Tải thêm",
-                                    enabled = !loadingMore,
+                                    enabled = !isLoading && !loadingMore,
                                     modifier = Modifier.fillMaxWidth(),
                                     onClick = {
                                         if (isBrowsing) vm.loadMoreSearchExplore() else vm.loadMoreWebSearch()
@@ -365,21 +345,14 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     }
                 }
-                // The scrolling grid alone is the recorded backdrop. Keeping the
-                // FAB as a sibling prevents it from sampling and blurring itself.
-                val horizontalInsets = LocalReaderPageHorizontalInsets.current
-                val safePosition = if (horizontalInsets != null) {
-                    Modifier.windowInsetsPadding(horizontalInsets)
-                } else Modifier
-                SearchScrollToTopFab(
-                    gridState = gridState,
-                    enabled = !isLink && hits.isNotEmpty(),
-                    smooth = smooth,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .then(safePosition)
-                        .padding(end = ReaderPageGutter, bottom = LocalBottomBarInset.current + 16.dp),
-                )
             }
+            SearchScrollToTopFab(
+                gridState = gridState,
+                enabled = !isLink && hits.isNotEmpty(),
+                smooth = smooth,
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = ReaderPageGutter, bottom = LocalBottomBarInset.current + 16.dp),
+            )
         }
     }
 }

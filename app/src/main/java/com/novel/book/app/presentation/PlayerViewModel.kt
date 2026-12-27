@@ -535,6 +535,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshVoiceCatalog() = loadVoices()
 
+    private var catalogJob: Job? = null
+
+    fun reloadVoiceCatalog(manual: Boolean = false) {
+        if (catalogJob?.isActive == true || NovelBookTtsRuntime.state.value.models.any { it.progress != null }) return
+        catalogJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = NovelBookTtsRuntime.loadCatalog(appCtx())
+                loadVoices()
+                if (manual && !updated) {
+                    postReaderNotice("Không tải được danh mục mới. Đang dùng danh sách đã lưu.", true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                postReaderNotice(error.message ?: "Không làm mới được danh mục giọng đọc.", true)
+            }
+        }
+    }
+
     private fun availableSavedVoice(key: String): String {
         val voice = TtsVoicePolicy.migrate(key)
         val modelId = TtsVoicePolicy.NANO_V4_MODEL
@@ -4224,14 +4243,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         exploreItemsJob?.cancel()
         val inGenres = tab in s.searchExplore.genreTabs && tab !in s.searchExplore.homeTabs
         _ui.update {
+            val sameTab = it.searchExplore.selectedTab == tab && it.searchExplore.sourceKey == sourceKey
             it.copy(
                 webSuggestionsLoading = true,
                 webSuggestionsError = null,
                 searchExplore = it.searchExplore.copy(
                     showGenres = if (inGenres) true else it.searchExplore.showGenres,
                     selectedTab = tab,
-                    items = emptyList(),
-                    nextPage = null,
+                    items = if (sameTab) it.searchExplore.items else emptyList(),
+                    nextPage = if (sameTab) it.searchExplore.nextPage else null,
                     loadingItems = true,
                     loadingMore = false,
                     error = null,
@@ -4279,6 +4299,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Refreshes the active Khám phá tab, or reloads all tabs if none were loaded yet. */
     fun refreshSearchExplore() {
         val explore = s.searchExplore
+        if (explore.loadingMore || explore.loadingTabs || explore.loadingItems) return
         val tab = explore.selectedTab
         if (tab != null && explore.sourceKey == s.selectedWebSearchSource) {
             selectSearchExploreTab(tab)
@@ -4340,6 +4361,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             if (s.selectedWebSearchSource == sourceKey && s.searchExplore.selectedTab == tab) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Không tải được danh sách truyện. Thử lại nhé."
+                if (s.searchExplore.items.isNotEmpty()) postReaderNotice(msg, true)
                 _ui.update {
                     it.copy(
                         webSuggestionsLoading = false,
@@ -4385,7 +4407,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (q == s.searchQuery) return
         autoSearchJob?.cancel()
         webSearchJob?.cancel()
-        _ui.update { it.copy(searchQuery = q) }
+        _ui.update { it.copy(searchQuery = q, webSearching = false, webSearchLoadingMore = false) }
         val key = q.trim()
         if (key.length < 2 || isLinkQuery(key)) {
             _ui.update {
@@ -4422,6 +4444,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         autoSearchJob = viewModelScope.launch {
             delay(AUTO_SEARCH_DEBOUNCE_MS)
+            autoSearchJob = null
             lastPartialPushAt = 0L
             searchWeb(key)
         }
@@ -4466,11 +4489,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun searchWeb(query: String, sourceDomain: String? = null) {
         val key = query.trim()
         if (key.isBlank() || isLinkQuery(key)) return
+        autoSearchJob?.cancel()
+        val current = s
+        val sameSource = sourceDomain == null || sourceDomain == current.selectedWebSearchSource
+        if (sameSource && current.searchQuery.trim() == key && (current.webSearching || current.webSearchLoadingMore)) return
+        val refreshing = sameSource && current.webSearchedSource == current.selectedWebSearchSource &&
+            current.webSearchedQuery.equals(key, ignoreCase = true) && current.webResults.isNotEmpty()
         webSearchJob?.cancel()
         _ui.update {
             it.copy(
                 webSearching = true,
-                webSearchNextPage = null,
+                webSearchNextPage = if (refreshing) it.webSearchNextPage else null,
                 webSearchLoadingMore = false,
                 webError = null,
             )
@@ -4507,7 +4536,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     val paced = now - lastPartialPushAt >= PARTIAL_UI_MIN_GAP_MS
                                     if (paced) lastPartialPushAt = now
-                                    if (partial.isNotEmpty() && stillWanted && paced) {
+                                    if (!refreshing && partial.isNotEmpty() && stillWanted && paced) {
                                         _ui.update { st ->
                                             st.copy(
                                                 webResults = partial,
@@ -4537,6 +4566,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(webUnavailableSources = it.webUnavailableSources + failedDomains) }
                 }
                 val shown = _ui.value.webResults
+                if (refreshing && parsed.isEmpty() && (errMsg != null || failedDomains.isNotEmpty())) {
+                    postReaderNotice(errMsg ?: "Không làm mới được kết quả. Đang giữ danh sách cũ.", true)
+                }
                 val list = if (parsed.isEmpty() && shown.isNotEmpty() &&
                     _ui.value.webSearchedQuery.equals(key, ignoreCase = true)
                 ) shown else parsed
@@ -4544,7 +4576,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         webSearching = false,
                         webResults = list,
-                        webSearchNextPage = nextPage,
+                        webSearchNextPage = if (refreshing && parsed.isEmpty()) it.webSearchNextPage else nextPage,
                         webSearchLoadingMore = false,
                         webSearchedQuery = key,
                         webSearchedSource = selected,
@@ -4564,6 +4596,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (refreshing) postReaderNotice(e.message ?: "Không làm mới được kết quả.", true)
                 _ui.update { st ->
                     val keep = st.webResults
                     st.copy(
