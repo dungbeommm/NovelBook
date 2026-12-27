@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,10 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
@@ -80,11 +84,15 @@ import com.novel.book.app.engine.extensions.novelBookRepoBatchItems
 import com.novel.book.app.engine.extensions.sameBatchArchive
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.LocalReaderBlurEnabled
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderAnchoredPopup
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
@@ -113,6 +121,7 @@ import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -135,6 +144,14 @@ import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.GlassTabRowDefaults
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -438,6 +455,67 @@ private data class PendingCatalogBulk(
     val mode: NovelBookBulkMode,
     val items: List<NovelBookRepoItem>,
 )
+
+/** A catalog chip keeps its original button geometry and native interaction.
+ *  Use Miuix's filter-sort glass material only over an independent background. */
+@Composable
+private fun CatalogFilterChip(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val role = if (selected) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal
+    val renderGlass = useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
+    val selection = Modifier.semantics { this.selected = selected }
+    val margin = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    if (!renderGlass) {
+        Button(
+            onClick = onClick,
+            modifier = selection,
+            colors = readerModalButtonColors(role),
+            minHeight = 36.dp,
+            insideMargin = margin,
+        ) {
+            Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
+        }
+        return
+    }
+
+    val colors = MiuixTheme.colorScheme
+    // The header/page content capture contains this LazyRow and cannot be sampled
+    // by its own chips. Wallpaper is recorded by a separate sibling layer;
+    // without wallpaper the actual background is a uniform surface.
+    val fallback = rememberSolidMaterialBackdrop(colors.surface)
+    val backdrop = LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current ?: fallback
+    val source = remember { MutableInteractionSource() }
+    // Keep the original 16dp Button corner and all original dimensions.
+    val shape = remember { GlassShape(ButtonDefaults.CornerRadius) }
+    val tabColors = GlassTabRowDefaults.primaryColors()
+    val indicator = GlassSegmentedTabRowDefaults.indicatorColor()
+    val selectedText = if (MiuixTheme.isDynamicColor) colors.primary else colors.onSurface
+    MiuixButton(
+        onClick = onClick,
+        modifier = selection
+            .glassPress(source)
+            .glassPanel(
+                backdrop = backdrop,
+                shape = shape,
+                material = GlassTabRowDefaults.material(),
+                stroke = GlassTabRowDefaults.stroke(),
+                shadow = null,
+                shading = LocalGlassRenderer.current == GlassRenderer.Miuix,
+            ),
+        interactionSource = source,
+        colors = ButtonDefaults.buttonColors(
+            color = if (selected) indicator else Color.Transparent,
+            contentColor = if (selected) selectedText else tabColors.contentColor,
+        ),
+        minHeight = 36.dp,
+        insideMargin = margin,
+    ) {
+        Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
+    }
+}
 
 @Composable
 internal fun NovelBookCatalogPage(
@@ -830,25 +908,18 @@ internal fun NovelBookCatalogPage(
                                 if (filters.size > 1) {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
-                                            Button(
+                                            CatalogFilterChip(
+                                                title = title,
+                                                selected = selectedTab == filter,
                                                 onClick = { selectedTab = filter },
-                                                colors = if (selectedTab == filter) readerModalButtonColors(GlassDialogButtonRole.Primary)
-                                                else readerModalButtonColors(),
-                                                minHeight = 36.dp,
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
-                                            }
+                                            )
                                         }
                                         item(key = "catalog_recent_sort") {
-                                            Button(
+                                            CatalogFilterChip(
+                                                title = "Mới cập nhật",
+                                                selected = recentFirst,
                                                 onClick = { recentFirst = !recentFirst },
-                                                colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
-                                                minHeight = 36.dp,
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            ) {
-                                                Text("Mới cập nhật", style = MiuixTheme.textStyles.body2, maxLines = 1)
-                                            }
+                                            )
                                         }
                                     }
                                 }
