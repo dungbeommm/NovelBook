@@ -6,8 +6,10 @@ import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,6 +50,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -55,7 +58,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -71,7 +73,9 @@ import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
-import com.novel.book.app.engine.extensions.missingNovelBookRepoItems
+import com.novel.book.app.engine.extensions.NovelBookBulkMode
+import com.novel.book.app.engine.extensions.novelBookRepoBatchItems
+import com.novel.book.app.engine.extensions.sameBatchArchive
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
@@ -79,7 +83,8 @@ import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
@@ -104,6 +109,7 @@ import com.novel.book.app.presentation.toggleNovelBookExtension
 import com.novel.book.app.presentation.updateNovelBookConfig
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -124,6 +130,7 @@ import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 /**
  * Adds the NovelBook text-novel extension installer, installed manager, and repo catalog items
@@ -350,7 +357,7 @@ internal fun NovelBookImportExtensionDialog(
     }
 }
 
-private enum class CatalogFilterTab { ALL, RECENTLY_UPDATED, ADDON, WEB_NOVEL, UPDATABLE }
+private enum class CatalogFilterTab { ALL, MISSING, UPDATABLE, INSTALLED, ADDON, WEB_NOVEL }
 
 private val ADDON_ITEM_TYPES = setOf(
     "addon", "add-on", "extra", "utility", "tool", "plugin",
@@ -407,6 +414,27 @@ private fun displayRepoName(repo: NovelBookRepo): String {
     return repo.name.substringBefore(" (http").trim().ifBlank { "Kho tiện ích" }
 }
 
+private fun catalogTabName(repo: NovelBookRepo): String = when (repo.url.lowercase()) {
+    NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL.lowercase() -> "Truyện chữ"
+    NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL.lowercase() -> "Tranh"
+    NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL.lowercase() -> "Giọng đọc"
+    NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL.lowercase() -> "Mở rộng"
+    else -> displayRepoName(repo)
+}
+
+private fun NovelBookBulkMode.catalogActionTitle(): String = when (this) {
+    NovelBookBulkMode.MISSING -> "Tải tiện ích chưa cài"
+    NovelBookBulkMode.UPDATE -> "Cập nhật tất cả"
+    NovelBookBulkMode.COMBINED -> "Tải mới và cập nhật"
+    NovelBookBulkMode.RETRY_FAILED -> "Thử lại các mục lỗi"
+}
+
+private data class PendingCatalogBulk(
+    val repo: NovelBookRepo,
+    val mode: NovelBookBulkMode,
+    val items: List<NovelBookRepoItem>,
+)
+
 @Composable
 internal fun NovelBookCatalogDownloadSheet(
     vm: PlayerViewModel,
@@ -418,7 +446,9 @@ internal fun NovelBookCatalogDownloadSheet(
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
     val novelbook = ui.novelbook
     var selectedTab by remember { mutableStateOf(CatalogFilterTab.ALL) }
-    var pendingBulk by remember { mutableStateOf<Pair<NovelBookRepo, List<NovelBookRepoItem>>?>(null) }
+    var recentFirst by remember { mutableStateOf(false) }
+    var pendingBulk by remember { mutableStateOf<PendingCatalogBulk?>(null) }
+    var downloadExpanded by remember { mutableStateOf(false) }
 
     // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
     // nếu chưa có hoặc còn dùng kho ext.json cũ.
@@ -452,13 +482,23 @@ internal fun NovelBookCatalogDownloadSheet(
     val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
     val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
-    val missingItems = remember(rawItems, novelbook.installed) {
-        missingNovelBookRepoItems(rawItems, novelbook.installed)
+    val batchItems = remember(rawItems, novelbook.installed, novelbook.itemErrors) {
+        NovelBookBulkMode.entries.associateWith { mode ->
+            novelBookRepoBatchItems(rawItems, novelbook.installed, mode, novelbook.itemErrors.keys)
+        }
     }
+    val retryItems = batchItems.getValue(NovelBookBulkMode.RETRY_FAILED)
+    val eligibleUpdatePaths = batchItems.getValue(NovelBookBulkMode.UPDATE).mapTo(HashSet()) { it.path }
     val bulk = novelbook.bulkInstall
     val bulkRunning = bulk?.running == true
-    val canBulkInstall = activeRepo != null && missingItems.isNotEmpty() && !bulkRunning &&
+    val canBulkStart = activeRepo != null && !bulkRunning &&
         novelbook.installingUrl == null && novelbook.busyKeys.isEmpty()
+    val canBulkInstall = canBulkStart && (batchItems.getValue(NovelBookBulkMode.COMBINED).isNotEmpty() || retryItems.isNotEmpty())
+    LaunchedEffect(activeRepo?.url) {
+        downloadExpanded = false
+        pendingBulk = null
+        selectedTab = CatalogFilterTab.ALL
+    }
 
 
     val installedByPath = remember(rawItems, novelbook.installed) {
@@ -471,36 +511,25 @@ internal fun NovelBookCatalogDownloadSheet(
     val installedCount = remember(installedByPath) {
         installedByPath.values.count { it != null }
     }
-    val updatableCount = remember(rawItems, installedByPath) {
-        rawItems.count { item ->
-            val inst = installedByPath[item.path]
-            inst != null && item.version > inst.metadata.version
-        }
-    }
-    val recentlyUpdatedCount = remember(rawItems, installedByPath) {
-        rawItems.count { item ->
-            val inst = installedByPath[item.path]
-            item.updatedAt > 0L || (inst != null && item.version > inst.metadata.version)
-        }
-    }
     val addonCount = remember(rawItems) { rawItems.count(::isAddonCatalogItem) }
     val webNovelCount = (rawItems.size - addonCount).coerceAtLeast(0)
 
-    LaunchedEffect(updatableCount, addonCount, webNovelCount) {
-        if ((selectedTab == CatalogFilterTab.UPDATABLE && updatableCount == 0) ||
-            (selectedTab == CatalogFilterTab.ADDON && addonCount == 0) ||
+    LaunchedEffect(addonCount, webNovelCount) {
+        if ((selectedTab == CatalogFilterTab.ADDON && addonCount == 0) ||
             (selectedTab == CatalogFilterTab.WEB_NOVEL && (addonCount == 0 || webNovelCount == 0))
         ) {
             selectedTab = CatalogFilterTab.ALL
         }
     }
 
-    val filteredCatalogItems = remember(rawItems, installedByPath, selectedTab, novelbook.catalogFilterQuery) {
+    val filteredCatalogItems = remember(rawItems, installedByPath, selectedTab, novelbook.catalogFilterQuery, recentFirst, eligibleUpdatePaths) {
         filterAndSortCatalogItems(
             rawItems = rawItems,
             installedByPath = installedByPath,
             selectedTab = selectedTab,
             filterQuery = novelbook.catalogFilterQuery,
+            recentFirst = recentFirst,
+            eligibleUpdatePaths = eligibleUpdatePaths,
         )
     }
 
@@ -520,7 +549,6 @@ internal fun NovelBookCatalogDownloadSheet(
 
     ReaderBottomSheet(
         show = true,
-        title = "Kho tiện ích",
         enableNestedScroll = false,
         insideMargin = DpSize.Zero,
         onDismissRequest = onDismiss,
@@ -535,51 +563,63 @@ internal fun NovelBookCatalogDownloadSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val summary = when {
-                    syncingInitial -> "Đang đồng bộ kho…"
-                    rawItems.isEmpty() -> "Nguồn đọc truyện"
-                    else -> "${rawItems.size} nguồn · $installedCount đã cài"
-                }
-                Text(
-                    summary,
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.body2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-                if (activeRepo != null) {
-                    ReaderGlassHeaderButton(
-                        onClick = { vm.refreshNovelBookRepo(activeRepo.url) },
-                        enabled = !repoBusy && !bulkRunning,
-                    ) {
-                        if (repoBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(ReaderIcons.Refresh, "Làm mới kho", Modifier.size(21.dp))
+                Text("Kho tiện ích", modifier = Modifier.weight(1f),
+                    style = MiuixTheme.textStyles.title3, color = cs.onSurface)
+                ReaderAnchoredPopup(
+                    show = downloadExpanded,
+                    onDismissRequest = { downloadExpanded = false },
+                    maxHeight = 240.dp,
+                    minWidth = 220.dp,
+                    anchor = {
+                        Button(
+                            onClick = { downloadExpanded = true },
+                            enabled = canBulkInstall,
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = readerModalButtonColors(),
+                        ) {
+                            Icon(ReaderIcons.Download, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tải")
+                            Icon(ReaderIcons.ArrowDown, null, Modifier.size(16.dp))
                         }
-                    }
-                }
-                ReaderGlassHeaderButton(
-                    enabled = canBulkInstall,
-                    onClick = { activeRepo?.let { pendingBulk = it to missingItems } },
+                    },
                 ) {
-                    if (bulkRunning) {
-                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(ReaderIcons.Download, "Tải tất cả ${missingItems.size} tiện ích chưa cài trong tab", Modifier.size(21.dp))
+                    val modes = buildList {
+                        add(NovelBookBulkMode.MISSING)
+                        add(NovelBookBulkMode.UPDATE)
+                        add(NovelBookBulkMode.COMBINED)
+                        if (retryItems.isNotEmpty()) add(NovelBookBulkMode.RETRY_FAILED)
+                    }
+                    modes.forEach { mode ->
+                        val items = batchItems.getValue(mode)
+                        val title = "${mode.catalogActionTitle()} (${items.size})"
+                        val enabled = canBulkStart && items.isNotEmpty()
+                        val onClick = {
+                            downloadExpanded = false
+                            activeRepo?.let { pendingBulk = PendingCatalogBulk(it, mode, items) }
+                            Unit
+                        }
+                        if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
+                        else BasicComponent(title = title, enabled = enabled, onClick = onClick)
                     }
                 }
             }
-
-            pendingBulk?.let { (repo, items) ->
+            pendingBulk?.let { pending ->
+                val stillEligible = activeRepo?.url == pending.repo.url &&
+                    pending.items.isNotEmpty() &&
+                    pending.items.all { item ->
+                        batchItems.getValue(pending.mode).any { it.sameBatchArchive(item) }
+                    }
                 ReaderDialog(
                     show = true,
-                    title = "Tải tất cả tiện ích",
+                    title = pending.mode.catalogActionTitle(),
                     onDismissRequest = { pendingBulk = null },
-                    summary = "Tải ${items.size} tiện ích chưa cài trong tab ${displayRepoName(repo)}. Không tải mục đã cài hoặc các tab khác.",
+                    summary = "${pending.mode.catalogActionTitle()} ${pending.items.size} tiện ích trong kho ${displayRepoName(pending.repo)}. Không thao tác trên kho khác.",
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
@@ -587,46 +627,12 @@ internal fun NovelBookCatalogDownloadSheet(
                             modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(),
                         )
                         TextButton(
-                            text = "Tải ${items.size}", onClick = {
+                            text = "Xác nhận", onClick = {
                                 pendingBulk = null
-                                vm.installAllNovelBookRepoItems(repo.url, items)
+                                vm.installAllNovelBookRepoItems(pending.repo.url, pending.items, pending.mode)
                             },
-                            enabled = canBulkInstall,
+                            enabled = canBulkStart && stillEligible,
                             modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                        )
-                    }
-                }
-            }
-            if (bulk != null) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .readerCardMaterial(cs.surfaceContainer, 14.dp)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        when {
-                            bulk.running && bulk.cancelRequested -> "Đang dừng sau tiện ích hiện tại…"
-                            bulk.running -> "Đang tải ${bulk.repoName} · ${bulk.completed}/${bulk.total}"
-                            bulk.cancelRequested -> "Đã dừng · ${bulk.total - bulk.completed} chưa tải"
-                            else -> "Đã tải xong ${bulk.repoName}"
-                        },
-                        style = MiuixTheme.textStyles.body1, color = cs.onSurface,
-                    )
-                    if (bulk.running) {
-                        Text(bulk.currentName.orEmpty(), style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        "${bulk.installed} đã cài · ${bulk.failed} lỗi · ${bulk.skipped} bỏ qua",
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = if (bulk.failed > 0) cs.error else cs.onSurfaceVariantSummary,
-                    )
-                    if (bulk.running) {
-                        TextButton(
-                            text = "Dừng tải", onClick = vm::stopAllNovelBookRepoItems,
-                            enabled = !bulk.cancelRequested, modifier = Modifier.fillMaxWidth(),
-                            colors = readerModalTextButtonColors(),
                         )
                     }
                 }
@@ -696,26 +702,63 @@ internal fun NovelBookCatalogDownloadSheet(
                     }
                 }
             } else {
-                if (rawItems.size >= 5) {
-                    ReaderSearchField(
-                        query = novelbook.catalogFilterQuery,
-                        onQueryChange = vm::setNovelBookCatalogFilter,
-                        label = "Tên tiện ích hoặc địa chỉ web",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                // Thanh chọn mục kho (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng và kho ngoài)
                 if (orderedRepos.size > 1) {
-                    val minTabWidth = with(LocalDensity.current) { 92.sp.toDp() }
-                    ReaderFilterTabs(
-                        tabs = orderedRepos.map(::displayRepoName),
-                        selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
-                        onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
-                        minWidth = minTabWidth,
-                        maxWidth = maxOf(160.dp, minTabWidth),
-                    )
+                    val labels = orderedRepos.map(::catalogTabName)
+                    val textMeasurer = rememberTextMeasurer()
+                    val selectedStyle = MiuixTheme.textStyles.subtitle
+                    val normalStyle = MiuixTheme.textStyles.body2
+                    val textWidthPx = labels.maxOf { label ->
+                        maxOf(textMeasurer.measure(label, selectedStyle).size.width,
+                            textMeasurer.measure(label, normalStyle).size.width)
+                    }
+                    val minimumTabWidth = with(LocalDensity.current) {
+                        textWidthPx.toDp() + 8.dp
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // Four built-in tabs occupy the available width when possible;
+                        // extra/custom repositories remain reachable without crushing labels.
+                        val minimumTrackWidth = minimumTabWidth * labels.size +
+                            8.dp * (labels.size - 1) + 6.dp
+                        val needsScroll = minimumTrackWidth > maxWidth
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(if (needsScroll) Modifier.weight(1f).horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
+                                ReaderFilterTabs(
+                                    tabs = labels,
+                                    selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
+                                    onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
+                                    modifier = if (needsScroll) Modifier.width(minimumTrackWidth) else Modifier.fillMaxWidth(),
+                                    minWidth = minimumTabWidth,
+                                    maxWidth = minimumTabWidth,
+                                )
+                            }
+                            if (needsScroll) {
+                                var repoPickerExpanded by remember { mutableStateOf(false) }
+                                ReaderAnchoredPopup(
+                                    show = repoPickerExpanded,
+                                    onDismissRequest = { repoPickerExpanded = false },
+                                    maxHeight = 280.dp,
+                                    anchor = {
+                                        IconButton(onClick = { repoPickerExpanded = true }, modifier = Modifier.size(36.dp)) {
+                                            Icon(ReaderIcons.ArrowDown, "Đổi kho", modifier = Modifier.size(18.dp))
+                                        }
+                                    },
+                                ) {
+                                    orderedRepos.forEach { repo ->
+                                        val chooseRepo = { repoPickerExpanded = false; vm.selectNovelBookCatalogRepo(repo.url); Unit }
+                                        if (useMiuixGlass()) GlassPopupItem(text = catalogTabName(repo), selected = repo.url == activeRepo?.url, onClick = chooseRepo)
+                                        else BasicComponent(title = catalogTabName(repo), onClick = chooseRepo)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+                ReaderSearchField(
+                    query = novelbook.catalogFilterQuery,
+                    onQueryChange = vm::setNovelBookCatalogFilter,
+                    label = "Tên tiện ích hoặc địa chỉ web",
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
                 if (activeRepo != null && !isBuiltInNovelBookRepo(activeRepo)) {
@@ -761,15 +804,11 @@ internal fun NovelBookCatalogDownloadSheet(
                         com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
                     val filters = buildList {
                         add(CatalogFilterTab.ALL to "Tất cả")
-                        val recentLabel = if (recentlyUpdatedCount > 0) {
-                            "Mới cập nhật ($recentlyUpdatedCount)"
-                        } else {
-                            "Mới cập nhật"
-                        }
-                        add(CatalogFilterTab.RECENTLY_UPDATED to recentLabel)
+                        add(CatalogFilterTab.MISSING to "Chưa cài")
+                        add(CatalogFilterTab.UPDATABLE to "Cập nhật")
+                        add(CatalogFilterTab.INSTALLED to "Đã cài")
                         if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
                         if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
-                        if (updatableCount > 0) add(CatalogFilterTab.UPDATABLE to "Cập nhật ($updatableCount)")
                     }
                     if (filters.size > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -784,10 +823,61 @@ internal fun NovelBookCatalogDownloadSheet(
                                     Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
                                 }
                             }
+                            item(key = "catalog_recent_sort") {
+                                Button(
+                                    onClick = { recentFirst = !recentFirst },
+                                    colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
+                                    minHeight = 36.dp,
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text("Mới cập nhật", style = MiuixTheme.textStyles.body2, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
 
+                if (bulk != null && (bulk.running || bulk.repoUrl == activeRepo?.url)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .readerCardMaterial(cs.surfaceContainer, 14.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            when {
+                                bulk.running && bulk.cancelRequested -> "Đang dừng sau tiện ích hiện tại…"
+                                bulk.running -> "Đang tải ${bulk.repoName} · ${bulk.completed}/${bulk.total}"
+                                bulk.cancelRequested -> "Đã dừng · ${bulk.total - bulk.completed} chưa tải"
+                                else -> "Đã hoàn tất ${bulk.repoName}"
+                            },
+                            style = MiuixTheme.textStyles.body1, color = cs.onSurface,
+                        )
+                        if (bulk.running) {
+                            Text(bulk.currentName.orEmpty(), style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            "${bulk.installed} đã cài · ${bulk.failed} lỗi · ${bulk.skipped} bỏ qua",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = if (bulk.failed > 0) cs.error else cs.onSurfaceVariantSummary,
+                        )
+                        if (bulk.running) {
+                            TextButton(
+                                text = "Dừng tải", onClick = vm::stopAllNovelBookRepoItems,
+                                enabled = !bulk.cancelRequested, modifier = Modifier.fillMaxWidth(),
+                                colors = readerModalTextButtonColors(),
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    if (repoBusy) "Đang làm mới kho…" else
+                        "${rawItems.size} tiện ích · $installedCount đã cài",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = cs.onSurfaceVariantSummary,
+                )
                 ReaderPullToRefresh(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                     enabled = activeRepo != null,
@@ -1285,24 +1375,20 @@ private fun filterAndSortCatalogItems(
     installedByPath: Map<String, NovelBookExtension?>,
     selectedTab: CatalogFilterTab,
     filterQuery: String,
+    recentFirst: Boolean = false,
+    eligibleUpdatePaths: Set<String>? = null,
 ): List<NovelBookRepoItem> {
     val k = filterQuery.trim().lowercase()
-    val hasExplicitRecents = rawItems.any { item ->
-        val inst = installedByPath[item.path]
-        item.updatedAt > 0L || (inst != null && item.version > inst.metadata.version)
-    }
     return rawItems.withIndex().filter { (_, item) ->
         val installed = installedByPath[item.path]
         val tabMatch = when (selectedTab) {
             CatalogFilterTab.ALL -> true
-            CatalogFilterTab.RECENTLY_UPDATED -> if (hasExplicitRecents) {
-                item.updatedAt > 0L || (installed != null && item.version > installed.metadata.version)
-            } else {
-                true
-            }
+            CatalogFilterTab.MISSING -> installed == null
+            CatalogFilterTab.INSTALLED -> installed != null
             CatalogFilterTab.ADDON -> isAddonCatalogItem(item)
             CatalogFilterTab.WEB_NOVEL -> !isAddonCatalogItem(item)
-            CatalogFilterTab.UPDATABLE -> installed != null && item.version > installed.metadata.version
+            CatalogFilterTab.UPDATABLE -> eligibleUpdatePaths?.contains(item.path) ?:
+                (installed != null && item.version > installed.metadata.version)
         }
         if (!tabMatch) return@filter false
         if (k.isBlank()) return@filter true
@@ -1311,18 +1397,19 @@ private fun filterAndSortCatalogItems(
             item.source.lowercase().contains(k) ||
             item.description.lowercase().contains(k)
     }.let { matched ->
-        when (selectedTab) {
-            CatalogFilterTab.RECENTLY_UPDATED -> matched.sortedWith(
-                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) ->
-                    val inst = installedByPath[item.path]
-                    inst != null && item.version > inst.metadata.version
-                }.thenByDescending { (_, item) -> item.updatedAt }
-                    .thenByDescending { (idx, _) -> idx }
+        when {
+            recentFirst -> matched.sortedWith(
+                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) -> item.updatedAt }
+                    .thenBy { (idx, _) -> idx }
             )
-            CatalogFilterTab.ALL -> matched.sortedWith(
-                compareByDescending<IndexedValue<NovelBookRepoItem>> { (_, item) ->
+            selectedTab == CatalogFilterTab.ALL -> matched.sortedWith(
+                compareBy<IndexedValue<NovelBookRepoItem>> { (_, item) ->
                     val inst = installedByPath[item.path]
-                    inst != null && item.version > inst.metadata.version
+                    when {
+                        (eligibleUpdatePaths?.contains(item.path) ?: (inst != null && item.version > inst.metadata.version)) -> 0
+                        inst == null -> 1
+                        else -> 2
+                    }
                 }.thenByDescending { (_, item) -> item.updatedAt }
                     .thenBy { (idx, _) -> idx }
             )
@@ -1364,6 +1451,8 @@ private fun LazyListScope.novelbookReposCatalogItems(
                         selectedTab == CatalogFilterTab.ADDON -> "Chưa có tiện ích bổ sung nào trong kho."
                         selectedTab == CatalogFilterTab.WEB_NOVEL -> "Chưa có nguồn web truyện nào trong kho."
                         selectedTab == CatalogFilterTab.UPDATABLE -> "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+                        selectedTab == CatalogFilterTab.MISSING -> "Không còn tiện ích chưa cài trong kho."
+                        selectedTab == CatalogFilterTab.INSTALLED -> "Chưa cài tiện ích nào trong kho."
                         else -> "Không có tiện ích phù hợp bộ lọc hiện tại."
                     },
                     modifier = Modifier.padding(18.dp),

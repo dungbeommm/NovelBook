@@ -221,8 +221,25 @@ object NovelBookExtensionInstaller {
         context: Context,
         item: NovelBookRepoItem,
         onProgress: (Int) -> Unit = {},
+    ): NovelBookExtension = installRepoItemInternal(context, item, onProgress)
+
+    internal suspend fun installBulkRepoItem(
+        context: Context,
+        confirmation: NovelBookBulkConfirmation,
+    ): NovelBookExtension? = try {
+        installRepoItemInternal(context, confirmation.item, {}, confirmation)
+    } catch (_: NovelBookBulkItemSkipped) {
+        null
+    }
+
+    private suspend fun installRepoItemInternal(
+        context: Context,
+        item: NovelBookRepoItem,
+        onProgress: (Int) -> Unit,
+        bulk: NovelBookBulkConfirmation? = null,
     ): NovelBookExtension {
         NovelBookExtensionStore.init(context)
+        if (bulk != null) installMutex.withLock { bulk.currentMatches() }
         check(NovelBookExtensionPolicy.isSupportedType(item.type)) {
             "Extension \"${item.name}\" (${item.type}) chưa được NovelBook hỗ trợ."
         }
@@ -230,11 +247,20 @@ object NovelBookExtensionInstaller {
         val officialRepoUrl = builtInRepo?.url ?: item.repoUrl.takeIf {
             it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true)
         }
+        if (bulk != null && officialRepoUrl != null) {
+            check(officialRepoUrl == bulk.repoUrl) { "Kho tiện ích không khớp với kho đã chọn." }
+        }
         val installItem = if (officialRepoUrl != null && item.isMahoaArchive()) {
             // The official catalogs replace ZIPs in place. Keep metadata and archive in sync.
             val latest = refreshRepo(context, officialRepoUrl)
             currentMahoaCatalogItem(item.path, latest.items)
         } else item
+        if (bulk != null) {
+            check(installItem.sameBatchArchive(bulk.item)) {
+                "Gói tiện ích đã thay đổi. Hãy làm mới kho và chọn lại gói."
+            }
+            installMutex.withLock { bulk.currentMatches() }
+        }
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(installItem.path, allowHttp = true)
         val isMahoa = installItem.isMahoaArchive()
         val maxBytes = if (isMahoa) MAX_ZIP_BYTES * 4L else MAX_ZIP_BYTES
@@ -257,6 +283,7 @@ object NovelBookExtensionInstaller {
                 sourceZipUrl = zipUrl,
                 iconUrl = installItem.icon,
                 repoItemFallback = installItem,
+                bulk = bulk,
             )
         }
     }
@@ -357,6 +384,7 @@ object NovelBookExtensionInstaller {
         sourceZipUrl: String = "",
         iconUrl: String = "",
         repoItemFallback: NovelBookRepoItem? = null,
+        bulk: NovelBookBulkConfirmation? = null,
     ): NovelBookExtension {
         check(looksLikeZip(bytes)) { "Tệp không phải định dạng ZIP extension hợp lệ." }
         val installedRoot = checkNotNull(NovelBookExtensionStore.extensionsRootDir()) {
@@ -391,7 +419,50 @@ object NovelBookExtensionInstaller {
                 parseTtsPolicy(manifestJson.optObj("config"))
             } else NovelBookTtsPolicy()
 
-            val extId = deriveExtensionId(meta, sourceZipUrl)
+            val derivedId = deriveExtensionId(meta, sourceZipUrl)
+            // Recheck the confirmed catalog and real archive immediately before replacing any
+            // directory. The existing ID keeps enabled state, config and private storage intact.
+            val extId = if (bulk != null) {
+                val item = bulk.item
+                val target = bulk.currentMatches().singleOrNull()
+                val rawMetadata = manifestJson.optObj("metadata")
+                val actualVersion = rawMetadata?.optIntVal("version", -1) ?: -1
+                val verifiedCatalogHash = item.isMahoaArchive() &&
+                    item.mahoaSha256.matches(Regex("[a-fA-F0-9]{64}")) &&
+                    NovelBookMahoaCodec.builtInCatalogForUrl(item.repoUrl) != null
+                // Missing raw versions are supported by the normal installer. An update
+                // needs an explicit version or the exact SHA-verified official archive.
+                check(bulkArchiveVersionMatches(
+                    catalogVersion = item.version,
+                    effectiveVersion = meta.version,
+                    declaredVersion = if (rawMetadata?.containsKey("version") == true) actualVersion else null,
+                    updating = target != null,
+                    verifiedCatalogHash = verifiedCatalogHash,
+                )) {
+                    "Phiên bản trong gói không khớp với danh mục đã xác nhận."
+                }
+                val itemHost = NovelBookExtensionPolicy.normalizeHost(item.source)
+                val actualHost = NovelBookExtensionPolicy.normalizeHost(meta.source)
+                check(meta.name.trim().equals(item.name.trim(), ignoreCase = true) &&
+                    (itemHost.isBlank() || itemHost == actualHost) &&
+                    (item.author.isBlank() || meta.author.trim().equals(item.author.trim(), ignoreCase = true)) &&
+                    NovelBookExtensionPolicy.isComicType(item.type) == NovelBookExtensionPolicy.isComicType(meta.type) &&
+                    NovelBookExtensionPolicy.isTtsType(item.type) == NovelBookExtensionPolicy.isTtsType(meta.type)) {
+                    "Thông tin trong gói không khớp với tiện ích đã xác nhận."
+                }
+                if (target != null && target.sourceZipUrl != sourceZipUrl && !verifiedCatalogHash) {
+                    check(rawMetadata?.optStr("name")?.isNotBlank() == true &&
+                        (itemHost.isBlank() || rawMetadata?.optStr("source")?.isNotBlank() == true) &&
+                        (item.author.isBlank() || rawMetadata?.optStr("author")?.isNotBlank() == true)) {
+                        "Không xác minh được gói mới thuộc tiện ích đã cài."
+                    }
+                }
+                val derivedExisting = NovelBookExtensionStore.findById(derivedId)
+                check(derivedExisting == null || derivedExisting.id == target?.id) {
+                    "Gói trùng ID với tiện ích khác. Không thay thế dữ liệu."
+                }
+                target?.id ?: derivedId
+            } else derivedId
             val finalDir = File(installedRoot, extId)
             val backupDir = File(installedRoot, "$extId.bak")
             backupDir.deleteRecursively()

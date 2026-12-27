@@ -11,6 +11,7 @@ import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookBulkMode
 import com.novel.book.app.engine.extensions.NovelBookTab
 import kotlinx.coroutines.flow.StateFlow
 
@@ -24,6 +25,8 @@ data class NovelBookBulkInstallState(
     val currentName: String? = null,
     val cancelRequested: Boolean = false,
     val running: Boolean = true,
+    val repoUrl: String = "",
+    val mode: NovelBookBulkMode = NovelBookBulkMode.MISSING,
 ) {
     val completed: Int get() = installed + failed + skipped
 }
