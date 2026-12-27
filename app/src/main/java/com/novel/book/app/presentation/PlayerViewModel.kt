@@ -3573,7 +3573,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setAppBlur(value: Int) {
         val v = value.coerceIn(0, 32)
-        _ui.update { it.copy(appBlur = v) }
+        _ui.update {
+            val resumeDp = (v.takeIf { it > 0 } ?: it.appBlur.takeIf { level -> level > 0 }
+                ?: it.miuixAppearance.globalBlurResumeDp).coerceIn(1, 32)
+            it.copy(appBlur = v, miuixAppearance = it.miuixAppearance.copy(globalBlurResumeDp = resumeDp))
+        }
         persist()
     }
     fun toggleVoiceProfile() { _ui.update { it.copy(voiceProfileEnabled=!it.voiceProfileEnabled) }; persist() }
@@ -3728,12 +3732,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { cur ->
                 val rawImportedVoice = set?.optString("voice", cur.selectedVoice) ?: cur.selectedVoice
                 val safeVoice = availableSavedVoice(rawImportedVoice)
+                val appearanceJson = set?.optJSONObject("miuixAppearance")
+                val appearance = appearanceJson?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance
+                val appBlur = restoreLegacyGlobalBlurDp(
+                    set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur,
+                    appearance.backdropBlur.takeIf { set?.has("appBlur") == true && appearanceJson != null },
+                    appearanceJson?.has(GLOBAL_BLUR_RESUME_KEY) == true,
+                )
                 cur.copy(
                     selectedVoice = safeVoice,
                     playerBlur = (set?.optInt("playerBlur", cur.playerBlur) ?: cur.playerBlur).coerceIn(0, 60),
-                    appBlur = (set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur).coerceIn(0, 32),
-                    miuixAppearance = set?.optJSONObject("miuixAppearance")
-                        ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
+                    appBlur = appBlur,
+                    miuixAppearance = appearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),

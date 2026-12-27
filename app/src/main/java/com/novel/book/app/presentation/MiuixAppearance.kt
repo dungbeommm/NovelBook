@@ -26,6 +26,21 @@ enum class MiuixBackdropBlur(val label: String) {
     PROGRESSIVE("Làm mờ tăng dần"),
 }
 
+internal const val DEFAULT_GLOBAL_BLUR_DP = 16
+internal const val GLOBAL_BLUR_RESUME_KEY = "globalBlurResumeDp"
+
+/** Old releases set the global blur level to zero when just the header was turned off. */
+internal fun restoreLegacyGlobalBlurDp(
+    appBlur: Int,
+    savedHeaderBlur: MiuixBackdropBlur?,
+    independentBlurSettings: Boolean,
+): Int {
+    val level = appBlur.coerceIn(0, 32)
+    return if (!independentBlurSettings && appBlur == 0 && savedHeaderBlur == MiuixBackdropBlur.OFF) {
+        DEFAULT_GLOBAL_BLUR_DP
+    } else level
+}
+
 enum class ReaderInterfaceMode(val label: String) {
     MIUIX("Miuix thường"),
     MIUIX_GLASS("Miuix Glass"),
@@ -58,6 +73,7 @@ data class MiuixAppearance(
     val darkStyle: MiuixDarkStyle = MiuixDarkStyle.ENHANCED,
     val backdropBlur: MiuixBackdropBlur = MiuixBackdropBlur.PROGRESSIVE,
     val storageReminderMiB: Int = 512,
+    val globalBlurResumeDp: Int = DEFAULT_GLOBAL_BLUR_DP,
 ) {
     internal val interfaceMode: ReaderInterfaceMode get() = when {
         kyantGlass -> ReaderInterfaceMode.KYANT_GLASS
@@ -95,6 +111,12 @@ data class MiuixAppearance(
         frostedGlass = mode == ReaderInterfaceMode.FROSTED_GLASS,
     )
 
+    /** The global effect switch remembers the previous quality; the header choice stays independent. */
+    internal fun withGlobalBlurEnabled(currentDp: Int, enabled: Boolean): Pair<Int, MiuixAppearance> {
+        val resumeDp = (currentDp.takeIf { it > 0 } ?: globalBlurResumeDp).coerceIn(1, 32)
+        return (if (enabled) resumeDp else 0) to copy(globalBlurResumeDp = resumeDp)
+    }
+
     internal fun toJson(): JSONObject = JSONObject()
         .put("paletteStyle", paletteStyle.name)
         .put("colorSpec", colorSpec.name)
@@ -120,6 +142,7 @@ data class MiuixAppearance(
         .put("darkStyle", darkStyle.name)
         .put("backdropBlur", backdropBlur.name)
         .put("storageReminderMiB", storageReminderMiB)
+        .put(GLOBAL_BLUR_RESUME_KEY, globalBlurResumeDp.coerceIn(1, 32))
 
     companion object {
         internal val scaleRange = 80..110
@@ -157,6 +180,7 @@ data class MiuixAppearance(
                 backdropBlur = json.enumValue("backdropBlur", defaults.backdropBlur),
                 storageReminderMiB = json.optInt("storageReminderMiB", defaults.storageReminderMiB)
                     .coerceIn(storageReminderRange),
+                globalBlurResumeDp = json.optInt(GLOBAL_BLUR_RESUME_KEY, defaults.globalBlurResumeDp).coerceIn(1, 32),
             )
         }
     }
@@ -172,12 +196,7 @@ internal fun PlayerViewModel.updateMiuixAppearance(change: (MiuixAppearance) -> 
 
 internal fun PlayerViewModel.setReaderInterfaceMode(mode: ReaderInterfaceMode) {
     if (mode != ReaderInterfaceMode.MIUIX && !supportsMiuixGlass()) return
-    updateUiState {
-        val selected = it.miuixAppearance.withInterfaceMode(mode)
-        if (mode != ReaderInterfaceMode.MIUIX && it.appBlur <= 0) {
-            it.copy(appBlur = 16, miuixAppearance = selected.copy(backdropBlur = MiuixBackdropBlur.PROGRESSIVE))
-        } else it.copy(miuixAppearance = selected)
-    }
+    updateUiState { it.copy(miuixAppearance = it.miuixAppearance.withInterfaceMode(mode)) }
     persist()
 }
 
@@ -192,11 +211,13 @@ internal fun PlayerViewModel.setMiuixDarkStyle(style: MiuixDarkStyle?) {
 }
 
 internal fun PlayerViewModel.setMiuixBackdropBlur(mode: MiuixBackdropBlur) {
+    updateMiuixAppearance { it.copy(backdropBlur = mode) }
+}
+
+internal fun PlayerViewModel.setMiuixGlobalBlurEnabled(enabled: Boolean) {
     updateUiState {
-        it.copy(
-            appBlur = if (mode == MiuixBackdropBlur.OFF) 0 else it.appBlur.takeIf { value -> value > 0 } ?: 16,
-            miuixAppearance = it.miuixAppearance.copy(backdropBlur = mode),
-        )
+        val (level, appearance) = it.miuixAppearance.withGlobalBlurEnabled(it.appBlur, enabled)
+        it.copy(appBlur = level, miuixAppearance = appearance)
     }
     persist()
 }

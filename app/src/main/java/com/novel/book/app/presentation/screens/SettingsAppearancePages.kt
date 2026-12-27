@@ -81,6 +81,7 @@ import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setMiuixBackdropBlur
+import com.novel.book.app.presentation.setMiuixGlobalBlurEnabled
 import com.novel.book.app.presentation.setMiuixDarkStyle
 import com.novel.book.app.presentation.setKeepScreenAwake
 import com.novel.book.app.presentation.setPlayerBackdropStyle
@@ -316,11 +317,17 @@ internal fun SettingsAppearancePage(
                                         checked = appearance.squircle,
                                         onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
                                     )
+                                    SwitchPreference(
+                                        title = "Bật hiệu ứng làm mờ",
+                                        summary = "Bật hoặc tắt hiệu ứng làm mờ toàn ứng dụng, giữ nguyên kiểu thanh đầu đã chọn.",
+                                        checked = ui.appBlur > 0,
+                                        onCheckedChange = vm::setMiuixGlobalBlurEnabled,
+                                    )
                                     ReaderDropdownPreference(
                                         title = "Làm mờ thanh đầu",
-                                        summary = "Điều chỉnh lấy mẫu nền của thanh đầu và điều hướng, độc lập với vật liệu thẻ.",
+                                        summary = "Chỉ chọn kiểu làm mờ thanh đầu của giao diện kính; không đổi hiệu ứng ở các thành phần khác.",
                                         items = MiuixBackdropBlur.entries.map { it.label },
-                                        selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
+                                        selectedIndex = appearance.backdropBlur.ordinal,
                                         onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },
                                     )
                                     if (onOpenWallpaper != null) {

@@ -9,11 +9,13 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.novel.book.app.engine.AppLogger
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.DriveBackupEntry
 import java.io.File
+import java.io.IOException
 import com.novel.book.app.model.DEFAULT_ACCENT
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.miuixMonetSeed
@@ -216,6 +218,32 @@ class SettingsStore(private val context: Context) {
         val oldCards = context.getSharedPreferences("main_wallpaper", Context.MODE_PRIVATE)
         val legacyCardBlur = oldCards.getInt("cardBlur", 35).coerceIn(0, 100)
         val legacyCardOpacity = oldCards.getInt("cardOpacity", 80).coerceIn(0, 80)
+        val encodedAppearance = p[Keys.miuixAppearance]
+        val appearanceJson = encodedAppearance?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val appearance = appearanceJson?.let {
+            runCatching { MiuixAppearance.fromJson(it, legacyCardBlur, legacyCardOpacity) }.getOrNull()
+        } ?: MiuixAppearance(frostedCardBlur = legacyCardBlur, frostedCardOpacity = legacyCardOpacity)
+        val storedAppBlur = p[Keys.appBlur] ?: DEFAULT_GLOBAL_BLUR_DP
+        val appBlur = restoreLegacyGlobalBlurDp(
+            storedAppBlur,
+            appearance.backdropBlur.takeIf { appearanceJson != null },
+            appearanceJson?.has(GLOBAL_BLUR_RESUME_KEY) == true,
+        )
+        if (storedAppBlur == 0 && appBlur > 0 && appearanceJson != null) {
+            // Mark only this legacy pair once, preserving every other saved appearance field.
+            val migratedAppearance = appearanceJson.put(GLOBAL_BLUR_RESUME_KEY, appBlur).toString()
+            try {
+                context.dataStore.edit { current ->
+                    if (current[Keys.appBlur] == p[Keys.appBlur] && current[Keys.miuixAppearance] == encodedAppearance) {
+                        current[Keys.appBlur] = appBlur
+                        current[Keys.miuixAppearance] = migratedAppearance
+                    }
+                }
+            } catch (error: IOException) {
+                // Do not discard readable settings just because migration could not be saved.
+                AppLogger.w("Settings", "Không lưu được cài đặt làm mờ đã tách", error)
+            }
+        }
         return PersistedSettings(
             uiTheme = runCatching { UiTheme.valueOf(p[Keys.theme] ?: "SYSTEM") }.getOrDefault(UiTheme.SYSTEM),
             colorMode = colorMode,
@@ -229,7 +257,7 @@ class SettingsStore(private val context: Context) {
                 FrameRateMode.valueOf(p[Keys.frameRate] ?: "AUTO")
             }.getOrDefault(FrameRateMode.AUTO),
             playerBlur = (p[Keys.playerBlur] ?: 8).coerceIn(0, 60),
-            appBlur = (p[Keys.appBlur] ?: 16).coerceIn(0, 32),
+            appBlur = appBlur,
             hapticEnabled = p[Keys.hapticEnabled] ?: true,
             hapticIntensity = (p[Keys.hapticIntensity] ?: 55).coerceIn(1, 100),
             voiceProfileEnabled = p[Keys.voiceProfile] ?: true,
@@ -244,9 +272,7 @@ class SettingsStore(private val context: Context) {
             showCoverProgress = p[Keys.showCoverProgress] ?: true,
             smoothAnimations = p[Keys.smoothAnimations] ?: true,
             backPreviewStyle = BackPreviewStyle.fromId(p[Keys.backPreviewStyle]),
-            miuixAppearance = p[Keys.miuixAppearance]?.let { encoded ->
-                runCatching { MiuixAppearance.fromJson(JSONObject(encoded), legacyCardBlur, legacyCardOpacity) }.getOrNull()
-            } ?: MiuixAppearance(frostedCardBlur = legacyCardBlur, frostedCardOpacity = legacyCardOpacity),
+            miuixAppearance = appearance,
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),

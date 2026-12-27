@@ -80,8 +80,6 @@ internal val LocalPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
 
 internal val LocalHeaderBackdrop = staticCompositionLocalOf<Backdrop?> { null }
-// The header's individual glass controls may sample content even when the full header blur is off.
-private val LocalGlassTopBarBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 @Composable
 @RequiresApi(33)
@@ -103,23 +101,19 @@ internal fun GlassReaderPageBackdrop(
             with(wallpaperBackdrop) { drawBackdrop(density = scope, coordinates = coordinates) }
         }
     }
-    val headerBackdrop = if (captureHeader && isRuntimeShaderSupported()) {
+    val backdrop = if (captureHeader && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = surface, onDrawUnderlay = underlay.takeIf { wallpaperBackdrop != null })
     } else null
-    // Keep OFF's capture private to the top bar. Other material/overlay consumers
-    // still receive the same backdrop only while global blur is enabled.
-    val backdrop = if (LocalReaderBlurEnabled.current) headerBackdrop else null
     val menus = remember { mutableStateMapOf<Any, @Composable BoxScope.() -> Unit>() }
     CompositionLocalProvider(
         LocalHeaderBackdrop provides backdrop,
-        LocalGlassTopBarBackdrop provides headerBackdrop,
         LocalPageWallpaperBackdrop provides wallpaperBackdrop,
         LocalPageMenus provides menus,
     ) {
         val scene = when {
-            headerBackdrop == null -> Modifier.background(wallpaperSurfaceColor(surface))
-            wallpaperBackdrop != null -> Modifier.onGloballyPositioned { listCoordinates = it }.layerBackdrop(headerBackdrop)
-            else -> Modifier.layerBackdrop(headerBackdrop)
+            backdrop == null -> Modifier.background(wallpaperSurfaceColor(surface))
+            wallpaperBackdrop != null -> Modifier.onGloballyPositioned { listCoordinates = it }.layerBackdrop(backdrop)
+            else -> Modifier.layerBackdrop(backdrop)
         }
         val pageInsets = LocalReaderPageHorizontalInsets.current
         val pageModifier = if (pageInsets == null) scene else scene.windowInsetsPadding(pageInsets)
@@ -164,7 +158,7 @@ internal fun GlassReaderTopAppBar(
     } else {
         Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
     }
-    val backdrop = LocalHeaderBackdrop.current ?: LocalGlassTopBarBackdrop.current
+    val backdrop = LocalHeaderBackdrop.current
     val blurMode = if (LocalReaderBlurEnabled.current) LocalMiuixAppearance.current.backdropBlur else MiuixBackdropBlur.OFF
     val blurOff = blurMode == MiuixBackdropBlur.OFF
     val scrolled by remember(scrollBehavior, contentScrolled) {
@@ -186,10 +180,9 @@ internal fun GlassReaderTopAppBar(
         Box {
             if (gaussian && backdrop != null) {
                 val surface = MiuixTheme.colorScheme.surface
-                // Match the native Miuix band scrim's translucent midpoint instead
-                // of covering the Gaussian sample with an almost solid surface.
+                // Keep the Gaussian sample visible with a half-opacity surface tint.
                 val blurColors = BlurDefaults.blurColors(
-                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = 0.34f))),
+                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = 0.50f))),
                 )
                 Box(
                     Modifier.matchParentSize().graphicsLayer { this.alpha = backgroundAlpha().coerceIn(0f, 1f) }.textureBlur(
