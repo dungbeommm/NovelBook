@@ -255,6 +255,36 @@ private fun ReaderDialogSystemBars() {
 }
 
 @Composable
+internal fun ReaderHeaderPopup(
+    show: Boolean,
+    onShowChange: (Boolean) -> Unit,
+    maxHeight: Dp,
+    minWidth: Dp = ListPopupDefaults.MinWidth,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderHeaderPopup(show, onShowChange, maxHeight, minWidth, enabled, icon, content)
+        return
+    }
+    ReaderAnchoredPopup(
+        show = show,
+        onDismissRequest = { onShowChange(false) },
+        maxHeight = maxHeight,
+        minWidth = minWidth,
+        anchor = {
+            ReaderGlassHeaderButton(
+                onClick = { onShowChange(!show) },
+                enabled = enabled,
+                content = icon,
+            )
+        },
+        content = content,
+    )
+}
+
+@Composable
 internal fun ReaderAnchoredPopup(
     show: Boolean,
     onDismissRequest: () -> Unit,

@@ -97,7 +97,7 @@ import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderAnchoredPopup
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderHeaderPopup
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
@@ -628,21 +628,17 @@ internal fun NovelBookCatalogPage(
         navigationEnabled = navigationEnabled,
         expandable = true,
         actions = {
-            ReaderAnchoredPopup(
+            ReaderHeaderPopup(
                 show = downloadExpanded,
-                onDismissRequest = { downloadExpanded = false },
+                onShowChange = { downloadExpanded = it },
                 maxHeight = 240.dp,
                 minWidth = 220.dp,
-                anchor = {
-                    ReaderGlassHeaderButton(
-                        onClick = { downloadExpanded = true },
-                        enabled = canBulkInstall && navigationEnabled,
-                    ) {
-                        if (bulkRunning) {
-                            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(ReaderIcons.Download, "Tải tiện ích", Modifier.size(21.dp))
-                        }
+                enabled = canBulkInstall && navigationEnabled,
+                icon = {
+                    if (bulkRunning) {
+                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(ReaderIcons.Download, "Tải tiện ích", Modifier.size(21.dp))
                     }
                 },
             ) {

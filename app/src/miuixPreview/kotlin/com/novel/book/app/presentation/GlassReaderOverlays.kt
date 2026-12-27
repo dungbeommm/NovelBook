@@ -53,6 +53,10 @@ import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorValue
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopup
@@ -258,6 +262,51 @@ internal fun GlassReaderBottomSheet(
             LocalPageWallpaperBackdrop provides LocalModalSurfaceBackdrop.current,
             content = content,
         )
+    }
+}
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderHeaderPopup(
+    show: Boolean,
+    onShowChange: (Boolean) -> Unit,
+    maxHeight: Dp,
+    minWidth: Dp,
+    enabled: Boolean,
+    icon: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val anchor = rememberGlassPopupAnchor()
+    val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
+    val backdrop = LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current
+    GlassReaderHeaderButton(
+        onClick = { onShowChange(!show) },
+        enabled = enabled,
+        modifier = Modifier.glassPopupAnchor(
+            anchor,
+            cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+            floating = true,
+        ),
+    ) {
+        Box(Modifier.glassPopupAnchorContent(anchor)) { icon() }
+    }
+
+    // Keep the same popup in the root host through both halves of the transform.
+    val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
+        GlassTransformPopup(
+            show = show,
+            onDismissRequest = { onShowChange(false) },
+            anchor = anchor,
+            anchorContent = icon,
+            backdrop = backdrop,
+            sizing = GlassPopupSizing(minWidth = minWidth, maxWidth = maxOf(minWidth, 288.dp), maxHeight = maxHeight),
+        ) {
+            content()
+        }
+    }
+    DisposableEffect(menus, anchor) {
+        menus[anchor] = { popup() }
+        onDispose { menus.remove(anchor) }
     }
 }
 

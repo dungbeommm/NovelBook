@@ -67,7 +67,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.StorySourceType
-import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.ReaderHeaderPopup
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -871,18 +871,16 @@ private fun DetailChapterOrderPopup(
     onSelect: (Boolean) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    ReaderAnchoredPopup(
+    ReaderHeaderPopup(
         show = expanded,
-        onDismissRequest = { expanded = false },
+        onShowChange = { expanded = it },
         maxHeight = 180.dp,
-        anchor = {
-            ReaderGlassHeaderButton(onClick = { expanded = true }) {
-                Icon(
-                    ReaderIcons.Sort1,
-                    "Sắp xếp chương: ${if (reverse) "Mới nhất" else "Cũ nhất"}",
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+        icon = {
+            Icon(
+                ReaderIcons.Sort1,
+                "Sắp xếp chương: ${if (reverse) "Mới nhất" else "Cũ nhất"}",
+                modifier = Modifier.size(20.dp),
+            )
         },
     ) {
         listOf(false to "Cũ nhất", true to "Mới nhất").forEach { (choice, label) ->
