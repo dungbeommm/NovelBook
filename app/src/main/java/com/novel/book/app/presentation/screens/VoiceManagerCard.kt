@@ -1,7 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import com.novel.book.app.presentation.components.ReaderTip
-import com.novel.book.app.presentation.components.ReaderRichTooltip
 import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -340,7 +338,6 @@ fun VoiceManagerPage(
                     VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
                     SwitchPreference(
                         title = "Chỉ gói tải về có một giọng",
-                        endActions = { ReaderRichTooltip(ReaderTip.SingleVoice) },
                         checked = singleVoiceDownloads,
                         onCheckedChange = { singleVoiceDownloads = it },
                     )

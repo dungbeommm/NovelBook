@@ -1,6 +1,5 @@
 package com.novel.book.app
 
-import com.novel.book.app.presentation.components.ReaderTip
 import android.os.Bundle
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -293,7 +292,7 @@ private fun SearchFabProbe() {
 private fun SliderResetProbe() {
     var value by remember { mutableIntStateOf(100) }
     Column(Modifier.fillMaxWidth().padding(24.dp)) {
-        MaterialSlider(ReaderTip.Corner, value, 25..200, onSave = {
+        MaterialSlider("Bo góc", value, 25..200, onSave = {
             Log.i("GlassRendererProbe", "sliderSaved=$value")
         }, onChange = { value = it })
         Text("Đổi giá trị", Modifier.clickable { value = 130 }.padding(16.dp))

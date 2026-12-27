@@ -217,24 +217,18 @@ fun GlassSearchOverlay(
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
     searchIcon: ImageVector = DefaultGlassSearchIcon,
     closeIcon: ImageVector = DefaultGlassCloseIcon,
-    inputState: TextFieldState? = null,
-    onSubmit: ((String) -> Unit)? = null,
-    handleBack: Boolean = true,
-    animate: Boolean = true,
-    focusOnOpen: Boolean = true,
-    dismissLabel: String = "Cancel",
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) {
     val transition = updateTransition(expanded, label = "glassSearch")
     val progress = transition.animateFloat(
-        transitionSpec = { tween(if (animate) 400 else 0, easing = SearchModeEasing) },
+        transitionSpec = { tween(400, easing = SearchModeEasing) },
         label = "glassSearchGeometry",
     ) { if (it) 1f else 0f }
     val cancelAlpha = transition.animateFloat(
-        transitionSpec = { tween(if (animate) 150 else 0, delayMillis = if (animate && targetState) 100 else 0, easing = LinearEasing) },
+        transitionSpec = { tween(150, delayMillis = if (targetState) 100 else 0, easing = LinearEasing) },
         label = "glassSearchCancelMaterial",
     ) { if (it) 1f else 0f }
-    val queryState = inputState ?: rememberTextFieldState()
+    val queryState = rememberTextFieldState()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -243,17 +237,17 @@ fun GlassSearchOverlay(
         computedStateOf { expanded || progress.value > 1f / 255f }
     }
     LaunchedEffect(expanded) {
-        if (expanded && inputState == null) queryState.clearText()
-        if (expanded && focusOnOpen) {
+        queryState.clearText()
+        if (expanded) {
             focusRequester.requestFocus()
             keyboard?.show()
-        } else if (!expanded && active) {
+        } else if (active) {
             focusManager.clearFocus()
             keyboard?.hide()
         }
     }
     if (!active) return
-    if (handleBack) NavigationBackHandler(
+    NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = expanded,
         onBackCompleted = onDismissRequest,
@@ -395,11 +389,8 @@ fun GlassSearchOverlay(
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MiuixTheme.textStyles.body1.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Done),
-                    onKeyboardAction = {
-                        keyboard?.hide()
-                        onSubmit?.invoke(queryState.text.toString())
-                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    onKeyboardAction = { keyboard?.hide() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .layout { measurable, constraints ->
@@ -445,7 +436,7 @@ fun GlassSearchOverlay(
                                     tint = hintColor,
                                 )
                                 Box(Modifier.weight(1f)) {
-                                    if (queryState.text.isEmpty()) Text(label, color = hintColor, style = MiuixTheme.textStyles.body1, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (queryState.text.isEmpty()) Text(label, color = hintColor, style = MiuixTheme.textStyles.body1)
                                     field()
                                 }
                                 if (queryState.text.isNotEmpty()) {
@@ -496,7 +487,7 @@ fun GlassSearchOverlay(
                     ) {
                         Icon(
                             closeIcon,
-                            contentDescription = dismissLabel,
+                            contentDescription = "Cancel",
                             modifier = Modifier.size(28.dp),
                             tint = colors.onSurface,
                         )

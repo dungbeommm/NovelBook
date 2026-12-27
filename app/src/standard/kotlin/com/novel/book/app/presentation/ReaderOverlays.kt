@@ -93,7 +93,6 @@ internal fun ReaderDropdownPreference(
     showValue: Boolean = true,
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
-    startAction: @Composable (() -> Unit)? = null,
 ) {
     if (useMiuixGlass()) {
         GlassReaderDropdownPreference(
@@ -106,7 +105,6 @@ internal fun ReaderDropdownPreference(
             showValue,
             summary,
             insideMargin,
-            startAction,
         )
         return
     }
@@ -123,7 +121,6 @@ internal fun ReaderDropdownPreference(
                 showValue = showValue,
                 summary = summary,
                 insideMargin = insideMargin,
-                startAction = startAction,
                 maxHeight = 432.dp,
             )
         } else {
@@ -137,7 +134,6 @@ internal fun ReaderDropdownPreference(
                 showValue = showValue,
                 summary = summary,
                 insideMargin = insideMargin,
-                startAction = startAction,
                 maxHeight = 432.dp,
             )
         }

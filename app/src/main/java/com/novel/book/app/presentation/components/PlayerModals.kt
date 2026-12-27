@@ -488,7 +488,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     val wide = useReaderWideLayout()
     val speedControl: @Composable () -> Unit = {
         VoiceAdjustment(
-            tip = ReaderTip.Speed,
+            title = "Tốc độ đọc",
             icon = ReaderIcons.SpeedConversion,
             value = ui.speed.coerceIn(0.5f, 3f),
             max = 3f,
@@ -499,7 +499,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     val pitchControl: @Composable () -> Unit = {
         VoiceAdjustment(
-            tip = ReaderTip.Pitch,
+            title = "Độ cao giọng",
             icon = ReaderIcons.SoundWave,
             value = ui.pitch.coerceIn(0.5f, 2f),
             max = 2f,
@@ -538,7 +538,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
 
 @Composable
 private fun VoiceAdjustment(
-    tip: ReaderTip,
+    title: String,
     icon: ImageVector,
     value: Float,
     max: Float,
@@ -554,7 +554,6 @@ private fun VoiceAdjustment(
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
-    val title = tip.title
     val controlName = title.lowercase(locale)
     val colors = MiuixTheme.colorScheme
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
@@ -566,7 +565,6 @@ private fun VoiceAdjustment(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReaderRichTooltip(tip)
                 Text(
                     formatter.format(value.toDouble()) + valueSuffix,
                     color = colors.onSurfaceVariantActions,
@@ -770,7 +768,6 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
                 val modes = DynamicFlowColorMode.entries
                 ReaderDropdownPreference(
                     title = "Màu nền động",
-                    startAction = { ReaderRichTooltip(ReaderTip.FlowColor) },
                     items = modes.map { it.label },
                     selectedIndex = ui.dynamicFlowColorMode.ordinal,
                     onSelectedIndexChange = { vm.setDynamicFlowColorMode(modes[it]) },

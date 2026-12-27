@@ -1,8 +1,5 @@
 package com.novel.book.app.presentation.screens
 
-import androidx.compose.foundation.clickable
-import com.novel.book.app.presentation.components.readerSearchBackground
-import com.novel.book.app.presentation.components.ReaderSearchOverlay
 import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.WallpaperSurface
@@ -71,6 +68,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,6 +90,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.engine.sources.TitleMatcher
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.noGrayClick
@@ -338,12 +338,10 @@ internal fun SettingsScreen(
     var pronFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var profilePopupOpen by remember { mutableStateOf(false) }
 
-    var settingsSearchOpen by rememberSaveable { mutableStateOf(false) }
     val settingsSelected = ui.currentTab == Tab.SETTINGS
     LaunchedEffect(settingsSelected, ui.pendingSettingsRoute) {
         val pending = ui.pendingSettingsRoute
         if (standaloneRoot != null) return@LaunchedEffect
-        if (!settingsSelected || !pending.isNullOrBlank()) settingsSearchOpen = false
         if (!settingsSelected) {
             pronMenuOpen = false
             profilePopupOpen = false
@@ -456,7 +454,6 @@ internal fun SettingsScreen(
                         SettingsRootPage(
                             modifier = modifier,
                             profile = ui.googleProfile,
-                            onOpenSearch = { settingsSearchOpen = true },
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
                             onNavigate = navigateTo,
                         )
@@ -545,7 +542,6 @@ internal fun SettingsScreen(
                         null -> SettingsRootPage(
                             modifier = scrollModifier,
                             profile = ui.googleProfile,
-                            onOpenSearch = { settingsSearchOpen = true },
                             onEditProfile = { navigateTo(SettingsRoute.ACCOUNT) },
                             onNavigate = navigateTo,
                         )
@@ -613,13 +609,6 @@ internal fun SettingsScreen(
                     }
                 }
             }
-        }
-        if (standaloneRoot == null) {
-            SettingsSearchOverlay(
-                expanded = settingsSearchOpen && navigationActive && selectedId == null,
-                onDismiss = { settingsSearchOpen = false },
-                onNavigate = navigateTo,
-            )
         }
     }
 
@@ -738,73 +727,31 @@ private val settingsSearchIndex by lazy {
 }
 
 @Composable
-private fun SettingsSearchOverlay(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onNavigate: (String) -> Unit,
-) {
-    val listState = rememberLazyListState()
-    ReaderSearchOverlay(
-        expanded = expanded,
-        label = "Tìm kiếm cài đặt",
-        onDismiss = onDismiss,
-        scrollOffset = {
-            if (listState.firstVisibleItemIndex > 0) Float.MAX_VALUE
-            else listState.firstVisibleItemScrollOffset.toFloat()
-        },
-    ) { query, headerInset ->
-        val canSetWallpaper = LocalReaderWallpaper.current != null
-        val matches = remember(query, canSetWallpaper) {
-            val words = TitleMatcher.normalize(query).split(' ').filter(String::isNotBlank)
-            settingsSearchIndex
-                .filter { (entry, index) ->
-                    (entry.id != SettingsRoute.APPEARANCE_WALLPAPER || canSetWallpaper) &&
-                        words.all { word -> index.contains(word) }
-                }
-                .map(SettingsSearchRecord::category)
-        }
-        LaunchedEffect(query) { listState.scrollToItem(0) }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = SettingsOuterPadding,
-                end = SettingsOuterPadding,
-                top = headerInset,
-                bottom = 28.dp + LocalBottomBarInset.current,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (matches.isEmpty()) {
-                item(key = "settings_empty") {
-                    SettingsPreferenceGroup { BasicComponent(title = "Không tìm thấy cài đặt phù hợp") }
-                }
-            }
-            items(matches, key = { "match_${it.id}" }) { entry ->
-                SettingsPreferenceGroup {
-                    ArrowPreference(
-                        title = entry.title,
-                        summary = entry.subtitle,
-                        onClick = {
-                            onDismiss()
-                            onNavigate(entry.id)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SettingsRootPage(
-    onOpenSearch: () -> Unit,
     modifier: Modifier,
     profile: GoogleProfile,
     onEditProfile: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
     val updateTag = LocalAppUpdateState.current.update?.tag
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val canSetWallpaper = LocalReaderWallpaper.current != null
+    val matches = remember(query, canSetWallpaper) {
+        val words = TitleMatcher.normalize(query).split(' ').filter(String::isNotBlank)
+        if (words.isEmpty()) emptyList() else settingsSearchIndex
+            .filter { (entry, index) ->
+                (entry.id != SettingsRoute.APPEARANCE_WALLPAPER || canSetWallpaper) &&
+                    words.all { word -> index.contains(word) }
+            }
+            .map(SettingsSearchRecord::category)
+    }
+    val closeSearch = {
+        keyboard?.hide()
+        focus.clearFocus(force = true)
+        query = ""
+    }
     val wide = useReaderWideLayout()
     val listState = rememberLazyListState()
     val minimumColumnWidth = SettingsMinColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -831,16 +778,32 @@ private fun SettingsRootPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "root_settings_search") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().readerSearchBackground()
-                        .clickable(onClick = onOpenSearch)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(ReaderIcons.Search, null, Modifier.size(24.dp))
-                    Text("Tìm kiếm cài đặt", color = MiuixTheme.colorScheme.onSurfaceContainerHigh)
+                ReaderSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    label = "Tìm kiếm cài đặt",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotBlank()) {
+                if (matches.isEmpty()) {
+                    item(key = "settings_empty") {
+                        SettingsPreferenceGroup { BasicComponent(title = "Không tìm thấy cài đặt phù hợp") }
+                    }
                 }
+                items(matches, key = { "match_${it.id}" }) { entry ->
+                    SettingsPreferenceGroup {
+                        ArrowPreference(
+                            title = entry.title,
+                            summary = entry.subtitle,
+                            onClick = {
+                                closeSearch()
+                                onNavigate(entry.id)
+                            },
+                        )
+                    }
+                }
+                return@LazyColumn
             }
             item(key = "root_profile_hero") {
                 SettingsProfileHeroCard(
@@ -1234,7 +1197,6 @@ internal fun SettingsToggleTile(
     shape: Shape = nbGroupedTileShape(0, 1),
     leadingIcon: ImageVector? = null,
     enabled: Boolean = true,
-    help: (@Composable () -> Unit)? = null,
 ) {
     WallpaperSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -1244,7 +1206,6 @@ internal fun SettingsToggleTile(
         SwitchPreference(
             title = title,
             summary = subtitle,
-            endActions = { help?.invoke() },
             checked = checked,
             onCheckedChange = onCheckedChange,
             startAction = leadingIcon?.let { image ->

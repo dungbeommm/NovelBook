@@ -123,7 +123,6 @@ internal fun GlassReaderDropdownPreference(
     showValue: Boolean = true,
     summary: String? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
-    startAction: @Composable (() -> Unit)? = null,
 ) {
     GlassDropdownPreference(
         title = title,
@@ -136,7 +135,6 @@ internal fun GlassReaderDropdownPreference(
         showValue = showValue,
         summary = summary,
         insideMargin = insideMargin,
-        startAction = startAction,
     )
 }
 
