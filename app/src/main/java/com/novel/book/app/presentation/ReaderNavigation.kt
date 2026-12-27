@@ -140,6 +140,9 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.nav.core.NavController
 import top.yukonga.miuix.kmp.nav.core.rememberNavController
 import com.novel.book.app.presentation.screens.SettingsPageKey
@@ -882,6 +885,15 @@ private fun ReaderPlayerLayer(
             val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
             val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
+            // The karaoke action capsule samples the actual player background,
+            // not the wallpaper capture of the page underneath this player layer.
+            val capturePlayerBackdrop = open && lyrics && !isComicReader &&
+                selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
+                ui.sheet == null && ui.standaloneSettingsRoute == null &&
+                useGlassCards() && isRuntimeShaderSupported()
+            val playerActionBackdrop = if (capturePlayerBackdrop) {
+                rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+            } else null
 
             Box(
                 Modifier.fillMaxSize()
@@ -899,7 +911,9 @@ private fun ReaderPlayerLayer(
                         style = ui.playerBackdropStyle,
                         animate = ui.smoothAnimations,
                         flowPlaying = open && ui.isPlaying && ui.standaloneSettingsRoute == null,
-                        modifier = Modifier.matchParentSize(),
+                        modifier = Modifier.matchParentSize().then(
+                            if (playerActionBackdrop != null) Modifier.layerBackdrop(playerActionBackdrop) else Modifier,
+                        ),
                     )
                 }
                 Box(
@@ -926,6 +940,7 @@ private fun ReaderPlayerLayer(
                             animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
                             selectedSentenceIndex = selectedSentenceIndex,
                             onSelectSentence = onSelectSentence,
+                            actionBarBackdrop = playerActionBackdrop,
                         )
                     }
                 }

@@ -135,6 +135,7 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun fmtMs(ms: Long): String {
@@ -169,6 +170,7 @@ internal fun PlayerScreen(
     animateVinyl: Boolean,
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
@@ -213,6 +215,7 @@ internal fun PlayerScreen(
                                     onActiveLineClick = vm::togglePlay,
                                     selectedSentenceIndex = selectedSentenceIndex,
                                     onSelectSentence = onSelectSentence,
+                                    actionBarBackdrop = actionBarBackdrop,
                                 )
                             } else {
                                 PlayerModeContent(
@@ -252,7 +255,7 @@ internal fun PlayerScreen(
                 PlayerModeTransition(
                     vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
                     dockArtwork, dockLabels, dockPlatter, animateVinyl,
-                    selectedSentenceIndex, onSelectSentence,
+                    selectedSentenceIndex, onSelectSentence, actionBarBackdrop,
                 )
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
@@ -359,10 +362,12 @@ private fun PlayerModeTransition(
     animateVinyl: Boolean,
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     if (!ui.smoothAnimations) {
         PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl,
-            selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence)
+            selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
+            actionBarBackdrop = actionBarBackdrop)
         return
     }
 
@@ -387,7 +392,8 @@ private fun PlayerModeTransition(
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 )
                 PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl,
-                    selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence)
+                    selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
+                    actionBarBackdrop = actionBarBackdrop)
             }
         }
     }
@@ -407,6 +413,7 @@ private fun PlayerModeContent(
     showTitle: Boolean = true,
     selectedSentenceIndex: Int? = null,
     onSelectSentence: (Int?) -> Unit = {},
+    actionBarBackdrop: Backdrop? = null,
 ) {
     Column(modifier) {
         if (lyrics) {
@@ -432,6 +439,7 @@ private fun PlayerModeContent(
                 onActiveLineClick = vm::togglePlay,
                 selectedSentenceIndex = selectedSentenceIndex,
                 onSelectSentence = onSelectSentence,
+                actionBarBackdrop = actionBarBackdrop,
             )
         } else {
             val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
@@ -596,6 +604,7 @@ private fun KaraokeLyricsList(
     onActiveLineClick: () -> Unit,
     selectedSentenceIndex: Int?,
     onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     val cs = MiuixTheme.colorScheme
     val selectedIndex = selectedSentenceIndex?.takeIf { it in ui.sentences.indices }
@@ -692,6 +701,7 @@ private fun KaraokeLyricsList(
             modifier = Modifier.fillMaxWidth(),
             visible = selectedIndex != null && ui.isPlayerOpen && ui.sheet == null && ui.standaloneSettingsRoute == null,
             defaultWindowInsetsPadding = false,
+            explicitBackdrop = actionBarBackdrop,
             onAction = { action ->
                 selectedIndex?.let { i ->
                     val line = ui.sentences.getOrNull(i)

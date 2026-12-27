@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
+import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderIconButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
@@ -183,6 +184,7 @@ internal fun LibraryScreen(
     }
     val wide = useReaderWideLayout()
     val selectedStory = stories.firstOrNull { it.id == selectedStoryId }
+    val actionBarCapture = rememberReaderActionBarCapture(enabled = selectedStory != null)
     var previousSelectedStory by remember { mutableStateOf<Story?>(null) }
     SideEffect { if (selectedStory != null) previousSelectedStory = selectedStory }
     LaunchedEffect(selectedStoryId, stories) {
@@ -206,6 +208,7 @@ internal fun LibraryScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
                     modifier = Modifier.fillMaxSize()
+                        .then(actionBarCapture.modifier)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -252,6 +255,7 @@ internal fun LibraryScreen(
                     ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
                 ),
                 visible = selectedStory != null,
+                explicitBackdrop = actionBarCapture.backdrop,
                 enterDelayMillis = if (wide) 0L else 100L,
                 modifier = Modifier.align(Alignment.BottomCenter).then(barPosition).onSizeChanged { actionBarHeightPx = it.height },
                 onAction = { action ->

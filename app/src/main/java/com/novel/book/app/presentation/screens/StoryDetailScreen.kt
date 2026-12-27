@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
+import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
@@ -709,19 +713,26 @@ fun StoryDetailScreen(
                         }
                     }
                 } else {
-                    // This detail layer owns its own navigation-bar insets. The
-                    // weighted chapter list reserves the contextual bar's actual
-                    // measured height rather than drawing beneath its actions.
-                    Column(Modifier.fillMaxSize()) {
+                    // Record the scrolling content in a sibling layer, not the
+                    // enclosing header capture, so Liquid Glass can sample it.
+                    // Keep the final list item above the measured action bar.
+                    val actionBarCapture = rememberReaderActionBarCapture()
+                    var actionBarHeightPx by remember { mutableIntStateOf(0) }
+                    val actionBarHeight = if (actionBarHeightPx > 0) {
+                        with(LocalDensity.current) { actionBarHeightPx.toDp() }
+                    } else 70.dp
+                    Box(Modifier.fillMaxSize()) {
                         ReaderChapterList(
                             chapters = scrollChapters,
                             refreshing = busy,
                             onRefresh = refresh,
                             state = portraitListState,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize()
+                                .padding(bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp)
+                                .then(actionBarCapture.modifier),
                             contentPadding = PaddingValues(
                                 top = padding.calculateTopPadding() + 4.dp,
-                                bottom = 20.dp,
+                                bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -734,6 +745,9 @@ fun StoryDetailScreen(
                             sections(this)
                         }
                         ReaderGlassActionBar(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .onSizeChanged { actionBarHeightPx = it.height },
+                            explicitBackdrop = actionBarCapture.backdrop,
                             items = listOf(
                                 ReaderGlassAction(
                                     icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,

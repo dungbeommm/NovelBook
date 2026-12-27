@@ -124,6 +124,7 @@ fun GlassActionBar(
     contentColor: Color = MiuixTheme.colorScheme.onBackground,
     indicatorColor: Color = GlassNavigationBarDefaults.indicatorPressedColor(),
     enabledItems: List<Boolean> = emptyList(),
+    shading: Boolean = false,
 ) {
     if (items.isEmpty()) return
     val presented = remember { MutableTransitionState(visible && enterDelayMillis == 0L) }
@@ -191,7 +192,7 @@ fun GlassActionBar(
                         alpha = alpha,
                         stroke = stroke,
                         shadow = shadow,
-                        shading = false,
+                        shading = shading,
                         fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
                             Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer)
                         } else {
