@@ -74,6 +74,8 @@ import com.novel.book.app.presentation.components.ComicChapterLanguagePicker
 import com.novel.book.app.presentation.comicChapterLanguage
 import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderGlassAction
+import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
@@ -380,32 +382,34 @@ fun StoryDetailScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            DetailAction(
-                                label = playLabel,
-                                icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                modifier = Modifier.weight(1.4f),
-                                showIcon = !twoPanes,
-                                emphasized = true,
-                                onClick = {
-                                    haptics.snap()
-                                    vm.playFromStoryDetail()
-                                },
-                            )
-                            DetailAction(
-                                label = if (savedInLibrary) "Đã lưu" else "Lưu",
-                                icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
-                                modifier = Modifier.weight(1f),
-                                showIcon = !twoPanes,
-                                onClick = {
-                                    haptics.tap()
-                                    vm.toggleLibraryFromDetail()
-                                },
-                            )
+                        if (twoPanes) {
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                DetailAction(
+                                    label = playLabel,
+                                    icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                    modifier = Modifier.weight(1.4f),
+                                    showIcon = !twoPanes,
+                                    emphasized = true,
+                                    onClick = {
+                                        haptics.snap()
+                                        vm.playFromStoryDetail()
+                                    },
+                                )
+                                DetailAction(
+                                    label = if (savedInLibrary) "Đã lưu" else "Lưu",
+                                    icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
+                                    modifier = Modifier.weight(1f),
+                                    showIcon = !twoPanes,
+                                    onClick = {
+                                        haptics.tap()
+                                        vm.toggleLibraryFromDetail()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -705,25 +709,55 @@ fun StoryDetailScreen(
                         }
                     }
                 } else {
-                    ReaderChapterList(
-                        chapters = scrollChapters,
-                        refreshing = busy,
-                        onRefresh = refresh,
-                        state = portraitListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = padding.calculateTopPadding() + 4.dp,
-                            bottom = 20.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item(key = "story_hero", contentType = "story_hero") {
-                            storyHero(Modifier.padding(horizontal = ReaderPageGutter))
+                    // This detail layer owns its own navigation-bar insets. The
+                    // weighted chapter list reserves the contextual bar's actual
+                    // measured height rather than drawing beneath its actions.
+                    Column(Modifier.fillMaxSize()) {
+                        ReaderChapterList(
+                            chapters = scrollChapters,
+                            refreshing = busy,
+                            onRefresh = refresh,
+                            state = portraitListState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(
+                                top = padding.calculateTopPadding() + 4.dp,
+                                bottom = 20.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item(key = "story_hero", contentType = "story_hero") {
+                                storyHero(Modifier.padding(horizontal = ReaderPageGutter))
+                            }
+                            item(key = "story_tabs", contentType = "story_tabs") {
+                                storyTabs()
+                            }
+                            sections(this)
                         }
-                        item(key = "story_tabs", contentType = "story_tabs") {
-                            storyTabs()
-                        }
-                        sections(this)
+                        ReaderGlassActionBar(
+                            items = listOf(
+                                ReaderGlassAction(
+                                    icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                    label = playLabel,
+                                ),
+                                ReaderGlassAction(
+                                    icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
+                                    label = if (savedInLibrary) "Đã lưu" else "Lưu",
+                                ),
+                            ),
+                            onAction = { action ->
+                                when (action) {
+                                    0 -> {
+                                        haptics.snap()
+                                        vm.playFromStoryDetail()
+                                    }
+                                    1 -> {
+                                        haptics.tap()
+                                        vm.toggleLibraryFromDetail()
+                                    }
+                                }
+                            },
+                            defaultWindowInsetsPadding = false,
+                        )
                     }
                 }
             }

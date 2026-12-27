@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,6 +27,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.novel.book.app.presentation.components.ReaderGlassAction
+import com.novel.book.app.presentation.components.ReaderGlassActionBar
+import com.novel.book.app.presentation.components.ReaderIconButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
@@ -54,6 +64,7 @@ import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.LocalBottomBarInset
+import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.chapterActivity
@@ -140,6 +151,8 @@ internal fun LibraryScreen(
     scrollBehavior: ScrollBehavior,
     insets: PaddingValues,
     openEpubPicker: () -> Unit,
+    selectedStoryId: String?,
+    onSelectStory: (String?) -> Unit,
 ) {
     val tabState = rememberSaveableStateHolder()
     val reading = ui.libFilter == "reading"
@@ -169,48 +182,90 @@ internal fun LibraryScreen(
         if (reading) category.filter { it.hasReadOrListened(activityIds.orEmpty()) } else category
     }
     val wide = useReaderWideLayout()
-    tabState.SaveableStateProvider(selectedCategory.name) {
-        if (category.isEmpty()) {
-            EmptyLibrary(
-                category = selectedCategory,
-                modifier = Modifier.fillMaxSize()
-                    .padding(top = insets.calculateTopPadding()),
-                onPaste = vm::openPaste,
-                onEpub = openEpubPicker,
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
-                modifier = Modifier.fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(
-                    start = ReaderPageGutter,
-                    end = ReaderPageGutter,
-                    top = insets.calculateTopPadding() + 8.dp,
-                    bottom = 24.dp + LocalBottomBarInset.current,
-                ),
-            ) {
-                if (stories.isEmpty()) {
-                    item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
-                        Card(Modifier.fillMaxWidth()) {
-                            Text(if (activityIds == null) "Đang tải…" else "Chưa có truyện • ${selectedCategory.progressFilterLabel}")
+    val selectedStory = stories.firstOrNull { it.id == selectedStoryId }
+    var previousSelectedStory by remember { mutableStateOf<Story?>(null) }
+    SideEffect { if (selectedStory != null) previousSelectedStory = selectedStory }
+    LaunchedEffect(selectedStoryId, stories) {
+        if (selectedStoryId != null && selectedStory == null) onSelectStory(null)
+    }
+    var actionBarHeightPx by remember { mutableStateOf(0) }
+    val actionBarHeight = with(LocalDensity.current) { actionBarHeightPx.toDp() }
+    val horizontalInsets = LocalReaderPageHorizontalInsets.current
+    val barPosition = if (horizontalInsets != null) Modifier.windowInsetsPadding(horizontalInsets) else Modifier
+    Box(Modifier.fillMaxSize()) {
+        tabState.SaveableStateProvider(selectedCategory.name) {
+            if (category.isEmpty()) {
+                EmptyLibrary(
+                    category = selectedCategory,
+                    modifier = Modifier.fillMaxSize()
+                        .padding(top = insets.calculateTopPadding()),
+                    onPaste = vm::openPaste,
+                    onEpub = openEpubPicker,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
+                    modifier = Modifier.fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(
+                        start = ReaderPageGutter,
+                        end = ReaderPageGutter,
+                        top = insets.calculateTopPadding() + 8.dp,
+                        bottom = 24.dp + maxOf(
+                            LocalBottomBarInset.current,
+                            if (selectedStory != null) maxOf(88.dp, actionBarHeight) else 0.dp,
+                        ),
+                    ),
+                ) {
+                    if (stories.isEmpty()) {
+                        item(key = "empty_filter", span = { GridItemSpan(maxLineSpan) }) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Text(if (activityIds == null) "Đang tải…" else "Chưa có truyện • ${selectedCategory.progressFilterLabel}")
+                            }
                         }
                     }
-                }
-                items(stories, key = Story::id, contentType = { "book" }) { story ->
-                    BookCard(
-                        story = story,
-                        installedExtensions = ui.novelbook.installed,
-                        showProgress = ui.showCoverProgress,
-                        wide = wide,
-                        onClick = { vm.openStoryDetail(story) },
-                        onPlay = { vm.openPlayer(story) },
-                        onDelete = { vm.askDelete(story) },
-                    )
+                    items(stories, key = Story::id, contentType = { "book" }) { story ->
+                        BookCard(
+                            story = story,
+                            installedExtensions = ui.novelbook.installed,
+                            showProgress = ui.showCoverProgress,
+                            wide = wide,
+                            isSelected = selectedStoryId == story.id,
+                            onClick = {
+                                if (selectedStoryId == null) vm.openStoryDetail(story)
+                                else onSelectStory(story.id.takeUnless { it == selectedStoryId })
+                            },
+                            onSelect = { onSelectStory(story.id) },
+                        )
+                    }
                 }
             }
+        }
+        (selectedStory ?: previousSelectedStory)?.let { story ->
+            ReaderGlassActionBar(
+                items = listOf(
+                    ReaderGlassAction(ReaderIcons.Read, "Thông tin"),
+                    ReaderGlassAction(if (story.isComic) ReaderIcons.Book else ReaderIcons.Play, if (story.isComic) "Đọc tiếp" else "Nghe tiếp"),
+                    ReaderGlassAction(ReaderIcons.Delete, "Xoá"),
+                    ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
+                ),
+                visible = selectedStory != null,
+                enterDelayMillis = if (wide) 0L else 100L,
+                modifier = Modifier.align(Alignment.BottomCenter).then(barPosition).onSizeChanged { actionBarHeightPx = it.height },
+                onAction = { action ->
+                    selectedStory?.let { target ->
+                        onSelectStory(null)
+                        when (action) {
+                            0 -> vm.openStoryDetail(target)
+                            1 -> vm.openPlayer(target)
+                            2 -> vm.askDelete(target)
+                            3 -> Unit
+                        }
+                    }
+                },
+            )
         }
     }
 }
@@ -338,41 +393,38 @@ private fun BookCard(
     installedExtensions: List<NovelBookExtension>,
     showProgress: Boolean,
     wide: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
-    onPlay: () -> Unit = onClick,
-    onDelete: () -> Unit,
+    onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MiuixTheme.colorScheme
     val haptics = rememberHaptics()
     val coverCorner = rememberCoverCornerDp()
-    var menuExpanded by remember(story.id) { mutableStateOf(false) }
 
     val progress = if (showProgress) libraryProgressPercent(story) else null
     val menu: @Composable () -> Unit = {
-        ReaderOverflowMenu(
-            description = "Tuỳ chọn truyện",
-            triggerSize = 30.dp,
-            show = menuExpanded,
-            onShowChange = { menuExpanded = it },
-            actions = listOf(
-                ReaderMenuAction("Thông tin truyện", ReaderIcons.Read, onClick = onClick),
-                ReaderMenuAction(
-                    if (story.isComic) "Đọc tiếp" else "Nghe tiếp",
-                    if (story.isComic) ReaderIcons.Book else ReaderIcons.Play,
-                    onClick = onPlay,
-                ),
-                ReaderMenuAction("Xoá khỏi thư viện", ReaderIcons.Delete, onClick = onDelete),
-            ),
-        )
+        ReaderIconButton(
+            onClick = { haptics.tick(); onSelect() },
+            minHeight = 30.dp,
+            minWidth = 30.dp,
+            modifier = Modifier.size(30.dp),
+        ) {
+            Icon(
+                if (isSelected) ReaderIcons.Ok else ReaderIcons.More,
+                if (isSelected) "Truyện đang chọn" else "Tuỳ chọn truyện",
+                tint = if (isSelected) cs.primary else cs.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
     val onLongPress = {
         haptics.tick()
-        menuExpanded = true
+        onSelect()
     }
     if (wide) {
         Card(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().semantics { this.selected = isSelected },
             cornerRadius = 16.dp,
             insideMargin = PaddingValues(10.dp),
             onClick = onClick,
@@ -423,7 +475,7 @@ private fun BookCard(
     }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().semantics { this.selected = isSelected },
         cornerRadius = coverCorner,
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,

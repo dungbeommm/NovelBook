@@ -256,11 +256,22 @@ private fun ReaderNavigationContent(
 ) {
     val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
     val navigationTarget = remember { mutableIntStateOf(-1) }
+    var selectedLibraryStoryId by remember { mutableStateOf<String?>(null) }
+    val libraryContextAvailable = ui.currentTab == Tab.LIBRARY && !ui.isPlayerOpen &&
+        !ui.storyDetail.isOpen && ui.sheet == null && !ui.pasteOpen &&
+        ui.standaloneSettingsRoute == null && ui.novelbook.exploreExt == null
+    val librarySelection = libraryContextAvailable && selectedLibraryStoryId != null
+    LaunchedEffect(libraryContextAvailable, ui.libraryItems) {
+        if (!libraryContextAvailable || ui.libraryItems.none { it.id == selectedLibraryStoryId }) {
+            selectedLibraryStoryId = null
+        }
+    }
     val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage
     val selectPage: (Int) -> Unit = { page ->
         readerTabs.getOrNull(page)?.let { tab ->
             // GlassNavigationBar settles its indicator as soon as onSelect returns.
             if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
+            selectedLibraryStoryId = null
             vm.setTab(tab)
         }
     }
@@ -273,7 +284,14 @@ private fun ReaderNavigationContent(
         }
     }
 
+    var playerSentenceSelection by remember(ui.activeStory?.id, ui.chapterNumber, ui.sentences) { mutableStateOf<Int?>(null) }
+    val playerSelection = ui.isPlayerOpen && playerSentenceSelection != null &&
+        ui.sheet == null && ui.standaloneSettingsRoute == null
+    LaunchedEffect(ui.isPlayerOpen) {
+        if (!ui.isPlayerOpen) playerSentenceSelection = null
+    }
     val previewTarget = when {
+        playerSelection -> null
         ui.sheet != null || ui.pasteOpen || ui.novelbook.exploreExt != null -> null
         ui.standaloneSettingsRoute == SettingsRoute.QUICK_START -> null
         ui.standaloneSettingsRoute != null -> BackPreviewTarget.STANDALONE_SETTINGS
@@ -282,7 +300,7 @@ private fun ReaderNavigationContent(
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
-    val predictiveBack = previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
+    val predictiveBack = !librarySelection && previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
     val backPreview = remember { Animatable(0f) }
     val backSettle = remember { Animatable(0f) }
     var localPreviewProgress by remember { mutableStateOf<Float?>(null) }
@@ -307,8 +325,14 @@ private fun ReaderNavigationContent(
         enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
             ui.storyDetail.isOpen || ui.standaloneSettingsRoute != null || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
         onBack = {
-            if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
-            vm.goBack()
+            if (playerSelection) {
+                playerSentenceSelection = null
+            } else if (librarySelection) {
+                selectedLibraryStoryId = null
+            } else {
+                if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
+                vm.goBack()
+            }
         },
     )
     suspend fun commitPreview(target: BackPreviewTarget) {
@@ -359,13 +383,13 @@ private fun ReaderNavigationContent(
 
     @Composable
     fun Modifier.swipeBackFrom(target: BackPreviewTarget): Modifier = readerSwipeBack(
-        enabled = ui.miuixAppearance.swipeBack && previewTarget == target,
+        enabled = ui.miuixAppearance.swipeBack && (previewTarget == target || (playerSelection && target == BackPreviewTarget.PLAYER)),
         onStart = { touch ->
             previewReset?.cancel()
             swipeStartY = touch.y
         },
         onProgress = { fraction, touch ->
-            if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
+            if (!playerSelection && ui.backPreviewStyle != BackPreviewStyle.OFF) {
                 if (target == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
                 previewLayer = target
                 previewFromRight = previewRtl
@@ -374,11 +398,15 @@ private fun ReaderNavigationContent(
             }
         },
         onBack = {
-            backScope.launch {
-                backSettle.snapTo(0f)
-                backPreview.snapTo(localPreviewProgress ?: 0f)
-                localPreviewProgress = null
-                commitPreview(target)
+            if (playerSelection && target == BackPreviewTarget.PLAYER) {
+                playerSentenceSelection = null
+            } else {
+                backScope.launch {
+                    backSettle.snapTo(0f)
+                    backPreview.snapTo(localPreviewProgress ?: 0f)
+                    localPreviewProgress = null
+                    commitPreview(target)
+                }
             }
         },
         onCancel = {
@@ -430,7 +458,7 @@ private fun ReaderNavigationContent(
                     selectPage(index)
                 },
                 navigationVisible = ui.standaloneSettingsRoute == null,
-                dockVisible = wantsDock && (!waitForRootDraw || rootDrawn),
+                dockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn),
                 snackbarHost = {},
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -443,6 +471,8 @@ private fun ReaderNavigationContent(
                         ReaderTabs(
                             vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
+                            selectedLibraryStoryId = selectedLibraryStoryId.takeIf { libraryContextAvailable },
+                            onSelectLibraryStory = { selectedLibraryStoryId = it },
                         )
                     }
                 }
@@ -476,6 +506,8 @@ private fun ReaderNavigationContent(
                     ReaderPlayerLayer(
                         vm, ui, reveal, Modifier.swipeBackFrom(BackPreviewTarget.PLAYER),
                         artwork = artwork,
+                        selectedSentenceIndex = playerSentenceSelection,
+                        onSelectSentence = { playerSentenceSelection = it },
                         backProgress = {
                             if (previewLayer == BackPreviewTarget.PLAYER) {
                                 playerBackTravel(localPreviewProgress ?: backPreview.value)
@@ -544,6 +576,8 @@ private fun ReaderTabs(
     settingsNavigator: NavController,
     settingsRoot: @Composable (Modifier, Dp) -> Unit,
     searchPreview: Modifier,
+    selectedLibraryStoryId: String?,
+    onSelectLibraryStory: (String?) -> Unit,
 ) {
     val surface = MiuixTheme.colorScheme.surface
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
@@ -560,7 +594,7 @@ private fun ReaderTabs(
     }
     val tabIndex = readerTabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val swipeEnabled = ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
+    val swipeEnabled = selectedLibraryStoryId == null && ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
@@ -630,13 +664,13 @@ private fun ReaderTabs(
                         actions = {
                             when (headerTab) {
                                 Tab.HOME -> HomeTabActions(vm)
-                                Tab.LIBRARY -> LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
+                                Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
                                 else -> Unit
                             }
                         },
                         bottomContent = {
                             if (headerTab == Tab.LIBRARY) {
-                                LibraryCategoryTabs(libraryCategory) { libraryCategory = it }
+                                LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             }
                         },
                     )
@@ -671,7 +705,7 @@ private fun ReaderTabs(
                                 val scrollBehavior = scrollBehaviors[index]
                                 when (tab) {
                                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
-                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker)
+                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
                                     Tab.SETTINGS -> settingsRoot(
                                         Modifier.fillMaxSize().consumeWindowInsets(padding)
                                             .nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -748,6 +782,8 @@ private fun ReaderPlayerLayer(
     reveal: PlayerRevealState,
     swipeBack: Modifier,
     artwork: Bitmap?,
+    selectedSentenceIndex: Int?,
+    onSelectSentence: (Int?) -> Unit,
     backProgress: () -> Float?,
 ) {
     val story = ui.activeStory
@@ -888,6 +924,8 @@ private fun ReaderPlayerLayer(
                                 .graphicsLayer { alpha = fullLabelAlpha },
                             Modifier.graphicsLayer { alpha = fullCoverAlpha },
                             animateVinyl = open && !hasHeroOverlay && ui.standaloneSettingsRoute == null,
+                            selectedSentenceIndex = selectedSentenceIndex,
+                            onSelectSentence = onSelectSentence,
                         )
                     }
                 }
