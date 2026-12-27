@@ -32,14 +32,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -49,9 +45,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -65,7 +58,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalReaderMessage
@@ -93,8 +85,6 @@ import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
-import com.novel.book.app.presentation.components.readerCardMaterial
-import com.novel.book.app.presentation.components.tunedMaterialShape
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -124,7 +114,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -184,8 +173,6 @@ fun StoryDetailScreen(
                     "chương ${ch.index}".contains(q) || ch.index.toString().contains(q))
         }
     }
-
-    val chapterGroupPrefixes = remember(story.id, displayedChapters) { mutableStateMapOf<String, Int>() }
 
     fun copyUrlToClipboard(url: String, label: String) {
         if (url.isBlank()) return
@@ -374,32 +361,29 @@ fun StoryDetailScreen(
                             }
                         }
                         if (listeningFraction > 0f) {
-                            Spacer(Modifier.height(8.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = if (isComic) {
-                                            val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
-                                            "Đang đọc · ${title.ifBlank { "Chương $activeChapterNum" }}"
-                                        } else "Đang nghe chương $activeChapterNum",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurfaceSecondary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = if (listeningFraction < 0.01f) "<1%" else "${(listeningFraction * 100).toInt()}%",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurface,
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { listeningFraction },
-                                    modifier = Modifier.fillMaxWidth(),
+                            Spacer(Modifier.height(6.dp))
+                            val chapterLabel = if (isComic) {
+                                val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
+                                title.ifBlank { "Chương $activeChapterNum" }
+                            } else "Chương $activeChapterNum"
+                            val progressLabel = if (listeningFraction < 0.01f) "<1%" else "${(listeningFraction * 100).toInt()}%"
+                            Row(
+                                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${if (isComic) "Đang đọc" else "Đang nghe"} · $chapterLabel",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceSecondary,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Text(
+                                    text = " · $progressLabel",
+                                    maxLines = 1,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceSecondary,
                                 )
                             }
                         }
@@ -644,25 +628,13 @@ fun StoryDetailScreen(
                                     val endsGroup = idx == displayedChapters.lastIndex || displayedChapters[idx + 1].section != item.section
                                     Column {
                                         if (startsGroup) {
-                                            val rowKey = detailChapterKey(item)
-                                            DisposableEffect(rowKey, chapterGroupPrefixes) {
-                                                onDispose { chapterGroupPrefixes.remove(rowKey) }
-                                            }
-                                            Column(
-                                                Modifier.fillMaxWidth().onSizeChanged {
-                                                    if (chapterGroupPrefixes[rowKey] != it.height) {
-                                                        chapterGroupPrefixes[rowKey] = it.height
-                                                    }
-                                                },
-                                            ) {
-                                                Spacer(Modifier.height(8.dp))
-                                                if (item.section.isNotBlank()) {
-                                                    SmallTitle(
-                                                        text = item.section,
-                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
-                                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                                    )
-                                                }
+                                            Spacer(Modifier.height(8.dp))
+                                            if (item.section.isNotBlank()) {
+                                                SmallTitle(
+                                                    text = item.section,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                                )
                                             }
                                         }
                                         val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
@@ -672,7 +644,6 @@ fun StoryDetailScreen(
                                             playing = isActiveChapter && ui.isPlaying,
                                             buffering = isActiveChapter && ui.isBuffering,
                                             smooth = smooth,
-                                            startsGroup = startsGroup,
                                             endsGroup = endsGroup,
                                             onClick = {
                                                 haptics.tap()
@@ -747,9 +718,6 @@ fun StoryDetailScreen(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
-                                underlay = if (scrollChapters.isNotEmpty()) {
-                                    { ChapterGroupPanels(landscapeListState, scrollChapters, chapterGroupPrefixes) }
-                                } else null,
                                 content = sections,
                             )
                         }
@@ -782,9 +750,6 @@ fun StoryDetailScreen(
                                 bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
-                            underlay = if (scrollChapters.isNotEmpty()) {
-                                { ChapterGroupPanels(portraitListState, scrollChapters, chapterGroupPrefixes) }
-                            } else null,
                         ) {
                             item(key = "story_hero", contentType = "story_hero") {
                                 storyHero(Modifier.padding(horizontal = ReaderPageGutter))
@@ -1003,122 +968,6 @@ private fun DetailLinkRow(
 
 private fun detailChapterKey(chapter: ChapterUiModel): String = "detail_ch_${chapter.index}_${chapter.url}"
 
-private data class ChapterGroupRange(val first: Int, val last: Int)
-private data class VisibleChapterGroup(
-    val range: ChapterGroupRange,
-    val startsHere: Boolean,
-    val endsHere: Boolean,
-)
-
-/**
- * One native glass/card surface per visible contiguous chapter section.
- * Rows remain regular lazy items; when a group continues offscreen the shared
- * surface extends beyond the clipped viewport so no false horizontal rim is drawn.
- */
-@Composable
-private fun ChapterGroupPanels(
-    state: LazyListState,
-    chapters: List<ChapterUiModel>,
-    prefixHeights: Map<String, Int>,
-) {
-    val color = MiuixTheme.colorScheme.surfaceContainer
-    val indexByKey = remember(chapters) {
-        chapters.mapIndexed { index, chapter -> detailChapterKey(chapter) to index }.toMap()
-    }
-    val rangeByIndex = remember(chapters) {
-        buildList {
-            var first = 0
-            while (first < chapters.size) {
-                var last = first
-                while (last < chapters.lastIndex && chapters[last + 1].section == chapters[first].section) last++
-                val range = ChapterGroupRange(first, last)
-                repeat(last - first + 1) { add(range) }
-                first = last + 1
-            }
-        }
-    }
-    // Recompose only when the set of visible group endpoints changes, not for
-    // every scroll pixel. The actual offsets are read in the layout phase.
-    val runs by remember(state, indexByKey, rangeByIndex) {
-        derivedStateOf {
-            state.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                val index = (item.key as? String)?.let(indexByKey::get)
-                index?.takeIf { it in rangeByIndex.indices }
-            }.groupBy { rangeByIndex[it] }.map { (range, indices) ->
-                VisibleChapterGroup(range, range.first in indices, range.last in indices)
-            }.sortedBy { it.range.first }
-        }
-    }
-    val visible = runs
-    Layout(
-        modifier = Modifier.fillMaxSize().clipToBounds(),
-        content = {
-            visible.forEach { group ->
-                key(group.range.first) {
-                    val index = if (group.startsHere) 0 else 1
-                    val count = index + if (group.endsHere) 1 else 2
-                    val shape = nbGroupedTileShape(
-                        index = index,
-                        count = count,
-                        outerCorner = CardDefaults.CornerRadius,
-                        innerCorner = 0.dp,
-                    )
-                    Box(Modifier.readerCardMaterial(color, shape))
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val gutter = ReaderPageGutter.roundToPx()
-        val panelWidth = (width - gutter * 2).coerceAtLeast(0)
-        val overhang = (CardDefaults.CornerRadius.value * 2f + 8f).dp.roundToPx()
-        val info = state.layoutInfo
-        val itemsByGroup = info.visibleItemsInfo.mapNotNull { item ->
-            val index = (item.key as? String)?.let(indexByKey::get) ?: return@mapNotNull null
-            if (index !in rangeByIndex.indices) return@mapNotNull null
-            index to item
-        }.groupBy { rangeByIndex[it.first] }
-        val placements = measurables.mapIndexedNotNull { panelIndex, measurable ->
-            val group = visible[panelIndex]
-            val items = itemsByGroup[group.range].orEmpty()
-            val first = items.minByOrNull { it.first }
-            val last = items.maxByOrNull { it.first }
-            if (first == null || last == null || panelWidth == 0) {
-                measurable.measure(Constraints.fixed(0, 0))
-                return@mapIndexedNotNull null
-            }
-            // Lazy offsets are relative to beforeContentPadding, not the viewport.
-            val firstY = first.second.offset - info.viewportStartOffset
-            val lastY = last.second.offset + last.second.size - info.viewportStartOffset
-            val prefix = if (first.first == group.range.first) {
-                prefixHeights[detailChapterKey(chapters[first.first])]
-            } else 0
-            if (prefix == null) {
-                // A newly composed section title must be measured before drawing
-                // its panel; never guess a title height or cover that title.
-                measurable.measure(Constraints.fixed(0, 0))
-                return@mapIndexedNotNull null
-            }
-            val top = (if (first.first == group.range.first) firstY + prefix else minOf(firstY, -overhang))
-                .coerceAtLeast(-overhang)
-            val bottom = (if (last.first == group.range.last) lastY else maxOf(lastY, height + overhang))
-                .coerceAtMost(height + overhang)
-            if (bottom <= top) {
-                measurable.measure(Constraints.fixed(0, 0))
-                return@mapIndexedNotNull null
-            }
-            // Only the visible extent plus a short overhang is allocated, even
-            // for thousands of chapters. Each native panel is drawn once.
-            val placeable = measurable.measure(Constraints.fixed(panelWidth, bottom - top))
-            placeable to top
-        }
-        layout(width, height) {
-            placements.forEach { (panel, top) -> panel.placeRelative(gutter, top) }
-        }
-    }
-}
-
 @Composable
 private fun DetailChapterRow(
     chapter: ChapterUiModel,
@@ -1126,7 +975,6 @@ private fun DetailChapterRow(
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
-    startsGroup: Boolean,
     endsGroup: Boolean,
     onClick: () -> Unit,
 ) {
@@ -1140,22 +988,13 @@ private fun DetailChapterRow(
             "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
-    // The enclosing visible-section panel supplies the whole material and rim.
-    // Keep only the current-row accent and the native inner divider here.
-    val groupedIndex = if (startsGroup) 0 else 1
-    val groupedCount = groupedIndex + if (endsGroup) 1 else 2
-    val shape = tunedMaterialShape(nbGroupedTileShape(
-        index = groupedIndex,
-        count = groupedCount,
-        outerCorner = CardDefaults.CornerRadius,
-        innerCorner = 0.dp,
-    ))
+    // Flat native preference row. Only the active chapter gets a subtle
+    // accent; there is no glass material or enclosing card/outline.
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
-            .clip(shape)
-            .then(if (chapter.isCurrent) Modifier.background(cs.primary.copy(alpha = 0.12f)) else Modifier),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
     ) {
         BasicComponent(
+            modifier = if (chapter.isCurrent) Modifier.background(cs.primary.copy(alpha = 0.06f)) else Modifier,
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             endActions = {
                 if (chapter.locked) {

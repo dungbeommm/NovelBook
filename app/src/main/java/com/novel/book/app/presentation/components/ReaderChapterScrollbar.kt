@@ -45,7 +45,6 @@ internal fun ReaderChapterList(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
-    underlay: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val fastScroll = chapters.size >= FastScrollThreshold
@@ -93,25 +92,13 @@ internal fun ReaderChapterList(
             modifier = Modifier,
             headerInset = contentPadding.calculateTopPadding(),
         ) {
-            val list: @Composable () -> Unit = {
-                LazyColumn(
-                    state = state,
-                    modifier = listSize.then(bar),
-                    contentPadding = contentPadding,
-                    verticalArrangement = verticalArrangement,
-                    content = content,
-                )
-            }
-            if (underlay == null) {
-                list()
-            } else {
-                // Measure the real LazyColumn first; the independent underlay shares
-                // its exact viewport and the same pull-to-refresh displacement.
-                Box {
-                    Box(Modifier.matchParentSize()) { underlay() }
-                    list()
-                }
-            }
+            LazyColumn(
+                state = state,
+                modifier = listSize.then(bar),
+                contentPadding = contentPadding,
+                verticalArrangement = verticalArrangement,
+                content = content,
+            )
         }
         AnimatedVisibility(
             visible = fastScroll && dragging,
