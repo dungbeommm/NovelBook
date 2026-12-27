@@ -156,6 +156,7 @@ internal object SettingsRoute {
     const val BACKUP = "backup"
     const val BROWSER = "browser"
     const val EXTENSIONS = "extensions"
+    const val EXTENSION_CATALOG = "extension_catalog"
     const val UPDATE = "update"
     const val ABOUT = "about"
     const val ABOUT_CREDITS = "about_credits"
@@ -285,6 +286,7 @@ private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_WALLPAPER,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
     SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
+    SettingsRoute.EXTENSION_CATALOG -> SettingsRoute.EXTENSIONS
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
     SettingsRoute.PRONUNCIATION -> SettingsRoute.READER_VOICE
@@ -312,6 +314,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
+    SettingsRoute.EXTENSION_CATALOG -> "Kho tiện ích"
     SettingsRoute.UPDATE -> "Cập nhật ứng dụng"
     SettingsRoute.ABOUT -> "Giới thiệu"
     SettingsRoute.ABOUT_CREDITS -> "Ghi công"
@@ -468,12 +471,29 @@ internal fun SettingsScreen(
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
                 val foregroundRoute = route == selectedId
                 if (route == SettingsRoute.EXTENSIONS) {
-                    SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                    SettingsExtensionsPage(
+                        vm, ui,
+                        onBack = navigateBack,
+                        onOpenCatalog = { navigateTo(SettingsRoute.EXTENSION_CATALOG) },
+                    )
+                    return@CompositionLocalProvider
+                }
+                if (route == SettingsRoute.EXTENSION_CATALOG) {
+                    NovelBookCatalogPage(
+                        vm, ui,
+                        onBack = navigateBack,
+                        navigationEnabled = canNavigate && foregroundRoute,
+                    )
                     return@CompositionLocalProvider
                 }
                 if (route == SettingsRoute.QUICK_START) {
                     CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                        QuickStartPage(vm, ui, onClose = navigateBack)
+                        QuickStartPage(
+                            vm, ui,
+                            onClose = navigateBack,
+                            onOpenCatalog = { navigateTo(SettingsRoute.EXTENSION_CATALOG) },
+                            navigationActive = canNavigate && foregroundRoute,
+                        )
                     }
                     return@CompositionLocalProvider
                 }

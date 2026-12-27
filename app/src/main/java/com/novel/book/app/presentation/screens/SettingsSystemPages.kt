@@ -916,7 +916,12 @@ private fun indexInstalledExtensions(
 }
 
 @Composable
-internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
+internal fun SettingsExtensionsPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onBack: () -> Unit,
+    onOpenCatalog: () -> Unit,
+) {
     val cs = MiuixTheme.colorScheme
 
     LaunchedEffect(Unit) {
@@ -929,7 +934,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(InstalledExtensionCategory.TEXT) }
     val categories = InstalledExtensionCategory.entries
-    var showCatalogSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
@@ -955,7 +959,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     }
                 },
             ) {
-                ReaderGlassHeaderButton(onClick = { showCatalogSheet = true }) {
+                ReaderGlassHeaderButton(onClick = onOpenCatalog) {
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
@@ -1043,7 +1047,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     vm = vm,
                     ui = ui,
                     searchQuery = searchQuery,
-                    onOpenStore = { showCatalogSheet = true },
+                    onOpenStore = onOpenCatalog,
                     onOpenImport = { showImportSheet = true },
                     categoryCount = categoryItems.size,
                     installed = visibleItems,
@@ -1058,15 +1062,6 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             show = showImportSheet,
             onDismiss = { showImportSheet = false },
         )
-
-        if (showCatalogSheet) {
-            NovelBookCatalogDownloadSheet(
-                vm = vm,
-                ui = ui,
-                onOpenImport = { showImportSheet = true },
-                onDismiss = { showCatalogSheet = false },
-            )
-        }
 
         if (!floatingError.isNullOrBlank()) {
             Surface(

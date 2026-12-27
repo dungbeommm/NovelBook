@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,7 @@ import com.novel.book.app.engine.extensions.NovelBookBulkMode
 import com.novel.book.app.engine.extensions.novelBookRepoBatchItems
 import com.novel.book.app.engine.extensions.sameBatchArchive
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
 import com.novel.book.app.presentation.clearNovelBookBanner
@@ -437,17 +440,16 @@ private data class PendingCatalogBulk(
 )
 
 @Composable
-internal fun NovelBookCatalogDownloadSheet(
+internal fun NovelBookCatalogPage(
     vm: PlayerViewModel,
     ui: UiState,
-    onOpenImport: () -> Unit,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
+    navigationEnabled: Boolean,
 ) {
     val cs = MiuixTheme.colorScheme
-    val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.86f
     val novelbook = ui.novelbook
-    var selectedTab by remember { mutableStateOf(CatalogFilterTab.ALL) }
-    var recentFirst by remember { mutableStateOf(false) }
+    var recentFirst by rememberSaveable { mutableStateOf(false) }
+    var importOpen by rememberSaveable { mutableStateOf(false) }
     var pendingBulk by remember { mutableStateOf<PendingCatalogBulk?>(null) }
     var downloadExpanded by remember { mutableStateOf(false) }
 
@@ -480,6 +482,7 @@ internal fun NovelBookCatalogDownloadSheet(
     }
     val activeRepo = orderedRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
         ?: orderedRepos.firstOrNull()
+    var selectedTab by rememberSaveable(activeRepo?.url) { mutableStateOf(CatalogFilterTab.ALL) }
     val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
     val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
@@ -498,9 +501,10 @@ internal fun NovelBookCatalogDownloadSheet(
     LaunchedEffect(activeRepo?.url) {
         downloadExpanded = false
         pendingBulk = null
-        selectedTab = CatalogFilterTab.ALL
     }
-
+    LaunchedEffect(navigationEnabled) {
+        if (!navigationEnabled) downloadExpanded = false
+    }
 
     val installedByPath = remember(rawItems, novelbook.installed) {
         rawItems.associate { item ->
@@ -534,27 +538,26 @@ internal fun NovelBookCatalogDownloadSheet(
         )
     }
 
-    val sheetContext = LocalContext.current
+    val catalogContext = LocalContext.current
     LaunchedEffect(filteredCatalogItems, installedByPath) {
         if (filteredCatalogItems.isEmpty()) return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            val loader = Coil.imageLoader(sheetContext)
+            val loader = Coil.imageLoader(catalogContext)
             for (item in filteredCatalogItems) {
                 val model: Any = installedByPath[item.path]?.localIconFileFast()
                     ?: normalizeIconUrl(item.icon)
                     ?: continue
-                loader.enqueue(buildExtensionIconRequest(sheetContext, model))
+                loader.enqueue(buildExtensionIconRequest(catalogContext, model))
             }
         }
     }
 
-    ReaderBottomSheet(
-        show = true,
+    SettingsPageFrame(
         title = "Kho tiện ích",
-        enableNestedScroll = false,
-        insideMargin = DpSize.Zero,
-        onDismissRequest = onDismiss,
-        endAction = {
+        onBack = onBack,
+        navigationEnabled = navigationEnabled,
+        expandable = true,
+        actions = {
             ReaderAnchoredPopup(
                 show = downloadExpanded,
                 onDismissRequest = { downloadExpanded = false },
@@ -563,7 +566,7 @@ internal fun NovelBookCatalogDownloadSheet(
                 anchor = {
                     ReaderGlassHeaderButton(
                         onClick = { downloadExpanded = true },
-                        enabled = canBulkInstall,
+                        enabled = canBulkInstall && navigationEnabled,
                     ) {
                         if (bulkRunning) {
                             CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
@@ -593,306 +596,318 @@ internal fun NovelBookCatalogDownloadSheet(
                 }
             }
         },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            pendingBulk?.let { pending ->
-                val stillEligible = activeRepo?.url == pending.repo.url &&
-                    pending.items.isNotEmpty() &&
-                    pending.items.all { item ->
-                        batchItems.getValue(pending.mode).any { it.sameBatchArchive(item) }
-                    }
-                ReaderDialog(
-                    show = true,
-                    title = pending.mode.catalogActionTitle(),
-                    onDismissRequest = { pendingBulk = null },
-                    summary = "${pending.mode.catalogActionTitle()} ${pending.items.size} tiện ích trong kho ${displayRepoName(pending.repo)}. Không thao tác trên kho khác.",
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            text = "Huỷ", onClick = { pendingBulk = null },
-                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(),
-                        )
-                        TextButton(
-                            text = "Xác nhận", onClick = {
-                                pendingBulk = null
-                                vm.installAllNovelBookRepoItems(pending.repo.url, pending.items, pending.mode)
-                            },
-                            enabled = canBulkStart && stillEligible,
-                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                        )
-                    }
+    ) { pageModifier ->
+        pendingBulk?.let { pending ->
+            val stillEligible = activeRepo?.url == pending.repo.url &&
+                pending.items.isNotEmpty() &&
+                pending.items.all { item ->
+                    batchItems.getValue(pending.mode).any { it.sameBatchArchive(item) }
+                }
+            ReaderDialog(
+                show = true,
+                title = pending.mode.catalogActionTitle(),
+                onDismissRequest = { pendingBulk = null },
+                summary = "${pending.mode.catalogActionTitle()} ${pending.items.size} tiện ích trong kho ${displayRepoName(pending.repo)}. Không thao tác trên kho khác.",
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        text = "Huỷ", onClick = { pendingBulk = null },
+                        modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(),
+                    )
+                    TextButton(
+                        text = "Xác nhận", onClick = {
+                            pendingBulk = null
+                            vm.installAllNovelBookRepoItems(pending.repo.url, pending.items, pending.mode)
+                        },
+                        enabled = canBulkStart && stillEligible,
+                        modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                    )
                 }
             }
+        }
 
-            if (novelbook.repos.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .readerCardMaterial(cs.surface, 22.dp)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (syncingInitial) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                        Text(
-                            text = "Đang tải danh sách tiện ích…",
-                            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Medium),
-                            color = cs.onSurface,
-                        )
-                    } else {
-                        Icon(
-                            ReaderIcons.ThirdPartyAppsData,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariantSummary,
-                            modifier = Modifier.size(32.dp),
-                        )
-                        Text(
-                            text = "Chưa có kho tiện ích nào",
-                            style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = "Tải danh sách nguồn truyện mặc định hoặc nhập tệp .zip / liên kết thủ công.",
-                            style = MiuixTheme.textStyles.body2,
-                            color = cs.onSurfaceVariantSummary,
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { vm.syncBuiltInNovelBookRepos() },
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 48.dp,
-                                colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
+        NovelBookImportExtensionDialog(
+            vm = vm,
+            ui = ui,
+            show = importOpen,
+            onDismiss = { importOpen = false },
+        )
+
+        val headerInset = LocalSettingsHeaderInset.current
+        // A single native lazy list keeps all existing controls reachable on
+        // compact landscape screens and when the keyboard reduces the viewport.
+        ReaderPullToRefresh(
+            modifier = pageModifier.fillMaxSize().imePadding(),
+            enabled = activeRepo != null,
+            busy = repoBusy || bulkRunning,
+            headerInset = headerInset,
+            onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    top = headerInset + 4.dp,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item("catalog_controls", contentType = "catalog_controls") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (novelbook.repos.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .readerCardMaterial(cs.surface, 22.dp)
+                                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Tải kho mặc định")
-                            }
-                            Button(
-                                colors = readerModalButtonColors(),
-                                onClick = {
-                                    onDismiss()
-                                    onOpenImport()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                minHeight = 48.dp,
-                            ) {
-                                Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Nhập thủ công")
-                            }
-                        }
-                    }
-                }
-            } else {
-                if (orderedRepos.size > 1) {
-                    val labels = orderedRepos.map(::catalogTabName)
-                    val textMeasurer = rememberTextMeasurer()
-                    val selectedStyle = MiuixTheme.textStyles.subtitle
-                    val normalStyle = MiuixTheme.textStyles.body2
-                    val textWidthPx = labels.maxOf { label ->
-                        maxOf(textMeasurer.measure(label, selectedStyle).size.width,
-                            textMeasurer.measure(label, normalStyle).size.width)
-                    }
-                    val minimumTabWidth = with(LocalDensity.current) {
-                        textWidthPx.toDp() + 8.dp
-                    }
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // Four built-in tabs occupy the available width when possible;
-                        // extra/custom repositories remain reachable without crushing labels.
-                        val minimumTrackWidth = minimumTabWidth * labels.size +
-                            8.dp * (labels.size - 1) + 6.dp
-                        val needsScroll = minimumTrackWidth > maxWidth
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(if (needsScroll) Modifier.weight(1f).horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-                                ReaderFilterTabs(
-                                    tabs = labels,
-                                    selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
-                                    onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
-                                    modifier = if (needsScroll) Modifier.width(minimumTrackWidth) else Modifier.fillMaxWidth(),
-                                    minWidth = minimumTabWidth,
-                                    maxWidth = minimumTabWidth,
-                                )
-                            }
-                            if (needsScroll) {
-                                var repoPickerExpanded by remember { mutableStateOf(false) }
-                                ReaderAnchoredPopup(
-                                    show = repoPickerExpanded,
-                                    onDismissRequest = { repoPickerExpanded = false },
-                                    maxHeight = 280.dp,
-                                    anchor = {
-                                        IconButton(onClick = { repoPickerExpanded = true }, modifier = Modifier.size(36.dp)) {
-                                            Icon(ReaderIcons.ArrowDown, "Đổi kho", modifier = Modifier.size(18.dp))
+                                if (syncingInitial) {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                    Text(
+                                        text = "Đang tải danh sách tiện ích…",
+                                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Medium),
+                                        color = cs.onSurface,
+                                    )
+                                } else {
+                                    Icon(
+                                        ReaderIcons.ThirdPartyAppsData,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(32.dp),
+                                    )
+                                    Text(
+                                        text = "Chưa có kho tiện ích nào",
+                                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = "Tải danh sách nguồn truyện mặc định hoặc nhập tệp .zip / liên kết thủ công.",
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = cs.onSurfaceVariantSummary,
+                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Button(
+                                            onClick = { vm.syncBuiltInNovelBookRepos() },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            minHeight = 48.dp,
+                                            colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
+                                        ) {
+                                            Icon(ReaderIcons.Download, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Tải kho mặc định")
                                         }
-                                    },
-                                ) {
-                                    orderedRepos.forEach { repo ->
-                                        val chooseRepo = { repoPickerExpanded = false; vm.selectNovelBookCatalogRepo(repo.url); Unit }
-                                        if (useMiuixGlass()) GlassPopupItem(text = catalogTabName(repo), selected = repo.url == activeRepo?.url, onClick = chooseRepo)
-                                        else BasicComponent(title = catalogTabName(repo), onClick = chooseRepo)
+                                        Button(
+                                            colors = readerModalButtonColors(),
+                                            onClick = { importOpen = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            minHeight = 48.dp,
+                                        ) {
+                                            Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Nhập thủ công")
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-                ReaderSearchField(
-                    query = novelbook.catalogFilterQuery,
-                    onQueryChange = vm::setNovelBookCatalogFilter,
-                    label = "Tên tiện ích hoặc địa chỉ web",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
-                if (activeRepo != null && !isBuiltInNovelBookRepo(activeRepo)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .readerCardMaterial(cs.surface, 16.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                displayRepoName(activeRepo),
-                                style = MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold),
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        } else {
+                            if (orderedRepos.size > 1) {
+                                val labels = orderedRepos.map(::catalogTabName)
+                                val textMeasurer = rememberTextMeasurer()
+                                val selectedStyle = MiuixTheme.textStyles.subtitle
+                                val normalStyle = MiuixTheme.textStyles.body2
+                                val textWidthPx = labels.maxOf { label ->
+                                    maxOf(textMeasurer.measure(label, selectedStyle).size.width,
+                                        textMeasurer.measure(label, normalStyle).size.width)
+                                }
+                                val minimumTabWidth = with(LocalDensity.current) {
+                                    textWidthPx.toDp() + 8.dp
+                                }
+                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    // Four built-in tabs occupy the available width when possible;
+                                    // extra/custom repositories remain reachable without crushing labels.
+                                    val minimumTrackWidth = minimumTabWidth * labels.size +
+                                        8.dp * (labels.size - 1) + 6.dp
+                                    val needsScroll = minimumTrackWidth > maxWidth
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Box(if (needsScroll) Modifier.weight(1f).horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
+                                            ReaderFilterTabs(
+                                                tabs = labels,
+                                                selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
+                                                onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
+                                                modifier = if (needsScroll) Modifier.width(minimumTrackWidth) else Modifier.fillMaxWidth(),
+                                                minWidth = minimumTabWidth,
+                                                maxWidth = minimumTabWidth,
+                                            )
+                                        }
+                                        if (needsScroll) {
+                                            var repoPickerExpanded by remember { mutableStateOf(false) }
+                                            ReaderAnchoredPopup(
+                                                show = repoPickerExpanded,
+                                                onDismissRequest = { repoPickerExpanded = false },
+                                                maxHeight = 280.dp,
+                                                anchor = {
+                                                    IconButton(onClick = { repoPickerExpanded = true }, modifier = Modifier.size(36.dp)) {
+                                                        Icon(ReaderIcons.ArrowDown, "Đổi kho", modifier = Modifier.size(18.dp))
+                                                    }
+                                                },
+                                            ) {
+                                                orderedRepos.forEach { repo ->
+                                                    val chooseRepo = { repoPickerExpanded = false; vm.selectNovelBookCatalogRepo(repo.url); Unit }
+                                                    if (useMiuixGlass()) GlassPopupItem(text = catalogTabName(repo), selected = repo.url == activeRepo?.url, onClick = chooseRepo)
+                                                    else BasicComponent(title = catalogTabName(repo), onClick = chooseRepo)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            ReaderSearchField(
+                                query = novelbook.catalogFilterQuery,
+                                onQueryChange = vm::setNovelBookCatalogFilter,
+                                label = "Tên tiện ích hoặc địa chỉ web",
+                                modifier = Modifier.fillMaxWidth(),
                             )
+
+                            // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
+                            if (activeRepo != null && !isBuiltInNovelBookRepo(activeRepo)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .readerCardMaterial(cs.surface, 16.dp)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            displayRepoName(activeRepo),
+                                            style = MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold),
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${activeRepo.itemCount} nguồn truyện",
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = cs.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { vm.removeNovelBookRepo(activeRepo.url) },
+                                        enabled = !repoBusy && !bulkRunning,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            ReaderIcons.Delete,
+                                            contentDescription = "Xoá kho",
+                                            tint = cs.error,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (rawItems.isNotEmpty()) {
+                                val isBuiltInCategory = activeRepo != null &&
+                                    com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
+                                val filters = buildList {
+                                    add(CatalogFilterTab.ALL to "Tất cả")
+                                    add(CatalogFilterTab.MISSING to "Chưa cài")
+                                    add(CatalogFilterTab.UPDATABLE to "Cập nhật")
+                                    add(CatalogFilterTab.INSTALLED to "Đã cài")
+                                    if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
+                                    if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
+                                }
+                                if (filters.size > 1) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
+                                            Button(
+                                                onClick = { selectedTab = filter },
+                                                colors = if (selectedTab == filter) readerModalButtonColors(GlassDialogButtonRole.Primary)
+                                                else readerModalButtonColors(),
+                                                minHeight = 36.dp,
+                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
+                                            }
+                                        }
+                                        item(key = "catalog_recent_sort") {
+                                            Button(
+                                                onClick = { recentFirst = !recentFirst },
+                                                colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
+                                                minHeight = 36.dp,
+                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text("Mới cập nhật", style = MiuixTheme.textStyles.body2, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (bulk != null && (bulk.running || bulk.repoUrl == activeRepo?.url)) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .readerCardMaterial(cs.surfaceContainer, 14.dp)
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Text(
+                                        when {
+                                            bulk.running && bulk.cancelRequested -> "Đang dừng sau tiện ích hiện tại…"
+                                            bulk.running -> "Đang tải ${bulk.repoName} · ${bulk.completed}/${bulk.total}"
+                                            bulk.cancelRequested -> "Đã dừng · ${bulk.total - bulk.completed} chưa tải"
+                                            else -> "Đã hoàn tất ${bulk.repoName}"
+                                        },
+                                        style = MiuixTheme.textStyles.body1, color = cs.onSurface,
+                                    )
+                                    if (bulk.running) {
+                                        Text(bulk.currentName.orEmpty(), style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(
+                                        "${bulk.installed} đã cài · ${bulk.failed} lỗi · ${bulk.skipped} bỏ qua",
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = if (bulk.failed > 0) cs.error else cs.onSurfaceVariantSummary,
+                                    )
+                                    if (bulk.running) {
+                                        TextButton(
+                                            text = "Dừng tải", onClick = vm::stopAllNovelBookRepoItems,
+                                            enabled = !bulk.cancelRequested, modifier = Modifier.fillMaxWidth(),
+                                            colors = readerModalTextButtonColors(),
+                                        )
+                                    }
+                                }
+                            }
+
                             Text(
-                                "${activeRepo.itemCount} nguồn truyện",
+                                if (repoBusy) "Đang làm mới kho…" else
+                                    "${rawItems.size} tiện ích · $installedCount đã cài",
                                 style = MiuixTheme.textStyles.footnote2,
                                 color = cs.onSurfaceVariantSummary,
                             )
                         }
-                        IconButton(
-                            onClick = { vm.removeNovelBookRepo(activeRepo.url) },
-                            enabled = !repoBusy && !bulkRunning,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                ReaderIcons.Delete,
-                                contentDescription = "Xoá kho",
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
                 }
-
-                if (rawItems.isNotEmpty()) {
-                    val isBuiltInCategory = activeRepo != null &&
-                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
-                    val filters = buildList {
-                        add(CatalogFilterTab.ALL to "Tất cả")
-                        add(CatalogFilterTab.MISSING to "Chưa cài")
-                        add(CatalogFilterTab.UPDATABLE to "Cập nhật")
-                        add(CatalogFilterTab.INSTALLED to "Đã cài")
-                        if (!isBuiltInCategory && addonCount > 0) add(CatalogFilterTab.ADDON to "Bổ sung")
-                        if (!isBuiltInCategory && addonCount > 0 && webNovelCount > 0) add(CatalogFilterTab.WEB_NOVEL to "Web truyện")
-                    }
-                    if (filters.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(filters, key = { it.first.name }, contentType = { "catalog_filter_chip" }) { (filter, title) ->
-                                Button(
-                                    onClick = { selectedTab = filter },
-                                    colors = if (selectedTab == filter) readerModalButtonColors(GlassDialogButtonRole.Primary)
-                                    else readerModalButtonColors(),
-                                    minHeight = 36.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(title, style = MiuixTheme.textStyles.body2, maxLines = 1)
-                                }
-                            }
-                            item(key = "catalog_recent_sort") {
-                                Button(
-                                    onClick = { recentFirst = !recentFirst },
-                                    colors = if (recentFirst) readerModalButtonColors(GlassDialogButtonRole.Primary) else readerModalButtonColors(),
-                                    minHeight = 36.dp,
-                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text("Mới cập nhật", style = MiuixTheme.textStyles.body2, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (bulk != null && (bulk.running || bulk.repoUrl == activeRepo?.url)) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                            .readerCardMaterial(cs.surfaceContainer, 14.dp)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            when {
-                                bulk.running && bulk.cancelRequested -> "Đang dừng sau tiện ích hiện tại…"
-                                bulk.running -> "Đang tải ${bulk.repoName} · ${bulk.completed}/${bulk.total}"
-                                bulk.cancelRequested -> "Đã dừng · ${bulk.total - bulk.completed} chưa tải"
-                                else -> "Đã hoàn tất ${bulk.repoName}"
-                            },
-                            style = MiuixTheme.textStyles.body1, color = cs.onSurface,
-                        )
-                        if (bulk.running) {
-                            Text(bulk.currentName.orEmpty(), style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(
-                            "${bulk.installed} đã cài · ${bulk.failed} lỗi · ${bulk.skipped} bỏ qua",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = if (bulk.failed > 0) cs.error else cs.onSurfaceVariantSummary,
-                        )
-                        if (bulk.running) {
-                            TextButton(
-                                text = "Dừng tải", onClick = vm::stopAllNovelBookRepoItems,
-                                enabled = !bulk.cancelRequested, modifier = Modifier.fillMaxWidth(),
-                                colors = readerModalTextButtonColors(),
-                            )
-                        }
-                    }
-                }
-
-                Text(
-                    if (repoBusy) "Đang làm mới kho…" else
-                        "${rawItems.size} tiện ích · $installedCount đã cài",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = cs.onSurfaceVariantSummary,
-                )
-                ReaderPullToRefresh(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    enabled = activeRepo != null,
-                    busy = repoBusy || bulkRunning,
-                    onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                    ) {
-                        novelbookReposCatalogItems(
-                            vm = vm,
-                            ui = ui,
-                            activeRepo = activeRepo,
-                            rawItems = rawItems,
-                            installedByPath = installedByPath,
-                            selectedTab = selectedTab,
-                            precomputedItems = filteredCatalogItems,
-                        )
-                    }
+                if (novelbook.repos.isNotEmpty()) {
+                    novelbookReposCatalogItems(
+                        vm = vm,
+                        ui = ui,
+                        activeRepo = activeRepo,
+                        rawItems = rawItems,
+                        installedByPath = installedByPath,
+                        selectedTab = selectedTab,
+                        precomputedItems = filteredCatalogItems,
+                    )
                 }
             }
         }
