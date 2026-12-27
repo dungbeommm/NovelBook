@@ -64,6 +64,7 @@ import com.novel.book.app.model.StorySourceType
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.LocalReaderPageHorizontalInsets
 import com.novel.book.app.presentation.PlayerViewModel
@@ -84,6 +85,7 @@ import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -408,17 +410,27 @@ private fun BookCard(
 
     val progress = if (showProgress) libraryProgressPercent(story) else null
     val menu: @Composable () -> Unit = {
-        ReaderIconButton(
-            onClick = { haptics.tick(); onSelect() },
-            minHeight = 30.dp,
-            minWidth = 30.dp,
-            modifier = Modifier.size(30.dp),
-        ) {
+        val onMenuClick = { haptics.tick(); onSelect() }
+        val menuIcon: @Composable () -> Unit = {
             Icon(
                 if (isSelected) ReaderIcons.Ok else ReaderIcons.More,
                 if (isSelected) "Truyện đang chọn" else "Tuỳ chọn truyện",
                 tint = if (isSelected) cs.primary else cs.onSurface,
                 modifier = Modifier.size(18.dp),
+            )
+        }
+        if (useMiuixGlass()) {
+            // The old overflow trigger used this native floating glass surface
+            // with its default fill/material/stroke/shadow. Do not sample the
+            // enclosing cover or grid (an ancestor capture) as its backdrop.
+            GlassIconButton(onClick = onMenuClick, size = 30.dp, content = menuIcon)
+        } else {
+            ReaderIconButton(
+                onClick = onMenuClick,
+                minHeight = 30.dp,
+                minWidth = 30.dp,
+                modifier = Modifier.size(30.dp),
+                content = menuIcon,
             )
         }
     }
