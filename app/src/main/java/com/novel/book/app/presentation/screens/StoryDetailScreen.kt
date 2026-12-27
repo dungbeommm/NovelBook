@@ -32,10 +32,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -59,6 +65,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.LocalReaderMessage
@@ -86,7 +93,8 @@ import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
-import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.components.readerCardMaterial
+import com.novel.book.app.presentation.components.tunedMaterialShape
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
@@ -176,6 +184,8 @@ fun StoryDetailScreen(
                     "chương ${ch.index}".contains(q) || ch.index.toString().contains(q))
         }
     }
+
+    val chapterGroupPrefixes = remember(story.id, displayedChapters) { mutableStateMapOf<String, Int>() }
 
     fun copyUrlToClipboard(url: String, label: String) {
         if (url.isBlank()) return
@@ -627,19 +637,33 @@ fun StoryDetailScreen(
                             } else {
                                 itemsIndexed(
                                     items = displayedChapters,
-                                    key = { _, item -> "detail_ch_${item.index}_${item.url}" },
+                                    key = { _, item -> detailChapterKey(item) },
                                     contentType = { _, _ -> "detail_chapter" },
                                 ) { idx, item ->
                                     val startsGroup = idx == 0 || displayedChapters[idx - 1].section != item.section
                                     val endsGroup = idx == displayedChapters.lastIndex || displayedChapters[idx + 1].section != item.section
                                     Column {
-                                        if (startsGroup) Spacer(Modifier.height(8.dp))
-                                        if (item.section.isNotBlank() && startsGroup) {
-                                            SmallTitle(
-                                                text = item.section,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                            )
+                                        if (startsGroup) {
+                                            val rowKey = detailChapterKey(item)
+                                            DisposableEffect(rowKey, chapterGroupPrefixes) {
+                                                onDispose { chapterGroupPrefixes.remove(rowKey) }
+                                            }
+                                            Column(
+                                                Modifier.fillMaxWidth().onSizeChanged {
+                                                    if (chapterGroupPrefixes[rowKey] != it.height) {
+                                                        chapterGroupPrefixes[rowKey] = it.height
+                                                    }
+                                                },
+                                            ) {
+                                                Spacer(Modifier.height(8.dp))
+                                                if (item.section.isNotBlank()) {
+                                                    SmallTitle(
+                                                        text = item.section,
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                         val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
                                         DetailChapterRow(
@@ -723,6 +747,9 @@ fun StoryDetailScreen(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
+                                underlay = if (scrollChapters.isNotEmpty()) {
+                                    { ChapterGroupPanels(landscapeListState, scrollChapters, chapterGroupPrefixes) }
+                                } else null,
                                 content = sections,
                             )
                         }
@@ -755,6 +782,9 @@ fun StoryDetailScreen(
                                 bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
+                            underlay = if (scrollChapters.isNotEmpty()) {
+                                { ChapterGroupPanels(portraitListState, scrollChapters, chapterGroupPrefixes) }
+                            } else null,
                         ) {
                             item(key = "story_hero", contentType = "story_hero") {
                                 storyHero(Modifier.padding(horizontal = ReaderPageGutter))
@@ -881,13 +911,13 @@ private fun DetailChapterOrderPopup(
         onDismissRequest = { expanded = false },
         maxHeight = 180.dp,
         anchor = {
-            DetailAction(
-                label = if (reverse) "Mới nhất" else "Cũ nhất",
-                icon = ReaderIcons.Sort1,
-                onClick = { expanded = true },
-                minHeight = 36.dp,
-                showDropdownArrow = true,
-            )
+            ReaderGlassHeaderButton(onClick = { expanded = true }) {
+                Icon(
+                    ReaderIcons.Sort1,
+                    "Sắp xếp chương: ${if (reverse) "Mới nhất" else "Cũ nhất"}",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         },
     ) {
         listOf(false to "Cũ nhất", true to "Mới nhất").forEach { (choice, label) ->
@@ -923,7 +953,6 @@ internal fun DetailAction(
     emphasized: Boolean = false,
     showIcon: Boolean = true,
     minHeight: Dp = 48.dp,
-    showDropdownArrow: Boolean = false,
 ) {
     Button(
         modifier = modifier,
@@ -937,10 +966,6 @@ internal fun DetailAction(
             Spacer(Modifier.width(6.dp))
         }
         Text(label, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
-        if (showDropdownArrow) {
-            Spacer(Modifier.width(4.dp))
-            Icon(ReaderIcons.ArrowDown, null, Modifier.size(14.dp))
-        }
     }
 }
 
@@ -976,6 +1001,124 @@ private fun DetailLinkRow(
     }
 }
 
+private fun detailChapterKey(chapter: ChapterUiModel): String = "detail_ch_${chapter.index}_${chapter.url}"
+
+private data class ChapterGroupRange(val first: Int, val last: Int)
+private data class VisibleChapterGroup(
+    val range: ChapterGroupRange,
+    val startsHere: Boolean,
+    val endsHere: Boolean,
+)
+
+/**
+ * One native glass/card surface per visible contiguous chapter section.
+ * Rows remain regular lazy items; when a group continues offscreen the shared
+ * surface extends beyond the clipped viewport so no false horizontal rim is drawn.
+ */
+@Composable
+private fun ChapterGroupPanels(
+    state: LazyListState,
+    chapters: List<ChapterUiModel>,
+    prefixHeights: Map<String, Int>,
+) {
+    val color = MiuixTheme.colorScheme.surfaceContainer
+    val indexByKey = remember(chapters) {
+        chapters.mapIndexed { index, chapter -> detailChapterKey(chapter) to index }.toMap()
+    }
+    val rangeByIndex = remember(chapters) {
+        buildList {
+            var first = 0
+            while (first < chapters.size) {
+                var last = first
+                while (last < chapters.lastIndex && chapters[last + 1].section == chapters[first].section) last++
+                val range = ChapterGroupRange(first, last)
+                repeat(last - first + 1) { add(range) }
+                first = last + 1
+            }
+        }
+    }
+    // Recompose only when the set of visible group endpoints changes, not for
+    // every scroll pixel. The actual offsets are read in the layout phase.
+    val runs by remember(state, indexByKey, rangeByIndex) {
+        derivedStateOf {
+            state.layoutInfo.visibleItemsInfo.mapNotNull { item ->
+                val index = (item.key as? String)?.let(indexByKey::get)
+                index?.takeIf { it in rangeByIndex.indices }
+            }.groupBy { rangeByIndex[it] }.map { (range, indices) ->
+                VisibleChapterGroup(range, range.first in indices, range.last in indices)
+            }.sortedBy { it.range.first }
+        }
+    }
+    val visible = runs
+    Layout(
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        content = {
+            visible.forEach { group ->
+                key(group.range.first) {
+                    val index = if (group.startsHere) 0 else 1
+                    val count = index + if (group.endsHere) 1 else 2
+                    val shape = nbGroupedTileShape(
+                        index = index,
+                        count = count,
+                        outerCorner = CardDefaults.CornerRadius,
+                        innerCorner = 0.dp,
+                    )
+                    Box(Modifier.readerCardMaterial(color, shape))
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val gutter = ReaderPageGutter.roundToPx()
+        val panelWidth = (width - gutter * 2).coerceAtLeast(0)
+        val overhang = (CardDefaults.CornerRadius.value * 2f + 8f).dp.roundToPx()
+        val info = state.layoutInfo
+        val itemsByGroup = info.visibleItemsInfo.mapNotNull { item ->
+            val index = (item.key as? String)?.let(indexByKey::get) ?: return@mapNotNull null
+            if (index !in rangeByIndex.indices) return@mapNotNull null
+            index to item
+        }.groupBy { rangeByIndex[it.first] }
+        val placements = measurables.mapIndexedNotNull { panelIndex, measurable ->
+            val group = visible[panelIndex]
+            val items = itemsByGroup[group.range].orEmpty()
+            val first = items.minByOrNull { it.first }
+            val last = items.maxByOrNull { it.first }
+            if (first == null || last == null || panelWidth == 0) {
+                measurable.measure(Constraints.fixed(0, 0))
+                return@mapIndexedNotNull null
+            }
+            // Lazy offsets are relative to beforeContentPadding, not the viewport.
+            val firstY = first.second.offset - info.viewportStartOffset
+            val lastY = last.second.offset + last.second.size - info.viewportStartOffset
+            val prefix = if (first.first == group.range.first) {
+                prefixHeights[detailChapterKey(chapters[first.first])]
+            } else 0
+            if (prefix == null) {
+                // A newly composed section title must be measured before drawing
+                // its panel; never guess a title height or cover that title.
+                measurable.measure(Constraints.fixed(0, 0))
+                return@mapIndexedNotNull null
+            }
+            val top = (if (first.first == group.range.first) firstY + prefix else minOf(firstY, -overhang))
+                .coerceAtLeast(-overhang)
+            val bottom = (if (last.first == group.range.last) lastY else maxOf(lastY, height + overhang))
+                .coerceAtMost(height + overhang)
+            if (bottom <= top) {
+                measurable.measure(Constraints.fixed(0, 0))
+                return@mapIndexedNotNull null
+            }
+            // Only the visible extent plus a short overhang is allocated, even
+            // for thousands of chapters. Each native panel is drawn once.
+            val placeable = measurable.measure(Constraints.fixed(panelWidth, bottom - top))
+            placeable to top
+        }
+        layout(width, height) {
+            placements.forEach { (panel, top) -> panel.placeRelative(gutter, top) }
+        }
+    }
+}
+
 @Composable
 private fun DetailChapterRow(
     chapter: ChapterUiModel,
@@ -988,11 +1131,6 @@ private fun DetailChapterRow(
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val color = if (chapter.isCurrent) {
-        cs.primary.copy(alpha = 0.12f).compositeOver(cs.surfaceContainer)
-    } else {
-        cs.surfaceContainer
-    }
     val status = when {
         chapter.isCurrent && isComic -> "Đang đọc"
         chapter.isCurrent -> "Đang nghe"
@@ -1002,71 +1140,69 @@ private fun DetailChapterRow(
             "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
-    // Reuse the same joined lazy-row shape/material as the pronunciation rules.
-    // Only the first and last rows of each visible section have rounded outer corners.
+    // The enclosing visible-section panel supplies the whole material and rim.
+    // Keep only the current-row accent and the native inner divider here.
     val groupedIndex = if (startsGroup) 0 else 1
     val groupedCount = groupedIndex + if (endsGroup) 1 else 2
-    val shape = nbGroupedTileShape(
+    val shape = tunedMaterialShape(nbGroupedTileShape(
         index = groupedIndex,
         count = groupedCount,
         outerCorner = CardDefaults.CornerRadius,
         innerCorner = 0.dp,
-    )
-    ReaderMaterialSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
-        shape = shape,
-        color = color,
+    ))
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
+            .clip(shape)
+            .then(if (chapter.isCurrent) Modifier.background(cs.primary.copy(alpha = 0.12f)) else Modifier),
     ) {
-        Column {
-            BasicComponent(
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                endActions = {
-                    if (chapter.locked) {
-                        Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
-                    } else if (isComic) {
-                        Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
-                    } else if (chapter.isCurrent || playing || buffering) {
-                        ReaderPlayPauseIcon(
-                            playing = playing,
-                            buffering = buffering,
-                            smooth = smooth,
-                            iconSize = 20.dp,
-                            tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
-                        )
-                    } else {
-                        Icon(
-                            painterResource(R.drawable.melox_player_play),
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariantActions,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-                role = Role.Button,
-                onClickLabel = when {
-                    isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
-                    playing -> "Tạm dừng chương ${chapter.index}"
-                    else -> "Nghe chương ${chapter.index}"
-                },
-                onClick = onClick,
-            ) {
-                Text(
-                    text = chapter.title.ifBlank { "Chương ${chapter.index}" },
-                    style = MiuixTheme.textStyles.body1,
-                    fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (chapter.isCurrent) cs.primary else cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (status != null) {
-                    Text(
-                        text = status,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = cs.onSurfaceVariantSummary,
+        BasicComponent(
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            endActions = {
+                if (chapter.locked) {
+                    Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
+                } else if (isComic) {
+                    Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
+                } else if (chapter.isCurrent || playing || buffering) {
+                    ReaderPlayPauseIcon(
+                        playing = playing,
+                        buffering = buffering,
+                        smooth = smooth,
+                        iconSize = 20.dp,
+                        tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions,
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.melox_player_play),
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariantActions,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
+            },
+            role = Role.Button,
+            onClickLabel = when {
+                isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
+                playing -> "Tạm dừng chương ${chapter.index}"
+                else -> "Nghe chương ${chapter.index}"
+            },
+            onClick = onClick,
+        ) {
+            Text(
+                text = chapter.title.ifBlank { "Chương ${chapter.index}" },
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = if (chapter.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (chapter.isCurrent) cs.primary else cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (status != null) {
+                Text(
+                    text = status,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = cs.onSurfaceVariantSummary,
+                )
             }
-            if (!endsGroup) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
         }
+        if (!endsGroup) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
     }
 }
