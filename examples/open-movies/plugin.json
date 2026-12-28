@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "name": "Phim mở Blender",
+    "author": "NovelBook",
+    "version": 1,
+    "type": "video",
+    "locale": "vi_VN",
+    "source": "https://studio.blender.org/",
+    "description": "Big Buck Bunny và trailer Sintel · MP4, HLS và phụ đề mẫu",
+    "mediaHosts": ["test-streams.mux.dev", "download.blender.org"]
+  },
+  "script": {
+    "home": "home.js", "search": "search.js", "detail": "detail.js",
+    "toc": "toc.js", "chap": "chap.js"
+  }
+}

@@ -1,0 +1,99 @@
+package com.novel.book.app.video
+
+import com.novel.book.app.engine.extensions.*
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class VideoTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val policy = MediaPolicy(listOf("cdn.example.org"))
+
+    @Test fun packageToQuickJsPlaybackAndSourceIsolation() = runBlocking {
+        val store = NovelBookExtensionStore
+        store.initForDir(folder.newFolder("store"))
+        val base = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.isDirectory }
+        val repo = NovelBookExtensionInstaller.syncRepoFromBytes(NovelBookMahoaCodec.VIDEO_CATALOG,
+            File(base, "video_catalog/plugin.json").readBytes())
+        val item = repo.items.single()
+        assertEquals(NovelBookMahoaCodec.VIDEO_PACKAGE, item.path)
+        val bytes = File(base, "video_catalog/open-movies.zip").readBytes()
+        val installed = NovelBookExtensionInstaller.installZipBytesInternal(bytes, item.path, repoItemFallback = item)
+        store.reload()
+        assertEquals(installed.id, store.videoExtensions().single().id)
+        assertFalse(store.browsableExtensions().any { it.id == installed.id })
+        assertNull(store.findForUrl(installed.metadata.source))
+        assertNull(store.findBySearchKey(store.searchKeyFor(installed)))
+        assertFalse(NovelBookExtensionPolicy.isTextNovelType("video"))
+        listOf("novel", "comic", "tts", "addon").forEach { assertTrue(NovelBookExtensionPolicy.isSupportedType(it)) }
+        val source = VideoSource(installed.id)
+        assertEquals(3, source.browse("").size)
+        assertTrue(source.browse("sintel").any { it.id == "sintel" })
+        val film = source.detail("blender")
+        assertEquals(listOf("bunny", "sintel"), film.episodes.map { it.id })
+        val hls = source.resolve("blender", "bunny")
+        assertEquals("hls", hls.streams.single().format)
+        assertTrue(hls.captions.single().vtt!!.startsWith("WEBVTT"))
+        val mp4 = source.resolve("blender", "sintel")
+        assertEquals(3, mp4.streams.count { it.format == "mp4" })
+        assertTrue(runCatching { source.resolve("blender", "missing") }.isFailure)
+        store.setEnabled(installed.id, false)
+        assertTrue(runCatching { VideoSource(installed.id) }.isFailure)
+    }
+
+    @Test fun rejectsInvalidDataAndUnsafeRequests() {
+        listOf("http://cdn.example.org/a", "https://user@cdn.example.org/a", "https://127.0.0.1/a",
+            "https://other.example.org/a", "file:///a", "https://cdn.example.org:8443/a").forEach {
+            assertTrue(runCatching { policy.url(it) }.isFailure)
+        }
+        listOf("127.0.0.1", "192.168.0.2", "metadata.google.internal").forEach {
+            assertTrue(runCatching { MediaPolicy(listOf(it)) }.isFailure)
+        }
+        listOf("Cookie" to "x", "Authorization" to "x", "Referer" to "https://other.example.org/",
+            "User-Agent" to "x\r\nX: 1").forEach {
+            assertTrue(runCatching { policy.headers(mapOf(it)) }.isFailure)
+        }
+        assertEquals("video/*", policy.headers(mapOf("Accept" to "video/*"))["Accept"])
+        assertTrue(runCatching { videoId("https://cdn.example.org/movie?token=x") }.isFailure)
+        assertTrue(runCatching { VideoContract.media(Json.parseToJsonElement("""{"streams":[]}"""), policy) }.isFailure)
+        assertTrue(runCatching { VideoContract.media(Json.parseToJsonElement(
+            """{"streams":[{"format":"dash"}]}"""), policy) }.exceptionOrNull() is UnsupportedVideo)
+        val row = """{"id":"x","name":"X"}"""
+        assertTrue(runCatching { VideoContract.titles(Json.parseToJsonElement("[$row,$row]")) }.isFailure)
+    }
+
+    @Test fun validateRedirectsAndFailureHandling() {
+        val origin = policy.url("https://cdn.example.org/a/b")
+        assertEquals("/a/c", policy.redirect(origin, "c", 0).encodedPath)
+        listOf(null, "", "//elsewhere.org/", "http://cdn.example.org/", "https://cdn.example.org:1234").forEach {
+            assertTrue(runCatching { policy.redirect(origin, it, 0) }.isFailure)
+        }
+        assertTrue(runCatching { policy.redirect(origin, "c", 3) }.isFailure)
+        val client = policy.client().newBuilder().addInterceptor {
+            throw java.net.UnknownHostException("offline")
+        }.build()
+        val request = okhttp3.Request.Builder().url(origin).build()
+        assertTrue(runCatching { client.newCall(request).execute().close() }.exceptionOrNull() is java.net.UnknownHostException)
+    }
+
+    @Test fun playbackAndRecoveryRules() {
+        assertFalse(mayPlay(false, false, true))
+        assertFalse(mayPlay(true, false, false))
+        assertTrue(mayPlay(true, true, false))
+        assertTrue(mayPlay(true, false, true))
+        for (code in listOf(401, 403, 410)) {
+            assertTrue(refreshAllowed(code, 0))
+            assertFalse(refreshAllowed(code, 1))
+        }
+        assertFalse(refreshAllowed(500, 0))
+        assertFalse(refreshAllowed(null, 0))
+        assertNotEquals(playbackKey("a", "movie", "1"), playbackKey("b", "movie", "1"))
+        assertNotEquals(playbackKey("a", "movie", "1"), playbackKey("a", "movie", "2"))
+        assertEquals(0L, resumeMs(42, 42))
+        assertEquals(12L, resumeMs(12, 42))
+    }
+}

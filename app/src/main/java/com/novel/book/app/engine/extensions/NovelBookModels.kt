@@ -17,18 +17,20 @@ object NovelBookExtensionPolicy {
         "tts", "voice", "speech", "audio_tts",
     )
     private val ALLOWED_TYPES = setOf(
-        "", "novel", "chinese_novel", "text",
+        "", "video", "novel", "chinese_novel", "text",
         "addon", "add-on", "extra", "utility", "tool", "plugin",
         "module", "moduleext", "extension",
         "bridge", "link-bridge", "translate", "bosung", "bo_sung", "bổ sung",
     ) + COMIC_TYPES + TTS_TYPES
 
-    /** Returns true for extension types supported by NovelBook (text novels, comics, TTS, and addons). */
+    /** Returns true for extension types supported by NovelBook (text novels, comics, video, TTS, and addons). */
     fun isSupportedType(type: String?): Boolean =
         type.orEmpty().trim().lowercase() in ALLOWED_TYPES
 
     fun isTextNovelType(type: String?): Boolean =
-        isSupportedType(type) && !isComicType(type) && !isTtsType(type)
+        isSupportedType(type) && !isComicType(type) && !isTtsType(type) && !isVideoType(type)
+
+    fun isVideoType(type: String?): Boolean = type?.trim().equals("video", ignoreCase = true)
 
     /** Returns true when the extension type declares comic / manga image chapters. */
     fun isComicType(type: String?): Boolean =
@@ -62,6 +64,7 @@ object NovelBookExtensionPolicy {
      * falling back to host+name(+author) only when URLs are absent or the same author matches.
      */
     fun matchesRepoItem(ext: NovelBookExtension, item: NovelBookRepoItem): Boolean {
+        if (isVideoType(ext.metadata.type) != isVideoType(item.type)) return false
         val installedUrl = ext.sourceZipUrl.trim()
         val itemUrl = item.path.trim()
         if (installedUrl.isNotBlank() && itemUrl.isNotBlank()) {
@@ -128,6 +131,7 @@ data class NovelBookManifestMetadata(
     val encrypt: Boolean = false,
     /** Optional hint from plugin.json (1 or 2); 0 means unknown. */
     val encryptVersion: Int = 0,
+    val mediaHosts: List<String> = emptyList(),
 )
 
 @Immutable

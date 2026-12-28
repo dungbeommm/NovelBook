@@ -138,7 +138,7 @@ internal fun QuickStartPage(
     var goal by rememberSaveable { mutableStateOf(QuickStartGoal.AUDIO) }
     var importExtensionOpen by rememberSaveable { mutableStateOf(false) }
     val restore = rememberQuickStartRestore(vm, ui)
-    val enabled = ui.novelbook.installed.filter { it.enabled }
+    val enabled = ui.novelbook.installed.filter { it.enabled && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
     val enabledSources = enabled.size
     var installationBaseline by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var latestInstalledName by rememberSaveable { mutableStateOf<String?>(null) }

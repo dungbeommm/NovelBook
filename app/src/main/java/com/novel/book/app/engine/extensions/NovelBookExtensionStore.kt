@@ -59,12 +59,17 @@ object NovelBookExtensionStore {
     fun ttsExtensions(): List<NovelBookExtension> =
         enabledExtensions().filter { NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
 
+    fun videoExtensions(): List<NovelBookExtension> =
+        enabledExtensions().filter { NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+
+    private fun readingExtensions() = enabledExtensions().filterNot { NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+
     fun searchableExtensions(): List<NovelBookExtension> =
-        enabledExtensions().filter { !it.scripts.search.isNullOrBlank() }
+        readingExtensions().filter { !it.scripts.search.isNullOrBlank() }
 
     /** Enabled extensions that support either searching or exploring (home/genre tabs). */
     fun browsableExtensions(): List<NovelBookExtension> =
-        enabledExtensions().filter {
+        readingExtensions().filter {
             !it.scripts.search.isNullOrBlank() ||
                 !it.scripts.home.isNullOrBlank() ||
                 !it.scripts.genre.isNullOrBlank()
@@ -80,7 +85,7 @@ object NovelBookExtensionStore {
         val clean = key.trim()
         val byPrefix = if (clean.startsWith(NovelBookExtensionPolicy.SEARCH_KEY_PREFIX, ignoreCase = true)) {
             val id = clean.substring(NovelBookExtensionPolicy.SEARCH_KEY_PREFIX.length)
-            enabledExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
+            readingExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
         } else {
             null
         }
@@ -102,7 +107,7 @@ object NovelBookExtensionStore {
      */
     fun findCandidatesForUrl(url: String, preferredExtensionId: String? = null): List<NovelBookExtension> {
         val snap = _state.value
-        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
         val clean = url.trim()
         val ordered = LinkedHashMap<String, NovelBookExtension>()
         val preferred = preferredExtensionId?.trim()?.takeIf { it.isNotBlank() }
@@ -150,7 +155,7 @@ object NovelBookExtensionStore {
     /** Tìm tiện ích Link Bridge đang cài (ưu tiên bản đang bật). */
     fun findLinkBridge(includeDisabled: Boolean = false): NovelBookExtension? {
         val bridges = _state.value.installed
-            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
             .sortedWith(compareByDescending<NovelBookExtension> { it.enabled }.thenByDescending { it.updatedAt })
         return if (includeDisabled) bridges.firstOrNull() else bridges.firstOrNull { it.enabled }
     }

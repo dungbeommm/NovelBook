@@ -1,0 +1,386 @@
+package com.novel.book.app.video
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.novel.book.app.NovelBookApplication
+import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import java.io.IOException
+import okhttp3.OkHttpClient
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+internal data class SourceOption(val id: String, val name: String)
+internal data class VideoState(
+    val sources: List<SourceOption> = emptyList(),
+    val source: String = "",
+    val shelf: VideoShelf = VideoShelf.HOME,
+    val library: ShelfData = ShelfData(),
+    val query: String = "",
+    val titles: List<Title> = emptyList(),
+    val film: Film? = null,
+    val index: Int = -1,
+    val player: Player? = null,
+    val playing: Boolean = false,
+    val waiting: Boolean = false,
+    val error: String? = null,
+    val streams: List<String> = emptyList(),
+    val stream: Int = 0,
+    val video: List<TrackOption> = emptyList(),
+    val audio: List<TrackOption> = emptyList(),
+    val subtitles: List<TrackOption> = emptyList(),
+    val manualVideo: Boolean = false,
+    val speed: Float = 1f,
+    val autoNext: Boolean = true,
+) {
+    val episode get() = film?.episodes?.getOrNull(index)
+    val saved get() = library.saved.any { it.source == source && it.title.id == film?.title?.id }
+    fun history(titleId: String, episodeId: String? = null) = library.history.firstOrNull {
+        it.source == source && it.title.id == titleId && (episodeId == null || episodeId == it.episode)
+    }
+}
+
+internal data class Clock(val position: Long = 0, val duration: Long = 0)
+
+internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
+    private val library = VideoLibrary()
+    private val mutable = MutableStateFlow(VideoState())
+    val state = mutable.asStateFlow()
+    private val progress = MutableStateFlow(Clock())
+    val time = progress.asStateFlow()
+    private var ui: VideoState
+        get() = mutable.value
+        set(value) { mutable.value = value }
+    private var request: Job? = null
+    private var ticker: Job? = null
+    private var player: ExoPlayer? = null
+    private var media: Media? = null
+    private var transport: OkHttpClient? = null
+    private var ready = false
+    private var retries = 0
+    private var playWanted = true
+    private var started = false
+    private var resumed = false
+    private var pip = false
+    private var retryAction: (() -> Unit)? = null
+    private val allowed get() = mayPlay(started, resumed, pip)
+
+    fun open(source: String?, shelf: VideoShelf) {
+        closeEpisode()
+        ui = VideoState(shelf = shelf)
+        load({ open(source, shelf) }, {
+            NovelBookExtensionStore.init(getApplication<Application>())
+            NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
+                library.read(getApplication<Application>())
+        }) { (sources, data) ->
+            val selected = sources.firstOrNull { it.id == source } ?: sources.firstOrNull()
+            ui = ui.copy(sources = sources, source = selected?.id.orEmpty(), library = data)
+            if (shelf == VideoShelf.HOME && selected != null) browse(selected.id, "")
+        }
+    }
+
+    private fun <T> load(retry: () -> Unit, task: suspend () -> T, apply: (T) -> Unit) {
+        request?.cancel()
+        retryAction = retry
+        ui = ui.copy(waiting = true, error = null)
+        request = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { task() }
+                ensureActive()
+                ui = ui.copy(waiting = false)
+                apply(result)
+            } catch (e: Exception) {
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                ensureActive()
+                ui = ui.copy(waiting = false, error = when (e) {
+                    is SourceHttp -> "Nguồn trả HTTP ${e.code}."
+                    is UnsupportedVideo -> "Không có luồng MP4 hoặc HLS được hỗ trợ."
+                    is IOException, is TimeoutCancellationException -> "Không kết nối được nguồn. Kiểm tra mạng."
+                    is IllegalStateException -> "Kiểm tra tiện ích đã cài và trạng thái nguồn."
+                    else -> "Dữ liệu video không hợp lệ hoặc địa chỉ bị chặn."
+                })
+            }
+        }
+    }
+
+    fun browse(source: String, query: String) {
+        ui = ui.copy(source = source, query = query, shelf = VideoShelf.HOME, titles = emptyList(), film = null)
+        load({ browse(source, query) }, {
+            if (query.isNotEmpty()) delay(350)
+            VideoSource(source).browse(query)
+        }) { ui = ui.copy(titles = it) }
+    }
+
+    fun shelf(value: VideoShelf) {
+        if (value == VideoShelf.HOME && ui.sources.isNotEmpty()) {
+            val source = ui.sources.firstOrNull { it.id == ui.source } ?: ui.sources.first()
+            return browse(source.id, ui.query)
+        }
+        request?.cancel()
+        ui = ui.copy(shelf = value, waiting = false, error = null)
+    }
+
+    fun detail(source: String, id: String, resume: String? = null) {
+        if (source != ui.source) ui = ui.copy(source = source, query = "", titles = emptyList())
+        load({ detail(source, id, resume) }, { VideoSource(source).detail(id) }) { film ->
+            ui = ui.copy(film = film)
+            val index = film.episodes.indexOfFirst { it.id == resume }
+            if (index >= 0) play(index)
+        }
+    }
+
+    fun favorite() {
+        val film = ui.film ?: return
+        val first = film.episodes.first()
+        val item = Watch(ui.source, film.title, first.id, first.name, 0, 0, System.currentTimeMillis())
+        val save = !ui.saved
+        val saved = if (save) listOf(item) + ui.library.saved
+            else ui.library.saved.filterNot { it.source == item.source && it.title.id == item.title.id }
+        ui = ui.copy(library = ui.library.copy(saved = saved))
+        library.write(getApplication<Application>(), item, save)
+    }
+
+    fun play(index: Int) {
+        val film = ui.film ?: return
+        val episode = film.episodes.getOrNull(index) ?: return
+        closeEpisode()
+        retries = 0
+        playWanted = true
+        val mark = ui.history(film.title.id, episode.id)
+        progress.value = if (mark == null) Clock() else Clock(resumeMs(mark.position, mark.duration), mark.duration)
+        ui = ui.copy(index = index, stream = 0)
+        resolve()
+    }
+
+    private fun resolve() {
+        val film = ui.film ?: return
+        val episode = ui.episode ?: return
+        val source = ui.source
+        load(::resolve, { VideoSource(source).resolve(film.title.id, episode.id) }) { result ->
+            media = result
+            ui = ui.copy(streams = result.streams.map { it.label }, stream = ui.stream.coerceIn(result.streams.indices))
+            if (allowed) prepare()
+        }
+    }
+
+    private fun prepare() {
+        val selected = media ?: return
+        val film = ui.film ?: return
+        val episode = ui.episode ?: return
+        val key = playbackKey(ui.source, film.title.id, episode.id)
+        try {
+            val engine = player ?: VideoPlayback.create(getApplication<Application>()).also { player = it }
+            ready = false
+            ui = ui.copy(player = engine, waiting = true, error = null, manualVideo = false,
+                video = emptyList(), audio = emptyList(), subtitles = emptyList())
+            engine.removeListener(listener)
+            engine.addListener(listener)
+            engine.setPlaybackSpeed(ui.speed)
+            transport?.dispatcher?.cancelAll()
+            val client = selected.policy.client(selected.streams[ui.stream])
+            transport = client
+            VideoPlayback.prepare(engine, selected, ui.stream, key, progress.value.position, client)
+            if (playWanted && allowed) startPlayback(engine)
+            ticker?.cancel()
+            ticker = viewModelScope.launch {
+                var ticks = 0
+                while (isActive) {
+                    delay(500)
+                    if (engine.isPlaying) {
+                        updateClock()
+                        if (++ticks % 10 == 0) checkpoint()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            release()
+            ui = ui.copy(waiting = false, error = "Không thể khởi tạo trình phát.")
+        }
+    }
+
+    private fun startPlayback(engine: Player) {
+        val reader = getApplication<NovelBookApplication>().getPlayerViewModel()
+        if (reader.currentUi().isPlaying) reader.pauseFromMedia()
+        engine.play()
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) {
+                playWanted = false
+                checkpoint()
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (player !== this@VideoViewModel.player || player.playerError != null) return
+            if (player.playbackState == Player.STATE_READY) ready = true
+            if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_TRACK_SELECTION_PARAMETERS_CHANGED)) {
+                ui = ui.copy(
+                    video = VideoPlayback.tracks(player, C.TRACK_TYPE_VIDEO),
+                    audio = VideoPlayback.tracks(player, C.TRACK_TYPE_AUDIO),
+                    subtitles = VideoPlayback.tracks(player, C.TRACK_TYPE_TEXT),
+                )
+            }
+            ui = ui.copy(playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED,
+                waiting = player.playbackState == Player.STATE_BUFFERING)
+            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED) {
+                checkpoint()
+                val index = ui.index
+                if (ui.autoNext && ui.film?.episodes?.getOrNull(index + 1) != null) {
+                    viewModelScope.launch {
+                        yield()
+                        if (player === this@VideoViewModel.player && ui.index == index && allowed) play(index + 1)
+                    }
+                } else playWanted = false
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val failed = player ?: return
+            val status = VideoPlayback.httpStatus(error)
+            viewModelScope.launch {
+                yield()
+                if (failed !== player || failed.playerError !== error) return@launch
+                release()
+                media = null
+                if (refreshAllowed(status, retries) && allowed) {
+                    retries++
+                    resolve()
+                } else {
+                    val message = when {
+                        status != null -> "Máy chủ video trả HTTP $status."
+                        error.errorCode in 3000..3999 -> "Danh sách phát hoặc tệp video sai định dạng."
+                        error.errorCode in 4000..6999 -> "Thiết bị không hỗ trợ giải mã hoặc nội dung được bảo vệ."
+                        else -> "Không tải được luồng video. Kiểm tra kết nối mạng."
+                    }
+                    ui = ui.copy(waiting = false, error = message)
+                }
+            }
+        }
+    }
+
+    fun lifecycle(started: Boolean, resumed: Boolean, pip: Boolean) {
+        val previouslyAllowed = allowed
+        this.started = started
+        this.resumed = resumed
+        this.pip = pip
+        if (ui.episode == null) return
+        val engine = player
+        if (!allowed) {
+            if (previouslyAllowed && engine != null && engine.playbackState != Player.STATE_ENDED) playWanted = engine.playWhenReady
+            engine?.pause()
+            checkpoint()
+            if (!started) {
+                request?.cancel()
+                release()
+                media = null
+            }
+        } else if (ui.error == null) {
+            when {
+                engine != null && playWanted -> startPlayback(engine)
+                engine == null && media != null -> prepare()
+                engine == null && request?.isActive != true -> resolve()
+            }
+        }
+    }
+
+    fun toggle() {
+        val engine = player ?: return
+        if (engine.playbackState == Player.STATE_ENDED) {
+            engine.seekTo(0)
+            playWanted = true
+        } else playWanted = !engine.playWhenReady
+        if (playWanted && allowed) startPlayback(engine) else {
+            engine.pause()
+            checkpoint()
+        }
+    }
+
+    fun seek(ms: Long) {
+        player?.seekTo(ms.coerceIn(0L, progress.value.duration))
+        updateClock()
+    }
+
+    fun speed(value: Float) {
+        ui = ui.copy(speed = value)
+        player?.setPlaybackSpeed(value)
+    }
+
+    fun stream(index: Int) {
+        if (index == ui.stream || media?.streams?.getOrNull(index) == null) return
+        checkpoint()
+        ui = ui.copy(stream = index)
+        prepare()
+    }
+
+    fun track(type: Int, option: TrackOption?) {
+        player?.let { VideoPlayback.choose(it, type, option) }
+        if (type == C.TRACK_TYPE_VIDEO) ui = ui.copy(manualVideo = option != null)
+    }
+
+    fun toggleNext(value: Boolean) { ui = ui.copy(autoNext = value) }
+
+    private fun updateClock() {
+        val engine = player ?: return
+        if (ready) progress.value = Clock(engine.currentPosition.coerceAtLeast(0), engine.duration.coerceAtLeast(0))
+    }
+
+    private fun checkpoint() {
+        if (!ready) return
+        updateClock()
+        val film = ui.film ?: return
+        val episode = ui.episode ?: return
+        val clock = progress.value
+        val mark = Watch(ui.source, film.title, episode.id, episode.name, clock.position,
+            clock.duration, System.currentTimeMillis())
+        val history = listOf(mark) + ui.library.history.filterNot {
+            it.source == mark.source && it.title.id == mark.title.id && it.episode == mark.episode
+        }
+        ui = ui.copy(library = ui.library.copy(history = history))
+        library.write(getApplication<Application>(), mark)
+    }
+
+    private fun release() {
+        ticker?.cancel()
+        transport?.dispatcher?.cancelAll()
+        transport = null
+        player?.let {
+            checkpoint()
+            it.removeListener(listener)
+            it.release()
+        }
+        ready = false
+        player = null
+        ui = ui.copy(player = null, playing = false, waiting = false)
+    }
+
+    private fun closeEpisode() {
+        request?.cancel()
+        release()
+        media = null
+        ui = ui.copy(index = -1, error = null, streams = emptyList())
+    }
+
+    fun retry() {
+        if (ui.episode != null) {
+            retries = 0
+            resolve()
+        } else retryAction?.invoke()
+    }
+
+    fun back(): Boolean {
+        if (ui.episode != null) closeEpisode()
+        else if (ui.film != null) ui = ui.copy(film = null, error = null)
+        else return false
+        return true
+    }
+
+    override fun onCleared() { release() }
+}

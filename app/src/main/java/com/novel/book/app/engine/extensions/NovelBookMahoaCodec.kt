@@ -62,8 +62,14 @@ object NovelBookMahoaCodec {
         ),
     )
 
+    // Stable identifiers only. The installer reads these exact two entries from app assets.
+    const val VIDEO_CATALOG = "https://video.novelbook.invalid/plugin.json"
+    const val VIDEO_PACKAGE = "https://video.novelbook.invalid/open-movies.zip"
+    val ALL_CATALOG_REPOS = BUILTIN_CATALOG_REPOS +
+        BuiltInCatalogRepo(VIDEO_CATALOG, "Video", "Phim mở và video")
+
     fun builtInCatalogForUrl(url: String): BuiltInCatalogRepo? =
-        BUILTIN_CATALOG_REPOS.firstOrNull { it.url.equals(url.trim(), ignoreCase = true) }
+        ALL_CATALOG_REPOS.firstOrNull { it.url.equals(url.trim(), ignoreCase = true) }
 
     fun isBuiltInCatalogUrl(url: String): Boolean =
         builtInCatalogForUrl(url) != null || url.trim().equals(LEGACY_EXT_CATALOG_URL, ignoreCase = true)

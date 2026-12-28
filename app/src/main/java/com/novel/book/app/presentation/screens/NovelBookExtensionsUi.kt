@@ -377,7 +377,8 @@ internal enum class InstalledExtensionCategory(val catalogUrl: String) {
     TEXT(NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL),
     COMICS(NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL),
     VOICES(NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL),
-    ADDONS(NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL);
+    ADDONS(NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL),
+    VIDEO(NovelBookMahoaCodec.VIDEO_CATALOG);
 
     val label: String
         get() = checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
@@ -386,6 +387,7 @@ internal enum class InstalledExtensionCategory(val catalogUrl: String) {
         fun classify(extension: NovelBookExtension, item: NovelBookRepoItem?): InstalledExtensionCategory {
             val type = extension.metadata.type.trim().lowercase()
             return when {
+                NovelBookExtensionPolicy.isVideoType(type) -> VIDEO
                 NovelBookExtensionPolicy.isTtsType(type) -> VOICES
                 NovelBookExtensionPolicy.isComicType(type) -> COMICS
                 type in ADDON_ITEM_TYPES -> ADDONS
@@ -534,12 +536,12 @@ internal fun NovelBookCatalogPage(
         }
     }
 
-    // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
+    // Tự động đồng bộ các mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
     // nếu chưa có hoặc còn dùng kho ext.json cũ.
     val needsBuiltInSync = remember(novelbook.repos) {
         val urls = novelbook.repos.map { it.url.lowercase() }.toSet()
         val hasLegacy = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL.lowercase() in urls
-        val missingAny = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.any {
+        val missingAny = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.ALL_CATALOG_REPOS.any {
             it.url.lowercase() !in urls
         }
         hasLegacy || missingAny
@@ -553,7 +555,7 @@ internal fun NovelBookCatalogPage(
     }
 
     val orderedRepos = remember(novelbook.repos) {
-        val builtInOrder = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS
+        val builtInOrder = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.ALL_CATALOG_REPOS
             .mapIndexed { index, spec -> spec.url.lowercase() to index }
             .toMap()
         novelbook.repos.sortedWith(
@@ -1102,6 +1104,7 @@ private fun NovelBookInstalledExtensionCard(
     onDelete: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
+    val videoContext = LocalContext.current
     val domain = remember(ext, configValues) { ext.effectiveDomain(configValues) }
     var showConfigDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -1155,7 +1158,9 @@ private fun NovelBookInstalledExtensionCard(
             ) {
                 if (!ext.scripts.home.isNullOrBlank() || !ext.scripts.genre.isNullOrBlank()) {
                     Button(
-                        onClick = onExplore,
+                        onClick = if (NovelBookExtensionPolicy.isVideoType(ext.metadata.type)) {
+                            { com.novel.book.app.video.VideoActivity.open(videoContext, ext.id) }
+                        } else onExplore,
                         enabled = ext.enabled && !isBusy,
                         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -1607,7 +1612,11 @@ private fun NovelBookRepoCatalogItemRow(
                 }
             }
 
-            if (upToDate) {
+            if (upToDate && installed != null && NovelBookExtensionPolicy.isVideoType(installed.metadata.type)) {
+                val context = LocalContext.current
+                TextButton(text = "Xem", enabled = installed.enabled && !busy,
+                    onClick = { com.novel.book.app.video.VideoActivity.open(context, installed.id) })
+            } else if (upToDate) {
                 Surface(
                     shape = CircleShape,
                     color = cs.secondaryContainer,

@@ -1,0 +1,160 @@
+package com.novel.book.app.video
+
+import com.novel.book.app.engine.extensions.NovelBookUrlNormalizer
+import java.io.IOException
+import java.net.Proxy
+import java.net.URI
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.*
+import okhttp3.Dns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+
+internal data class Title(val id: String, val name: String, val description: String = "", val author: String = "")
+internal data class Episode(val id: String, val name: String)
+internal data class Film(val title: Title, val episodes: List<Episode>)
+internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
+internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>)
+internal data class Media(val streams: List<Stream>, val captions: List<Caption>, val policy: MediaPolicy)
+internal class UnsupportedVideo : Exception()
+internal class SourceHttp(val code: Int) : IOException()
+internal enum class VideoShelf { HOME, SAVED, HISTORY }
+
+internal fun videoId(value: String): String = value.also {
+    require(it.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,119}")))
+}
+
+internal fun playbackKey(source: String, film: String, episode: String) =
+    listOf(source, videoId(film), videoId(episode)).joinToString("/") { "${it.length}:$it" }
+
+internal fun resumeMs(position: Long, duration: Long): Long =
+    if (duration > 0 && position >= duration) 0 else position.coerceAtLeast(0)
+
+internal fun mayPlay(started: Boolean, resumed: Boolean, pip: Boolean) = started && (resumed || pip)
+internal fun refreshAllowed(status: Int?, retries: Int) =
+    retries == 0 && (status == 401 || status == 403 || status == 410)
+
+private fun JsonObject.string(key: String, limit: Int = 240): String =
+    getValue(key).jsonPrimitive.let {
+        require(it.isString && it.content.isNotBlank() && it.content.length <= limit)
+        it.content.trim()
+    }
+
+internal object VideoContract {
+    fun title(obj: JsonObject) = Title(videoId(obj.string("id")), obj.string("name"),
+        if ("description" in obj) obj.string("description", 4096) else "",
+        if ("author" in obj) obj.string("author") else "")
+
+    fun titles(raw: JsonElement) = raw.jsonArray.also { require(it.size <= 200) }
+        .map { title(it.jsonObject) }.also { require(it.distinctBy(Title::id).size == it.size) }
+
+    fun film(id: String, detail: JsonElement, toc: JsonElement): Film {
+        val title = title(detail.jsonObject)
+        require(title.id == id && toc.jsonArray.size in 1..2000)
+        val episodes = toc.jsonArray.map { row ->
+            val obj = row.jsonObject
+            Episode(videoId(obj.string("id")), obj.string("name"))
+        }
+        require(episodes.distinctBy(Episode::id).size == episodes.size)
+        return Film(title, episodes)
+    }
+
+    fun media(raw: JsonElement, policy: MediaPolicy): Media {
+        val data = raw.jsonObject
+        val list = data.getValue("streams").jsonArray
+        require(list.size in 1..16)
+        val streams = list.mapNotNull {
+            val row = it.jsonObject
+            val format = row.string("format").lowercase()
+            if (format !in listOf("mp4", "hls") || "drm" in row || "drm" in data) return@mapNotNull null
+            val headers = row["headers"]?.jsonObject?.mapValues { entry ->
+                entry.value.jsonPrimitive.also { value -> require(value.isString) }.content
+            }.orEmpty()
+            Stream(row.string("label", 64), policy.url(row.string("url", 8192)).toString(),
+                format, policy.headers(headers))
+        }
+        if (streams.isEmpty()) throw UnsupportedVideo()
+        val captions = data["subtitles"]?.jsonArray.orEmpty().also { require(it.size <= 16) }.map {
+            val row = it.jsonObject
+            val language = row.string("language", 35)
+            require(language.matches(Regex("[A-Za-z]{2,3}(-[a-zA-Z0-9]{2,8})*")))
+            require(("url" in row) xor ("vtt" in row))
+            val vtt = if ("vtt" in row) row.string("vtt", 128_000) else null
+            if (vtt != null) require(vtt.startsWith("WEBVTT") && "-->" in vtt)
+            Caption(row.string("label", 64), language,
+                if (vtt == null) policy.url(row.string("url", 8192)).toString() else null, vtt)
+        }
+        return Media(streams, captions, policy)
+    }
+}
+
+/** Recheck every request, including HLS variants, segments, keys and redirects. */
+internal class MediaPolicy(private val hosts: List<String>) {
+    init {
+        require(hosts.size in 1..16)
+        hosts.forEach {
+            require(it.length <= 253 && it.contains('.') && it.matches(Regex("[a-z0-9.-]+")))
+            require(url("https://$it/").host == it)
+        }
+    }
+
+    fun url(raw: String): HttpUrl {
+        require(raw.length <= 8192 && raw.none { it <= ' ' || it == '\\' })
+        val uri = URI(raw)
+        require(uri.scheme == "https" && uri.userInfo == null && uri.fragment == null)
+        val url = raw.toHttpUrl()
+        require(url.port == 443 && url.host in hosts && url.host == uri.host?.lowercase())
+        NovelBookUrlNormalizer.assertSafeExternalUrl(raw)
+        return url
+    }
+
+    fun headers(values: Map<String, String>): Map<String, String> {
+        val names = setOf("accept", "accept-language", "user-agent", "referer", "origin")
+        require(values.keys.map { it.lowercase() }.distinct().size == values.size)
+        values.forEach { (key, value) ->
+            require(key.lowercase() in names && value.length in 1..1024 && value.all { it.code in 32..126 })
+            if (key.lowercase() in setOf("origin", "referer")) {
+                val ref = url(value)
+                require(ref.query == null)
+                if (key.equals("origin", true)) require(ref.encodedPath == "/")
+            }
+        }
+        return values
+    }
+
+    fun redirect(origin: HttpUrl, location: String?, hops: Int): HttpUrl {
+        if (location.isNullOrBlank() || hops >= 3) throw IOException("Blocked redirect")
+        val target = origin.resolve(location) ?: throw IOException("Invalid redirect")
+        if (target.host != origin.host) throw IOException("Blocked redirect")
+        return try { url(target.toString()) } catch (_: Exception) { throw IOException("Blocked redirect") }
+    }
+
+    fun client(stream: Stream? = null): OkHttpClient {
+        val host = stream?.url?.toHttpUrl()?.host
+        return OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(Dns { name ->
+                val result = Dns.SYSTEM.lookup(name)
+                if (result.any { NovelBookUrlNormalizer.isDisallowedAddress(it) }) throw IOException("Blocked address")
+                result
+            })
+            .connectTimeout(10, TimeUnit.SECONDS).readTimeout(18, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .addInterceptor { chain ->
+                var request = chain.request()
+                var hops = 0
+                while (true) {
+                    val current = try { url(request.url.toString()) } catch (_: Exception) { throw IOException("Blocked media URL") }
+                    val outgoing = request.newBuilder()
+                    if (current.host == host) stream?.headers?.forEach { (k, v) -> outgoing.header(k, v) }
+                    val response = chain.proceed(outgoing.build())
+                    if (!response.isRedirect) return@addInterceptor response
+                    val next = response.use { redirect(current, it.header("Location"), hops++) }
+                    request = request.newBuilder().url(next).build()
+                }
+                @Suppress("UNREACHABLE_CODE")
+                throw IOException()
+            }.build()
+    }
+}
