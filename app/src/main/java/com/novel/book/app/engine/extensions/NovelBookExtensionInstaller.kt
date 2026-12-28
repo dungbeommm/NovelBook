@@ -447,6 +447,7 @@ object NovelBookExtensionInstaller {
                     (itemHost.isBlank() || itemHost == actualHost) &&
                     (item.author.isBlank() || meta.author.trim().equals(item.author.trim(), ignoreCase = true)) &&
                     NovelBookExtensionPolicy.isComicType(item.type) == NovelBookExtensionPolicy.isComicType(meta.type) &&
+                    NovelBookExtensionPolicy.isVideoType(item.type) == NovelBookExtensionPolicy.isVideoType(meta.type) &&
                     NovelBookExtensionPolicy.isTtsType(item.type) == NovelBookExtensionPolicy.isTtsType(meta.type)) {
                     "Thông tin trong gói không khớp với tiện ích đã xác nhận."
                 }
@@ -650,6 +651,9 @@ object NovelBookExtensionInstaller {
             open = opt("open"),
             voice = opt("voice") ?: opt("voices"),
             tts = opt("tts") ?: opt("speak"),
+            track = opt("track"),
+            homecontent = opt("homecontent") ?: opt("home-content"),
+            genrecontent = opt("genrecontent") ?: opt("genre-content"),
         )
     }
 
@@ -782,6 +786,9 @@ object NovelBookExtensionInstaller {
                 open = cleanOrNull(scripts.open),
                 voice = voice,
                 tts = tts,
+                track = cleanOrNull(scripts.track),
+                homecontent = cleanOrNull(scripts.homecontent),
+                genrecontent = cleanOrNull(scripts.genrecontent),
             )
         }
 
@@ -812,6 +819,9 @@ object NovelBookExtensionInstaller {
             open = cleanOrNull(scripts.open),
             voice = cleanOrNull(scripts.voice),
             tts = cleanOrNull(scripts.tts),
+            track = cleanOrNull(scripts.track),
+            homecontent = cleanOrNull(scripts.homecontent),
+            genrecontent = cleanOrNull(scripts.genrecontent),
         )
     }
 

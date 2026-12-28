@@ -495,6 +495,7 @@ private data class SearchSource(
     val key: String,
     val label: String,
     val comic: Boolean,
+    val video: Boolean = false,
     val iconRequest: coil.request.ImageRequest? = null,
 )
 
@@ -517,6 +518,7 @@ internal fun SearchSourcePreference(
                 key = key,
                 label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
                 comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
+                video = NovelBookExtensionPolicy.isVideoType(metadata?.type),
                 iconRequest = ext?.let { sourceMenuIconRequest(context, it, allRepoItems) },
             )
         }
@@ -535,12 +537,28 @@ internal fun SearchSourcePreference(
         options.firstOrNull { it.key == ui.selectedWebSearchSource }
     }
     val groups = remember(options, selected, onSelect, onOpenExtensions) {
-        listOf(false, true).map { comic ->
+        listOf("text", "comic", "video").map { group ->
             ReaderMenuAction(
-                title = if (comic) "Truyện tranh" else "Truyện chữ",
+                title = when (group) {
+                    "comic" -> "Truyện tranh"
+                    "video" -> "Video"
+                    else -> "Truyện chữ"
+                },
                 icon = ReaderIcons.Book,
-                summary = selected?.takeIf { it.comic == comic }?.label,
-                children = options.filter { it.comic == comic }.map { source ->
+                summary = selected?.takeIf {
+                    when (group) {
+                        "comic" -> it.comic
+                        "video" -> it.video
+                        else -> !it.comic && !it.video
+                    }
+                }?.label,
+                children = options.filter {
+                    when (group) {
+                        "comic" -> it.comic
+                        "video" -> it.video
+                        else -> !it.comic && !it.video
+                    }
+                }.map { source ->
                     ReaderMenuAction(
                         title = source.label,
                         customIcon = { iconModifier ->

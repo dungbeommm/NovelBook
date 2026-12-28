@@ -191,6 +191,9 @@ data class UiState(
     val chapterLoadError: String? = null,
     /** Official-reader URL for the current chapter (chap.js {externalUrl}); opened in the in-app browser. */
     val chapterExternalUrl: String? = null,
+    /** Resolved stream for the current video episode; non-null renders the video player. */
+    val videoStream: com.novel.book.app.model.VideoStream? = null,
+    val videoServers: List<com.novel.book.app.model.VideoServer> = emptyList(),
     val progress: Float = 0f,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,

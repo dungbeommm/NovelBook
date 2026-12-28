@@ -5,6 +5,8 @@ import com.novel.book.app.model.ComicPageImage
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.engine.extensions.NovelBookSiteAdapter
 import com.novel.book.app.engine.extensions.NovelBookTab
+import com.novel.book.app.engine.extensions.NovelBookVideoServer
+import com.novel.book.app.engine.extensions.NovelBookVideoStream
 import com.novel.book.app.engine.extensions.NovelBookTocPageResult
 import com.novel.book.app.engine.extensions.NovelBookTocSnapshot
 
@@ -19,6 +21,9 @@ data class ChapterData(
     val isComic: Boolean = false,
     /** Official-reader URL from chap.js {externalUrl}; content/images may be empty. */
     val externalUrl: String = "",
+    val isVideo: Boolean = false,
+    val videoServers: List<NovelBookVideoServer> = emptyList(),
+    val videoStream: NovelBookVideoStream? = null,
 )
 
 data class StoryMeta(

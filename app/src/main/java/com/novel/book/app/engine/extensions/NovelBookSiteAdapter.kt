@@ -32,6 +32,9 @@ class NovelBookSiteAdapter(
                 chapterUrl = url,
             )
         }
+        if (NovelBookExtensionPolicy.isVideoType(extension.metadata.type)) {
+            return fetchChapterDirect(url)
+        }
         if (!extension.scripts.chap.isNullOrBlank()) {
             val viaScript = runCatching { fetchChapterDirect(url) }.getOrNull()
             if (viaScript != null && viaScript.content.any(Char::isLetterOrDigit)) {
@@ -52,9 +55,14 @@ class NovelBookSiteAdapter(
         val cleaned = formatContentToText(chapRes.content)
         val baseUrl = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val resolvedChapUrl = NovelBookUrlNormalizer.resolveExtensionUrl(url, baseUrl).ifBlank { url.trim() }
+        val isVideo = chapRes.isVideo ||
+            NovelBookExtensionPolicy.isVideoType(extension.metadata.type)
         val isComic = chapRes.isComic || chapRes.images.isNotEmpty() ||
             NovelBookExtensionPolicy.isComicType(extension.metadata.type)
-        if (isComic && chapRes.images.isEmpty() && chapRes.externalUrl.isBlank()) {
+        if (isVideo && chapRes.videoStream == null && chapRes.externalUrl.isBlank()) {
+            throw ApiError(422, "Tiện ích ${extension.metadata.name} không trả link phát video")
+        }
+        if (!isVideo && isComic && chapRes.images.isEmpty() && chapRes.externalUrl.isBlank()) {
             throw ApiError(422, "Tiện ích ${extension.metadata.name} không trả hình ảnh chương truyện tranh")
         }
         return ChapterData(
@@ -64,6 +72,9 @@ class NovelBookSiteAdapter(
             images = chapRes.images,
             isComic = isComic,
             externalUrl = chapRes.externalUrl,
+            isVideo = isVideo,
+            videoServers = chapRes.videoServers,
+            videoStream = chapRes.videoStream,
         )
     }
 

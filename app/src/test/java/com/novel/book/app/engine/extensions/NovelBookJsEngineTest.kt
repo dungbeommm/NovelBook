@@ -791,6 +791,51 @@ class NovelBookJsEngineTest {
     }
 
     @Test
+    fun videoChapServersResolveThroughTrackToNativeStream() = runBlocking {
+        assertTrue(NovelBookExtensionPolicy.isSupportedType("video"))
+        assertTrue(NovelBookExtensionPolicy.isVideoType("video"))
+        assertFalse(NovelBookExtensionPolicy.isTextNovelType("video"))
+        assertFalse(NovelBookExtensionPolicy.isComicType("video"))
+        val extension = installFixture(
+            """{"metadata":{"name":"Video fixture","source":"https://film.example","type":"video"},
+                "script":{"chap":"chap.js","detail":"detail.js","track":"track.js","homecontent":"homecontent.js"}}""",
+            mapOf(
+                "src/detail.js" to "function execute() {}",
+                "src/homecontent.js" to "function execute() { return Response.success([]); }",
+                "src/chap.js" to """
+                    function execute(url) {
+                        return Response.success([
+                            {title: "Vietsub", data: url},
+                            {title: "Thuyết minh", data: url + "/server/1"}
+                        ], "Tập 1");
+                    }
+                """.trimIndent(),
+                "src/track.js" to """
+                    function execute(data) {
+                        return Response.success({
+                            type: "native",
+                            data: "https://cdn.example/ep1/index.m3u8",
+                            mimeType: "application/x-mpegURL",
+                            headers: {"Referer": "https://film.example/"}
+                        });
+                    }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("track.js", extension.scripts.track)
+        assertEquals("homecontent.js", extension.scripts.homecontent)
+        val chapter = NovelBookJsEngine.chap(extension, "https://film.example/phim/demo/tap/1")
+        assertTrue(chapter.isVideo)
+        assertFalse(chapter.isComic)
+        assertEquals(listOf("Vietsub", "Thuyết minh"), chapter.videoServers.map { it.title })
+        assertEquals("https://cdn.example/ep1/index.m3u8", chapter.videoStream?.url)
+        assertEquals("application/x-mpegURL", chapter.videoStream?.mimeType)
+        assertEquals("https://film.example/", chapter.videoStream?.headers?.get("Referer"))
+        assertEquals("Vietsub", chapter.videoStream?.serverTitle)
+        assertEquals("", chapter.content)
+    }
+
+    @Test
     fun readsBareComicArraysAndJsonWrappedByResponse() = runBlocking {
         val extension = installFixture(
             """{"metadata":{"name":"Comic payloads","source":"https://comic.example","type":"comic"},

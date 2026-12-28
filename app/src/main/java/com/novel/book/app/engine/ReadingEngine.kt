@@ -6,6 +6,8 @@ import com.novel.book.app.engine.extensions.NovelBookJsEngine
 import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.engine.extensions.NovelBookTocPageResult
 import com.novel.book.app.engine.extensions.NovelBookTocSnapshot
+import com.novel.book.app.engine.extensions.NovelBookVideoServer
+import com.novel.book.app.engine.extensions.NovelBookVideoStream
 import com.novel.book.app.engine.sources.AutonomousSiteAdapter
 import com.novel.book.app.engine.sources.BaseSiteAdapter
 import com.novel.book.app.engine.sources.ChapterData
@@ -628,7 +630,7 @@ object ReadingEngine {
         // and chapter index are resolved immediately even right after app restart (matching NovelBook TTS).
         val effectiveExtId = extensionId?.trim()?.takeIf { it.isNotBlank() }
             ?: (adapterForToc as? com.novel.book.app.engine.extensions.NovelBookSiteAdapter)?.extension?.id
-        if (rawChapter.isComic) {
+        if (rawChapter.isComic || rawChapter.isVideo) {
             // ComicReader publishes the pages immediately and its view model loads the TOC afterwards.
             hydrateTocFromStoreKey(safeUrl)
         } else {
@@ -731,12 +733,15 @@ object ReadingEngine {
     ): String {
         // PRIORITY 1: Autonomous extension with `script.open` (`open.js`) -> Extension has 100% control!
         val comicExtension = com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext.metadata.type)
+        val videoExtension = com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isVideoType(ext.metadata.type)
         if (!ext.scripts.open.isNullOrBlank() && !comicExtension) {
             val opened = NovelBookJsEngine.open(ext, safeUrl)
             val cleanedContent = Cleaner.cleanExtractedText(
                 if (opened.content.contains('<')) Cleaner.cleanChapterContent(opened.content) else Cleaner.cleanChapterText(opened.content),
             )
-            if (cleanedContent.none(Char::isLetterOrDigit) && opened.externalUrl.isBlank()) {
+            if (cleanedContent.none(Char::isLetterOrDigit) && opened.externalUrl.isBlank() &&
+                opened.videoStream == null
+            ) {
                 throw ApiError(422, "Extension không trả về nội dung chương.")
             }
             val meta = StoryMeta(
@@ -777,6 +782,9 @@ object ReadingEngine {
                 put("story_url", meta.storyUrl)
                 put("cover_url", opened.cover)
                 put("extension_id", ext.id)
+                if (opened.isVideo) put("is_video", true)
+                opened.videoStream?.let { put("video_stream", videoStreamJson(it)) }
+                if (opened.videoServers.isNotEmpty()) put("video_servers", videoServersJson(opened.videoServers))
                 if (opened.externalUrl.isNotBlank()) put("external_url", opened.externalUrl)
                 if (opened.tocIndex > 0) put("toc_index", opened.tocIndex)
                 if (opened.totalChapters > 0) put("total_chapters", opened.totalChapters)
@@ -827,6 +835,11 @@ object ReadingEngine {
                 chapJson[key]?.let { put(key, it) }
             }
             chapJson["external_url"]?.let { put("external_url", it) }
+            if (videoExtension || (chapJson["is_video"] as? JsonPrimitive)?.booleanOrNull == true) {
+                put("is_video", true)
+            }
+            chapJson["video_stream"]?.let { put("video_stream", it) }
+            chapJson["video_servers"]?.let { put("video_servers", it) }
             put("story_title", storyTitle)
             put("author", meta.author.ifBlank { chapJson.optStr("author") })
             put("next_url", nextUrl)
@@ -845,6 +858,30 @@ object ReadingEngine {
 
     suspend fun chapterFromBrowser(url: String, html: String): String =
         resolveLinkForListen(url)
+
+    private fun videoStreamJson(stream: NovelBookVideoStream): JsonObject = buildJsonObject {
+        put("url", stream.url)
+        put("mime_type", stream.mimeType)
+        put("server_title", stream.serverTitle)
+        put("headers", buildJsonObject { stream.headers.forEach { (k, v) -> put(k, v) } })
+    }
+
+    private fun videoServersJson(servers: List<NovelBookVideoServer>): JsonArray =
+        JsonArray(servers.map { server ->
+            buildJsonObject {
+                put("title", server.title)
+                put("data", server.data)
+            }
+        })
+
+    /** Resolves another video server entry through the extension `track.js`. */
+    suspend fun videoTrack(extensionId: String?, data: String, serverTitle: String = ""): String {
+        val ext = extensionId?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { NovelBookExtensionStore.findById(it) }
+            ?: throw ApiError(400, "Không tìm thấy extension để lấy link phát video.")
+        val stream = NovelBookJsEngine.track(ext, data, serverTitle)
+        return buildJsonObject { put("video_stream", videoStreamJson(stream)) }.toString()
+    }
 
     /**
      * Decodes one comic page whose chap.js entry carries an image script
@@ -898,7 +935,9 @@ object ReadingEngine {
         val content = chapter.content.lineSequence().filterNot { it.startsWith("[ảnh]", ignoreCase = true) }
             .joinToString("\n").trim()
         if (chapter.externalUrl.isBlank()) {
-            if (isComic) {
+            if (chapter.isVideo) {
+                if (chapter.videoStream == null) throw ApiError(422, "Nguồn không trả link phát video")
+            } else if (isComic) {
                 if (chapter.images.isEmpty()) throw ApiError(422, "Nguồn không trả hình ảnh chương truyện tranh")
             } else if (content.none(Char::isLetterOrDigit)) {
                 throw ApiError(422, "Nguồn không trả nội dung chương")
@@ -912,6 +951,9 @@ object ReadingEngine {
             put("title", chapter.title)
             put("content", content)
             put("is_comic", isComic)
+            if (chapter.isVideo) put("is_video", true)
+            chapter.videoStream?.let { put("video_stream", videoStreamJson(it)) }
+            if (chapter.videoServers.isNotEmpty()) put("video_servers", videoServersJson(chapter.videoServers))
             if (chapter.externalUrl.isNotBlank()) put("external_url", chapter.externalUrl)
             if (chapter.images.isNotEmpty()) {
                 put("images", JsonArray(chapter.images.map { JsonPrimitive(it.url) }))

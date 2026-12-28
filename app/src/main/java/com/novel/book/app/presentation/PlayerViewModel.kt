@@ -724,19 +724,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val type=runCatching{StorySourceType.valueOf(str("sourceType").ifBlank{if(local!=null||chapter?.startsWith("epub://")==true)"EPUB" else "ONLINE"})}.getOrDefault(StorySourceType.ONLINE)
         val title=str("title","story_title").ifBlank{"Truyện"};val source=str("source").ifBlank{if(type==StorySourceType.EPUB)"EPUB ngoại tuyến" else StoryIds.sourceLabel(storyUrl?:chapter)}
         val id=if(type==StorySourceType.EPUB)(str("id").ifBlank{local?:"epub"})else StoryIds.storyId(str("id").ifBlank{null},storyUrl,chapter,str("folder").ifBlank{null},title,source)
-        val isComic = o.optBoolean("isComic", o.optBoolean("is_comic", false))
+        val isVideo = o.optBoolean("isVideo", o.optBoolean("is_video", false))
+        val isComic = o.optBoolean("isComic", o.optBoolean("is_comic", false)) || isVideo
         val tags=o.optJSONArray("tags")?.let{a->(0 until a.length()).map{a.optString(it)}}?:emptyList()
         return Story(id,title,str("author").ifBlank{source},str("coverUrl","cover_url"),o.optInt("totalChapters",o.optInt("chapters",0)),tags,str("color").ifBlank{DEFAULT_ACCENT},o.optInt("currentChapter",o.optInt("chapterIndex",1)).coerceAtLeast(1),source,type,local,str("localFileName","fileName").ifBlank{null},o.optLong("fileSizeBytes",0),if(type==StorySourceType.EPUB)storyUrl else storyUrl?:StoryIds.guessStoryUrlFromChapter(chapter?:"").ifBlank{null},chapter,str("nextUrl","next_url").ifBlank{null},str("prevUrl","prev_url").ifBlank{null},str("chapterTitle","chapter_title"),o.optInt("sentenceIndex",0),o.optInt("sentenceCount",0),o.optDouble("progress",0.0).toFloat(),o.optLong("positionMs",0),o.optLong("updatedAt",0)).copy(
             mirrorUrls=(o.optJSONArray("mirrorUrls")?:org.json.JSONArray()).let{a->(0 until a.length()).map{a.optString(it)}.filter(String::isNotBlank)},
             extensionId=str("extensionId","extension_id").ifBlank{null},
             isComic = isComic,
+            isVideo = isVideo,
             readText = !isComic && o.optBoolean("readText", false),
             textOffset = o.optInt("textOffset", -1),
             lastListenedAt = if (isComic) 0L else o.optLong("lastListenedAt", o.optLong("updatedAt", 0))
         )
     }
     private fun storyToJson(st:Story):String=JSONObject().apply{
-        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("textOffset",st.textOffset);put("readText",st.readText);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)};if(st.isComic)put("isComic",true)
+        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("textOffset",st.textOffset);put("readText",st.readText);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)};if(st.isComic)put("isComic",true);if(st.isVideo)put("isVideo",true)
     }.toString()
     private fun storyIdentity(st:Story)=buildJsonObject{put("id",JsonPrimitive(st.id));st.storyUrl?.let{put("storyUrl",JsonPrimitive(it))};st.chapterUrl?.let{put("chapterUrl",JsonPrimitive(it))};st.localBookId?.let{put("localBookId",JsonPrimitive(it))};put("title",JsonPrimitive(st.title));put("source",JsonPrimitive(st.source.orEmpty()));put("aliases",JsonArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source).map{JsonPrimitive(it)}))}
     private fun sameStory(first: Story, second: Story): Boolean {
@@ -940,7 +942,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             prevUrl = chapter.chapterLink("prev_url"),
             chapterTitle = chapter.optString("title"),
             extensionId = extId,
-            isComic = chapter.optBoolean("is_comic", false),
+            isComic = chapter.optBoolean("is_comic", false) || chapter.optBoolean("is_video", false),
+            isVideo = chapter.optBoolean("is_video", false),
         )
         persistProgress()
         _ui.update {
@@ -1078,6 +1081,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 errorMessage = null,
                 chapterLoadError = null,
                 chapterExternalUrl = null,
+                videoStream = null,
+                videoServers = emptyList(),
                 sleepMode = if (disarmSentenceSleep) SleepMode.OFF else it.sleepMode,
             )
         }
@@ -1115,11 +1120,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }.orEmpty()
                 val externalUrl = res.optString("external_url", "").trim()
                     .takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+                val videoStream = res.optJSONObject("video_stream")?.let { obj ->
+                    val streamUrl = obj.optString("url").trim()
+                    if (streamUrl.isBlank()) null else com.novel.book.app.model.VideoStream(
+                        url = streamUrl,
+                        mimeType = obj.optString("mime_type"),
+                        headers = obj.optJSONObject("headers")?.let { headers ->
+                            headers.keys().asSequence().mapNotNull { key ->
+                                headers.optString(key).takeIf { it.isNotBlank() }?.let { key to it }
+                            }.toMap()
+                        }.orEmpty(),
+                        serverTitle = obj.optString("server_title"),
+                    )
+                }
+                val videoServers = res.optJSONArray("video_servers")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val data = obj.optString("data").trim()
+                        if (data.isBlank()) null else com.novel.book.app.model.VideoServer(
+                            title = obj.optString("title").ifBlank { "Server ${i + 1}" },
+                            data = data,
+                        )
+                    }
+                }.orEmpty()
+                val isVideoChapter = res.optBoolean("is_video", false) || videoStream != null ||
+                    requestedStory?.isVideo == true
                 // External-reader chapters render through the comic reader shell, which
                 // auto-opens the official reader in the in-app browser.
                 val isComicChapter = res.optBoolean("is_comic", false) || comicImages.isNotEmpty() ||
-                    requestedStory?.isComic == true || externalUrl.isNotBlank()
-                if (isComicChapter && comicImages.isEmpty() && externalUrl.isBlank()) {
+                    requestedStory?.isComic == true || externalUrl.isNotBlank() || isVideoChapter
+                if (isVideoChapter && videoStream == null && externalUrl.isBlank()) {
+                    throw ApiError(422, "Tập phim không có link phát video")
+                }
+                if (!isVideoChapter && isComicChapter && comicImages.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương truyện tranh không có hình ảnh để hiển thị")
                 }
 
@@ -1164,7 +1197,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 val lastCount = base?.sentenceCount ?: 0
-                val totalUnits = if (isComicChapter) comicImages.size else chunks.size
+                val totalUnits = if (isVideoChapter) 1 else if (isComicChapter) comicImages.size else chunks.size
                 val startIdx = if (text != null && resumeOffset >= 0) text.chunkAt(text.clamp(resumeOffset))
                 else if (totalUnits <= 0) 0 else if (!isComicChapter && resumeSentence > 0 && lastCount > 0 && lastCount != totalUnits) {
                     ((resumeSentence.toLong() * totalUnits) / lastCount).toInt().coerceIn(0, totalUnits - 1)
@@ -1186,6 +1219,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     sentenceIndex = startIdx,
                     sentenceCount = totalUnits,
                     isComic = isComicChapter,
+                    isVideo = isVideoChapter,
                     readText = reading,
                     textOffset = if (isComicChapter) -1 else offset,
                 )
@@ -1244,6 +1278,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 val initialProgress = when {
+                    isVideoChapter -> 0f
                     isComicChapter -> if (comicImages.size <= 1) 1f else startIdx.toFloat() / (comicImages.size - 1).coerceAtLeast(1)
                     reading && text != null -> text.fraction(offset)
                     chunks.isEmpty() -> 0f
@@ -1262,6 +1297,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         activeSentenceIndex = startIdx,
                         comicImages = if (isComicChapter) comicImages else emptyList(),
                         chapterExternalUrl = externalUrl.takeIf { it.isNotBlank() },
+                        videoStream = videoStream,
+                        videoServers = videoServers,
                         comicPageIndex = if (isComicChapter) startIdx else 0,
                         progress = initialProgress,
                         positionMs = 0L,
@@ -1276,7 +1313,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (isComicChapter) {
                     publishPlayback()
-                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, comicImages.size, completed = externalUrl.isNotBlank())
+                    saveProgressAndHistory(story.copy(progress = initialProgress), chapterId, chTitle, startIdx, if (isVideoChapter) 1 else comicImages.size, completed = externalUrl.isNotBlank())
                     loadToc(story)
                 } else {
                     // Fix B: dung dung loadToken.
@@ -2201,6 +2238,41 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryTextChapter() { if (s.isTextReader) retryChapterLoad?.invoke() }
+
+    /** Switches the current video episode to another chap server via track.js. */
+    fun selectVideoServer(server: com.novel.book.app.model.VideoServer) {
+        val story = s.activeStory ?: return
+        if (s.videoStream?.serverTitle == server.title) return
+        _ui.update { it.copy(isBuffering = true, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val res = JSONObject(ReadingEngine.videoTrack(story.extensionId, server.data, server.title))
+                val obj = res.optJSONObject("video_stream") ?: throw ApiError(422, "Không lấy được link phát video")
+                val stream = com.novel.book.app.model.VideoStream(
+                    url = obj.optString("url"),
+                    mimeType = obj.optString("mime_type"),
+                    headers = obj.optJSONObject("headers")?.let { headers ->
+                        headers.keys().asSequence().mapNotNull { key ->
+                            headers.optString(key).takeIf { it.isNotBlank() }?.let { key to it }
+                        }.toMap()
+                    }.orEmpty(),
+                    serverTitle = obj.optString("server_title").ifBlank { server.title },
+                )
+                check(stream.url.isNotBlank()) { "Không lấy được link phát video" }
+                withContext(Dispatchers.Main) {
+                    _ui.update { it.copy(videoStream = stream, isBuffering = false) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _ui.update {
+                        it.copy(isBuffering = false, errorMessage = e.message ?: "Không đổi được server phát")
+                    }
+                }
+            }
+        }
+    }
 
     fun setTextSettings(settings: TextReaderSettings) {
         _ui.update { it.copy(textSettings = settings) }
@@ -4229,6 +4301,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     put("progress", JsonPrimitive(prog.toDouble()))
                     put("status", JsonPrimitive(status.name))
                     if (enriched.isComic) put("isComic", JsonPrimitive(true))
+                    if (enriched.isVideo) put("isVideo", JsonPrimitive(true))
                 })
                 // Always keep the story in the library so it appears under "Thư viện".
                 ReadingEngine.libraryUpsert(storyToJson(enriched))
@@ -5095,8 +5168,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         nextUrl = res.chapterLink("next_chapter_url"),
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
-                        readText = readText,
-                        isComic = NovelBookExtensionPolicy.isComicType(metadata?.type),
+                        readText = readText && !NovelBookExtensionPolicy.isVideoType(metadata?.type),
+                        isComic = NovelBookExtensionPolicy.isComicType(metadata?.type) ||
+                            NovelBookExtensionPolicy.isVideoType(metadata?.type),
+                        isVideo = NovelBookExtensionPolicy.isVideoType(metadata?.type),
                     )
                     if (fromDetailStoryId != null) {
                         if (!s.storyDetail.isOpen || s.storyDetail.story?.id != fromDetailStoryId) {

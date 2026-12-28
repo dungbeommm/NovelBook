@@ -1,0 +1,74 @@
+name: Debug Video
+
+on:
+  push:
+    branches: [debug/video]
+  workflow_dispatch:
+
+concurrency:
+  group: novelbook-debug-video
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "25"
+  ANDROID_API: "37.2"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+
+jobs:
+  debug-video:
+    if: ${{ github.ref == 'refs/heads/debug/video' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "17093898"
+      - name: Install Android SDK
+        run: sdkmanager "platform-tools" "platforms;android-${ANDROID_API}" "build-tools;${ANDROID_BUILD_TOOLS}"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install keystore tooling
+        run: python3 -m pip install --only-binary=:all: cryptography==45.0.7
+      - name: Restore the dedicated debug OTA signer
+        env:
+          DEBUG_OTA_SIGNING_SEED: ${{ secrets.DEBUG_OTA_SIGNING_SEED || secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$DEBUG_OTA_SIGNING_SEED"
+          debug_keystore="$RUNNER_TEMP/novelbook-debug-ota.p12"
+          python3 scripts/derive-debug-ota-keystore.py "$debug_keystore"
+          keytool -list -keystore "$debug_keystore" -storepass android -alias androiddebugkey >/dev/null
+          printf 'NOVELBOOK_DEBUG_KEYSTORE_PATH=%s\n' "$debug_keystore" >> "$GITHUB_ENV"
+      - name: Build and verify debug video APK
+        run: |
+          set -euo pipefail
+          version=$((1001000 + GITHUB_RUN_NUMBER))
+          mkdir -p debug-video
+          chmod +x gradlew
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          ./gradlew -PdebugOtaVersionCode="$version" testDebugUnitTest lintDebug assembleDebug --stacktrace
+          apk="debug-video/NovelBook-debug-video-$version.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$tools/aapt" dump badging "$apk" |
+            grep -F "package: name='com.novel.book.app.debug' versionCode='$version'"
+          "$tools/apksigner" verify --print-certs "$apk" > "$apk.signer"
+          if [[ "$GITHUB_REPOSITORY" == "dungbeommm/NovelBook" ]]; then
+            grep -Fx 'Signer #1 certificate SHA-256 digest: dac7f756b46d08b7aa422f5c562bdcc11cb5eac1f8ebb35e0653b11fdc23b328' "$apk.signer"
+          fi
+          sha256sum "$apk"
+      - name: Upload debug video APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovelBook-debug-video
+          path: debug-video/*.apk
+          if-no-files-found: error

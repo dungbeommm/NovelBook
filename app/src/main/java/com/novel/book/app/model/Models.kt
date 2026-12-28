@@ -34,6 +34,7 @@ data class Story(
     val mirrorUrls: List<String> = emptyList(),
     val extensionId: String? = null,
     val isComic: Boolean = false,
+    val isVideo: Boolean = false,
     val textOffset: Int = -1,
     val readText: Boolean = false,
 )
@@ -41,14 +42,31 @@ data class Story(
 internal enum class StoryCategory(val label: String) {
     ALL("Tất cả"),
     TEXT("Truyện chữ"),
-    COMICS("Truyện tranh");
+    COMICS("Truyện tranh"),
+    VIDEO("Video");
 
     fun includes(story: Story): Boolean = when (this) {
         ALL -> true
-        TEXT -> !story.isComic
-        COMICS -> story.isComic
+        TEXT -> !story.isComic && !story.isVideo
+        COMICS -> story.isComic && !story.isVideo
+        VIDEO -> story.isVideo
     }
 }
+
+/** Playable stream resolved by a video extension (chap servers + track). */
+@Immutable
+data class VideoStream(
+    val url: String,
+    val mimeType: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val serverTitle: String = "",
+)
+
+@Immutable
+data class VideoServer(
+    val title: String,
+    val data: String,
+)
 
 @Immutable
 @Serializable

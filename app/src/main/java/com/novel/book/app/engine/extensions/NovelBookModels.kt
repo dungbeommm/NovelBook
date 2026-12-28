@@ -16,23 +16,30 @@ object NovelBookExtensionPolicy {
     private val TTS_TYPES = setOf(
         "tts", "voice", "speech", "audio_tts",
     )
+    private val VIDEO_TYPES = setOf(
+        "video", "film", "movie", "phim",
+    )
     private val ALLOWED_TYPES = setOf(
         "", "novel", "chinese_novel", "text",
         "addon", "add-on", "extra", "utility", "tool", "plugin",
         "module", "moduleext", "extension",
         "bridge", "link-bridge", "translate", "bosung", "bo_sung", "bổ sung",
-    ) + COMIC_TYPES + TTS_TYPES
+    ) + COMIC_TYPES + TTS_TYPES + VIDEO_TYPES
 
     /** Returns true for extension types supported by NovelBook (text novels, comics, TTS, and addons). */
     fun isSupportedType(type: String?): Boolean =
         type.orEmpty().trim().lowercase() in ALLOWED_TYPES
 
     fun isTextNovelType(type: String?): Boolean =
-        isSupportedType(type) && !isComicType(type) && !isTtsType(type)
+        isSupportedType(type) && !isComicType(type) && !isTtsType(type) && !isVideoType(type)
 
     /** Returns true when the extension type declares comic / manga image chapters. */
     fun isComicType(type: String?): Boolean =
         type.orEmpty().trim().lowercase() in COMIC_TYPES
+
+    /** Returns true when the extension type declares video episodes (`chap.js` servers + `track.js` stream). */
+    fun isVideoType(type: String?): Boolean =
+        type.orEmpty().trim().lowercase() in VIDEO_TYPES
 
     /** Returns true when the extension type provides online TTS voices (`voice.js` / `tts.js`). */
     fun isTtsType(type: String?): Boolean =
@@ -146,6 +153,9 @@ data class NovelBookScriptMap(
     val open: String? = null,
     val voice: String? = null,
     val tts: String? = null,
+    val track: String? = null,
+    val homecontent: String? = null,
+    val genrecontent: String? = null,
 )
 
 @Immutable
@@ -384,6 +394,24 @@ data class NovelBookTocSnapshot(
     val chapters: List<NovelBookChapterRef> = emptyList(),
 )
 
+/** One playable server entry from a video extension `chap.js`: [{title, data}]. */
+@Immutable
+@Serializable
+data class NovelBookVideoServer(
+    val title: String,
+    val data: String,
+)
+
+/** Resolved playable stream from a video extension `track.js` (or a direct chap/open result). */
+@Immutable
+@Serializable
+data class NovelBookVideoStream(
+    val url: String,
+    val mimeType: String = "",
+    val headers: Map<String, String> = emptyMap(),
+    val serverTitle: String = "",
+)
+
 @Immutable
 data class NovelBookChapterResult(
     val content: String,
@@ -392,6 +420,9 @@ data class NovelBookChapterResult(
     val isComic: Boolean = false,
     /** Official-reader URL: chap.js returned {externalUrl} instead of content/images. */
     val externalUrl: String = "",
+    val isVideo: Boolean = false,
+    val videoServers: List<NovelBookVideoServer> = emptyList(),
+    val videoStream: NovelBookVideoStream? = null,
 )
 
 @Immutable
@@ -411,4 +442,7 @@ data class NovelBookOpenResult(
     val totalChapters: Int = 0,
     /** Official-reader URL when open.js asks the app to open the chapter on the source site. */
     val externalUrl: String = "",
+    val isVideo: Boolean = false,
+    val videoServers: List<NovelBookVideoServer> = emptyList(),
+    val videoStream: NovelBookVideoStream? = null,
 )

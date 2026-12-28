@@ -289,6 +289,7 @@ private val StoryCategory.progressFilterLabel: String
         StoryCategory.ALL -> "Đã đọc hoặc nghe"
         StoryCategory.TEXT -> "Đã nghe"
         StoryCategory.COMICS -> "Đã đọc"
+        StoryCategory.VIDEO -> "Đã xem"
     }
 
 @Composable
@@ -337,6 +338,7 @@ private fun EmptyLibrary(
                         StoryCategory.ALL -> "Thư viện chưa có truyện"
                         StoryCategory.TEXT -> "Chưa có truyện chữ"
                         StoryCategory.COMICS -> "Chưa có truyện tranh"
+                        StoryCategory.VIDEO -> "Chưa có video"
                     },
                     style = MiuixTheme.textStyles.title2,
                     fontWeight = FontWeight.SemiBold,

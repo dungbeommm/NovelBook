@@ -376,17 +376,20 @@ private val ADDON_ITEM_TYPES = setOf(
 internal enum class InstalledExtensionCategory(val catalogUrl: String) {
     TEXT(NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL),
     COMICS(NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL),
+    VIDEO(NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL),
     VOICES(NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL),
     ADDONS(NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL);
 
     val label: String
-        get() = checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
+        get() = if (this == VIDEO) "Video"
+            else checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
 
     companion object {
         fun classify(extension: NovelBookExtension, item: NovelBookRepoItem?): InstalledExtensionCategory {
             val type = extension.metadata.type.trim().lowercase()
             return when {
                 NovelBookExtensionPolicy.isTtsType(type) -> VOICES
+                NovelBookExtensionPolicy.isVideoType(type) -> VIDEO
                 NovelBookExtensionPolicy.isComicType(type) -> COMICS
                 type in ADDON_ITEM_TYPES -> ADDONS
                 else -> entries.firstOrNull { it.catalogUrl.equals(item?.repoUrl, ignoreCase = true) } ?: TEXT

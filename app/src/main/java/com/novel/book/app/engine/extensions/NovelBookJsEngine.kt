@@ -604,6 +604,128 @@ object NovelBookJsEngine {
         )
     }
 
+
+    // ---------- video (vBook contract: chap servers + track stream) ----------
+
+    internal fun parseVideoStream(el: JsonElement?, serverTitle: String = ""): NovelBookVideoStream? {
+        val stream = when (el) {
+            is JsonPrimitive -> el.takeUnless { it is JsonNull }?.content?.trim()
+                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?.let { NovelBookVideoStream(url = it, serverTitle = serverTitle) }
+            is JsonObject -> {
+                val nested = el["video"] ?: el["stream"] ?: el["track"]
+                if (nested != null && nested !is JsonPrimitive) {
+                    parseVideoStream(nested, serverTitle)
+                } else {
+                    val url = listOf("data", "url", "link", "stream", "video", "src")
+                        .firstNotNullOfOrNull { key ->
+                            (el[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.trim()
+                                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                        }
+                    url?.let {
+                        val headers = (el["headers"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
+                            (v as? JsonPrimitive)?.takeUnless { prim -> prim is JsonNull }
+                                ?.content?.takeIf { value -> value.isNotBlank() }?.let { value -> k to value }
+                        }?.toMap().orEmpty()
+                        NovelBookVideoStream(
+                            url = it,
+                            mimeType = el.optStr("mimeType").ifBlank { el.optStr("mime_type") },
+                            headers = headers,
+                            serverTitle = serverTitle.ifBlank { el.optStr("title").ifBlank { el.optStr("name") } },
+                        )
+                    }
+                }
+            }
+            else -> null
+        } ?: return null
+        val mime = stream.mimeType.ifBlank {
+            when {
+                stream.url.contains(".m3u8", ignoreCase = true) -> "application/x-mpegURL"
+                stream.url.contains(".mp4", ignoreCase = true) -> "video/mp4"
+                else -> ""
+            }
+        }
+        return stream.copy(mimeType = mime)
+    }
+
+    internal fun parseVideoServers(el: JsonElement?): List<NovelBookVideoServer> = when (el) {
+        is JsonArray -> el.mapIndexedNotNull { index, item ->
+            when (item) {
+                is JsonObject -> {
+                    val data = listOf("data", "link", "url", "embed")
+                        .firstNotNullOfOrNull { key ->
+                            (item[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }
+                                ?.content?.trim()?.takeIf { it.isNotBlank() }
+                        }
+                    data?.let {
+                        NovelBookVideoServer(
+                            title = item.optStr("title").ifBlank { item.optStr("name") }
+                                .ifBlank { "Server ${index + 1}" },
+                            data = it,
+                        )
+                    }
+                }
+                is JsonPrimitive -> item.takeUnless { it is JsonNull }?.content?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { NovelBookVideoServer(title = "Server ${index + 1}", data = it) }
+                else -> null
+            }
+        }
+        is JsonObject -> parseVideoServers(el["servers"] ?: el["server"] ?: el["data"])
+            .ifEmpty {
+                parseVideoStream(el)?.let {
+                    listOf(NovelBookVideoServer(title = it.serverTitle.ifBlank { "Server 1" }, data = it.url))
+                }.orEmpty()
+            }
+        is JsonPrimitive -> parseVideoStream(el)?.let {
+            listOf(NovelBookVideoServer(title = "Server 1", data = it.url))
+        }.orEmpty()
+        else -> emptyList()
+    }
+
+    /** Executes `track.js(data)` resolving one chap server entry to a playable stream. */
+    suspend fun track(
+        extension: NovelBookExtension,
+        data: String,
+        serverTitle: String = "",
+    ): NovelBookVideoStream = trackInternal(extension, data, serverTitle, httpExecutor = null)
+
+    internal suspend fun trackInternal(
+        extension: NovelBookExtension,
+        data: String,
+        serverTitle: String = "",
+        httpExecutor: ((NovelBookHttpSpec) -> NovelBookHttpResult)? = null,
+    ): NovelBookVideoStream {
+        val script = extension.scripts.track
+        if (script.isNullOrBlank()) {
+            return parseVideoStream(JsonPrimitive(data), serverTitle)
+                ?: throw IllegalStateException("Extension ${extension.metadata.name} chưa khai báo track.js")
+        }
+        val raw = executeRaw(
+            extension = extension,
+            scriptName = script,
+            args = listOf(data),
+            httpExecutor = httpExecutor,
+            evalTimeoutMs = 45_000L,
+            totalTimeoutMs = 60_000L,
+        )
+        check(raw.success) { raw.errorMessage ?: "Không lấy được link phát video." }
+        return parseVideoStream(raw.dataJson, serverTitle)
+            ?: throw IllegalStateException("track.js không trả về link phát video hợp lệ.")
+    }
+
+    private suspend fun resolveVideoStream(
+        extension: NovelBookExtension,
+        servers: List<NovelBookVideoServer>,
+        httpExecutor: ((NovelBookHttpSpec) -> NovelBookHttpResult)?,
+    ): NovelBookVideoStream? {
+        val first = servers.firstOrNull() ?: return null
+        if (!extension.scripts.track.isNullOrBlank()) {
+            return trackInternal(extension, first.data, first.title, httpExecutor)
+        }
+        return parseVideoStream(JsonPrimitive(first.data), first.title)
+    }
+
     /**
      * Executes autonomous `open.js(url)` controller when declared by an extension.
      * The extension has 100% authority over resolving story metadata, optional TOC,
@@ -645,6 +767,14 @@ object NovelBookJsEngine {
         val resolvedChapUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawChapUrl, baseHost).ifBlank { rawChapUrl }
         val rawStoryUrl = obj.optStr("storyUrl").ifBlank { obj.optStr("story_url") }.ifBlank { targetUrl }
         val resolvedStoryUrl = NovelBookUrlNormalizer.resolveExtensionUrl(rawStoryUrl, baseHost).ifBlank { rawStoryUrl }
+        val isVideoExt = NovelBookExtensionPolicy.isVideoType(extension.metadata.type)
+        val openServers = if (isVideoExt) {
+            parseVideoServers(obj["servers"] ?: obj["video"])
+        } else emptyList()
+        val openStream = if (isVideoExt) {
+            parseVideoStream(obj["video"] ?: obj["stream"], openServers.firstOrNull()?.title.orEmpty())
+                ?: resolveVideoStream(extension, openServers, httpExecutor = null)
+        } else null
         val rawNext = obj.optStr("nextUrl").ifBlank { obj.optStr("next_url") }
         val rawPrev = obj.optStr("prevUrl").ifBlank { obj.optStr("prev_url") }
         return NovelBookOpenResult(
@@ -667,6 +797,9 @@ object NovelBookJsEngine {
                 .takeIf { it.isNotBlank() }
                 ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, baseHost).ifBlank { it } }
                 .orEmpty(),
+            isVideo = isVideoExt,
+            videoServers = openServers,
+            videoStream = openStream,
         )
     }
 
@@ -686,8 +819,9 @@ object NovelBookJsEngine {
         val fallbackBase = extension.effectiveSourceUrl(NovelBookExtensionStore.configValues(extension.id))
         val targetUrl = prepareScriptUrl(chapterUrl, fallbackBase)
         val isComicExt = NovelBookExtensionPolicy.isComicType(extension.metadata.type)
+        val isVideoExt = NovelBookExtensionPolicy.isVideoType(extension.metadata.type)
         val raw = loadMangaBall(extension, targetUrl, "chapter-detail", "chapterPages", httpExecutor) ?: retryWithBackoff(
-            maxAttempts = if (isComicExt) 1 else 2,
+            maxAttempts = if (isComicExt || isVideoExt) 1 else 2,
             baseDelayMs = 300L,
             shouldRetry = { !it.success && httpExecutor == null },
         ) {
@@ -728,12 +862,21 @@ object NovelBookJsEngine {
             ?.takeIf { it.isNotBlank() }
             ?.let { NovelBookUrlNormalizer.resolveExtensionUrl(it, fallbackBase).ifBlank { it } }
             .orEmpty()
+        val videoServers = if (isVideoExt) parseVideoServers(raw.dataJson) else emptyList()
+        val videoStream = if (isVideoExt) {
+            parseVideoStream(raw.dataJson, videoServers.firstOrNull()?.title.orEmpty())
+                ?.takeIf { stream -> videoServers.none { it.data == stream.url } || extension.scripts.track.isNullOrBlank() }
+                ?: resolveVideoStream(extension, videoServers, httpExecutor)
+        } else null
         return NovelBookChapterResult(
-            content = if (isComic && extractedImages.isNotEmpty()) "" else content,
+            content = if (isVideoExt || (isComic && extractedImages.isNotEmpty())) "" else content,
             title = title,
             images = extractedImages,
             isComic = isComic,
             externalUrl = externalUrl,
+            isVideo = isVideoExt,
+            videoServers = videoServers,
+            videoStream = videoStream,
         )
     }
 

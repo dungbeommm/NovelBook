@@ -99,7 +99,9 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
     val resolvedExtId = hit.extensionId?.takeIf { it.isNotBlank() } ?: existing?.extensionId
     val resolvedExt = resolvedExtId?.let { NovelBookExtensionStore.findById(it) }
     val resolvedSource = resolvedExt?.metadata?.name?.takeIf { it.isNotBlank() } ?: source
-    val inferredComic = existing?.isComic == true ||
+    val inferredVideo = existing?.isVideo == true ||
+        com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isVideoType(resolvedExt?.metadata?.type)
+    val inferredComic = existing?.isComic == true || inferredVideo ||
         com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(resolvedExt?.metadata?.type)
     val story = existing?.copy(
         title = existing.title.ifBlank { hit.title },
@@ -110,6 +112,7 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
         mirrorUrls = (existing.mirrorUrls + hit.mirrors).filter { it.isNotBlank() && it != cleanUrl }.distinct(),
         extensionId = resolvedExtId,
         isComic = inferredComic,
+        isVideo = inferredVideo,
     ) ?: Story(
         id = sid,
         title = hit.title.ifBlank { "Truyện" },
@@ -124,6 +127,7 @@ fun PlayerViewModel.openStoryDetailFromSearch(hit: WebSearchHit) {
         mirrorUrls = hit.mirrors,
         extensionId = resolvedExtId,
         isComic = inferredComic,
+        isVideo = inferredVideo,
     )
     openStoryDetail(story)
 }
@@ -138,7 +142,9 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
             ?: cur.historyItems.firstOrNull { it.id == sid || StoryIds.normalizeUrl(it.storyUrl) == StoryIds.normalizeUrl(cleanUrl) }
     }
     val pinnedExtId = ext?.id?.takeIf { it.isNotBlank() } ?: existing?.extensionId
-    val inferredComic = existing?.isComic == true ||
+    val inferredVideo = existing?.isVideo == true ||
+        com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isVideoType(ext?.metadata?.type)
+    val inferredComic = existing?.isComic == true || inferredVideo ||
         com.novel.book.app.engine.extensions.NovelBookExtensionPolicy.isComicType(ext?.metadata?.type)
     val story = existing?.copy(
         title = existing.title.ifBlank { item.name },
@@ -147,6 +153,7 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
         source = ext?.metadata?.name?.takeIf { it.isNotBlank() } ?: existing.source ?: source,
         extensionId = pinnedExtId,
         isComic = inferredComic,
+        isVideo = inferredVideo,
     ) ?: Story(
         id = sid,
         title = item.name.ifBlank { "Truyện" },
@@ -160,6 +167,7 @@ fun PlayerViewModel.openStoryDetailFromExplore(item: NovelBookBookItem, ext: Nov
         storyUrl = cleanUrl,
         extensionId = pinnedExtId,
         isComic = inferredComic,
+        isVideo = inferredVideo,
     )
     openStoryDetail(story)
 }
@@ -232,7 +240,7 @@ fun PlayerViewModel.playFromStoryDetail(readText: Boolean = false) {
     val detail = cur.storyDetail
     val story = detail.story ?: return
     val active = cur.activeStory
-    val playerHasChapter = cur.sentences.isNotEmpty() || cur.comicImages.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
+    val playerHasChapter = cur.sentences.isNotEmpty() || cur.comicImages.isNotEmpty() || cur.videoStream != null || cur.isBuffering || cur.chapterLoadError != null
     if (active != null && isSameStory(active, story) && playerHasChapter) {
         if (active.isComic || cur.textChapter != null || cur.isTextReader == readText) {
             closeStoryDetail()

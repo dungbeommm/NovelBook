@@ -121,6 +121,7 @@ import com.novel.book.app.presentation.screens.NovelBookExploreModal
 import com.novel.book.app.presentation.screens.ComicReaderScreen
 import com.novel.book.app.presentation.screens.TextReaderScreen
 import com.novel.book.app.presentation.screens.PlayerScreen
+import com.novel.book.app.presentation.screens.VideoPlayerScreen
 import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
 import com.novel.book.app.presentation.screens.SettingsRoute
@@ -877,7 +878,8 @@ private fun ReaderPlayerLayer(
                 }
             }
 
-            val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
+            val isReader = story.isComic || story.isVideo || ui.comicImages.isNotEmpty() ||
+                ui.videoStream != null || ui.isTextReader
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
             val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
                 reveal.dockCover?.let { dock?.contains(it.center) == true } == true
@@ -927,7 +929,9 @@ private fun ReaderPlayerLayer(
                         }
                     },
                 ) {
-                    if (ui.isTextReader && !story.isComic) {
+                    if (story.isVideo || ui.videoStream != null) {
+                        VideoPlayerScreen(vm, ui)
+                    } else if (ui.isTextReader && !story.isComic) {
                         TextReaderScreen(vm, ui)
                     } else if (isReader) {
                         ComicReaderScreen(vm, ui)
