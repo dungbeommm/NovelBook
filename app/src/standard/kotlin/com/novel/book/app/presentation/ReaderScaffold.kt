@@ -37,6 +37,7 @@ import com.novel.book.app.presentation.components.MiniPlayerVisibility
 import com.novel.book.app.presentation.components.VideoMiniDockContent
 import com.novel.book.app.presentation.components.videoMiniDockInset
 import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
+import com.novel.book.app.presentation.components.rememberVideoMiniPlayerVisibility
 import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
@@ -78,7 +79,7 @@ internal fun ReaderScaffold(
     val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val audioVisibility = rememberMiniPlayerVisibility(ui, dockVisible && !videoActive)
-    val videoVisibility = rememberMiniPlayerVisibility(ui, videoMiniVisible)
+    val videoVisibility = rememberVideoMiniPlayerVisibility(ui, videoMiniVisible)
     val miniPlayerVisibility = when {
         videoMiniVisible -> videoVisibility
         videoActive -> MiniPlayerVisibility(rendered = false, interactive = false)

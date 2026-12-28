@@ -159,6 +159,7 @@ import com.novel.book.app.video.videoMiniPlayerVisible
 import com.novel.book.app.video.VideoStage
 import com.novel.book.app.video.VideoSurfaceHost
 import com.novel.book.app.video.VideoMiniDock
+import com.novel.book.app.video.VideoEpisodePicker
 import com.novel.book.app.video.LocalVideoReveal
 import com.novel.book.app.video.VideoRevealState
 import com.novel.book.app.video.VideoRevealMode
@@ -511,10 +512,13 @@ private fun ReaderNavigationContent(
     val waitForRootDraw = wantsDock && ui.backPreviewStyle == BackPreviewStyle.OFF
     var rootDrawn by remember(waitForRootDraw) { mutableStateOf(false) }
     val nativeDockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn)
+    var videoEpisodesOpen by rememberSaveable(videoState.source, videoState.film?.title?.id) { mutableStateOf(false) }
+    val preparingVideoMini = videoReveal.mode == VideoRevealMode.MINIMIZE && !videoFull && !videoPip
     val videoMiniVisible = !videoHidden && videoMiniPlayerVisible(
         ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
         nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
             !ui.pasteOpen && ui.novelbook.exploreExt == null,
+        preparing = preparingVideoMini,
     )
     LaunchedEffect(videoActive, videoPip, videoFull, videoState.source, videoState.film?.title?.id, videoState.episode?.id) {
         videoReveal.reset()
@@ -688,7 +692,8 @@ private fun ReaderNavigationContent(
                 videoMiniVisible = videoMiniVisible,
                 dockSearch = dockSearch,
                 videoMiniContent = if (videoMiniVisible) { wide, compact, interactive ->
-                    VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive)
+                    VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive,
+                        openEpisodes = { videoEpisodesOpen = true })
                 } else null,
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -761,7 +766,14 @@ private fun ReaderNavigationContent(
                                 VideoChildDetailPage(
                                     videoBrowser, detailState,
                                     back = { videoBrowser.closeBrowserDetail() },
-                                    play = { index -> if (filmDetailOpen) videoPlayback.playFromBrowser(detailState, index) },
+                                    play = { index ->
+                                        if (filmDetailOpen && detailState.film?.episodes?.getOrNull(index) != null) {
+                                            // Match story detail: return to the original shelf
+                                            // before starting the existing playback session.
+                                            videoBrowser.closeBrowserDetail()
+                                            videoPlayback.playFromBrowser(detailState, index)
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -857,6 +869,11 @@ private fun ReaderNavigationContent(
             PlayerFlowTheme(ui.colorMode, playerSheetDark) {
                 PlayerSheetModal(vm, ui)
             }
+        }
+    }
+    if (videoEpisodesOpen && videoActive) {
+        VideoEpisodePicker(videoState, show = true, dismiss = { videoEpisodesOpen = false }) { index ->
+            if (index != videoState.index) videoPlayback.play(index)
         }
     }
     PasteLinkDialog(vm, ui)

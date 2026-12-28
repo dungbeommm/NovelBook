@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -98,7 +97,7 @@ internal fun VideoStage(
     val frameKey = videoFrameKey(state)
     val frame = surfaceHost.frameFor(frameKey)
     val scope = rememberCoroutineScope()
-    val hideTravel = with(LocalDensity.current) { 84.dp.toPx() }
+
     // A paused seek (or layout change) needs one fresh frame. Playing captures
     // update periodically, but no capture is started during an exit or while
     // the video is not ready, the UI is hidden, or the app is in PiP.
@@ -139,7 +138,7 @@ internal fun VideoStage(
                         flowPlaying = false, modifier = Modifier.matchParentSize())
                 } else ReaderWallpaperLayer()
             }
-            if (work.render && backdrop != null) {
+            if (!preview && work.render && backdrop != null) {
                 BoxWithConstraints(mediaContainer) {
                     frame?.let {
                         Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect),
@@ -151,11 +150,15 @@ internal fun VideoStage(
         if (preview && reveal != null) {
             VideoRevealHero(reveal, state)
         } else BoxWithConstraints(mediaContainer) {
-            VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect))
+            VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect)) {
+                if (frame != null) Image(frame, contentDescription = null, modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Fit)
+                else if (!cinema) state.film?.title?.let { VideoCover(it, Modifier.matchParentSize(), contentScale = ContentScale.Fit) }
+            }
         }
         if (pip) return@Box
         Box(Modifier.matchParentSize()
-            .videoDockSwipe(enabled = !full && !pip && onMinimize != null && reveal?.mode != VideoRevealMode.OPEN, onHide = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) })
+            .videoDockSwipe(enabled = !full && !pip && onMinimize != null && reveal?.mode != VideoRevealMode.OPEN, onMinimize = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) })
             .clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
         if (!preview && state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
         if (!preview) state.error?.let { error ->
@@ -186,8 +189,8 @@ internal fun VideoStage(
                         ReaderGlassHeaderButton(onClick = {
                             if (reveal == null || full || pip) minimize()
                             else if (reveal.mode == null) {
-                                reveal.update(VideoRevealMode.MINIMIZE, 0f, hideTravel, frame)
-                                scope.launch { reveal.finish(true, 0f, hideTravel, minimize) }
+                                reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
+                                scope.launch { reveal.finish(true, 0f, minimize) }
                             }
                         }) { Icon(ReaderIcons.ArrowDown, "Thu gọn trình phát") }
                     }

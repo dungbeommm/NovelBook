@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.ReaderPageGutter
@@ -31,7 +32,7 @@ internal fun videoFrameKey(state: VideoState): String =
 
 internal val LocalVideoReveal = staticCompositionLocalOf<VideoRevealState?> { null }
 
-internal enum class VideoRevealMode { OPEN, MINIMIZE, HIDE }
+internal enum class VideoRevealMode { OPEN, MINIMIZE }
 
 internal class VideoRevealState {
     var viewport by mutableStateOf<Rect?>(null)
@@ -48,18 +49,16 @@ internal class VideoRevealState {
     val morphing get() = mode == VideoRevealMode.OPEN || mode == VideoRevealMode.MINIMIZE
     val progress get() = if (settling) springPosition.value.coerceIn(0f, 1f) else drag
 
-    private fun travel(hideTravel: Float): Float =
-        if (mode == VideoRevealMode.HIDE) hideTravel.coerceAtLeast(1f)
-        else ((dock?.top ?: viewport?.bottom ?: 1f) - (viewport?.top ?: 0f)).coerceAtLeast(1f)
+    private fun travel(): Float = ((dock?.top ?: viewport?.bottom ?: 1f) - (viewport?.top ?: 0f)).coerceAtLeast(1f)
 
-    fun update(next: VideoRevealMode, distance: Float, hideTravel: Float, snapshot: ImageBitmap?) {
+    fun update(next: VideoRevealMode, distance: Float, snapshot: ImageBitmap?) {
         if (mode == null) frame = snapshot
         mode = next
         settling = false
-        drag = videoRevealFraction(distance, travel(hideTravel))
+        drag = videoRevealFraction(distance, travel())
     }
 
-    suspend fun finish(commit: Boolean, velocity: Float, hideTravel: Float, action: () -> Unit) {
+    suspend fun finish(commit: Boolean, velocity: Float, action: () -> Unit) {
         if (mode == null) {
             if (commit) action()
             return
@@ -68,7 +67,7 @@ internal class VideoRevealState {
         try {
             springPosition.snapTo(drag)
             settling = true
-            val initialVelocity = videoRevealVelocity(velocity, travel(hideTravel))
+            val initialVelocity = videoRevealVelocity(velocity, travel())
             // Identical responsive settle to ReaderPlayerLayer.
             withContext(ReaderGestureDurationScale) {
                 springPosition.animateTo(if (commit) 1f else 0f, playerSettleSpring, initialVelocity = initialVelocity)
@@ -85,18 +84,6 @@ internal class VideoRevealState {
         frame = null
         settling = false
         drag = 0f
-    }
-}
-
-/** Translate the actual shared glass/ordinary mini shell, not just its children. */
-@Composable
-internal fun Modifier.videoMiniRevealMotion(): Modifier {
-    val reveal = LocalVideoReveal.current ?: return this
-    return graphicsLayer {
-        if (reveal.mode == VideoRevealMode.HIDE) {
-            translationY = reveal.progress * 84.dp.toPx()
-            alpha = 1f - reveal.progress
-        }
     }
 }
 
@@ -145,7 +132,18 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState) {
     val density = LocalDensity.current
     val start = reveal.localDock(density) ?: return
     val title = state.film?.title ?: return
-    val full = Rect(0f, 0f, viewport.width, viewport.height)
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val estimatedTarget = with(density) {
+        val left = (insets.calculateLeftPadding(layoutDirection) + ReaderPageGutter).toPx()
+        val top = (insets.calculateTopPadding() + ReaderPageGutter).toPx()
+        val right = viewport.width - (insets.calculateRightPadding(layoutDirection) + ReaderPageGutter).toPx()
+        val bottom = viewport.height - (insets.calculateBottomPadding() + ReaderPageGutter).toPx()
+        val (width, height) = fittedVideoSize(right - left, bottom - top, state.videoAspect)
+        val cx = (left + right) / 2f
+        val cy = (top + bottom) / 2f
+        Rect(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
+    }
     val p = reveal.expandedFraction()
     fun local(rect: Rect) = Rect(rect.left - viewport.left, rect.top - viewport.top,
         rect.right - viewport.left, rect.bottom - viewport.top)
@@ -157,7 +155,7 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState) {
                 .onGloballyPositioned { media = local(it.readerBounds()) })
         }
         val thumb = reveal.artwork?.let(::local) ?: start
-        val target = media ?: full
+        val target = media ?: estimatedTarget
         val image = interpolateBounds(thumb, target, p)
         Box(with(density) {
             Modifier.absoluteOffset { IntOffset(image.left.roundToInt(), image.top.roundToInt()) }

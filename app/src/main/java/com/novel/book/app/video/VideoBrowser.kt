@@ -1,5 +1,10 @@
 package com.novel.book.app.video
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,8 +42,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.novel.book.app.R
+import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
+import com.novel.book.app.presentation.screens.DetailLinkRow
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import com.novel.book.app.presentation.screens.SettingsGlassDivider
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
@@ -546,7 +554,7 @@ private fun VideoFilmOverview(film: Film, state: VideoState, headerIntegrated: B
 }
 
 @Composable
-private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, play: () -> Unit) {
+private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, current: Boolean = false, play: () -> Unit) {
     val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         ReaderBasicComponent(
@@ -554,10 +562,10 @@ private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, play:
             role = Role.Button, onClickLabel = "Phát ${episode.name}", onClick = play,
             endActions = {
                 Icon(ImageVector.vectorResource(R.drawable.melox_player_play), null, Modifier.size(20.dp),
-                    tint = if (mark != null && mark.position > 0L) cs.primary else cs.onSurfaceVariantActions)
+                    tint = if (current || (mark != null && mark.position > 0L)) cs.primary else cs.onSurfaceVariantActions)
             },
         ) {
-            Text(episode.name, style = MiuixTheme.textStyles.body1, color = cs.onSurface,
+            Text(episode.name, style = MiuixTheme.textStyles.body1, color = if (current) cs.primary else cs.onSurface,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             val progress = watchPercent(mark)
             if (progress != null) Text(if (progress >= 100) "Đã xem" else "Đã xem $progress%",
@@ -582,6 +590,20 @@ private fun VideoFilmDetail(
     val savedIcon = if (state.saved) ReaderIcons.Ok else ReaderIcons.AddBookmark
     val listState = key(film.title.id) { rememberLazyListState() }
     var selectedTab by rememberSaveable(film.title.id) { mutableIntStateOf(1) }
+    val selectTab: (Int) -> Unit = { next ->
+        if (next != selectedTab) {
+            if (listState.firstVisibleItemIndex > 0) listState.requestScrollToItem(if (wide) 2 else 1)
+            selectedTab = next
+        }
+    }
+    val context = LocalContext.current
+    val showMessage = LocalReaderMessage.current
+    val pageLinks = listOfNotNull(
+        film.title.pageUrl.takeIf { it.isNotBlank() }?.let { "URL nguồn" to it },
+        film.episodes.getOrNull(resume.coerceAtLeast(0))?.pageUrl?.takeIf { it.isNotBlank() }
+            ?.let { (if (resume >= 0) "Liên kết tập đang xem" else "Liên kết tập đầu tiên") to it },
+    )
+
     // Independent sibling capture, same implementation as the story detail action bar.
     val capture = rememberReaderActionBarCapture(enabled = !wide)
     var actionBarPx by remember { mutableIntStateOf(0) }
@@ -589,14 +611,17 @@ private fun VideoFilmDetail(
         with(LocalDensity.current) { actionBarPx.toDp() }
     } else 70.dp
     Box(Modifier.fillMaxSize()) {
-        ReaderPullToRefresh(
-            modifier = Modifier.fillMaxSize().padding(bottom = if (!wide && capture.backdrop == null) actionBarHeight else 0.dp),
-            scrollBehavior = scrollBehavior, busy = state.waiting, enabled = false,
-            onRefresh = {},
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().then(capture.modifier).consumeWindowInsets(padding).imePadding(),
+        val scrollEpisodes = remember(film.episodes, selectedTab) {
+            if (selectedTab == 1) film.episodes.mapIndexed { index, episode ->
+                ChapterUiModel(index = index + 1, title = episode.name, url = "", chapterId = episode.id)
+            } else emptyList()
+        }
+        ReaderChapterList(
+                chapters = scrollEpisodes, state = listState, scrollBehavior = scrollBehavior,
+                modifier = Modifier.fillMaxSize()
+                    .padding(bottom = if (!wide && capture.backdrop == null) actionBarHeight else 0.dp)
+                    .then(capture.modifier).consumeWindowInsets(padding).imePadding()
+                    .readerTabSwipe(selectedTab, 2, onSelect = selectTab),
                 contentPadding = PaddingValues(start = ReaderPageGutter, end = ReaderPageGutter,
                     top = padding.calculateTopPadding() + 4.dp,
                     bottom = 20.dp + bottomInset + if (capture.backdrop != null) actionBarHeight else 0.dp),
@@ -616,22 +641,45 @@ private fun VideoFilmDetail(
                     ReaderFilterTabs(
                         tabs = listOf("Giới thiệu", "Danh sách tập (${film.episodes.size})"),
                         selectedTabIndex = selectedTab,
-                        onTabSelected = { next ->
-                            if (next != selectedTab) {
-                                if (listState.firstVisibleItemIndex > 0) listState.requestScrollToItem(if (wide) 2 else 1)
-                                selectedTab = next
-                            }
-                        },
+                        onTabSelected = selectTab,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
                     )
                 }
                 state.error?.let { err ->
                     item("error") { VideoMessage("Không tải được phim", err, "Thử lại", vm::retry) }
                 }
-                if (selectedTab == 0) item("description") {
-                    WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                        Text(film.title.description.ifBlank { "Chưa có giới thiệu." },
-                            style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                if (selectedTab == 0) {
+                    item("description") {
+                        SmallTitle("Tóm tắt nội dung", insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
+                        WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                            Text(film.title.description.ifBlank { "Nguồn phim chưa cung cấp mô tả chi tiết." },
+                                style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        }
+                    }
+                    item("link_info") {
+                        Column(Modifier.fillMaxWidth()) {
+                            SmallTitle("Liên kết", insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
+                            WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                if (pageLinks.isEmpty()) {
+                                    ReaderBasicComponent(title = "Nguồn phim chưa cung cấp liên kết trang")
+                                } else pageLinks.forEach { (label, url) ->
+                                    DetailLinkRow(label, url, onCopy = {
+                                        val safeUrl = validatedVideoPage(state.source, url)
+                                        if (safeUrl.isBlank()) showMessage("Liên kết nguồn không còn hợp lệ", true)
+                                        else {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText(label, safeUrl))
+                                            showMessage("Đã sao chép $label", false)
+                                        }
+                                    }, onOpen = {
+                                        val safeUrl = validatedVideoPage(state.source, url)
+                                        if (safeUrl.isBlank()) showMessage("Liên kết nguồn không còn hợp lệ", true)
+                                        else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
+                                            .onFailure { showMessage("Không mở được liên kết", true) }
+                                    })
+                                }
+                            }
+                        }
                     }
                 } else {
                     if (film.episodes.isEmpty()) item("empty") { VideoMessage("Chưa có tập phim") }
@@ -641,7 +689,6 @@ private fun VideoFilmDetail(
                 }
                 if (state.waiting) item("loading") { VideoLoading("Đang tải phim…") }
             }
-        }
         if (!wide) ReaderGlassActionBar(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset)
                 .onSizeChanged { actionBarPx = it.height },
@@ -653,5 +700,46 @@ private fun VideoFilmDetail(
             ),
             onAction = { action -> if (action == 0) playSelected() else vm.favorite() },
         )
+    }
+}
+
+
+@Composable
+internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () -> Unit, select: (Int) -> Unit) {
+    val film = state.film ?: return
+    if (!show) return
+    var query by remember(film.title.id) { mutableStateOf("") }
+    val rows = remember(film.episodes, query, state.index) {
+        film.episodes.mapIndexedNotNull { index, episode ->
+            if (query.isBlank() || episode.name.contains(query.trim(), ignoreCase = true) ||
+                "Tập ${index + 1}".contains(query.trim(), ignoreCase = true)) {
+                ChapterUiModel(index = index + 1, title = episode.name, url = "", chapterId = episode.id, isCurrent = index == state.index)
+            } else null
+        }
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0))
+    LaunchedEffect(query, rows.size) {
+        if (rows.isNotEmpty()) listState.scrollToItem(if (query.isBlank()) rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0) else 0)
+    }
+    ReaderBottomSheet(show = true, title = "Danh sách tập", onDismissRequest = dismiss) {
+        Column(Modifier.fillMaxWidth()) {
+            ReaderSearchField(query = query, onQueryChange = { query = it }, label = "Tên hoặc số tập",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            SmallTitle(if (query.isBlank()) "${rows.size} tập" else "Kết quả (${rows.size})",
+                insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp))
+            if (rows.isEmpty()) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("Không tìm thấy tập phim")
+            } else ReaderChapterList(chapters = rows, state = listState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                itemsIndexed(rows, key = { _, row -> row.chapterId }) { i, row ->
+                    val episode = film.episodes[row.index - 1]
+                    VideoEpisodeRow(episode, state.history(film.title.id, episode.id), i == rows.lastIndex,
+                        current = row.isCurrent) {
+                        dismiss(); select(row.index - 1)
+                    }
+                }
+            }
+        }
     }
 }

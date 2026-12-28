@@ -17,13 +17,13 @@ internal fun fittedVideoSize(width: Float, height: Float, ratio: Float): Pair<Fl
 }
 
 /** Audio dock's distance/flick thresholds, in logical pixels supplied by the caller. */
-internal enum class VideoMiniSwipe { NONE, OPEN, HIDE }
+internal enum class VideoMiniSwipe { NONE, OPEN, MINIMIZE }
 
 internal fun videoMiniSwipe(
-    distance: Float, velocity: Float, threshold: Float, flickDistance: Float, flickSpeed: Float,
+    distance: Float, velocity: Float, threshold: Float, flickDistance: Float, flickSpeed: Float, expanded: Boolean,
 ): VideoMiniSwipe = when {
-    distance <= -threshold || (distance <= -flickDistance && velocity <= -flickSpeed) -> VideoMiniSwipe.OPEN
-    distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed) -> VideoMiniSwipe.HIDE
+    !expanded && (distance <= -threshold || (distance <= -flickDistance && velocity <= -flickSpeed)) -> VideoMiniSwipe.OPEN
+    expanded && (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) -> VideoMiniSwipe.MINIMIZE
     else -> VideoMiniSwipe.NONE
 }
 

@@ -950,7 +950,7 @@ internal fun DetailAction(
 }
 
 @Composable
-private fun DetailLinkRow(
+internal fun DetailLinkRow(
     label: String,
     url: String,
     onCopy: () -> Unit,

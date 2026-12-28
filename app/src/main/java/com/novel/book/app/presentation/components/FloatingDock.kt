@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,7 +89,6 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import kotlinx.coroutines.Job
-import com.novel.book.app.video.videoMiniRevealMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.glass.GlassMotion
@@ -131,11 +132,19 @@ internal data class MiniPlayerVisibility(
 )
 
 @Composable
-internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility {
+internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean, prepare: Boolean = false): MiniPlayerVisibility {
     val progress = remember { Animatable(if (visible) 1f else 0f) }
-    LaunchedEffect(visible, ui.smoothAnimations) {
+    // A prepared Film shell must stay fully visible across the single frame
+    // where expanded becomes false and the reveal releases its mode.
+    var prepared by remember { mutableStateOf(false) }
+    SideEffect {
+        if (prepare && visible) prepared = true
+        else if (!visible) prepared = false
+    }
+    LaunchedEffect(visible, ui.smoothAnimations, prepare, prepared) {
         val target = if (visible) 1f else 0f
-        if (ui.smoothAnimations) {
+        if (prepare || (prepared && visible)) progress.snapTo(target)
+        else if (ui.smoothAnimations) {
             if (visible) delay(GlassMotion.NAV_SHOW_DELAY_MS)
             progress.animateTo(target, GlassMotion.navShowHide())
         } else {
@@ -143,15 +152,21 @@ internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean): MiniPl
         }
     }
     val hasVisiblePixels by remember(progress) { derivedStateOf { progress.value > 0.005f } }
-    val interactive = visible && hasVisiblePixels
+    val interactive = visible && (hasVisiblePixels || prepared) && !prepare
     val modifier = Modifier.graphicsLayer {
-        val shown = progress.value.coerceIn(0f, 1f)
+        val shown = if ((prepare || prepared) && visible) 1f else progress.value.coerceIn(0f, 1f)
         alpha = shown
         scaleX = GlassMotion.NAV_HIDE_SCALE + (1f - GlassMotion.NAV_HIDE_SCALE) * shown
         scaleY = scaleX
     }.then(if (interactive) Modifier else Modifier.clearAndSetSemantics {})
     return MiniPlayerVisibility(modifier, rendered = visible || hasVisiblePixels, interactive = interactive)
 }
+
+@Composable
+internal fun rememberVideoMiniPlayerVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility =
+    rememberMiniPlayerVisibility(ui, visible, prepare = com.novel.book.app.video.LocalVideoReveal.current?.mode ==
+        com.novel.book.app.video.VideoRevealMode.MINIMIZE)
+
 
 @Composable
 internal fun NbFloatingDock(
@@ -186,7 +201,6 @@ internal fun NbFloatingDock(
                     val modifier = Modifier.fillMaxWidth()
                         .padding(bottom = if (navigation != null) 8.dp else 0.dp)
                         .then(miniPlayerVisibility.modifier)
-                        .then(if (videoMiniContent != null) Modifier.videoMiniRevealMotion() else Modifier)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = {
                         if (videoMiniContent != null) videoMiniContent(wide, false, miniPlayerVisibility.interactive)
@@ -331,7 +345,6 @@ internal fun ReaderFloatingMiniPlayer(
                 }
                 .width(width)
                 .then(visibilityModifier.modifier)
-                .then(if (videoMiniContent != null) Modifier.videoMiniRevealMotion() else Modifier)
                 .onSizeChanged { toolbarHeight = it.height }
                 .semantics {
                     if (interactive) {
@@ -365,68 +378,8 @@ internal fun ReaderFloatingMiniPlayer(
         ) {
             if (videoMiniContent != null) {
                 videoMiniContent(wide, compact, interactive)
-            } else if (compact && story != null && openPlayer != null) {
-                val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
-                val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
-                val swipe = remember(story.id, interactive && (canGoBack || canGoForward), ui.smoothAnimations) { ChapterSwipe() }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = height)
-                        .swipeUpToOpen(ui, interactive, openPlayer)
-                        .chapterSwipe(swipe, vm, canGoBack, canGoForward, interactive, ui.smoothAnimations)
-                        .graphicsLayer { translationX = swipe.progress * 4.dp.toPx() }
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    IconButton(
-                        onClick = openPlayer,
-                        enabled = interactive,
-                        minWidth = 44.dp,
-                        minHeight = 44.dp,
-                        modifier = Modifier.semantics { contentDescription = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát" },
-                    ) {
-                        CoverArt(
-                            story,
-                            modifier = Modifier.size(if (wide) 36.dp else 30.dp).onGloballyPositioned {
-                                reveal?.dockCover = it.readerBounds()
-                                reveal?.dockLabels = null
-                            },
-                            corner = 8.dp,
-                            sizeHintPx = 128,
-                        )
-                    }
-                    IconButton(
-                        onClick = vm::prevChapter,
-                        enabled = interactive && canGoBack,
-                        minWidth = 44.dp,
-                        minHeight = 44.dp,
-                    ) {
-                        val colors = MiuixTheme.colorScheme
-                        ReaderChapterSkipIcon(
-                            previous = true,
-                            size = 20.dp,
-                            tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface,
-                            contentDescription = "Chương trước",
-                        )
-                    }
-                    MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 22.dp, enabled = interactive)
-                    IconButton(
-                        onClick = vm::nextChapter,
-                        enabled = interactive && canGoForward,
-                        minWidth = 44.dp,
-                        minHeight = 44.dp,
-                    ) {
-                        val colors = MiuixTheme.colorScheme
-                        ReaderChapterSkipIcon(
-                            previous = false,
-                            size = 20.dp,
-                            tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface,
-                            contentDescription = "Chương sau",
-                        )
-                    }
-                }
             } else if (story != null && openPlayer != null) {
-                ReaderMiniPlayer(vm, ui, story, openPlayer, wide, interactive)
+                ReaderMiniPlayer(vm, ui, story, openPlayer, wide, interactive, compact = compact)
             }
         }
     }
@@ -442,7 +395,8 @@ private class ChapterSwipe {
 @Composable
 private fun Modifier.chapterSwipe(
     swipe: ChapterSwipe,
-    vm: PlayerViewModel,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     canGoBack: Boolean,
     canGoForward: Boolean,
     enabled: Boolean,
@@ -450,10 +404,12 @@ private fun Modifier.chapterSwipe(
 ): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
+    val previousAction by rememberUpdatedState(onPrevious)
+    val nextAction by rememberUpdatedState(onNext)
     val previousAllowed by rememberUpdatedState(canGoBack)
     val nextAllowed by rememberUpdatedState(canGoForward)
     if (!enabled || (!canGoBack && !canGoForward)) return this
-    return pointerInput(swipe, rtl, vm) {
+    return pointerInput(swipe, rtl, smooth) {
         val threshold = 42.dp.toPx()
         var distance = 0f
         var origin = 0f
@@ -489,8 +445,8 @@ private fun Modifier.chapterSwipe(
             onDragEnd = {
                 release()
                 when {
-                    distance <= -threshold && nextAllowed -> vm.nextChapter()
-                    distance >= threshold && previousAllowed -> vm.prevChapter()
+                    distance <= -threshold && nextAllowed -> nextAction()
+                    distance >= threshold && previousAllowed -> previousAction()
                 }
             },
         )
@@ -499,107 +455,115 @@ private fun Modifier.chapterSwipe(
 
 @Composable
 private fun ReaderMiniPlayer(
-    vm: PlayerViewModel,
-    ui: UiState,
-    story: Story,
-    openPlayer: () -> Unit,
-    wide: Boolean,
-    interactive: Boolean,
+    vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit,
+    wide: Boolean, interactive: Boolean, compact: Boolean = false,
+) {
+    val reveal = LocalPlayerReveal.current
+    val label = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát"
+    ReaderSessionMiniPlayer(
+        sessionKey = story.id, title = story.title,
+        subtitle = if (story.isComic && ui.comicImages.isNotEmpty()) {
+            "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
+        } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+        wide = wide, compact = compact, interactive = interactive, smooth = ui.smoothAnimations,
+        openLabel = label, open = openPlayer, previous = vm::prevChapter, next = vm::nextChapter,
+        canGoBack = ui.miniPlayerHasChapter(story, previous = true),
+        canGoForward = ui.miniPlayerHasChapter(story, previous = false),
+        listLabel = "Danh sách chương", openList = { vm.openSheet("chapters") },
+        revealModifier = Modifier.swipeUpToOpen(ui, interactive, openPlayer),
+        labelBounds = { reveal?.dockLabels = it },
+        artwork = { modifier, height, corner ->
+            CoverArt(story, modifier = Modifier.size(height).onGloballyPositioned {
+                reveal?.dockCover = it.readerBounds()
+                if (compact) reveal?.dockLabels = null
+            }.then(modifier), corner = corner, sizeHintPx = 128)
+        },
+        mainAction = { iconSize -> MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize, interactive) },
+    )
+}
+
+/** One native mini layout for audio, text, comics and Film. Only the media
+ * artwork and the session's existing actions are supplied by the owner. */
+@Composable
+internal fun ReaderSessionMiniPlayer(
+    sessionKey: String, title: String, subtitle: String, wide: Boolean, compact: Boolean,
+    interactive: Boolean, smooth: Boolean,
+    openLabel: String, open: () -> Unit, previous: () -> Unit, next: () -> Unit,
+    canGoBack: Boolean, canGoForward: Boolean,
+    listLabel: String, openList: () -> Unit, listEnabled: Boolean = true,
+    previousLabel: String = "Chương trước", nextLabel: String = "Chương sau",
+    revealModifier: Modifier = Modifier,
+    labelBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    artwork: @Composable (Modifier, Dp, Dp) -> Unit,
+    mainAction: @Composable (Dp) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val reveal = LocalPlayerReveal.current
-    val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
-    val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
-    val swipe = remember(story.id, interactive && (canGoBack || canGoForward), ui.smoothAnimations) { ChapterSwipe() }
-
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
-            .swipeUpToOpen(ui, interactive, openPlayer)
-            .padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 10.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f)
-                .semantics {
-                    customActions = buildList {
-                        if (interactive && canGoBack) add(CustomAccessibilityAction("Chương trước") {
-                            vm.prevChapter()
-                            true
-                        })
-                        if (interactive && canGoForward) add(CustomAccessibilityAction("Chương sau") {
-                            vm.nextChapter()
-                            true
-                        })
-                    }
-                }
-                .clickable(
-                    enabled = interactive,
-                    onClickLabel = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát",
-                    onClick = openPlayer,
-                )
-                .chapterSwipe(swipe, vm, canGoBack, canGoForward, interactive, ui.smoothAnimations)
-                .padding(vertical = 8.dp, horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val swipe = remember(sessionKey, interactive && (canGoBack || canGoForward), smooth) { ChapterSwipe() }
+    val chapterMotion = Modifier.chapterSwipe(swipe, previous, next, canGoBack, canGoForward, interactive, smooth)
+    if (compact) {
+        Row(Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
+            .then(revealModifier).then(chapterMotion)
+            .graphicsLayer { translationX = swipe.progress * 4.dp.toPx() }
+            .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CoverArt(
-                story,
-                modifier = Modifier.size(if (wide) 44.dp else 36.dp)
-                    .onGloballyPositioned { reveal?.dockCover = it.readerBounds() }
-                    .graphicsLayer { translationX = swipe.progress * 4.dp.toPx() },
-                corner = 6.dp,
-                sizeHintPx = 128,
-            )
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            IconButton(onClick = open, enabled = interactive, minWidth = 44.dp, minHeight = 44.dp,
+                modifier = Modifier.semantics { contentDescription = openLabel }) {
+                artwork(Modifier, if (wide) 36.dp else 30.dp, 8.dp)
+            }
+            IconButton(onClick = previous, enabled = interactive && canGoBack, minWidth = 44.dp, minHeight = 44.dp) {
+                ReaderChapterSkipIcon(previous = true, size = 20.dp,
+                    tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface, contentDescription = previousLabel)
+            }
+            mainAction(22.dp)
+            IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
+                ReaderChapterSkipIcon(previous = false, size = 20.dp,
+                    tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface, contentDescription = nextLabel)
+            }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
+        .then(revealModifier).padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 10.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).semantics {
+            customActions = buildList {
+                if (interactive && canGoBack) add(CustomAccessibilityAction(previousLabel) { previous(); true })
+                if (interactive && canGoForward) add(CustomAccessibilityAction(nextLabel) { next(); true })
+            }
+        }.clickable(enabled = interactive, onClickLabel = openLabel, onClick = open)
+            .then(chapterMotion).padding(vertical = 8.dp, horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            artwork(Modifier.graphicsLayer { translationX = swipe.progress * 4.dp.toPx() },
+                if (wide) 44.dp else 36.dp, 6.dp)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            Box(
-                Modifier.weight(1f).onGloballyPositioned { reveal?.dockLabels = it.readerBounds() }.clipToBounds(),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (ui.smoothAnimations) {
+            Box(Modifier.weight(1f).onGloballyPositioned { labelBounds?.invoke(it.readerBounds()) }.clipToBounds(),
+                contentAlignment = Alignment.CenterStart) {
+                if (smooth) {
                     for (side in 0..1) {
-                        val previous = side == 0
-                        val direction = if (previous != rtl) 1f else -1f
-                        Box(
-                            Modifier.align(if (previous) Alignment.CenterStart else Alignment.CenterEnd)
-                                .graphicsLayer {
-                                    val amount = (direction * swipe.progress).coerceIn(0f, 1f)
-                                    alpha = amount
-                                    translationX = direction * (amount - 1f) * 32.dp.toPx()
-                                },
-                        ) {
-                            ReaderChapterSkipIcon(previous, 20.dp, colors.primary)
+                        val isPrevious = side == 0
+                        val direction = if (isPrevious != rtl) 1f else -1f
+                        Box(Modifier.align(if (isPrevious) Alignment.CenterStart else Alignment.CenterEnd)
+                            .graphicsLayer {
+                                val amount = (direction * swipe.progress).coerceIn(0f, 1f)
+                                alpha = amount
+                                translationX = direction * (amount - 1f) * 32.dp.toPx()
+                            }) {
+                            ReaderChapterSkipIcon(isPrevious, 20.dp, colors.primary)
                         }
                     }
                 }
                 Column(Modifier.fillMaxWidth().graphicsLayer { translationX = swipe.progress * 32.dp.toPx() }) {
-                    Text(
-                        story.title,
-                        style = MiuixTheme.textStyles.body2,
-                        color = colors.onSurfaceContainer,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (story.isComic && ui.comicImages.isNotEmpty()) {
-                            "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
-                        } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colors.onSurfaceContainer.copy(alpha = 0.74f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(title, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceContainer,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MiuixTheme.textStyles.footnote1,
+                        color = colors.onSurfaceContainer.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 24.dp, enabled = interactive)
-        IconButton(
-            onClick = { vm.openSheet("chapters") },
-            enabled = interactive,
-            minWidth = 44.dp,
-            minHeight = 44.dp,
-        ) {
-            Icon(ReaderIcons.Playlist, "Danh sách chương", modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+        mainAction(24.dp)
+        IconButton(onClick = openList, enabled = interactive && listEnabled, minWidth = 44.dp, minHeight = 44.dp) {
+            Icon(ReaderIcons.Playlist, listLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
         }
     }
 }

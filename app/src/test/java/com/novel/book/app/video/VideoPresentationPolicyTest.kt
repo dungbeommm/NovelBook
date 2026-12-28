@@ -20,18 +20,20 @@ class VideoPresentationPolicyTest {
         assertEquals(16f / 9f, validVideoAspect(Float.NaN), 0.001f)
     }
 
-    @Test fun videoMiniUsesAudioDistanceAndFlickDirections() {
-        fun action(distance: Float, velocity: Float = 0f) =
-            videoMiniSwipe(distance, velocity, 32f, 10f, 600f)
-        assertEquals(VideoMiniSwipe.OPEN, action(-32f))
-        assertEquals(VideoMiniSwipe.HIDE, action(32f))
-        assertEquals(VideoMiniSwipe.OPEN, action(-10f, -600f))
-        assertEquals(VideoMiniSwipe.HIDE, action(10f, 600f))
-        assertEquals(VideoMiniSwipe.NONE, action(-9f, -900f))
-        assertEquals(VideoMiniSwipe.NONE, action(10f, -900f))
-        assertEquals(VideoMiniSwipe.NONE, action(0f, 900f))
+    @Test fun filmMiniOnlyOpensAndExpandedOnlyMinimizesWithAudioThresholds() {
+        fun mini(distance: Float, velocity: Float = 0f) =
+            videoMiniSwipe(distance, velocity, 32f, 10f, 600f, expanded = false)
+        fun stage(distance: Float, velocity: Float = 0f) =
+            videoMiniSwipe(distance, velocity, 42f, 12f, 600f, expanded = true)
+        assertEquals(VideoMiniSwipe.OPEN, mini(-32f))
+        assertEquals(VideoMiniSwipe.OPEN, mini(-10f, -600f))
+        assertEquals(VideoMiniSwipe.NONE, mini(100f, 900f))
+        assertEquals(VideoMiniSwipe.NONE, mini(-9f, -900f))
+        assertEquals(VideoMiniSwipe.MINIMIZE, stage(42f))
+        assertEquals(VideoMiniSwipe.MINIMIZE, stage(12f, 600f))
+        assertEquals(VideoMiniSwipe.NONE, stage(-100f, -900f))
+        assertEquals(VideoMiniSwipe.NONE, stage(11f, 900f))
     }
-
 
     @Test fun revealFollowsFingerAndReversesForMinimize() {
         assertEquals(0f, videoRevealFraction(0f, 800f), 0f)

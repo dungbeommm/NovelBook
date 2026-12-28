@@ -114,6 +114,22 @@ class VideoTest {
         }.exceptionOrNull() is UnsupportedVideo)
     }
 
+    @Test fun publicFilmPageLinksAreOptionalAndNeverStreamUris() {
+        val detail = Json.parseToJsonElement("""{"id":"movie","name":"Movie","pageUrl":"https://cdn.example.org/film/movie"}""")
+        val toc = Json.parseToJsonElement("""[{"id":"episode","name":"Episode","pageUrl":"https://cdn.example.org/film/movie/episode"}]""")
+        val film = VideoContract.film("movie", detail, toc, policy)
+        assertEquals("https://cdn.example.org/film/movie", film.title.pageUrl)
+        assertEquals("https://cdn.example.org/film/movie/episode", film.episodes.single().pageUrl)
+        fun title(raw: String) = VideoContract.title(Json.parseToJsonElement(raw).let {
+            it as kotlinx.serialization.json.JsonObject
+        }, policy)
+        assertEquals("", title("""{"id":"movie","name":"Movie"}""").pageUrl)
+        listOf("http://cdn.example.org/film", "https://other.example.org/film", "https://cdn.example.org/film?key=secret",
+            "https://cdn.example.org/video.mp4", "https://cdn.example.org/a.m3u8", "https://cdn.example.org/a.jpg").forEach { raw ->
+            assertEquals("", title("""{"id":"movie","name":"Movie","pageUrl":"$raw"}""").pageUrl)
+        }
+    }
+
     @Test fun validateRedirectsAndFailureHandling() {
         val origin = policy.url("https://cdn.example.org/a/b")
         assertEquals("/a/c", policy.redirect(origin, "c", 0).encodedPath)
@@ -132,6 +148,9 @@ class VideoTest {
         assertTrue(videoMiniPlayerVisible(true, false, true, false, true))
         assertFalse(videoMiniPlayerVisible(false, false, true, false, true))
         assertFalse(videoMiniPlayerVisible(true, true, true, false, true))
+        assertTrue(videoMiniPlayerVisible(true, true, true, false, true, preparing = true))
+        assertFalse(videoMiniPlayerVisible(true, true, true, true, true, preparing = true))
+        assertFalse(videoMiniPlayerVisible(true, true, true, false, false, preparing = true))
         assertFalse(videoMiniPlayerVisible(true, false, false, false, true))
         assertFalse(videoMiniPlayerVisible(true, false, true, true, true))
         assertFalse(videoMiniPlayerVisible(true, false, true, false, false))

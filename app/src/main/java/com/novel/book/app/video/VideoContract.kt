@@ -1,6 +1,8 @@
 package com.novel.book.app.video
 
 import com.novel.book.app.engine.extensions.NovelBookUrlNormalizer
+import com.novel.book.app.engine.extensions.NovelBookExtensionStore
+import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import java.io.IOException
 import java.net.Proxy
 import java.net.URI
@@ -20,8 +22,9 @@ internal data class Title(
     // by the extension response; images are revalidated before fetch/storage.
     val coverUrl: String = "",
     val coverSource: String = "",
+    val pageUrl: String = "",
 )
-internal data class Episode(val id: String, val name: String)
+internal data class Episode(val id: String, val name: String, val pageUrl: String = "")
 internal data class Film(val title: Title, val episodes: List<Episode>)
 internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
 internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>)
@@ -43,8 +46,8 @@ internal fun resumeMs(position: Long, duration: Long): Long =
 internal fun mayPlay(started: Boolean, resumed: Boolean, pip: Boolean) = started && (resumed || pip)
 
 internal fun videoMiniPlayerVisible(
-    unlocked: Boolean, expanded: Boolean, hasEpisode: Boolean, pip: Boolean, rootVisible: Boolean,
-) = unlocked && hasEpisode && !expanded && !pip && rootVisible
+    unlocked: Boolean, expanded: Boolean, hasEpisode: Boolean, pip: Boolean, rootVisible: Boolean, preparing: Boolean = false,
+) = unlocked && hasEpisode && (!expanded || preparing) && !pip && rootVisible
 
 internal data class VideoBackdropWork(val render: Boolean, val capture: Boolean)
 
@@ -77,7 +80,12 @@ internal object VideoContract {
         return Title(videoId(obj.string("id")), obj.string("name"),
             if ("description" in obj) obj.string("description", 4096) else "",
             if ("author" in obj) obj.string("author") else "",
-            cover, source.takeIf { cover.isNotBlank() }.orEmpty())
+            cover, source.takeIf { cover.isNotBlank() }.orEmpty(), page(obj, policy))
+    }
+
+    private fun page(obj: JsonObject, policy: MediaPolicy?): String {
+        val raw = (obj["pageUrl"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        return if (policy != null && raw.isNotBlank()) runCatching { policy.pageUrl(raw).toString() }.getOrDefault("") else ""
     }
 
     fun titles(raw: JsonElement, policy: MediaPolicy? = null, source: String = "") =
@@ -90,7 +98,7 @@ internal object VideoContract {
         require(title.id == id && toc.jsonArray.size in 1..2000)
         val episodes = toc.jsonArray.map { row ->
             val obj = row.jsonObject
-            Episode(videoId(obj.string("id")), obj.string("name"))
+            Episode(videoId(obj.string("id")), obj.string("name"), page(obj, policy))
         }
         require(episodes.distinctBy(Episode::id).size == episodes.size)
         return Film(title, episodes)
@@ -126,6 +134,14 @@ internal object VideoContract {
     }
 }
 
+internal fun validatedVideoPage(source: String, raw: String): String {
+    if (source.isBlank() || raw.isBlank()) return ""
+    val ext = NovelBookExtensionStore.findById(source)
+        ?.takeIf { it.enabled && NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+        ?: return ""
+    return runCatching { MediaPolicy(ext.metadata.mediaHosts).pageUrl(raw).toString() }.getOrDefault("")
+}
+
 /** Recheck every request, including HLS variants, segments, keys and redirects. */
 internal class MediaPolicy(private val hosts: List<String>) {
     init {
@@ -155,6 +171,16 @@ internal class MediaPolicy(private val hosts: List<String>) {
         val path = cover.encodedPath.lowercase(java.util.Locale.ROOT)
         require(cover.query == null && listOf(".jpg", ".jpeg", ".png", ".webp", ".avif").any { path.endsWith(it) })
         cover
+    }
+
+    // Explicit public source page only; never synthesize from IDs or share
+    // signed URLs, stream manifests, subtitle or image resources.
+    fun pageUrl(raw: String): HttpUrl = checkedVideoPolicy(VideoFailureKind.ADDRESS) {
+        val page = url(raw)
+        val path = page.encodedPath.lowercase(java.util.Locale.ROOT)
+        require(page.query == null && listOf(".mp4", ".m3u8", ".mpd", ".ts", ".m4s", ".webm", ".mkv",
+            ".mov", ".aac", ".mp3", ".jpg", ".jpeg", ".png", ".webp", ".avif", ".vtt").none { path.endsWith(it) })
+        page
     }
 
     fun headers(values: Map<String, String>): Map<String, String> = checkedVideoPolicy(VideoFailureKind.HEADERS) {
