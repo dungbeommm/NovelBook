@@ -118,9 +118,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
-import com.novel.book.app.presentation.ReaderAnchoredPopup
-import com.novel.book.app.presentation.useMiuixGlass
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -963,11 +961,6 @@ internal fun SettingsExtensionsPage(
     }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
-    // The previous overflow ignored the route transition's navigation gate.
-    // Never leave a menu attached to an outgoing/non-interactive page.
-    LaunchedEffect(navigationEnabled) {
-        if (!navigationEnabled) showMoreMenu = false
-    }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
     val index by produceState<InstalledExtensionIndex?>(null, shownInstalled, shownRepoItems) {
@@ -1013,24 +1006,11 @@ internal fun SettingsExtensionsPage(
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            // Use the existing anchored native popup for this header. Its
-            // trigger stays in place instead of being hidden by a transform
-            // while the Settings route/header are still settling.
-            ReaderAnchoredPopup(
-                show = showMoreMenu && navigationEnabled,
-                onDismissRequest = { showMoreMenu = false },
-                maxHeight = 240.dp,
-                minWidth = 220.dp,
-                anchor = {
-                    ReaderGlassHeaderButton(
-                        onClick = { showMoreMenu = true },
-                        enabled = navigationEnabled,
-                    ) {
-                        Icon(ReaderIcons.More, "Tuỳ chọn tiện ích")
-                    }
-                },
-            ) {
-                listOf(
+            ReaderOverflowMenu(
+                description = "Tuỳ chọn tiện ích",
+                show = showMoreMenu,
+                onShowChange = { showMoreMenu = it },
+                actions = listOf(
                     ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
                         showImportSheet = true
                     },
@@ -1066,22 +1046,8 @@ internal fun SettingsExtensionsPage(
                             actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
                         }
                     },
-                ).forEach { action ->
-                    val onClick = {
-                        showMoreMenu = false
-                        action.onClick()
-                    }
-                    if (useMiuixGlass()) {
-                        GlassPopupItem(text = action.title, icon = action.icon, onClick = onClick)
-                    } else {
-                        BasicComponent(
-                            title = action.title,
-                            startAction = { action.icon?.let { Icon(it, null, Modifier.size(20.dp)) } },
-                            onClick = onClick,
-                        )
-                    }
-                }
-            }
+                ),
+            )
         },
         bottomContent = {
             Column(
