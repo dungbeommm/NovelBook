@@ -3,12 +3,10 @@ package com.novel.book.app.presentation.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,13 +30,25 @@ import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.TextReaderSettings
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.useGlassCards
+import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.PreciseSliderPreference
+import com.novel.book.app.presentation.components.ReaderArrowPreference
+import com.novel.book.app.presentation.components.ReaderBasicComponent
+import com.novel.book.app.presentation.components.readerModalTextButtonColors
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderTextButton
 import com.novel.book.app.presentation.components.WallpaperCard
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -119,47 +128,65 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
     ReaderPageBackdrop { capture ->
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(capture).background(paper)) {
-                if (settings.theme == 4 && settings.photo.isNotBlank()) {
+                // The HUD samples this entire page. Inline cards must sample only the
+                // paper/photo sibling, never the ancestor layer containing those cards.
+                val photo = settings.theme == 4 && settings.photo.isNotBlank()
+                val photoLayer = if (photo && useGlassCards() && isRuntimeShaderSupported()) {
+                    rememberLayerBackdrop(backgroundColor = paper)
+                } else null
+                if (photo) {
                     AsyncImage(
                         model = settings.photo, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(), alpha = 0.32f,
+                        modifier = Modifier.matchParentSize().then(
+                            if (photoLayer != null) Modifier.layerBackdrop(photoLayer) else Modifier,
+                        ),
+                        alpha = 0.32f,
                         onError = { vm.postReaderNotice("Ảnh nền không còn truy cập được", true) },
                     )
                 }
-                Column(Modifier.fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
-                    .padding(vertical = 6.dp)) {
-                    BasicText(
-                        ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                        Modifier.padding(horizontal = settings.margin.dp),
-                        style = TextStyle(color = ink.copy(alpha = .65f), fontSize = 12.sp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        when {
-                            ui.chapterLoadError != null -> Column(
-                                Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                BasicText(ui.chapterLoadError, style = TextStyle(color = ink))
-                                ReaderTextButton(text = "Thử lại", onClick = vm::retryTextChapter)
-                                ReaderTextButton(text = "Mục lục", onClick = { vm.openSheet("chapters") })
+                val pageSource = photoLayer ?: rememberSolidMaterialBackdrop(paper)
+                CompositionLocalProvider(LocalPageWallpaperBackdrop provides pageSource) {
+                    Column(Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                        .padding(vertical = 6.dp)) {
+                        Text(
+                            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                            Modifier.padding(horizontal = settings.margin.dp),
+                            color = ink.copy(alpha = .65f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            when {
+                                ui.chapterLoadError != null -> WallpaperCard(
+                                    modifier = Modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(ui.chapterLoadError, style = MiuixTheme.textStyles.body1)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ReaderTextButton("Mục lục", { vm.openSheet("chapters") }, Modifier.weight(1f))
+                                            ReaderTextButton("Thử lại", vm::retryTextChapter, Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                                chapter == null -> TextReaderStatus("Đang tải chương…")
+                                else -> TextReaderPages(
+                                    chapter, settings, ink, ui.readerOffset, ui.readerJump, scrolling,
+                                    onPosition = { vm.updateReadingPosition(chapter, it) },
+                                    onToggleControls = { if (auto) { auto = false; controls = true } else controls = !controls },
+                                    onAutoStop = { auto = false; controls = true },
+                                    onEnd = next,
+                                )
                             }
-                            chapter == null -> BasicText("Đang tải chương…", style = TextStyle(color = ink))
-                            else -> TextReaderPages(
-                                chapter, settings, ink, ui.readerOffset, ui.readerJump, scrolling,
-                                onPosition = { vm.updateReadingPosition(chapter, it) },
-                                onToggleControls = { if (auto) { auto = false; controls = true } else controls = !controls },
-                                onAutoStop = { auto = false; controls = true },
-                                onEnd = next,
-                            )
                         }
+                        Text(
+                            "Chương ${ui.chapterNumber}  ·  ${(ui.progress * 100).toInt()}%",
+                            Modifier.padding(horizontal = settings.margin.dp),
+                            color = ink.copy(alpha = .65f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                        )
                     }
-                    BasicText(
-                        "Chương ${ui.chapterNumber}  ·  ${(ui.progress * 100).toInt()}%",
-                        Modifier.padding(horizontal = settings.margin.dp),
-                        style = TextStyle(color = ink.copy(alpha = .65f), fontSize = 12.sp),
-                    )
                 }
             }
             if (visible) {
@@ -225,25 +252,52 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
+internal fun TextReaderStatus(message: String, modifier: Modifier = Modifier, loading: Boolean = true) {
+    WallpaperCard(modifier = modifier.padding(horizontal = 16.dp).widthIn(max = 340.dp)) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (loading) CircularProgressIndicator(size = 24.dp)
+            Text(message, style = MiuixTheme.textStyles.body2)
+        }
+    }
+}
+
+@Composable
 private fun BookmarkSheet(vm: PlayerViewModel, ui: UiState, dismiss: () -> Unit) {
     val marks = remember(ui.readerBookmarks, ui.activeStory?.id) {
         ui.readerBookmarks.filter { it.storyId == ui.activeStory?.id }
     }
     ReaderBottomSheet(show = true, onDismissRequest = dismiss, title = "Dấu trang") {
-        Column(Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
-            if (ui.textChapter != null) ReaderTextButton(
-                text = "Đánh dấu vị trí này", modifier = Modifier.fillMaxWidth(),
-                onClick = { vm.bookmarkReadingPosition(); dismiss() },
-            )
-            LazyColumn {
-                items(marks, key = { "${it.url}#${it.offset}" }) { mark ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable { dismiss(); vm.openTextBookmark(mark) }.padding(12.dp)) {
-                            Text(mark.title.ifBlank { "Chương ${mark.chapter}" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(mark.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.footnote1)
-                        }
-                        ReaderDockButton(ReaderIcons.Delete, "Xóa dấu trang", { vm.deleteTextBookmark(mark) }, Modifier)
-                    }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            if (ui.textChapter != null) item(key = "add") {
+                ReaderTextButton(
+                    text = "Đánh dấu vị trí này", modifier = Modifier.fillMaxWidth(),
+                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                    onClick = { vm.bookmarkReadingPosition(); dismiss() },
+                )
+            }
+            if (marks.isEmpty()) item(key = "empty") {
+                Text("Chưa có dấu trang cho truyện này", modifier = Modifier.padding(12.dp),
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary, style = MiuixTheme.textStyles.body2)
+            }
+            items(marks, key = { "${it.url}#${it.offset}" }) { mark ->
+                WallpaperCard(modifier = Modifier.fillMaxWidth()) {
+                    ReaderBasicComponent(
+                        title = mark.title.ifBlank { "Chương ${mark.chapter}" },
+                        summary = mark.excerpt,
+                        onClickLabel = "Đọc từ dấu trang",
+                        onClick = { dismiss(); vm.openTextBookmark(mark) },
+                        endActions = {
+                            ReaderDockButton(ReaderIcons.Delete, "Xóa dấu trang", { vm.deleteTextBookmark(mark) }, Modifier)
+                        },
+                    )
                 }
             }
         }
@@ -264,7 +318,7 @@ private fun ReadingOptions(vm: PlayerViewModel, prefs: TextReaderSettings, theme
                             "Màu nền", listOf("Sáng", "Giấy", "Tối", "Xanh dịu", "Ảnh riêng"), prefs.theme,
                             { if (it == 4 && prefs.photo.isEmpty()) picker.launch(arrayOf("image/*")) else save(prefs.copy(theme = it)) },
                         )
-                        ReaderTextButton("Chọn ảnh nền", { picker.launch(arrayOf("image/*")) }, Modifier.fillMaxWidth())
+                        ReaderArrowPreference(title = "Chọn ảnh nền", onClick = { picker.launch(arrayOf("image/*")) })
                         Choice("Độ sáng tự động", prefs.brightness < 0) { save(prefs.copy(brightness = if (it) -1 else 50)) }
                         if (prefs.brightness >= 0) NumberSetting("Độ sáng", prefs.brightness, 5..100, 50, "%") {
                             save(prefs.copy(brightness = it))
@@ -292,7 +346,7 @@ private fun ReadingOptions(vm: PlayerViewModel, prefs: TextReaderSettings, theme
 
 @Composable
 private fun Choice(title: String, enabled: Boolean, change: (Boolean) -> Unit) {
-    ReaderDropdownPreference(title, listOf("Tắt", "Bật"), if (enabled) 1 else 0, { change(it == 1) })
+    SwitchPreference(title = title, checked = enabled, onCheckedChange = change)
 }
 
 @Composable

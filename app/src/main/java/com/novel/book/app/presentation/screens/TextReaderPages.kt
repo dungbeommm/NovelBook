@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +40,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.novel.book.app.presentation.TextChapter
 import com.novel.book.app.presentation.TextReaderSettings
+import com.novel.book.app.presentation.components.ReaderArrowPreference
+import com.novel.book.app.presentation.components.WallpaperCard
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -180,9 +183,11 @@ internal fun TextReaderPages(
         }
         val content = layout
         if (content == null || content.blocks.isEmpty()) {
-            BasicText(if (error) "Không thể dàn trang. Hãy thử giảm cỡ chữ." else "Đang dàn trang…",
-                Modifier.align(Alignment.Center).pointerInput(Unit) { detectTapGestures { tap() } },
-                style = TextStyle(color = ink))
+            TextReaderStatus(
+                message = if (error) "Không thể dàn trang. Hãy thử giảm cỡ chữ." else "Đang dàn trang…",
+                modifier = Modifier.align(Alignment.Center).pointerInput(Unit) { detectTapGestures { tap() } },
+                loading = !error,
+            )
             return@BoxWithConstraints
         }
         key(content, jump) {
@@ -236,9 +241,9 @@ internal fun TextReaderPages(
                         }
                     }
                 }
-                BasicText("${pager.currentPage.coerceAtMost(pages.lastIndex) + 1} / ${pages.size}",
+                Text("${pager.currentPage.coerceAtMost(pages.lastIndex) + 1} / ${pages.size}",
                     Modifier.align(Alignment.BottomEnd).offset(y = 19.dp),
-                    style = TextStyle(color = ink.copy(alpha = .7f), fontSize = 11.sp))
+                    color = ink.copy(alpha = .7f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp))
             } else {
                 val blocks = content.blocks
                 val state = remember {
@@ -335,8 +340,8 @@ internal fun TextReaderPages(
 @Composable
 private fun EndOfChapter(onEnd: () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 84.dp), contentAlignment = Alignment.Center) {
-        com.novel.book.app.presentation.components.ReaderTextButton(
-            text = "Hết chương · Chương sau", onClick = onEnd,
-        )
+        WallpaperCard(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+            ReaderArrowPreference(title = "Chương sau", summary = "Đã đọc hết chương này", onClick = onEnd)
+        }
     }
 }
