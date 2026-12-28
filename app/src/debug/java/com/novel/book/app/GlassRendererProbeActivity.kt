@@ -18,7 +18,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import com.novel.book.app.presentation.components.ReaderSearchField
-import com.novel.book.app.presentation.components.collapseHeaderOnScroll
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
@@ -250,8 +251,8 @@ private fun ModalProbeContent() {
 private fun SearchFabProbe() {
     val state = rememberLazyGridState()
     val backdrop = rememberLayerBackdrop()
-    val scrollBehavior = MiuixScrollBehavior()
-    var headerExpanded by remember { mutableStateOf(false) }
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    val scrollBehavior = searchHeader.scrollBehavior
     LaunchedEffect(scrollBehavior) {
         scrollBehavior.state.heightOffsetLimit = -100f
         scrollBehavior.state.heightOffset = -100f
@@ -263,10 +264,8 @@ private fun SearchFabProbe() {
     }
     CompositionLocalProvider(LocalHeaderBackdrop provides backdrop, LocalReaderBlurEnabled provides true) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().layerBackdrop(backdrop).collapseHeaderOnScroll(
-                scrollBehavior = scrollBehavior, controlExpanded = headerExpanded, smooth = true,
-                onCollapse = { headerExpanded = false }, onExpand = { headerExpanded = true },
-            )) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)) {
                 Pattern()
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(1), state = state,
@@ -283,7 +282,7 @@ private fun SearchFabProbe() {
                 }
             }
             SearchScrollToTopFab(state, Modifier.align(Alignment.BottomEnd).padding(18.dp), smooth = true,
-                onReturnToTop = { Log.i("GlassRendererProbe", "searchReturnCallback=${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset} expanded=$headerExpanded") })
+                onReturnToTop = { Log.i("GlassRendererProbe", "searchReturnCallback=${state.firstVisibleItemIndex}:${state.firstVisibleItemScrollOffset} expanded=${searchHeader.fraction < 0.999f}") })
         }
     }
 }
