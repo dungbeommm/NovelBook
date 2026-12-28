@@ -159,6 +159,7 @@ internal fun SettingsAppearancePage(
         Spacer(Modifier.height(12.dp))
         ReaderTabPager(
             pager = pager,
+            selection = tabSelection,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { selectedTab ->
             LazyColumn(

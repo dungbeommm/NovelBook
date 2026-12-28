@@ -239,6 +239,8 @@ fun VoiceManagerPage(
             )
             ReaderTabPager(
                 pager = pager,
+                selection = tabSelection,
+                swipeEnabled = !searchHeader.isSearching && navigationEnabled,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 val section = tabs[page]

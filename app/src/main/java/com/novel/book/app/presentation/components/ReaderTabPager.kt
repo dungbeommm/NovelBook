@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
@@ -59,12 +60,17 @@ internal fun rememberReaderTabSelection(
 internal fun ReaderTabPager(
     pager: PagerState,
     modifier: Modifier = Modifier,
+    selection: ReaderTabSelection? = null,
+    swipeEnabled: Boolean = true,
     content: @Composable (Int) -> Unit,
 ) {
     HorizontalPager(
         state = pager,
-        modifier = modifier,
-        // Programmatic spring transitions remain enabled; horizontal touch belongs to back navigation.
+        modifier = if (selection != null) {
+            modifier.readerTabSwipe(selection.selectedIndex, pager.pageCount, swipeEnabled, selection.onSelect)
+        } else modifier,
+        // Keep native programmatic spring; unrestricted pager dragging would
+        // consume a back-direction gesture at index zero.
         userScrollEnabled = false,
         flingBehavior = PagerDefaults.flingBehavior(
             state = pager,

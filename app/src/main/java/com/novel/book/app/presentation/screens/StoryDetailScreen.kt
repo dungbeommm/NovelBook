@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -420,23 +421,25 @@ fun StoryDetailScreen(
                         }
                     }
                 }
+                val activeTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0)
+                val selectStoryTab: (Int) -> Unit = { index ->
+                    val next = availableTabs[index].first
+                    if (next != effectiveTab) {
+                        if (twoPanes) {
+                            landscapeListState.requestScrollToItem(0)
+                        } else if (portraitListState.firstVisibleItemIndex > 0) {
+                            portraitListState.requestScrollToItem(1)
+                        }
+                        selectedTab = next
+                    }
+                }
                 val storyTabs: @Composable () -> Unit = {
                     ReaderFilterTabs(
                         tabs = availableTabs.map { (tab, label) ->
                             if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) "$label ($totalCount)" else label
                         },
-                        selectedTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0),
-                        onTabSelected = { index ->
-                            val next = availableTabs[index].first
-                            if (next != effectiveTab) {
-                                if (twoPanes) {
-                                    landscapeListState.requestScrollToItem(0)
-                                } else if (portraitListState.firstVisibleItemIndex > 0) {
-                                    portraitListState.requestScrollToItem(1)
-                                }
-                                selectedTab = next
-                            }
-                        },
+                        selectedTabIndex = activeTabIndex,
+                        onTabSelected = selectStoryTab,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
                     )
                 }
@@ -717,7 +720,8 @@ fun StoryDetailScreen(
                                 refreshing = busy,
                                 onRefresh = refresh,
                                 state = landscapeListState,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                                    .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
                                 contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
                                 content = sections,
@@ -746,7 +750,8 @@ fun StoryDetailScreen(
                                     top = padding.calculateTopPadding(),
                                     bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp,
                                 )
-                                .then(actionBarCapture.modifier),
+                                .then(actionBarCapture.modifier)
+                                .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
                             contentPadding = PaddingValues(
                                 top = 4.dp,
                                 bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,

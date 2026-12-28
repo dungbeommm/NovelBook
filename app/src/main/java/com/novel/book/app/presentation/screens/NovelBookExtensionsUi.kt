@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -624,6 +625,14 @@ internal fun NovelBookCatalogPage(
         }
     }
 
+    val catalogTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0)
+    val selectCatalogTab: (Int) -> Unit = { index ->
+        val url = orderedRepos[index].url
+        if (url != activeRepo?.url) {
+            catalogListState.requestScrollToItem(0)
+            vm.selectNovelBookCatalogRepo(url)
+        }
+    }
     SettingsPageFrame(
         title = "Kho tiện ích",
         onBack = onBack,
@@ -687,14 +696,8 @@ internal fun NovelBookCatalogPage(
                     if (orderedRepos.size > 1) {
                         ReaderFilterTabs(
                             tabs = remember(orderedRepos) { orderedRepos.map(::catalogTabName) },
-                            selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
-                            onTabSelected = { index ->
-                                val url = orderedRepos[index].url
-                                if (url != activeRepo?.url) {
-                                    catalogListState.requestScrollToItem(0)
-                                    vm.selectNovelBookCatalogRepo(url)
-                                }
-                            },
+                            selectedTabIndex = catalogTabIndex,
+                            onTabSelected = selectCatalogTab,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -753,7 +756,12 @@ internal fun NovelBookCatalogPage(
         val headerInset = LocalSettingsHeaderInset.current
         // The measured inset includes the catalog tabs and search field as the title collapses.
         ReaderPullToRefresh(
-            modifier = pageModifier.fillMaxSize().imePadding(),
+            modifier = pageModifier.fillMaxSize().imePadding().readerTabSwipe(
+                selectedIndex = catalogTabIndex,
+                tabCount = orderedRepos.size,
+                enabled = navigationEnabled && !searchHeader.isSearching && !downloadExpanded && pendingBulk == null,
+                onSelect = selectCatalogTab,
+            ),
             enabled = activeRepo != null && !searchHeader.isSearching,
             scrollBehavior = searchHeader.scrollBehavior,
             busy = repoBusy || bulkRunning,

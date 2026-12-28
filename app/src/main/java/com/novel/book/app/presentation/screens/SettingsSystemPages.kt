@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -952,6 +953,7 @@ internal fun SettingsExtensionsPage(
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
     val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
@@ -1018,7 +1020,7 @@ internal fun SettingsExtensionsPage(
                 ReaderFilterTabs(
                     tabs = categories.map { it.label },
                     selectedTabIndex = category.ordinal,
-                    onTabSelected = { category = categories[it] },
+                    onTabSelected = selectInstalledTab,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 ReaderSearchHeaderField(searchHeader) {
@@ -1045,7 +1047,12 @@ internal fun SettingsExtensionsPage(
             }
         }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().readerTabSwipe(
+                selectedIndex = category.ordinal,
+                tabCount = categories.size,
+                enabled = !searchHeader.isSearching && !showMoreMenu && !showImportSheet,
+                onSelect = selectInstalledTab,
+            ),
             contentPadding = PaddingValues(
                 start = SettingsOuterPadding,
                 top = LocalSettingsHeaderInset.current + 4.dp,

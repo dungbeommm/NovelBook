@@ -204,6 +204,7 @@ internal fun SettingsInterfaceStylePage(vm: PlayerViewModel, ui: UiState) {
         }
         ReaderTabPager(
             pager = pager,
+            selection = tabSelection,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
             val group = tabs[page]

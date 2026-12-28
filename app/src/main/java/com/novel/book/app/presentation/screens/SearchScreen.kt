@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -125,6 +126,9 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
         )
     }
     val explore = ui.searchExplore
+    val hasExploreTabs = !isLink && isBrowsing && ui.webSearchSources.isNotEmpty() &&
+        explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
+    val selectExploreTab: (Int) -> Unit = { vm.switchSearchExploreSection(it == 1) }
     val hits = if (isBrowsing) {
         explore.items.takeIf { explore.sourceKey == ui.selectedWebSearchSource }.orEmpty()
     } else {
@@ -185,12 +189,11 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                     },
                     bottomContent = {
                         Column(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
-                            if (!isLink && isBrowsing && ui.webSearchSources.isNotEmpty() &&
-                                explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()) {
+                            if (hasExploreTabs) {
                                 ReaderFilterTabs(
                                     tabs = listOf("Khám phá", "Thể loại"),
                                     selectedTabIndex = if (explore.showGenres) 1 else 0,
-                                    onTabSelected = { vm.switchSearchExploreSection(it == 1) },
+                                    onTabSelected = selectExploreTab,
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                                 )
                             }
@@ -209,7 +212,12 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().readerTabSwipe(
+                selectedIndex = if (explore.showGenres) 1 else 0,
+                tabCount = 2,
+                enabled = hasExploreTabs && !searchHeader.isSearching,
+                onSelect = selectExploreTab,
+            )) {
                 ReaderPullToRefresh(
                     enabled = !searchHeader.isSearching && !isLink && ui.webSearchSources.isNotEmpty(),
                     scrollBehavior = searchHeader.scrollBehavior,

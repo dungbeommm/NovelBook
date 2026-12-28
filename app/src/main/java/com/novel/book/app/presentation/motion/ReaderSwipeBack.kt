@@ -82,3 +82,80 @@ internal fun Modifier.readerSwipeBack(
         }
     }
 }
+
+/**
+ * Resolves an adjacent page from the tab selected at pointer-down. A boundary
+ * is deliberately not a gesture target: the existing back handler (or the
+ * system edge handler) remains free to own the whole gesture.
+ */
+internal fun adjacentReaderTab(index: Int, count: Int, towardPrevious: Boolean): Int? =
+    if (index !in 0 until count) null
+    else (index + if (towardPrevious) -1 else 1).takeIf { it in 0 until count }
+
+/**
+ * Use the same horizontal slop, edge reservation and release thresholds as
+ * readerSwipeBack. The content's descendants get Main-pass priority (sliders,
+ * horizontal lists and covers); only an eligible adjacent tab claims the
+ * gesture before an ancestor back handler. Selection occurs once on release.
+ */
+@Composable
+internal fun Modifier.readerTabSwipe(
+    selectedIndex: Int,
+    tabCount: Int,
+    enabled: Boolean = true,
+    onSelect: (Int) -> Unit,
+): Modifier {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+    val index by rememberUpdatedState(selectedIndex)
+    val count by rememberUpdatedState(tabCount)
+    val select by rememberUpdatedState(onSelect)
+    return pointerInput(enabled, direction) {
+        if (!enabled) return@pointerInput
+        val systemEdge = 22.dp.toPx()
+        val minDistance = 48.dp.toPx()
+        val flickVelocity = 550.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.position.x < systemEdge || down.position.x > size.width - systemEdge) {
+                return@awaitEachGesture
+            }
+            val initialIndex = index
+            val initialCount = count
+            if (initialCount < 2 || initialIndex !in 0 until initialCount) return@awaitEachGesture
+            val velocity = VelocityTracker()
+            velocity.addPosition(down.uptimeMillis, down.position)
+            var target: Int? = null
+            var swipeSign = 0f
+            while (true) {
+                val event = awaitPointerEvent(if (target != null) PointerEventPass.Initial else PointerEventPass.Main)
+                val change = event.changes.singleOrNull() ?: break
+                if (change.id != down.id || change.isConsumed || index != initialIndex || count != initialCount) break
+                if (target == null && change.pressed && change.positionChangeIgnoreConsumed() == Offset.Zero) continue
+                val delta = change.position - down.position
+                val logicalX = delta.x * direction
+                velocity.addPosition(change.uptimeMillis, change.position)
+                if (!change.pressed) {
+                    val destination = target ?: break
+                    val distance = logicalX * swipeSign
+                    if (distance >= minDistance ||
+                        (distance >= minDistance / 2 && velocity.calculateVelocity().x * direction * swipeSign >= flickVelocity)
+                    ) {
+                        change.consume()
+                        select(destination)
+                    }
+                    break
+                }
+                if (target == null) {
+                    val slop = viewConfiguration.touchSlop
+                    if (abs(delta.y) > slop && abs(delta.y) > abs(delta.x)) break
+                    if (abs(logicalX) < slop || abs(logicalX) <= abs(delta.y)) continue
+                    // Capture the direction and page only once. At the first
+                    // tab, a back-direction drag never consumes a pointer.
+                    swipeSign = if (logicalX > 0f) 1f else -1f
+                    target = adjacentReaderTab(initialIndex, initialCount, towardPrevious = swipeSign > 0f) ?: break
+                }
+                change.consume()
+            }
+        }
+    }
+}

@@ -131,6 +131,7 @@ internal fun SettingsReaderVoicePage(
         )
         ReaderTabPager(
             pager = pager,
+            selection = tabSelection,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { selectedTab ->
             LazyColumn(
