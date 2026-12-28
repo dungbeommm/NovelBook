@@ -62,8 +62,6 @@ data class ComicPageImage(
     // runs it lazily per page instead of loading `url` directly.
     val script: String? = null,
     val extensionId: String? = null,
-    /** ID phim của extension video (kết quả tìm phim), null với truyện. */
-    val videoFilmId: String? = null,
 )
 
 enum class ComicReadingMode(val id: String, val label: String) {
@@ -140,6 +138,8 @@ data class WebSearchHit(
     val mirrors: List<String> = emptyList(),
     /** ID extension NovelBook đã trả về kết quả này để tránh định tuyến nhầm khi nhiều extension chung tên miền. */
     val extensionId: String? = null,
+    /** ID phim của extension video (kết quả tìm phim), null với truyện. */
+    val videoFilmId: String? = null,
 )
 
 @Immutable
