@@ -17,6 +17,8 @@ import java.security.MessageDigest
  */
 object NovelBookExtensionStore {
 
+    const val VIDEO_SEARCH_KEY_PREFIX = "video:"
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
     private val _state = MutableStateFlow(NovelBookStoreSnapshot())
@@ -80,6 +82,21 @@ object NovelBookExtensionStore {
         browsableExtensions().map { searchKeyFor(it) }
 
     fun searchKeyFor(ext: NovelBookExtension): String = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}${ext.id}"
+
+    /** Source selector keys for installed video extensions in Search (`video:<id>`). */
+    fun videoSearchKeys(): List<String> = videoExtensions().map { videoSearchKeyFor(it) }
+
+    fun videoSearchKeyFor(ext: NovelBookExtension): String = "$VIDEO_SEARCH_KEY_PREFIX${ext.id}"
+
+    fun isVideoSearchKey(key: String): Boolean =
+        key.trim().startsWith(VIDEO_SEARCH_KEY_PREFIX, ignoreCase = true)
+
+    fun findByVideoSearchKey(key: String): NovelBookExtension? {
+        val clean = key.trim()
+        if (!isVideoSearchKey(clean)) return null
+        val id = clean.substring(VIDEO_SEARCH_KEY_PREFIX.length)
+        return videoExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
+    }
 
     fun findBySearchKey(key: String): NovelBookExtension? {
         val clean = key.trim()
@@ -360,31 +377,26 @@ object NovelBookExtensionStore {
                 NovelBookExtensionPolicy.isSupportedType(ext.metadata.type) &&
                 !ext.metadata.encrypt
         }.map { ext -> hydrateConfigMetadataFromManifest(ext) }
+        // Drop the retired placeholder video catalog cached by older APKs;
+        // the real Extensions/video.json catalog syncs as a built-in repo.
         val cachedRepos = SafeJsonFiles.readOrRecover(
             file = File(dir, "repos.json"),
             defaultValue = { emptyList() },
             parse = { text -> json.decodeFromString<List<NovelBookRepo>>(text) },
-        )
+        ).filterNot { it.url.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true) }
         val repoItems = cachedRepos.associate { repo ->
             val cached = SafeJsonFiles.readOrRecover(
                 file = repoCacheFileFor(dir, repo.url),
                 defaultValue = { emptyList() },
                 parse = { text -> json.decodeFromString<List<NovelBookRepoItem>>(text) },
             )
-            // Older APKs may have cached the retired built-in demo. Hide only
-            // that exact listing immediately; normal refresh persists the
-            // empty catalog. Installed extensions/config/history are separate.
+            // Hide the retired built-in demo package if an older catalog
+            // cache still lists it under the video catalog.
             repo.url to if (repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)) {
                 cached.filterNot { it.path.equals(NovelBookMahoaCodec.VIDEO_PACKAGE, ignoreCase = true) }
             } else cached
         }
-        val repos = cachedRepos.map { repo ->
-            if (!repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)) repo
-            else {
-                val count = repoItems[repo.url].orEmpty().size
-                repo.copy(itemCount = count, totalCatalogCount = count)
-            }
-        }
+        val repos = cachedRepos
         val configs = installed.associate { ext ->
             ext.id to readStringMap(configFileFor(dir, ext.id))
         }

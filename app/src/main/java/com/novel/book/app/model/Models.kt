@@ -62,6 +62,8 @@ data class ComicPageImage(
     // runs it lazily per page instead of loading `url` directly.
     val script: String? = null,
     val extensionId: String? = null,
+    /** ID phim của extension video (kết quả tìm phim), null với truyện. */
+    val videoFilmId: String? = null,
 )
 
 enum class ComicReadingMode(val id: String, val label: String) {

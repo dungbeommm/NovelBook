@@ -164,6 +164,7 @@ object NovelBookExtensionInstaller {
             check(synced.isNotEmpty()) { "Không tải được danh sách kho tiện ích mặc định." }
             if (synced.size == NovelBookMahoaCodec.ALL_CATALOG_REPOS.size) {
                 NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG)
             }
             synced
         }
@@ -178,7 +179,10 @@ object NovelBookExtensionInstaller {
         return installMutex.withLock {
             val existingUrls = NovelBookExtensionStore.snapshot().repos
                 .map { it.url }
-                .filterNot { it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) }
+                .filterNot {
+                    it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) ||
+                        it.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true)
+                }
             val builtInUrls = NovelBookMahoaCodec.ALL_CATALOG_REPOS.map { it.url }
             val targetUrls = linkedSetOf<String>().apply {
                 addAll(builtInUrls)
@@ -200,6 +204,7 @@ object NovelBookExtensionInstaller {
             val synced = fetched.map { (url, bytes) -> syncRepoFromBytes(url, bytes) }
             if (builtInUrls.all { b -> synced.any { it.repo.url.equals(b, ignoreCase = true) } }) {
                 NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG)
             }
             synced
         }
@@ -966,14 +971,14 @@ object NovelBookExtensionInstaller {
     private suspend fun catalogBytes(
         context: Context, url: String, limit: Long, progress: (Int) -> Unit,
     ): ByteArray {
-        val asset = when (url) {
-            NovelBookMahoaCodec.VIDEO_CATALOG -> "video_catalog/plugin.json"
-            NovelBookMahoaCodec.VIDEO_PACKAGE -> throw IllegalStateException("Gói phim mẫu không còn được cung cấp trong kho mặc định.")
-            else -> return downloadBytes(url, limit, progress)
+        // The video catalog is a real bucket catalog now; only the retired
+        // placeholder identities are refused instead of fetched.
+        if (url.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true) ||
+            url.equals(NovelBookMahoaCodec.VIDEO_PACKAGE, ignoreCase = true)
+        ) {
+            throw IllegalStateException("Gói phim mẫu không còn được cung cấp trong kho mặc định.")
         }
-        return withContext(Dispatchers.IO) {
-            context.assets.open(asset).use { readBoundedBytes(it, limit) }.also { progress(100) }
-        }
+        return downloadBytes(url, limit, progress)
     }
 
     private suspend fun downloadBytes(

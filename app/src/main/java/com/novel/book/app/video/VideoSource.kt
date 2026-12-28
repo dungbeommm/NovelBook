@@ -1,12 +1,31 @@
 package com.novel.book.app.video
 
 import com.novel.book.app.engine.extensions.*
+import com.novel.book.app.model.WebSearchHit
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Request
+
+/** Film titles from a video extension mapped to Search result rows. */
+internal suspend fun videoSearchHits(extensionId: String, query: String): List<WebSearchHit> {
+    val ext = NovelBookExtensionStore.videoExtensions().firstOrNull { it.id == extensionId }
+        ?: throw VideoFailure(VideoFailureKind.SOURCE_DISABLED)
+    val sourceLabel = ext.effectiveDomain().ifBlank { ext.metadata.name }
+    return VideoSource(extensionId).browse(query).map { title ->
+        WebSearchHit(
+            title = title.name,
+            url = title.pageUrl.ifBlank { "video:${ext.id}/${title.id}" },
+            author = title.author.ifBlank { title.description },
+            coverUrl = title.coverUrl,
+            source = sourceLabel,
+            extensionId = ext.id,
+            videoFilmId = title.id,
+        )
+    }
+}
 
 /** Resolve the enabled installation again on each operation, including retries. */
 internal class VideoSource(source: String) {

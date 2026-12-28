@@ -62,9 +62,12 @@ object NovelBookMahoaCodec {
         ),
     )
 
-    // Stable built-in category and legacy sample identity. The default catalog
-    // is empty; the old package identifier is retained solely for cache migration and tests.
-    const val VIDEO_CATALOG = "https://video.novelbook.invalid/plugin.json"
+    // Real built-in video catalog on the MaHoa bucket (Extensions/video.json).
+    // The retired placeholder catalog/package identities are retained solely
+    // for cache migration and tests.
+    const val VIDEO_CATALOG =
+        "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/video.json"
+    const val LEGACY_VIDEO_CATALOG = "https://video.novelbook.invalid/plugin.json"
     const val VIDEO_PACKAGE = "https://video.novelbook.invalid/open-movies.zip"
     val ALL_CATALOG_REPOS = BUILTIN_CATALOG_REPOS +
         BuiltInCatalogRepo(VIDEO_CATALOG, "Video", "Kho tiện ích phim")

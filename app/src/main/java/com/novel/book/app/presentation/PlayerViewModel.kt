@@ -4419,14 +4419,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // danh sach chuong cua truyen dang mo). Khong cham mang, khong the hong
     // khi site nguon doi HTML.
 
+    /**
+     * Search source keys: reading extensions first, then installed video
+     * extensions (`video:<id>`) only while the Film section is unlocked.
+     * Reading stays first so a video source is never auto-selected on open.
+     */
+    private fun searchSourceKeys(): List<String> {
+        val reading = ReadingEngine.searchSourceDomains()
+        if (!s.videoUnlocked) return reading
+        return reading + NovelBookExtensionStore.videoSearchKeys()
+    }
+
+    private fun isVideoSearchKey(key: String): Boolean =
+        NovelBookExtensionStore.isVideoSearchKey(key)
+
     /** Reload the search source list after extensions are installed, toggled, or removed. */
     fun reloadWebSearchSources() {
         viewModelScope.launch {
             ensureReady()
-            val domains = withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
+            val domains = withContext(Dispatchers.IO) { searchSourceKeys() }
             val previousSelected = s.selectedWebSearchSource
             _ui.update { current ->
                 val chosen = domains.firstOrNull { it.equals(current.selectedWebSearchSource, ignoreCase = true) }
+                    ?: domains.firstOrNull { !isVideoSearchKey(it) }
                     ?: domains.firstOrNull().orEmpty()
                 current.copy(
                     webSearchSources = domains,
@@ -4448,9 +4463,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Prefer the saved home recommendation for the current source type when Search opens. */
     suspend fun prepareWebSearchSources() {
         ensureReady()
-        val sources = s.webSearchSources.ifEmpty {
-            withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
-        }
+        val sources = withContext(Dispatchers.IO) { searchSourceKeys() }
         val saved = try {
             store.homeRecommendationSources.first()
         } catch (error: java.io.IOException) {
@@ -4467,7 +4480,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val key = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}$id"
             sources.firstOrNull { it.equals(key, ignoreCase = true) }
         }
-        val selected = preferred ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+        // Keep an explicitly chosen video source; otherwise prefer the saved
+        // reading recommendation so video is never auto-selected on open.
+        val keepVideo = s.videoUnlocked && isVideoSearchKey(current) &&
+            sources.any { it.equals(current, ignoreCase = true) }
+        val selected = if (keepVideo) current else preferred
+            ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+            ?: sources.firstOrNull { !isVideoSearchKey(it) }
             ?: sources.firstOrNull().orEmpty()
         _ui.update { it.copy(webSearchSources = sources) }
         if (selected.isBlank()) return
@@ -4501,6 +4520,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             curExplore.sourceKey == matchedKey &&
             (curExplore.items.isNotEmpty() || curExplore.loadingTabs || curExplore.loadingItems)
         ) return
+        if (isVideoSearchKey(matchedKey)) {
+            loadVideoSearchExplore(matchedKey)
+            return
+        }
 
         suggestionsJob?.cancel()
         exploreItemsJob?.cancel()
@@ -4578,6 +4601,72 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Video sources have no home/genre tabs: blank-query explore is the film home feed. */
+    private fun loadVideoSearchExplore(matchedKey: String) {
+        suggestionsJob?.cancel()
+        exploreItemsJob?.cancel()
+        if (!s.videoUnlocked) return
+        _ui.update {
+            it.copy(
+                webSuggestions = emptyList(),
+                webSuggestionsSource = matchedKey,
+                webSuggestionsLoading = true,
+                webSuggestionsError = null,
+                searchExplore = SearchExploreState(
+                    sourceKey = matchedKey,
+                    loadingTabs = false,
+                    loadingItems = true,
+                ),
+            )
+        }
+        suggestionsJob = viewModelScope.launch {
+            try {
+                ensureReady()
+                val ext = withContext(Dispatchers.IO) { NovelBookExtensionStore.findByVideoSearchKey(matchedKey) }
+                    ?: throw IllegalStateException("Nguồn phim đã chọn hiện chưa được bật.")
+                val hits = withContext(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                        com.novel.book.app.video.videoSearchHits(ext.id, "")
+                    } ?: throw IllegalStateException("Tải danh sách phim quá thời gian chờ.")
+                }
+                if (s.selectedWebSearchSource != matchedKey || !s.videoUnlocked) return@launch
+                val emptyErr = if (hits.isEmpty()) "Chưa có phim trong mục này." else null
+                _ui.update {
+                    it.copy(
+                        webSuggestions = hits,
+                        webSuggestionsSource = matchedKey,
+                        webSuggestionsLoading = false,
+                        webSuggestionsError = emptyErr,
+                        searchExplore = SearchExploreState(
+                            sourceKey = matchedKey,
+                            items = hits,
+                            loadingTabs = false,
+                            loadingItems = false,
+                            error = emptyErr,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (s.selectedWebSearchSource == matchedKey) {
+                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Không tải được danh sách phim. Thử lại nhé."
+                    _ui.update {
+                        it.copy(
+                            webSuggestionsLoading = false,
+                            webSuggestionsError = msg,
+                            searchExplore = it.searchExplore.copy(
+                                loadingTabs = false,
+                                loadingItems = false,
+                                error = msg,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     /** Switches between Home tabs ("Trang chủ") and Genre tabs ("Thể loại") on SearchScreen. */
     fun switchSearchExploreSection(showGenres: Boolean) {
         val explore = s.searchExplore
@@ -4596,7 +4685,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Selects a specific Khám phá category tab directly on SearchScreen. */
     fun selectSearchExploreTab(tab: NovelBookTab) {
         val sourceKey = s.selectedWebSearchSource
-        if (sourceKey.isBlank()) return
+        if (sourceKey.isBlank() || isVideoSearchKey(sourceKey)) return
         exploreItemsJob?.cancel()
         val inGenres = tab in s.searchExplore.genreTabs && tab !in s.searchExplore.homeTabs
         _ui.update {
@@ -4637,6 +4726,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMoreSearchExplore() {
         val explore = s.searchExplore
         val sourceKey = s.selectedWebSearchSource
+        if (isVideoSearchKey(sourceKey)) return
         val tab = explore.selectedTab ?: return
         val nextPage = explore.nextPage?.takeIf { it.isNotBlank() } ?: return
         if (explore.loadingTabs || explore.loadingItems || explore.loadingMore) return
@@ -4864,18 +4954,43 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         webSearchJob = viewModelScope.launch {
             try {
                 ensureReady()
-                val domains = s.webSearchSources.ifEmpty {
-                    withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
-                }
+                val domains = withContext(Dispatchers.IO) { searchSourceKeys() }
                 val wanted = sourceDomain ?: s.selectedWebSearchSource
                 val selected = domains.firstOrNull { it.equals(wanted, ignoreCase = true) }
+                    ?: domains.firstOrNull { !isVideoSearchKey(it) }
                     ?: domains.firstOrNull()
-                    ?: throw RuntimeException("Chưa có extension truyện chữ nào hỗ trợ tìm kiếm.")
+                    ?: throw RuntimeException("Chưa có extension nào hỗ trợ tìm kiếm.")
                 _ui.update {
                     it.copy(
                         webSearchSources = domains,
                         selectedWebSearchSource = selected,
                     )
+                }
+                if (isVideoSearchKey(selected)) {
+                    val ext = withContext(Dispatchers.IO) {
+                        NovelBookExtensionStore.findByVideoSearchKey(selected)
+                    } ?: throw RuntimeException("Nguồn phim đã chọn hiện chưa được bật.")
+                    val hits = withContext(Dispatchers.IO) {
+                        kotlinx.coroutines.withTimeoutOrNull(WEB_SEARCH_TIMEOUT_MS) {
+                            com.novel.book.app.video.videoSearchHits(ext.id, key)
+                        }
+                    } ?: throw RuntimeException("Trang nguồn phản hồi quá chậm. Bấm tìm lại giúp mình nhé.")
+                    if (_ui.value.selectedWebSearchSource != selected ||
+                        !_ui.value.searchQuery.trim().equals(key, ignoreCase = true)
+                    ) return@launch
+                    _ui.update {
+                        it.copy(
+                            webSearching = false,
+                            webResults = hits,
+                            webSearchNextPage = null,
+                            webSearchLoadingMore = false,
+                            webSearchedQuery = key,
+                            webSearchedSource = selected,
+                            webSitesSearched = 1,
+                            webError = if (hits.isEmpty()) "Không thấy phim nào khớp với \"$key\"." else null,
+                        )
+                    }
+                    return@launch
                 }
                 val res = withContext(Dispatchers.IO) {
                     kotlinx.coroutines.withTimeoutOrNull(WEB_SEARCH_TIMEOUT_MS) {
@@ -4974,7 +5089,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val key = s.searchQuery.trim()
         val selected = s.selectedWebSearchSource
         val nextPage = s.webSearchNextPage?.takeIf { it.isNotBlank() } ?: return
-        if (key.isBlank() || selected.isBlank() || s.webSearching || s.webSearchLoadingMore) return
+        if (key.isBlank() || selected.isBlank() || isVideoSearchKey(selected) ||
+            s.webSearching || s.webSearchLoadingMore) return
         _ui.update { it.copy(webSearchLoadingMore = true) }
         webSearchJob = viewModelScope.launch {
             try {

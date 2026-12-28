@@ -19,7 +19,7 @@ class VideoTest {
         val fixture = listOf(File("src/test/resources/video_catalog"), File("app/src/test/resources/video_catalog"))
             .first { File(it, "plugin.json").isFile }
         val fixtureCatalog = File(fixture, "plugin.json").readBytes()
-        val repo = NovelBookExtensionInstaller.syncRepoFromBytes(NovelBookMahoaCodec.VIDEO_CATALOG, fixtureCatalog)
+        val repo = NovelBookExtensionInstaller.syncRepoFromBytes(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, fixtureCatalog)
         val item = repo.items.single()
         assertEquals(NovelBookMahoaCodec.VIDEO_PACKAGE, item.path)
         val bytes = File(fixture, "open-movies.zip").readBytes()
@@ -28,11 +28,16 @@ class VideoTest {
         val externalCatalog = fixtureCatalog.toString(Charsets.UTF_8)
             .replace(NovelBookMahoaCodec.VIDEO_PACKAGE, "https://catalog.example.org/video/extension.zip")
         NovelBookExtensionInstaller.syncRepoFromBytes(externalUrl, externalCatalog.toByteArray())
+        NovelBookExtensionInstaller.syncRepoFromBytes(
+            NovelBookMahoaCodec.VIDEO_CATALOG, externalCatalog.toByteArray(),
+        )
         store.reload()
-        // Old built-in demo cache disappears without deleting any installed
-        // extension or filtering independently imported video catalogs.
-        assertTrue(store.snapshot().repoItems[NovelBookMahoaCodec.VIDEO_CATALOG].orEmpty().isEmpty())
-        assertEquals(0, store.snapshot().repos.single { it.url == NovelBookMahoaCodec.VIDEO_CATALOG }.itemCount)
+        // Old placeholder catalog cache disappears without deleting any installed
+        // extension; the real bucket video catalog keeps its items.
+        assertTrue(store.snapshot().repoItems[NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG].orEmpty().isEmpty())
+        assertFalse(store.snapshot().repos.any { it.url == NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG })
+        assertEquals(1, store.snapshot().repoItems[NovelBookMahoaCodec.VIDEO_CATALOG].orEmpty().size)
+        assertEquals(1, store.snapshot().repos.single { it.url == NovelBookMahoaCodec.VIDEO_CATALOG }.itemCount)
         assertEquals(1, store.snapshot().repoItems[externalUrl].orEmpty().size)
         assertEquals(installed.id, store.videoExtensions().single().id)
         assertFalse(store.browsableExtensions().any { it.id == installed.id })
@@ -40,6 +45,13 @@ class VideoTest {
         assertNull(store.findBySearchKey(store.searchKeyFor(installed)))
         assertFalse(NovelBookExtensionPolicy.isTextNovelType("video"))
         listOf("novel", "comic", "tts", "addon").forEach { assertTrue(NovelBookExtensionPolicy.isSupportedType(it)) }
+        // Search exposes video sources under video:<id> keys only.
+        assertEquals(listOf("video:${installed.id}"), store.videoSearchKeys())
+        assertEquals(installed.id, store.findByVideoSearchKey("video:${installed.id}")?.id)
+        assertNull(store.findByVideoSearchKey(store.searchKeyFor(installed)))
+        val hits = videoSearchHits(installed.id, "")
+        assertEquals(3, hits.size)
+        assertTrue(hits.all { it.videoFilmId != null && it.extensionId == installed.id })
         val source = VideoSource(installed.id)
         assertEquals(3, source.browse("").size)
         assertTrue(source.browse("sintel").any { it.id == "sintel" })
@@ -56,16 +68,36 @@ class VideoTest {
         assertTrue(runCatching { VideoSource(installed.id) }.isFailure)
     }
 
-    @Test fun defaultVideoCatalogIsEmptyButStillRegistered() {
-        val base = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.isDirectory }
-        val catalog = NovelBookExtensionInstaller.parseRepoJson(
-            NovelBookMahoaCodec.VIDEO_CATALOG, File(base, "video_catalog/plugin.json").readText(),
+    @Test fun videoCatalogIsRealBucketCatalog() {
+        assertEquals(
+            "https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/video.json",
+            NovelBookMahoaCodec.VIDEO_CATALOG,
         )
-        assertTrue(catalog.items.isEmpty())
-        assertEquals(0, catalog.repo.itemCount)
-        assertEquals(0, catalog.repo.totalCatalogCount)
         assertNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(NovelBookMahoaCodec.VIDEO_CATALOG))
-        assertFalse(File(base, "video_catalog/open-movies.zip").exists())
+        // MaHoa folder-catalog shape (Extensions/video.json) parses like the
+        // other built-in catalogs, with type/category/version carried through.
+        val catalog = NovelBookExtensionInstaller.parseRepoJson(
+            NovelBookMahoaCodec.VIDEO_CATALOG,
+            """{"bucket":"uri410/NovelBook_Extend_MaHoa","type":"extensions","category":"video",""" +
+                """"folder":"Extensions/video","encoded":true,"encoding":"novelbook_mahoa","count":1,"items":[""" +
+                """{"name":"KKPhim Video","website":"kkphim.com","website_url":"https://kkphim.com",""" +
+                """"author":"uri410","version":2,"type":"video","category":"video",""" +
+                """"description":"Xem phim","locale":"vi_VN",""" +
+                """"file":"Extensions/video/kkphim.com/KKPhimVideo.zip.mahoa.txt",""" +
+                """"download_link":"https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/video/kkphim.com/KKPhimVideo.zip.mahoa.txt",""" +
+                """"size":18270,"original_file":"Extensions/video/kkphim.com/KKPhimVideo.zip","original_size":5709,""" +
+                """"sha256":"b45a2f785eda88735007bb66938bb5a87190d2bbe4c4aaaff075c1ed9dd61973",""" +
+                """"method":"bytes","pad_bits":3,""" +
+                """"icon":"https://huggingface.co/buckets/uri410/NovelBook_Extend_MaHoa/resolve/Extensions/video/kkphim.com/KKPhimVideo.icon.png"}]}""",
+        )
+        val item = catalog.items.single()
+        assertEquals("KKPhim Video", item.name)
+        assertEquals("video", item.type)
+        assertEquals(2, item.version)
+        assertTrue(item.path.endsWith("Extensions/video/kkphim.com/KKPhimVideo.zip.mahoa.txt"))
+        assertEquals(1, catalog.repo.itemCount)
+        val base = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.isDirectory }
+        assertFalse(File(base, "video_catalog/plugin.json").exists())
     }
 
     @Test fun rejectsInvalidDataAndUnsafeRequests() {

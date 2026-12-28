@@ -1093,7 +1093,15 @@ private fun ReaderTabs(
                     .background(searchSurface),
             ) {
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
-                    SearchScreen(vm, ui, onBack = vm::goBack)
+                    SearchScreen(
+                        vm, ui, onBack = vm::goBack,
+                        onOpenVideoFilm = { extensionId, filmId ->
+                            if (ui.videoUnlocked) {
+                                vm.setTab(Tab.VIDEO)
+                                videoBrowser.openBrowserDetail(extensionId, filmId)
+                            }
+                        },
+                    )
                 }
             }
         }
