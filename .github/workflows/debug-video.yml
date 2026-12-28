@@ -38,7 +38,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install keystore tooling
-        run: python3 -m pip install --only-binary=:all: cryptography==45.0.7
+        run: |
+          python3 -m pip install --only-binary=:all: cryptography==45.0.7
       - name: Restore the dedicated debug OTA signer
         env:
           DEBUG_OTA_SIGNING_SEED: ${{ secrets.DEBUG_OTA_SIGNING_SEED || secrets.ANDROID_KEYSTORE_BASE64 }}
