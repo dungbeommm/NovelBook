@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -78,6 +80,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -110,6 +115,7 @@ import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -354,34 +360,6 @@ fun ComicReaderScreen(
             }
     }
 
-    // Smooth auto-scroll loop for Webtoon mode.
-    LaunchedEffect(
-        autoScrollActive,
-        autoScrollPaused,
-        ui.comicAutoScrollSpeed,
-        ui.comicReadingMode,
-        hudVisible,
-        showSettings,
-        totalPages,
-    ) {
-        if (!autoScrollActive || autoScrollPaused || ui.comicReadingMode != ComicReadingMode.WEBTOON ||
-            hudVisible || showSettings || totalPages <= 0
-        ) {
-            return@LaunchedEffect
-        }
-        while (isActive && autoScrollActive && !autoScrollPaused) {
-            if (!listState.isScrollInProgress) {
-                val deltaPx = (ui.comicAutoScrollSpeed.coerceIn(0.4f, 3.0f) * 2.6f)
-                val consumed = listState.scrollBy(deltaPx)
-                if (consumed < 0.1f && !listState.canScrollForward) {
-                    autoScrollActive = false
-                    break
-                }
-            }
-            delay(16L)
-        }
-    }
-
     val jumpToPage: (Int) -> Unit = { targetIndex ->
         if (totalPages > 0) {
             val clamped = targetIndex.coerceIn(0, totalPages - 1)
@@ -437,6 +415,10 @@ fun ComicReaderScreen(
                         WebtoonViewport(
                             images = images,
                             listState = listState,
+                            autoScroll = autoScrollActive && !autoScrollPaused && !hudVisible && !showSettings &&
+                                ui.isPlayerOpen && ui.sheet == null && ui.standaloneSettingsRoute == null &&
+                                !ui.isBuffering && ui.chapterLoadError == null,
+                            onAutoScrollEnd = { autoScrollActive = false },
                             footerGap = footerGap,
                             story = story,
                             ui = ui,
@@ -636,6 +618,8 @@ private const val ChapterEndItemKey = "chapter_end_footer"
 private fun WebtoonViewport(
     images: List<ComicPageImage>,
     listState: LazyListState,
+    autoScroll: Boolean,
+    onAutoScrollEnd: () -> Unit,
     footerGap: Dp,
     story: Story,
     ui: UiState,
@@ -652,10 +636,58 @@ private fun WebtoonViewport(
     var panOffset by remember(story.chapterUrl) { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
+    // A touch suspends motion without changing the user's explicit pause setting.
+    var touching by remember(listState) { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onEnd by rememberUpdatedState(onAutoScrollEnd)
+    LaunchedEffect(listState, autoScroll, ui.comicAutoScrollSpeed, lifecycle) {
+        if (!autoScroll) return@LaunchedEffect
+        // Preserve the old rate of 2.6 px per 16 ms at 1x, independent of display refresh rate.
+        val pixelsPerSecond = ui.comicAutoScrollSpeed.coerceIn(0.4f, 3f) * (2.6f / 0.016f)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                snapshotFlow { !touching && !listState.isScrollInProgress }.first { it }
+                // Let the drag hand off to its fling, including when released at a list boundary.
+                withFrameNanos { }
+                if (touching || listState.isScrollInProgress) continue
+                if (!listState.canScrollForward) {
+                    onEnd()
+                    break
+                }
+                // A higher-priority drag may cancel the scroll mutation. Keep the session
+                // alive, and release the list between frames so tap and double-tap still work.
+                val motion = launch {
+                    var previous = withFrameNanos { it }
+                    while (isActive) {
+                        val now = withFrameNanos { it }
+                        if (touching || listState.isScrollInProgress || !listState.canScrollForward) break
+                        val elapsed = (now - previous).coerceIn(0L, 50_000_000L)
+                        previous = now
+                        listState.scrollBy(pixelsPerSecond * (elapsed / 1_000_000_000f))
+                    }
+                }
+                motion.join()
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { viewportSize = it }
+            .pointerInput(listState) {
+                // Observe all pointers without consuming events used by the list or zoom gestures.
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            touching = event.changes.any { it.pressed }
+                        }
+                    }
+                } finally {
+                    touching = false
+                }
+            }
             .pointerInput(ui.comicDoubleTapZoom) {
                 detectTapGestures(
                     onTap = { onToggleHud() },
