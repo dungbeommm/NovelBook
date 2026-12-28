@@ -65,7 +65,7 @@ class ReaderActivity : ComponentActivity() {
         (application as NovelBookApplication).getPlayerViewModel()
     }
 
-    private var comicStatusBarHidden = false
+    private var readerStatusBarHidden = false
 
     private val launchRouteReady = mutableStateOf(false)
     private val launchAnimationFinished = mutableStateOf(false)
@@ -117,13 +117,16 @@ class ReaderActivity : ComponentActivity() {
                     val activeStory = ui.activeStory?.takeIf { story ->
                         story.id != com.novel.book.app.model.placeholderStory.id
                     }
-                    val hideComicStatusBar = ui.comicHideStatusBar && ui.isPlayerOpen &&
-                        ui.standaloneSettingsRoute == null && activeStory != null &&
-                        (activeStory.isComic || ui.comicImages.isNotEmpty())
-                    DisposableEffect(hideComicStatusBar) {
-                        if (hideComicStatusBar) setComicStatusBarHidden(true)
+                    val hideReaderStatusBar = ui.isPlayerOpen && ui.standaloneSettingsRoute == null &&
+                        activeStory != null && when {
+                            ui.isTextReader -> ui.textSettings.hideStatusBar
+                            activeStory.isComic || ui.comicImages.isNotEmpty() -> ui.comicHideStatusBar
+                            else -> false
+                        }
+                    DisposableEffect(hideReaderStatusBar) {
+                        if (hideReaderStatusBar) setReaderStatusBarHidden(true)
                         onDispose {
-                            if (hideComicStatusBar) setComicStatusBarHidden(false)
+                            if (hideReaderStatusBar) setReaderStatusBarHidden(false)
                         }
                     }
                     val followCover = ui.colorMode == com.novel.book.app.model.ColorMode.COVER_ART &&
@@ -203,7 +206,8 @@ class ReaderActivity : ComponentActivity() {
                     val comicAwake = st.isPlayerOpen &&
                         st.comicKeepScreenOn &&
                         (st.activeStory?.isComic == true || st.comicImages.isNotEmpty())
-                    st.playback.isPlaying || st.keepScreenAwake || comicAwake
+                    val textAwake = st.isPlayerOpen && st.isTextReader && st.textSettings.keepScreenOn
+                    st.playback.isPlaying || st.keepScreenAwake || comicAwake || textAwake
                 }.distinctUntilChanged().collect { keepOn ->
                     setKeepScreenOn(keepOn)
                 }
@@ -369,13 +373,13 @@ class ReaderActivity : ComponentActivity() {
         // khoa man hinh) -> dat lai moi lan quay tro lai.
         if (hasFocus) {
             window.applyReaderEdgeToEdge()
-            if (comicStatusBarHidden) setComicStatusBarHidden(true)
+            if (readerStatusBarHidden) setReaderStatusBarHidden(true)
             applyFrameRate(frameRateMode)
         }
     }
 
-    private fun setComicStatusBarHidden(hidden: Boolean) {
-        comicStatusBarHidden = hidden
+    private fun setReaderStatusBarHidden(hidden: Boolean) {
+        readerStatusBarHidden = hidden
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         val statusBars = WindowInsetsCompat.Type.statusBars()
         if (hidden) controller.hide(statusBars) else controller.show(statusBars)

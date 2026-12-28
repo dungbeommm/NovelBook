@@ -200,7 +200,6 @@ data class UiState(
     val sleepMode: SleepMode = SleepMode.OFF,
     val isTextReader: Boolean = false,
     val textChapter: TextChapter? = null,
-    val readerOffset: Int = 0,
     val readerJump: Long = 0,
     val textSettings: TextReaderSettings = TextReaderSettings(),
     val readerBookmarks: List<TextBookmark> = emptyList(),

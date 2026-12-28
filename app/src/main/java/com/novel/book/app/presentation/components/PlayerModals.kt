@@ -129,7 +129,7 @@ private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Fl
     (((value / step).roundToInt()) * step).coerceIn(min, max)
 
 @Composable
-private fun PlayerSheetCard(
+internal fun PlayerSheetCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
     insideMargin: PaddingValues = PaddingValues(0.dp),
     selected: Boolean = false,
@@ -163,6 +163,9 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     if (!ui.isPlayerOpen && sheet != "chapters") return
     val title = when (sheet) {
         "chapters" -> "Danh sách chương"
+        TEXT_READER_MARKS -> "Dấu trang"
+        TEXT_READER_TYPE -> "Cài đặt đọc"
+        TEXT_READER_THEME -> "Nền và màn hình"
         "speed", "audio" -> "Âm thanh"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ tắt"
@@ -181,6 +184,8 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     ) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
+            TEXT_READER_MARKS -> TextBookmarks(vm, ui)
+            TEXT_READER_TYPE, TEXT_READER_THEME -> TextReaderOptions(vm, ui.textSettings, sheet == TEXT_READER_THEME)
             "speed", "audio" -> AudioSheetContent(vm, ui)
             "voice" -> VoicePickerSheetContent(vm, ui)
             "sleep" -> SleepTimerCardContent(vm, ui)
@@ -200,7 +205,7 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .navigationBarsPadding()

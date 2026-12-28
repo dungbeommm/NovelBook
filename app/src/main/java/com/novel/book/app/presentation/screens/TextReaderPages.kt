@@ -2,11 +2,12 @@ package com.novel.book.app.presentation.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
@@ -129,7 +130,7 @@ internal fun TextReaderPages(
     chapter: TextChapter,
     settings: TextReaderSettings,
     ink: Color,
-    offset: Int,
+    readOffset: () -> Int,
     jump: Long,
     autoScroll: Boolean,
     onPosition: (Int) -> Unit,
@@ -142,6 +143,7 @@ internal fun TextReaderPages(
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val style = TextStyle(
         fontFamily = when (settings.font) {
+            3 -> MiuixTheme.textStyles.body1.fontFamily
             1 -> FontFamily.Serif
             2 -> FontFamily.Monospace
             else -> FontFamily.SansSerif
@@ -191,6 +193,7 @@ internal fun TextReaderPages(
             return@BoxWithConstraints
         }
         key(content, jump) {
+            val offset = remember { readOffset() }
             if (paged) {
                 val pages = content.pages
                 val initial = remember { pages.indexOfLast { it.start <= offset }.coerceAtLeast(0) }
@@ -252,8 +255,6 @@ internal fun TextReaderPages(
                     val local = (offset - block.start).coerceIn(0, block.layout.layoutInput.text.length)
                     LazyListState(index, block.lineTop(block.layout.getLineForOffset(local)))
                 }
-                val dragging by state.interactionSource.collectIsDraggedAsState()
-                LaunchedEffect(dragging) { if (dragging && autoScroll) stop() }
                 val next by rememberUpdatedState(settings.autoNext)
                 val automatic by rememberUpdatedState(autoScroll)
                 // Reaching the bottom can leave a whole screen of unread text. Only an
@@ -290,36 +291,45 @@ internal fun TextReaderPages(
                     }.distinctUntilChanged().collect { (first, scrolling) ->
                         if (scrolling || automatic) moved = true
                         if (moved) position(first)
+                        if (!scrolling) moved = false
                     }
                 }
                 LaunchedEffect(autoScroll, state, settings.speed, lifecycle) {
                     if (!autoScroll) return@LaunchedEffect
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         val speed = with(density) { settings.speed.dp.toPx() }
-                        var previous = withFrameNanos { it }
-                        while (true) {
-                            val now = withFrameNanos { it }
-                            val seconds = (now - previous).coerceIn(0L, 80_000_000L) / 1_000_000_000f
-                            previous = now
-                            if (state.isScrollInProgress) continue
-                            if (!state.canScrollForward) {
-                                // A short chapter may fit entirely on screen. Give it actual reading time.
-                                val dwell = if (state.canScrollBackward) 1200L else
-                                    (chapter.text.length * 70L).coerceIn(4000L, 90000L)
-                                delay(dwell)
-                                if (state.canScrollForward) continue
-                                position(chapter.text.lastIndex)
-                                if (next) finish() else stop()
-                                break
+                        // One scroll mutation for the whole run. Reopening one every frame
+                        // flips isScrollInProgress and wakes every observer, even between lines.
+                        state.scroll {
+                            var previous = withFrameNanos { it }
+                            while (state.canScrollForward) {
+                                val now = withFrameNanos { it }
+                                val delta = (now - previous).coerceIn(0L, 50_000_000L)
+                                previous = now
+                                scrollBy(speed * (delta / 1_000_000_000f))
                             }
-                            state.scrollBy(speed * seconds)
+                        }
+                        val dwell = if (state.canScrollBackward) 1200L else
+                            (chapter.text.length * 70L).coerceIn(4000L, 90000L)
+                        delay(dwell)
+                        if (!state.canScrollForward && automatic) {
+                            position(chapter.text.lastIndex)
+                            if (next) finish() else stop()
                         }
                     }
                 }
                 LazyColumn(
                     state = state,
                     modifier = Modifier.fillMaxSize().nestedScroll(boundary)
-                        .pointerInput(Unit) { detectTapGestures { tap() } },
+                        .pointerInput(autoScroll) {
+                            if (autoScroll) {
+                                // Stop before the scrollable consumes the down event to interrupt motion.
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    stop()
+                                }
+                            } else detectTapGestures { tap() }
+                        },
                     contentPadding = PaddingValues(bottom = if (autoScroll) with(density) { (height * .8f).toDp() } else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(settings.spacing.dp),
                 ) {

@@ -146,6 +146,27 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+@Composable
+internal fun ReaderOrientation(activity: Activity?, orientation: ComicScreenOrientation) {
+    // Apply screen orientation preference and restore original orientation once on exit.
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        onDispose {
+            if (activity != null) {
+                activity.requestedOrientation = previousOrientation
+            }
+        }
+    }
+    LaunchedEffect(activity, orientation) {
+        activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (orientation) {
+            ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+}
+
 private fun comicChapterReferer(chapterUrl: String?, storyUrl: String?): String? =
     sequenceOf(chapterUrl, storyUrl).filterNotNull().firstNotNullOfOrNull { candidate ->
         runCatching { URI(candidate.substringBefore('#')) }.getOrNull()
@@ -268,23 +289,7 @@ fun ComicReaderScreen(
         window.attributes = lp
     }
 
-    // Apply screen orientation preference and restore original orientation once on exit.
-    DisposableEffect(activity) {
-        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        onDispose {
-            if (activity != null) {
-                activity.requestedOrientation = previousOrientation
-            }
-        }
-    }
-    LaunchedEffect(activity, ui.comicOrientation) {
-        activity ?: return@LaunchedEffect
-        activity.requestedOrientation = when (ui.comicOrientation) {
-            ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
-    }
+    ReaderOrientation(activity, ui.comicOrientation)
 
     // Stop auto-scroll if user switches out of Webtoon mode.
     LaunchedEffect(ui.comicReadingMode) {

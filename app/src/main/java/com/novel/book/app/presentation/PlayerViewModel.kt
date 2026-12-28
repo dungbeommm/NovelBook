@@ -318,6 +318,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // Preserve the order of a final read save followed immediately by a listen/chapter save.
     private val progressWrites = Dispatchers.IO.limitedParallelism(1)
     private val textStore = TextReaderStore()
+    // Only the reader's progress label and open scrubber observe this hot path.
+    private val _readingOffset = MutableStateFlow(0)
+    internal val readingOffset = _readingOffset.asStateFlow()
+    internal fun readingAnchor(): Int = _readingOffset.value
+
+    private fun currentUnit(): Int = when {
+        s.activeStory?.isComic == true -> s.comicPageIndex
+        s.isTextReader -> s.textChapter?.chunkAt(readingAnchor()) ?: 0
+        else -> s.activeSentenceIndex
+    }
+
     private var readingSave: Job? = null
     private var listeningSwitch: Job? = null
 
@@ -1051,7 +1062,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 sentences = emptyList(),
                 isTextReader = readText && !isRequestedComic,
                 textChapter = null,
-                readerOffset = 0,
                 comicImages = emptyList(),
                 comicPageIndex = 0,
                 activeSentenceIndex = 0,
@@ -1239,6 +1249,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     chunks.isEmpty() -> 0f
                     else -> startIdx.toFloat() / chunks.size
                 }
+                if (reading) _readingOffset.value = offset
                 val willAutoPlay = !isComicChapter && !reading && autoPlay && chunks.isNotEmpty()
                 _ui.update {
                     it.copy(
@@ -1248,7 +1259,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         sentences = chunks,
                         textChapter = text,
                         isTextReader = reading,
-                        readerOffset = offset,
                         activeSentenceIndex = startIdx,
                         comicImages = if (isComicChapter) comicImages else emptyList(),
                         chapterExternalUrl = externalUrl.takeIf { it.isNotBlank() },
@@ -2094,7 +2104,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun currentTextOffset(index: Int): Int {
         val chapter = s.textChapter ?: return -1
-        if (s.isTextReader) return s.readerOffset
+        if (s.isTextReader) return readingAnchor()
         val duration = chunkDurations[index] ?: return chapter.startOf(index)
         val elapsed = if (pcmActive && duration > 0) pcmEngine.withinChunkMs() else 0L
         return chapter.spokenOffset(index, elapsed, duration)
@@ -2106,9 +2116,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val offset = currentTextOffset(s.activeSentenceIndex)
         stopPlayback()
         setSleepTimer(null)
+        _readingOffset.value = offset
         _ui.update {
-            it.copy(isTextReader = true, isKaraoke = false, sheet = null,
-                readerOffset = offset, progress = chapter.fraction(offset))
+            it.copy(isTextReader = true, isKaraoke = false, sheet = null, progress = chapter.fraction(offset))
         }
         publishPlayback()
         persistProgress()
@@ -2117,7 +2127,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun listenFromReader() {
         val chapter = s.textChapter ?: return
         if (!s.isTextReader || listeningSwitch?.isActive == true) return
-        val offset = TextChapter.wordAt(chapter.text, s.readerOffset)
+        val offset = TextChapter.wordAt(chapter.text, readingAnchor())
         val voice = s.selectedVoice
         listeningSwitch = viewModelScope.launch {
             try {
@@ -2150,18 +2160,42 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun updateReadingPosition(chapter: TextChapter, target: Int, jump: Boolean = false) {
         if (!s.isTextReader || s.textChapter !== chapter) return
         val offset = chapter.clamp(target)
-        if (!jump && offset == s.readerOffset) return
-        val index = chapter.chunkAt(offset)
-        val fraction = chapter.fraction(offset)
-        _ui.update {
-            it.copy(readerOffset = offset, activeSentenceIndex = index, progress = fraction,
-                positionMs = (fraction * it.durationMs).toLong(),
-                readerJump = if (jump) it.readerJump + 1 else it.readerJump)
-        }
-        // Throttle instead of debouncing forever during auto-scroll.
-        if (readingSave?.isActive != true) readingSave = viewModelScope.launch {
-            delay(3000)
-            if (s.isTextReader && s.textChapter === chapter && s.isPlayerOpen) persistProgress()
+        if (!jump && offset == readingAnchor()) return
+        _readingOffset.value = offset
+        if (jump) _ui.update { it.copy(readerJump = it.readerJump + 1) }
+        // Checkpoint only the small resume record during continuous reading.
+        // Closing, switching chapters/mode and onStop still flush the full history.
+        if (readingSave?.isActive != true) readingSave = viewModelScope.launch(progressWrites) {
+            delay(12_000)
+            val snapshot = s
+            val story = snapshot.activeStory ?: return@launch
+            val url = story.chapterUrl ?: return@launch
+            if (!snapshot.isTextReader || snapshot.textChapter !== chapter || !snapshot.isPlayerOpen) return@launch
+            val anchor = readingAnchor()
+            val fraction = chapter.fraction(anchor)
+            try {
+                val generation = Store.writeGeneration()
+                Store.withWriteGeneration(generation) {
+                    if (s.isTextReader && s.textChapter === chapter && isActive) {
+                        Store.upsertProgress(story.id, buildJsonObject {
+                            put("chapterId", JsonPrimitive(StoryIds.chapterId(url, snapshot.chapterNumber)))
+                            put("chapterUrl", JsonPrimitive(url))
+                            put("chapterTitle", JsonPrimitive(snapshot.chapterTitle))
+                            put("chapterIndex", JsonPrimitive(snapshot.chapterNumber))
+                            put("sentenceIndex", JsonPrimitive(chapter.chunkAt(anchor)))
+                            put("sentenceCount", JsonPrimitive(snapshot.sentences.size))
+                            put("textOffset", JsonPrimitive(anchor))
+                            put("readText", JsonPrimitive(true))
+                            put("progress", JsonPrimitive(fraction.toDouble()))
+                            put("positionMs", JsonPrimitive((snapshot.durationMs * fraction).toLong()))
+                        })
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                AppLogger.w("Reader", "Không lưu được vị trí đọc tạm thời", failure)
+            }
         }
     }
 
@@ -2193,7 +2227,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val story = s.activeStory ?: return
         val chapter = s.textChapter ?: return
         val url = story.chapterUrl ?: return
-        val offset = s.readerOffset
+        val offset = readingAnchor()
         val mark = TextBookmark(story.id, url, s.chapterNumber, s.chapterTitle, offset,
             chapter.text.substring(offset, minOf(offset + 90, chapter.text.length)).replace('\n', ' '))
         _ui.update { state ->
@@ -4068,7 +4102,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val chapterId = StoryIds.chapterId(url, s.chapterNumber)
         val prog = when {
             completed -> 1f
-            s.isTextReader -> s.progress
+            s.isTextReader -> s.textChapter?.fraction(readingAnchor()) ?: s.progress
             else -> s.textChapter?.fraction(currentTextOffset(s.activeSentenceIndex)) ?: progressFor(s.activeSentenceIndex)
         }
         val status = if (completed || prog >= 0.95f) ChapterListenStatus.COMPLETED else ChapterListenStatus.IN_PROGRESS
@@ -4078,7 +4112,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // chuong cu mang tieu de/so chuong/tien do cua chuong moi.
         val capTitle = s.chapterTitle
         val capNumber = s.chapterNumber
-        val capSentenceIndex = s.activeSentenceIndex
+        val capSentenceIndex = currentUnit()
         val capSentenceCount = s.sentences.size
         val chapterKey = StoryIds.chapterKey(url)
         viewModelScope.launch(progressWrites) {
@@ -4127,7 +4161,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // can keep a duration-based seek bar without rewriting the library fraction.
         val prog = when {
             completed -> 1f
-            s.isTextReader -> s.progress
+            s.isTextReader -> s.textChapter?.fraction(readingAnchor()) ?: s.progress
             offset >= 0 -> s.textChapter?.fraction(offset) ?: sentenceProgress
             else -> maxOf(sentenceProgress, timedProgress)
         }
@@ -4143,7 +4177,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             textOffset = offset,
             readText = s.isTextReader,
             progress = prog,
-            positionMs = s.positionMs,
+            positionMs = if (s.isTextReader) (s.durationMs * prog).toLong() else s.positionMs,
             updatedAt = now,
             lastListenedAt = if (story.isComic) 0L else now,
             totalChapters = story.totalChapters.coerceAtLeast(s.tocUrls.size),
@@ -4240,7 +4274,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             story = st,
             chapterId = StoryIds.chapterId(url, s.chapterNumber),
             chapterTitle = s.chapterTitle,
-            sentenceIndex = if (st.isComic) s.comicPageIndex else s.activeSentenceIndex,
+            sentenceIndex = currentUnit(),
             sentenceCount = units,
             completed = false,
         )
@@ -4287,7 +4321,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             stopFromMedia()
             _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null, chapterExternalUrl = null,
                 sentences = emptyList(), comicImages = emptyList(), comicPageIndex = 0,
-                isTextReader = false, textChapter = null, readerOffset = 0,
+                isTextReader = false, textChapter = null,
                 tocUrls = emptyList(), tocTitles = emptyList(),
                 chapterItems = emptyList(), chapterTitle = "", chapterNumber = 1,
                 activeSentenceIndex = 0, positionMs = 0, durationMs = 0, progress = 0f,
@@ -5332,9 +5366,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val url = story.chapterUrl ?: return
         val sentenceCount = if (story.isComic) s.comicImages.size else s.sentences.size
         if (sentenceCount == 0) return
-        val sentenceIndex = if (story.isComic) s.comicPageIndex else s.activeSentenceIndex.coerceAtLeast(0)
+        val sentenceIndex = currentUnit().coerceAtLeast(0)
         val offset = currentTextOffset(sentenceIndex)
-        val progress = if (story.isComic || s.isTextReader) s.progress
+        val progress = if (story.isComic) s.progress
             else s.textChapter?.fraction(offset) ?: (sentenceIndex.toFloat() / sentenceCount).coerceIn(0f, 1f)
         val now = System.currentTimeMillis()
         val saved = story.copy(
@@ -5345,7 +5379,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             textOffset = offset,
             readText = s.isTextReader,
             progress = progress,
-            positionMs = s.positionMs,
+            positionMs = if (s.isTextReader) (s.durationMs * progress).toLong() else s.positionMs,
             updatedAt = now,
             lastListenedAt = if (story.isComic) 0L else now,
         )

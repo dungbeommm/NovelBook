@@ -24,7 +24,10 @@ data class TextReaderSettings(
     val theme: Int = 1,
     val photo: String = "",
     val brightness: Int = -1,
-    val fullscreen: Boolean = true,
+    val hideStatusBar: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val showProgress: Boolean = true,
+    val orientation: Int = 0,
 )
 
 @Serializable
