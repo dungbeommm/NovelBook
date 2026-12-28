@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation.components
 
 import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,52 +74,184 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 
 /**
- * The title is the only vertical scroll owner. The field and its compact action
- * are two presentations of its native collapsedFraction (Miuix IconPage).
- * As in Melox's SearchTopBarScrollBehavior, temporarily pin the same state while
- * entering a query; closing search resumes the previous native title position.
+ * The title is the only vertical scroll owner. The field and compact action
+ * follow Miuix's collapsedFraction; focus temporarily pins the native title
+ * compact, then restores the exact pre-search position as in a pinned search.
  */
 internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
+    private data class TitleSnapshot(val limit: Float, val offset: Float, val fraction: Float) {
+        fun offsetFor(currentLimit: Float): Float =
+            (if (currentLimit == limit) offset else currentLimit * fraction).coerceIn(currentLimit, 0f)
+    }
+
     private var focused by mutableStateOf(false)
     internal var focusRequested by mutableStateOf(false)
         private set
+    private var savedTitle by mutableStateOf<TitleSnapshot?>(null)
+    private var returnFromFraction by mutableStateOf<Float?>(null)
+    private var nativeSettleJob: Job? = null
     val isSearching: Boolean get() = focused || focusRequested
-    val fraction: Float get() = if (isSearching) 0f else behavior.state.collapsedFraction.coerceIn(0f, 1f)
+    val fraction: Float
+        get() {
+            if (isSearching) return 0f
+            val nativeFraction = behavior.state.collapsedFraction.coerceIn(0f, 1f)
+            val snapshot = savedTitle ?: return nativeFraction
+            val start = returnFromFraction ?: return nativeFraction
+            // A focused field was fully visible even though its title was compact.
+            // On return, interpolate from that visible field to the old field
+            // fraction using the same native title motion, without flashing it away.
+            val distance = start - snapshot.fraction
+            if (kotlin.math.abs(distance) < 0.0001f) return snapshot.fraction
+            return snapshot.fraction * ((start - nativeFraction) / distance).coerceIn(0f, 1f)
+        }
 
-    fun open() { focusRequested = true }
+    // Miuix uses -Float.MAX_VALUE before the first title measurement and zero
+    // for a non-expandable bar. Never animate to the unmeasured sentinel.
+    private fun measuredLimit(): Float? =
+        behavior.state.heightOffsetLimit.takeIf { it.isFinite() && it <= 0f && it != -Float.MAX_VALUE }
 
-    internal fun onFocusChange(value: Boolean) {
-        focused = value
-        if (value) focusRequested = false
+    private fun captureTitle() {
+        if (savedTitle == null) {
+            val limit = measuredLimit() ?: 0f
+            val offset = behavior.state.heightOffset.takeIf { it.isFinite() }?.coerceIn(limit, 0f) ?: 0f
+            savedTitle = TitleSnapshot(limit, offset, if (limit < 0f) (offset / limit).coerceIn(0f, 1f) else 0f)
+        }
+        // A native fling may already be settling at the instant focus starts.
+        // Cancel its own child mutation, not the search or the ongoing list.
+        nativeSettleJob?.cancel()
     }
 
-    internal fun finishFocusRequest() { focusRequested = false }
+    private fun updateReturn(wasSearching: Boolean) {
+        if (isSearching) returnFromFraction = null
+        else if (wasSearching) returnFromFraction = behavior.state.collapsedFraction.coerceIn(0f, 1f)
+    }
+
+    fun open() {
+        val wasSearching = isSearching
+        if (!wasSearching) captureTitle()
+        focusRequested = true
+        updateReturn(wasSearching)
+    }
+
+    internal fun onFocusChange(value: Boolean) {
+        val wasSearching = isSearching
+        if (value && !wasSearching) captureTitle()
+        focused = value
+        if (value) focusRequested = false
+        updateReturn(wasSearching)
+    }
+
+    internal fun finishFocusRequest() {
+        val wasSearching = isSearching
+        focusRequested = false
+        updateReturn(wasSearching)
+    }
+
+    /** While searching collapse only the title; the field's own fraction remains zero. */
+    internal val titleTargetOffset: Float?
+        get() = measuredLimit()?.let { limit ->
+            if (isSearching) limit else savedTitle?.offsetFor(limit)
+        }
+
+    private fun transitionStillCurrent(target: Float, searching: Boolean): Boolean =
+        isSearching == searching && titleTargetOffset == target
+
+    /** Use the exact native TopAppBar spring (or its native no-snap fallback). */
+    internal suspend fun moveTitle(target: Float, searching: Boolean) {
+        if (!transitionStillCurrent(target, searching)) return
+        val state = behavior.state
+        val snap = behavior.snapAnimationSpec
+        if (snap != null && state.heightOffset != target) {
+            animate(
+                initialValue = state.heightOffset,
+                targetValue = target,
+                animationSpec = snap,
+            ) { value, _ ->
+                if (transitionStillCurrent(target, searching)) state.heightOffset = value
+            }
+        }
+        if (transitionStillCurrent(target, searching)) {
+            state.heightOffset = target
+            if (!searching) {
+                savedTitle = null
+                returnFromFraction = null
+            }
+        }
+    }
+
+    private fun interruptRestore(source: NestedScrollSource, verticalMotion: Boolean) {
+        // A fresh finger scroll takes over from the return spring. This also
+        // invalidates old animation writes before recomposition can cancel them.
+        if (!isSearching && verticalMotion && source == NestedScrollSource.UserInput) {
+            savedTitle = null
+            returnFromFraction = null
+        }
+    }
+
+    internal fun dispose() {
+        val snapshot = savedTitle
+        focused = false
+        focusRequested = false
+        val limit = measuredLimit()
+        if (snapshot != null && limit != null) behavior.state.heightOffset = snapshot.offsetFor(limit)
+        savedTitle = null
+        returnFromFraction = null
+        nativeSettleJob?.cancel()
+    }
 
     val scrollBehavior: ScrollBehavior = object : ScrollBehavior by behavior {
         override val isPinned: Boolean
             get() = isSearching || behavior.isPinned
 
         override val nestedScrollConnection = object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                if (isSearching) Offset.Zero else behavior.nestedScrollConnection.onPreScroll(available, source)
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (isSearching) return Offset.Zero
+                interruptRestore(source, available.y != 0f)
+                return behavior.nestedScrollConnection.onPreScroll(available, source)
+            }
 
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                if (isSearching) Offset.Zero else behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (isSearching) return Offset.Zero
+                interruptRestore(source, consumed.y != 0f || available.y != 0f)
+                return behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+            }
 
             override suspend fun onPreFling(available: Velocity): Velocity =
                 if (isSearching) Velocity.Zero else behavior.nestedScrollConnection.onPreFling(available)
 
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                if (isSearching) Velocity.Zero else behavior.nestedScrollConnection.onPostFling(consumed, available)
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (isSearching) return Velocity.Zero
+                return coroutineScope {
+                    val job = coroutineContext[Job]
+                    nativeSettleJob = job
+                    try {
+                        behavior.nestedScrollConnection.onPostFling(consumed, available)
+                    } finally {
+                        if (nativeSettleJob === job) nativeSettleJob = null
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun rememberReaderSearchHeader(scrollBehavior: ScrollBehavior): ReaderSearchHeaderState =
-    remember(scrollBehavior) { ReaderSearchHeaderState(scrollBehavior) }
+internal fun rememberReaderSearchHeader(scrollBehavior: ScrollBehavior): ReaderSearchHeaderState {
+    val header = remember(scrollBehavior) { ReaderSearchHeaderState(scrollBehavior) }
+    val target = header.titleTargetOffset
+    val searching = header.isSearching
+    LaunchedEffect(header, target, searching) {
+        if (target != null) header.moveTitle(target, searching)
+    }
+    DisposableEffect(header) {
+        onDispose { header.dispose() }
+    }
+    return header
+}
 
 /** Keep the native action slot width stable while the title and field collapse. */
 @Composable
@@ -196,7 +329,10 @@ internal fun ReaderSearchField(
         }
     }
     DisposableEffect(headerState) {
-        onDispose { headerState?.onFocusChange(false) }
+        onDispose {
+            headerState?.onFocusChange(false)
+            headerState?.finishFocusRequest()
+        }
     }
     var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
     LaunchedEffect(query) {
