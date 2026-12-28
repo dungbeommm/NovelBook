@@ -97,10 +97,15 @@ fun LiquidBottomTabs(
             ((constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount).coerceAtLeast(1f)
         }
 
+        // The native lens tracks a fractional destination, not a fixed pixel
+        // slot. The contextual action changes width during its morph, so keep
+        // the donor's animation/gesture identity and read current geometry.
+        val currentTabWidth by rememberUpdatedState(tabWidth)
+        val currentBarWidth by rememberUpdatedState(constraints.maxWidth)
         val offsetAnimation = remember { Animatable(0f) }
-        val panelOffset by remember(density, constraints.maxWidth) {
+        val panelOffset by remember(density, offsetAnimation) {
             derivedStateOf {
-                val fraction = (offsetAnimation.value / constraints.maxWidth).fastCoerceIn(-1f, 1f)
+                val fraction = (offsetAnimation.value / currentBarWidth.coerceAtLeast(1)).fastCoerceIn(-1f, 1f)
                 with(density) {
                     4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
@@ -109,8 +114,8 @@ fun LiquidBottomTabs(
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
-        var dragIndex by remember(tabWidth, tabsCount, isLtr) { mutableFloatStateOf(selected.toFloat()) }
-        val dampedDragAnimation = remember(animationScope, tabWidth, tabsCount, isLtr) {
+        var dragIndex by remember(tabsCount, isLtr) { mutableFloatStateOf(selected.toFloat()) }
+        val dampedDragAnimation = remember(animationScope, tabsCount, isLtr) {
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selected.toFloat(),
@@ -131,7 +136,7 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    dragIndex = (dragIndex + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                    dragIndex = (dragIndex + dragAmount.x / currentTabWidth * if (isLtr) 1f else -1f)
                         .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     updateValue(dragIndex)
                     animationScope.launch {
@@ -148,13 +153,13 @@ fun LiquidBottomTabs(
             }
         }
 
-        val interactiveHighlight = remember(animationScope, dampedDragAnimation, tabWidth, isLtr) {
+        val interactiveHighlight = remember(animationScope, dampedDragAnimation, density, isLtr) {
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, offset ->
                     Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
+                        if (isLtr) (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset
+                        else size.width - (dampedDragAnimation.value + 0.5f) * currentTabWidth + panelOffset,
                         size.height / 2f
                     )
                 }
