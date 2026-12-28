@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Phim mở · NovelBook",
     "author": "NovelBook",
-    "description": "3 tiện ích phim và tư liệu được phát công khai · 22 mục · MP4"
+    "description": "5 tiện ích phim và tư liệu công khai · 2 nguồn trực tuyến tải danh mục và luồng từ web thật"
   },
   "data": [
     {
@@ -34,6 +34,26 @@
       "source": "https://archive.org/details/feature_films",
       "description": "Tuyển chọn phim câm nguyên bản thuộc phạm vi công cộng, từ Méliès đến Buster Keaton. Không dùng bản lồng nhạc hiện đại.",
       "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/silent-cinema.zip"
+    },
+    {
+      "name": "Blender Open Movies · trực tuyến",
+      "author": "NovelBook",
+      "version": 1,
+      "type": "video",
+      "locale": "vi_VN",
+      "source": "https://video.blender.org/video-channels/blender_open_movies",
+      "description": "Kho phim hoạt hình và phim ngắn mở chính thức của Blender Studio (PeerTube). Danh sách, tìm kiếm, chi tiết và MP4/HLS lấy trực tuyến; ưu tiên truyền thích ứng hoặc bản nhẹ.",
+      "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/blender-live.zip"
+    },
+    {
+      "name": "New Ellijay TV · Phim phục dựng",
+      "author": "NovelBook",
+      "version": 1,
+      "type": "video",
+      "locale": "vi_VN",
+      "source": "https://vod.newellijay.tv/c/archives/videos",
+      "description": "Kho phim phục dựng trực tuyến, giấy phép CC BY-SA, lấy danh mục và link MP4/HLS trực tiếp từ New Ellijay Television.",
+      "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/indie-live.zip"
     }
   ]
 }
