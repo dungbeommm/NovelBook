@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "name": "Phim mở · NovelBook",
+    "author": "NovelBook",
+    "description": "3 tiện ích phim và tư liệu được phát công khai · 22 mục · MP4"
+  },
+  "data": [
+    {
+      "name": "Phim cổ điển · Library of Congress",
+      "author": "NovelBook",
+      "version": 1,
+      "type": "video",
+      "locale": "vi_VN",
+      "source": "https://www.loc.gov/free-to-use/public-domain-films-from-the-national-film-registry",
+      "description": "9 phim cổ điển, hoạt hình và tài liệu trong danh sách Public Domain thật của Library of Congress · MP4 gốc",
+      "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/loc.zip"
+    },
+    {
+      "name": "NASA · Phim tư liệu vũ trụ",
+      "author": "NovelBook",
+      "version": 1,
+      "type": "video",
+      "locale": "vi_VN",
+      "source": "https://images.nasa.gov/",
+      "description": "Phim tài liệu Apollo 11, Apollo 12 và 5 tư liệu không gian chính thức của NASA · MP4, không phụ đề",
+      "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/nasa.zip"
+    },
+    {
+      "name": "Phim câm kinh điển",
+      "author": "NovelBook · Internet Archive",
+      "version": 1,
+      "type": "video",
+      "locale": "vi_VN",
+      "source": "https://archive.org/details/feature_films",
+      "description": "Tuyển chọn phim câm nguyên bản thuộc phạm vi công cộng, từ Méliès đến Buster Keaton. Không dùng bản lồng nhạc hiện đại.",
+      "path": "https://raw.githubusercontent.com/dungbeommm/NovelBook/video-extensions/extension-catalog/video/silent-cinema.zip"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "metadata": {
+    "name": "Phim câm kinh điển",
+    "author": "NovelBook · Internet Archive",
+    "version": 1,
+    "type": "video",
+    "locale": "vi_VN",
+    "source": "https://archive.org/details/feature_films",
+    "description": "Tuyển chọn phim câm nguyên bản thuộc phạm vi công cộng, từ Méliès đến Buster Keaton. Không dùng bản lồng nhạc hiện đại.",
+    "mediaHosts": [
+      "dn800209.us.archive.org",
+      "dn801204.us.archive.org",
+      "dn801209.us.archive.org",
+      "dn800308.us.archive.org",
+      "dn800301.us.archive.org",
+      "dn800306.us.archive.org"
+    ]
+  },
+  "script": {
+    "home": "home.js",
+    "search": "search.js",
+    "detail": "detail.js",
+    "toc": "toc.js",
+    "chap": "chap.js"
+  }
+}

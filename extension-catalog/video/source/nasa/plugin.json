@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "NASA · Phim tư liệu vũ trụ",
+    "author": "NovelBook",
+    "version": 1,
+    "type": "video",
+    "locale": "vi_VN",
+    "source": "https://images.nasa.gov/",
+    "description": "Phim tài liệu Apollo 11, Apollo 12 và 5 tư liệu không gian chính thức của NASA · MP4, không phụ đề",
+    "mediaHosts": [
+      "images-assets.nasa.gov"
+    ]
+  },
+  "script": {
+    "home": "home.js",
+    "search": "search.js",
+    "detail": "detail.js",
+    "toc": "toc.js",
+    "chap": "chap.js"
+  }
+}
