@@ -29,10 +29,8 @@ fun PlayerViewModel.selectNovelBookCatalogRepo(repoUrl: String) {
     updateUiState { it.copy(novelbook = it.novelbook.copy(catalogRepoUrl = repoUrl)) }
 }
 
-@Volatile
-private var lastAutoRefreshReposAtMs: Long = 0L
-
-@Volatile
+private val autoRefreshReposLock = Any()
+private var lastAutoRefreshReposAtMs: Long? = null
 private var autoRefreshingRepos: Boolean = false
 
 private const val AUTO_REFRESH_REPOS_COOLDOWN_MS = 15_000L
@@ -43,32 +41,37 @@ private const val AUTO_REFRESH_REPOS_COOLDOWN_MS = 15_000L
  */
 fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
     val now = android.os.SystemClock.elapsedRealtime()
-    if (autoRefreshingRepos || ui.value.novelbook.bulkInstall?.running == true) return
-    if (!force && now - lastAutoRefreshReposAtMs < AUTO_REFRESH_REPOS_COOLDOWN_MS) return
-    autoRefreshingRepos = true
-    launchIo {
-        try {
-            val syncedList = runCatching {
-                NovelBookExtensionInstaller.refreshAllRepos(appCtx())
-            }.getOrNull() ?: return@launchIo
-            lastAutoRefreshReposAtMs = android.os.SystemClock.elapsedRealtime()
-            updateUiState {
-                val snapshot = NovelBookExtensionStore.snapshot()
-                val currentRepoUrl = it.novelbook.catalogRepoUrl
-                val keepCurrent = snapshot.repos.any { repo -> repo.url.equals(currentRepoUrl, ignoreCase = true) }
-                it.copy(
-                    novelbook = it.novelbook.copy(
-                        repos = snapshot.repos,
-                        repoItems = snapshot.repoItems,
-                        catalogRepoUrl = if (keepCurrent) currentRepoUrl
-                            else com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
-                    )
+    synchronized(autoRefreshReposLock) {
+        val state = ui.value.novelbook
+        if (autoRefreshingRepos || state.bulkInstall?.running == true) return
+        val last = lastAutoRefreshReposAtMs
+        if (!force && last != null && now - last < AUTO_REFRESH_REPOS_COOLDOWN_MS) return
+        autoRefreshingRepos = true
+    }
+    launchIoJob {
+        val syncedList = runCatching {
+            NovelBookExtensionInstaller.refreshAllRepos(appCtx())
+        }.onFailure { if (it is CancellationException) throw it }
+            .getOrNull() ?: return@launchIoJob
+        updateUiState {
+            val snapshot = NovelBookExtensionStore.snapshot()
+            val currentRepoUrl = it.novelbook.catalogRepoUrl
+            val keepCurrent = snapshot.repos.any { repo -> repo.url.equals(currentRepoUrl, ignoreCase = true) }
+            it.copy(
+                novelbook = it.novelbook.copy(
+                    repos = snapshot.repos,
+                    repoItems = snapshot.repoItems,
+                    catalogRepoUrl = if (keepCurrent) currentRepoUrl
+                        else com.novel.book.app.engine.extensions.NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
                 )
-            }
-            if (syncedList.isNotEmpty()) {
-                refreshExtensionStatus()
-            }
-        } finally {
+            )
+        }
+        if (syncedList.isNotEmpty()) refreshExtensionStatus(refreshVoices = false)
+    }.invokeOnCompletion {
+        // Also release on failure/cancellation before the coroutine body starts.
+        // Reopening immediately after a failed refresh should not launch another.
+        synchronized(autoRefreshReposLock) {
+            lastAutoRefreshReposAtMs = android.os.SystemClock.elapsedRealtime()
             autoRefreshingRepos = false
         }
     }

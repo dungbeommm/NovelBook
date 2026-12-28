@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +49,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.extensions.NovelBookExtension
-import com.novel.book.app.engine.extensions.NovelBookRepoItem
 import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
@@ -889,40 +886,6 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // 5. Extensions Page (`extensions`, 17_tien_ich_mo_rong.png)
 // =============================================================================
 
-private data class InstalledExtensionIndex(
-    val installed: List<NovelBookExtension>,
-    val repos: Map<String, List<NovelBookRepoItem>>,
-    val matches: Map<String, NovelBookRepoItem>,
-    val updates: List<NovelBookRepoItem>,
-    val groups: Map<InstalledExtensionCategory, List<NovelBookExtension>>,
-)
-
-private fun indexInstalledExtensions(
-    installed: List<NovelBookExtension>,
-    repos: Map<String, List<NovelBookRepoItem>>,
-): InstalledExtensionIndex {
-    val items = repos.values.flatten()
-    val matches = mutableMapOf<String, NovelBookRepoItem>()
-    val updates = buildList {
-        for (extension in installed) {
-            for (item in items) {
-                if (!NovelBookExtensionPolicy.matchesRepoItem(extension, item)) continue
-                matches.putIfAbsent(extension.id, item)
-                if (item.version > extension.metadata.version) {
-                    add(item)
-                    break
-                }
-            }
-        }
-    }
-    val groups = installed.sortedWith(
-        compareByDescending<NovelBookExtension> { extension ->
-            matches[extension.id]?.version?.let { it > extension.metadata.version } == true
-        }.thenBy { it.metadata.name.lowercase() },
-    ).groupBy { InstalledExtensionCategory.classify(it, matches[it.id]) }
-    return InstalledExtensionIndex(installed, repos, matches, updates, groups)
-}
-
 @Composable
 internal fun SettingsExtensionsPage(
     vm: PlayerViewModel,
@@ -933,8 +896,10 @@ internal fun SettingsExtensionsPage(
 ) {
     val showMessage by rememberUpdatedState(LocalReaderMessage.current)
 
-    LaunchedEffect(Unit) {
-        vm.refreshExtensionStatus()
+    LaunchedEffect(vm) {
+        // Store snapshots are retained by the ViewModel. Do not rescan TTS voices
+        // on a simple reopen unless installed extensions/config really changed.
+        vm.refreshExtensionStatus(refreshVoices = false)
         vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
@@ -943,11 +908,6 @@ internal fun SettingsExtensionsPage(
     }
     val shownRepos = remember(novelbook.repos, ui.videoUnlocked) {
         novelbook.repos.filter { ui.videoUnlocked || !it.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
-    }
-    val shownRepoItems = remember(novelbook.repoItems, ui.videoUnlocked) {
-        if (ui.videoUnlocked) novelbook.repoItems else novelbook.repoItems
-            .filterKeys { !it.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
-            .mapValues { (_, items) -> items.filterNot { NovelBookExtensionPolicy.isVideoType(it.type) } }
     }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -963,12 +923,20 @@ internal fun SettingsExtensionsPage(
     var showMoreMenu by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    val index by produceState<InstalledExtensionIndex?>(null, shownInstalled, shownRepoItems) {
-        value = withContext(Dispatchers.Default) {
-            indexInstalledExtensions(shownInstalled, shownRepoItems)
+    val indexInput = InstalledExtensionIndexInput(novelbook.installed, novelbook.repoItems, ui.videoUnlocked)
+    // Exact snapshot reuse on re-entry; a changed input abandons the prior result.
+    // The cancelled old coroutine cannot publish over a newer input.
+    var index by remember(vm, indexInput) {
+        mutableStateOf(vm.installedExtensionIndexCache.get(indexInput))
+    }
+    LaunchedEffect(vm, indexInput) {
+        if (index == null) {
+            val result = withContext(Dispatchers.Default) { indexInstalledExtensions(indexInput) }
+            vm.installedExtensionIndexCache.put(indexInput, result)
+            index = result
         }
     }
-    val currentIndex = index?.takeIf { it.installed == shownInstalled && it.repos == shownRepoItems }
+    val currentIndex = index
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })

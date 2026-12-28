@@ -73,6 +73,7 @@ private val RE_CHAPTER_DIGITS = Regex("(\\d{1,6})(?!.*\\d)")
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(UiState())
+    internal val installedExtensionIndexCache = com.novel.book.app.presentation.screens.InstalledExtensionIndexCache()
     private val notices = MutableSharedFlow<Pair<String, Boolean>>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
