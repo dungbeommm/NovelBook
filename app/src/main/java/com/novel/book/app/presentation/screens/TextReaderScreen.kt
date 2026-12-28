@@ -99,6 +99,7 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
     val story = ui.activeStory ?: return
     val settings = ui.textSettings
     val chapter = ui.textChapter
+    var pageLabel by remember(chapter, settings.paged) { mutableStateOf("") }
     var controls by remember(story.id) { mutableStateOf(false) }
     var auto by remember(story.id, settings.paged) { mutableStateOf(false) }
     var paused by remember(story.id, settings.paged) { mutableStateOf(false) }
@@ -169,12 +170,22 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
                     Column(Modifier.fillMaxSize()
                         .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                         .padding(vertical = 6.dp)) {
-                        Text(
-                            ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                            Modifier.padding(horizontal = settings.margin.dp),
-                            color = ink.copy(alpha = .65f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = settings.margin.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val headerStyle = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp)
+                            Text(
+                                ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                                Modifier.weight(1f),
+                                color = ink.copy(alpha = .65f), style = headerStyle,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            if (settings.paged && pageLabel.isNotEmpty()) {
+                                Text(pageLabel, color = ink.copy(alpha = .7f), style = headerStyle, maxLines = 1)
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             when {
                                 ui.chapterLoadError != null -> WallpaperCard(
@@ -197,8 +208,7 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
                                     autoScrollActive = auto,
                                     onPosition = { vm.updateReadingPosition(chapter, it) },
                                     onToggleControls = { controls = !controls },
-                                    onAutoPause = { paused = true },
-                                    onAutoTap = { paused = false; controls = true },
+                                    onPageLabel = { pageLabel = it },
                                     onAutoStop = { auto = false; paused = false; controls = true },
                                     onEnd = next,
                                 )

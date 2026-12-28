@@ -43,7 +43,6 @@ import com.novel.book.app.presentation.TextChapter
 import com.novel.book.app.presentation.TextReaderSettings
 import com.novel.book.app.presentation.components.ReaderArrowPreference
 import com.novel.book.app.presentation.components.WallpaperCard
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -137,8 +137,7 @@ internal fun TextReaderPages(
     autoScrollActive: Boolean,
     onPosition: (Int) -> Unit,
     onToggleControls: () -> Unit,
-    onAutoPause: () -> Unit,
-    onAutoTap: () -> Unit,
+    onPageLabel: (String) -> Unit,
     onAutoStop: () -> Unit,
     onEnd: () -> Unit,
 ) {
@@ -161,8 +160,7 @@ internal fun TextReaderPages(
     val position by rememberUpdatedState(onPosition)
     val finish by rememberUpdatedState(onEnd)
     val stop by rememberUpdatedState(onAutoStop)
-    val pause by rememberUpdatedState(onAutoPause)
-    val autoTap by rememberUpdatedState(onAutoTap)
+    val pageLabel by rememberUpdatedState(onPageLabel)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     BoxWithConstraints(
@@ -205,9 +203,13 @@ internal fun TextReaderPages(
                 val initial = remember { pages.indexOfLast { it.start <= offset }.coerceAtLeast(0) }
                 val pager = rememberPagerState(initialPage = initial) { pages.size + 1 }
                 val next = rememberUpdatedState(settings.autoNext)
+                DisposableEffect(pager) {
+                    onDispose { pageLabel("") }
+                }
                 LaunchedEffect(pager) {
                     var previous = initial
                     snapshotFlow { pager.settledPage }.collect { page ->
+                        pageLabel("${page.coerceAtMost(pages.lastIndex) + 1} / ${pages.size}")
                         if (previous == page) return@collect
                         previous = page
                         if (page < pages.size) position(pages[page].start)
@@ -250,9 +252,6 @@ internal fun TextReaderPages(
                         }
                     }
                 }
-                Text("${pager.currentPage.coerceAtMost(pages.lastIndex) + 1} / ${pages.size}",
-                    Modifier.align(Alignment.BottomEnd).offset(y = 19.dp),
-                    color = ink.copy(alpha = .7f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp))
             } else {
                 val blocks = content.blocks
                 val state = remember {
@@ -262,7 +261,9 @@ internal fun TextReaderPages(
                     LazyListState(index, block.lineTop(block.layout.getLineForOffset(local)))
                 }
                 val next by rememberUpdatedState(settings.autoNext)
-                val automatic by rememberUpdatedState(autoScroll)
+                // Touch interrupts motion only. The explicit pause button owns the pause state.
+                var touching by remember(state) { mutableStateOf(false) }
+                val automatic by rememberUpdatedState(autoScroll && !touching)
                 // Reaching the bottom can leave a whole screen of unread text. Only an
                 // intentional drag beyond the footer advances, never a high velocity fling.
                 val boundary = remember(state, density) {
@@ -300,17 +301,18 @@ internal fun TextReaderPages(
                         if (!scrolling) moved = false
                     }
                 }
-                LaunchedEffect(autoScroll, state, settings.speed, lifecycle) {
-                    if (!autoScroll) return@LaunchedEffect
+                LaunchedEffect(autoScroll, touching, state, settings.speed, lifecycle) {
+                    if (!autoScroll || touching) return@LaunchedEffect
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         val speed = with(density) { settings.speed.dp.toPx() }
                         // Keep one mutation for uninterrupted motion; a native touch may
                         // cancel MutatorMutex's mutation, not this lifecycle session.
-                        while (isActive && automatic && state.canScrollForward) {
-                            if (state.isScrollInProgress) {
-                                withFrameNanos { }
-                                continue
-                            }
+                        while (isActive && automatic) {
+                            // Allow the drag to hand off to a fling before checking the end of the chapter.
+                            withFrameNanos { }
+                            snapshotFlow { state.isScrollInProgress }.first { !it }
+                            if (!automatic || touching) return@repeatOnLifecycle
+                            if (!state.canScrollForward) break
                             val mutation = launch {
                                 state.scroll {
                                     var previous = withFrameNanos { it }
@@ -323,13 +325,12 @@ internal fun TextReaderPages(
                                 }
                             }
                             mutation.join()
-                            if (automatic && state.canScrollForward) withFrameNanos { }
                         }
                         if (!automatic) return@repeatOnLifecycle
                         val dwell = if (state.canScrollBackward) 1200L else
                             (chapter.text.length * 70L).coerceIn(4000L, 90000L)
                         delay(dwell)
-                        if (!state.canScrollForward && automatic) {
+                        if (!touching && !state.canScrollForward && automatic) {
                             position(chapter.text.lastIndex)
                             if (next) finish() else stop()
                         }
@@ -348,28 +349,27 @@ internal fun TextReaderPages(
                                     val top = it.offset - info.viewportStartOffset
                                     down.position.y >= top && down.position.y < top + it.size
                                 } == true
-                                // Native scrollable can consume this down while cancelling the
-                                // active mutation. Keep the session but pause before it wins.
-                                if (wasAutomatic) pause()
-                                var moved = false
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Final)
-                                    if (event.changes.any { it.id != down.id && it.pressed }) break
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    val delta = change.position - down.position
-                                    if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
-                                    if (!change.pressed) {
-                                        // One tap owner: recover the running-auto tap even if
-                                        // the scrollable consumed it, but leave footer clicks
-                                        // and any deliberate drag to their native handlers.
-                                        if (!moved && !footerHit && (wasAutomatic || !change.isConsumed) &&
+                                touching = true
+                                try {
+                                    var moved = false
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Final)
+                                        val change = event.changes.singleOrNull()
+                                        if (change == null || change.id != down.id ||
+                                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                        ) moved = true
+                                        if (event.changes.any { it.pressed }) continue
+                                        // A running scrollable can consume the first tap. Leave the
+                                        // chapter footer and actual drags to their native handlers.
+                                        if (!moved && !footerHit && change != null &&
+                                            (wasAutomatic || !change.isConsumed) &&
                                             change.position.x in 0f..size.width.toFloat() &&
                                             change.position.y in 0f..size.height.toFloat()
-                                        ) {
-                                            if (wasAutomatic) autoTap() else tap()
-                                        }
+                                        ) tap()
                                         break
                                     }
+                                } finally {
+                                    touching = false
                                 }
                             }
                         },
