@@ -11,7 +11,6 @@ import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.engine.AppLogger
 import android.os.SystemClock
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
-import java.io.IOException
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,13 +164,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
                 ensureActive()
-                ui = ui.copy(waiting = false, error = when (e) {
-                    is SourceHttp -> "Nguồn trả HTTP ${e.code}."
-                    is UnsupportedVideo -> "Không có luồng MP4 hoặc HLS được hỗ trợ."
-                    is IOException, is TimeoutCancellationException -> "Không kết nối được nguồn. Kiểm tra mạng."
-                    is IllegalStateException -> "Kiểm tra tiện ích đã cài và trạng thái nguồn."
-                    else -> "Dữ liệu video không hợp lệ hoặc địa chỉ bị chặn."
-                })
+                ui = ui.copy(waiting = false, error = videoLoadFailureNotice(e))
             }
         }
     }
@@ -324,16 +317,18 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         override fun onPlayerError(error: PlaybackException) {
             val failed = player ?: return
             val status = VideoPlayback.httpStatus(error)
+            val policyFailure = VideoPlayback.policyFailure(error)
             viewModelScope.launch {
                 yield()
                 if (failed !== player || failed.playerError !== error) return@launch
                 release()
                 media = null
-                if (refreshAllowed(status, retries) && allowed) {
+                if (policyFailure == null && refreshAllowed(status, retries) && allowed) {
                     retries++
                     resolve()
                 } else {
                     val message = when {
+                        policyFailure != null -> policyFailure.kind.notice
                         status != null -> "Máy chủ video trả HTTP $status."
                         error.errorCode in 3000..3999 -> "Danh sách phát hoặc tệp video sai định dạng."
                         error.errorCode in 4000..6999 -> "Thiết bị không hỗ trợ giải mã hoặc nội dung được bảo vệ."

@@ -11,7 +11,6 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
-import java.io.IOException
 import okhttp3.OkHttpClient
 
 internal data class TrackOption(val label: String, val group: Int, val track: Int, val selected: Boolean)
@@ -85,6 +84,9 @@ internal object VideoPlayback {
     fun httpStatus(error: PlaybackException) =
         generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+
+    fun policyFailure(error: PlaybackException): VideoFailure? =
+        generateSequence<Throwable>(error) { it.cause }.filterIsInstance<VideoFailure>().firstOrNull()
 }
 
 // Never fall back to DefaultDataSource's file/content/asset handlers on an untrusted HLS URI.
@@ -96,7 +98,7 @@ private class VideoDataSource(
     private var source = http
     override fun open(dataSpec: DataSpec): Long {
         source = inline[dataSpec.uri]?.let { ByteArrayDataSource(it) } ?: http
-        if (source === http && dataSpec.uri.scheme != "https") throw IOException("Unsupported scheme")
+        if (source === http && dataSpec.uri.scheme != "https") throw VideoFailure(VideoFailureKind.ADDRESS)
         return source.open(dataSpec)
     }
     override fun read(buffer: ByteArray, offset: Int, length: Int) = source.read(buffer, offset, length)

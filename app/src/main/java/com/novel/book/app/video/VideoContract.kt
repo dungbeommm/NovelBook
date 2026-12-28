@@ -80,6 +80,7 @@ internal object VideoContract {
     fun media(raw: JsonElement, policy: MediaPolicy): Media {
         val data = raw.jsonObject
         val list = data.getValue("streams").jsonArray
+        if (list.isEmpty()) throw UnsupportedVideo()
         require(list.size in 1..16)
         val streams = list.mapNotNull {
             val row = it.jsonObject
@@ -109,24 +110,26 @@ internal object VideoContract {
 /** Recheck every request, including HLS variants, segments, keys and redirects. */
 internal class MediaPolicy(private val hosts: List<String>) {
     init {
-        require(hosts.size in 1..16)
-        hosts.forEach {
-            require(it.length <= 253 && it.contains('.') && it.matches(Regex("[a-z0-9.-]+")))
-            require(url("https://$it/").host == it)
+        checkedVideoPolicy(VideoFailureKind.ADDRESS) {
+            require(hosts.size in 1..16)
+            hosts.forEach {
+                require(it.length <= 253 && it.contains('.') && it.matches(Regex("[a-z0-9.-]+")))
+                require(url("https://$it/").host == it)
+            }
         }
     }
 
-    fun url(raw: String): HttpUrl {
+    fun url(raw: String): HttpUrl = checkedVideoPolicy(VideoFailureKind.ADDRESS) {
         require(raw.length <= 8192 && raw.none { it <= ' ' || it == '\\' })
         val uri = URI(raw)
         require(uri.scheme == "https" && uri.userInfo == null && uri.fragment == null)
         val url = raw.toHttpUrl()
         require(url.port == 443 && url.host in hosts && url.host == uri.host?.lowercase())
         NovelBookUrlNormalizer.assertSafeExternalUrl(raw)
-        return url
+        url
     }
 
-    fun headers(values: Map<String, String>): Map<String, String> {
+    fun headers(values: Map<String, String>): Map<String, String> = checkedVideoPolicy(VideoFailureKind.HEADERS) {
         val names = setOf("accept", "accept-language", "user-agent", "referer", "origin")
         require(values.keys.map { it.lowercase() }.distinct().size == values.size)
         values.forEach { (key, value) ->
@@ -137,15 +140,16 @@ internal class MediaPolicy(private val hosts: List<String>) {
                 if (key.equals("origin", true)) require(ref.encodedPath == "/")
             }
         }
-        return values
+        values
     }
 
-    fun redirect(origin: HttpUrl, location: String?, hops: Int): HttpUrl {
-        if (location.isNullOrBlank() || hops >= 3) throw IOException("Blocked redirect")
-        val target = origin.resolve(location) ?: throw IOException("Invalid redirect")
-        if (target.host != origin.host) throw IOException("Blocked redirect")
-        return try { url(target.toString()) } catch (_: Exception) { throw IOException("Blocked redirect") }
-    }
+    fun redirect(origin: HttpUrl, location: String?, hops: Int): HttpUrl =
+        checkedVideoPolicy(VideoFailureKind.REDIRECT) {
+            require(!location.isNullOrBlank() && hops < 3)
+            val target = requireNotNull(origin.resolve(requireNotNull(location)))
+            require(target.host == origin.host)
+            url(target.toString())
+        }
 
     fun client(stream: Stream? = null): OkHttpClient {
         val host = stream?.url?.toHttpUrl()?.host
@@ -153,7 +157,7 @@ internal class MediaPolicy(private val hosts: List<String>) {
             .proxy(Proxy.NO_PROXY)
             .dns(Dns { name ->
                 val result = Dns.SYSTEM.lookup(name)
-                if (result.any { NovelBookUrlNormalizer.isDisallowedAddress(it) }) throw IOException("Blocked address")
+                if (result.any { NovelBookUrlNormalizer.isDisallowedAddress(it) }) throw VideoFailure(VideoFailureKind.ADDRESS)
                 result
             })
             .connectTimeout(10, TimeUnit.SECONDS).readTimeout(18, TimeUnit.SECONDS)
@@ -162,7 +166,7 @@ internal class MediaPolicy(private val hosts: List<String>) {
                 var request = chain.request()
                 var hops = 0
                 while (true) {
-                    val current = try { url(request.url.toString()) } catch (_: Exception) { throw IOException("Blocked media URL") }
+                    val current = url(request.url.toString())
                     val outgoing = request.newBuilder()
                     if (current.host == host) stream?.headers?.forEach { (k, v) -> outgoing.header(k, v) }
                     val response = chain.proceed(outgoing.build())

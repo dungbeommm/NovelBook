@@ -2,6 +2,8 @@ package com.novel.book.app.video
 
 import com.novel.book.app.engine.extensions.*
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Request
@@ -9,62 +11,88 @@ import okhttp3.Request
 /** Resolve the enabled installation again on each operation, including retries. */
 internal class VideoSource(source: String) {
     private val ext = NovelBookExtensionStore.videoExtensions().firstOrNull { it.id == source }
-        ?: throw IllegalStateException("Source unavailable")
+        ?: throw VideoFailure(VideoFailureKind.SOURCE_DISABLED)
     private val policy = MediaPolicy(ext.metadata.mediaHosts)
-    suspend fun browse(query: String) = VideoContract.titles(
-        if (query.isBlank()) call(ext.scripts.home) else call(ext.scripts.search, query.take(160), 1)
-    )
+    suspend fun browse(query: String): List<Title> {
+        val raw = if (query.isBlank()) call(ext.scripts.home) else call(ext.scripts.search, query.take(160), 1)
+        return checkedVideoMetadata { VideoContract.titles(raw) }
+    }
 
     // The contract supplies independent metadata and episode-list scripts.
     // Each gets its own validated transport/cancellation scope, so one response
     // completing cannot cancel the other's network calls.
     suspend fun detail(id: String): Film = coroutineScope {
-        val key = videoId(id)
+        val key = checkedVideoMetadata { videoId(id) }
         val detail = async { call(ext.scripts.detail, key) }
         val toc = async { call(ext.scripts.toc, key) }
-        VideoContract.film(key, detail.await(), toc.await())
+        val detailData = detail.await()
+        val tocData = toc.await()
+        checkedVideoMetadata { VideoContract.film(key, detailData, tocData) }
     }
 
-    suspend fun resolve(film: String, episode: String) = VideoContract.media(
-        call(ext.scripts.chap, videoId(film), videoId(episode)), policy,
-    )
+    suspend fun resolve(film: String, episode: String): Media {
+        val (filmKey, episodeKey) = checkedVideoMetadata { videoId(film) to videoId(episode) }
+        val raw = call(ext.scripts.chap, filmKey, episodeKey)
+        return checkedVideoMetadata { VideoContract.media(raw, policy) }
+    }
 
     private suspend fun call(script: String?, vararg args: Any): JsonElement = coroutineScope {
+        val entry = script?.takeIf { it.isNotBlank() } ?: throw VideoFailure(VideoFailureKind.SCRIPT_RUNTIME)
         val job = currentCoroutineContext().job
-        val client by lazy {
+        val client = lazy {
             policy.client().newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
         }
-        var failure: IOException? = null
-        var requests = 0
+        val failure = AtomicReference<IOException?>(null)
+        val requests = AtomicInteger()
         val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally {
-                if (requests > 0) client.dispatcher.cancelAll()
+                if (client.isInitialized()) client.value.dispatcher.cancelAll()
             }
         }
         try {
-            val result = NovelBookJsEngine.executeRaw(ext, requireNotNull(script), args.toList(), httpExecutor = { spec ->
-                job.ensureActive()
-                require(++requests <= 12 && spec.method == "GET")
-                val url = policy.url(spec.url).newBuilder().apply {
-                    spec.queries.forEach { (key, value) -> addQueryParameter(key, value) }
-                }.build()
-                val request = Request.Builder().url(url).apply {
-                    policy.headers(spec.headers).forEach { (key, value) -> header(key, value) }
-                }.build()
-                try {
-                    client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw SourceHttp(response.code)
-                        val body = response.body
-                        require(!body.source().request(2_097_153))
-                        NovelBookHttpResult(response.code, response.message, true, response.request.url.toString(),
-                            emptyMap(), body.bytes(), body.contentType()?.toString())
+            val result = try {
+                NovelBookJsEngine.executeRaw(ext, entry, args.toList(), httpExecutor = { spec ->
+                    job.ensureActive()
+                    try {
+                        if (requests.incrementAndGet() > 12 || spec.method != "GET") {
+                            throw VideoFailure(VideoFailureKind.REQUEST)
+                        }
+                        val url = policy.url(spec.url).newBuilder().apply {
+                            spec.queries.forEach { (key, value) -> addQueryParameter(key, value) }
+                        }.build()
+                        val request = Request.Builder().url(url).apply {
+                            policy.headers(spec.headers).forEach { (key, value) -> header(key, value) }
+                        }.build()
+                        client.value.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) throw SourceHttp(response.code)
+                            val body = response.body
+                            if (body.source().request(2_097_153)) throw VideoFailure(VideoFailureKind.RESPONSE_TOO_LARGE)
+                            NovelBookHttpResult(response.code, response.message, true, response.request.url.toString(),
+                                emptyMap(), body.bytes(), body.contentType()?.toString())
+                        }
+                    } catch (e: IOException) {
+                        failure.set(e)
+                        throw e
+                    } catch (_: IllegalArgumentException) {
+                        val rejected = VideoFailure(VideoFailureKind.REQUEST)
+                        failure.set(rejected)
+                        throw rejected
                     }
-                } catch (e: IOException) {
-                    failure = e
-                    throw e
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The JS engine can wrap callback/network errors with arbitrary
+                // extension text. Return the recorded safe cause instead.
+                throw failure.get() ?: VideoFailure(VideoFailureKind.SCRIPT_RUNTIME)
+            }
+            if (!result.success || result.dataJson == null) {
+                failure.get()?.let { throw it }
+                if (!result.success && result.rawText != null) {
+                    throw VideoFailure(declaredVideoFailure(result.rawText))
                 }
-            })
-            if (!result.success || result.dataJson == null) throw failure ?: IllegalArgumentException("Invalid video response")
+                throw VideoFailure(VideoFailureKind.MALFORMED)
+            }
             result.dataJson
         } finally {
             cancellation.cancel()

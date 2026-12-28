@@ -50,7 +50,8 @@ class VideoTest {
         assertTrue(hls.captions.single().vtt!!.startsWith("WEBVTT"))
         val mp4 = source.resolve("blender", "sintel")
         assertEquals(3, mp4.streams.count { it.format == "mp4" })
-        assertTrue(runCatching { source.resolve("blender", "missing") }.isFailure)
+        val declared = runCatching { source.resolve("blender", "missing") }.exceptionOrNull() as? VideoFailure
+        assertEquals(VideoFailureKind.SCRIPT_REJECTED, declared?.kind)
         store.setEnabled(installed.id, false)
         assertTrue(runCatching { VideoSource(installed.id) }.isFailure)
     }
@@ -86,6 +87,31 @@ class VideoTest {
             """{"streams":[{"format":"dash"}]}"""), policy) }.exceptionOrNull() is UnsupportedVideo)
         val row = """{"id":"x","name":"X"}"""
         assertTrue(runCatching { VideoContract.titles(Json.parseToJsonElement("[$row,$row]")) }.isFailure)
+    }
+
+    @Test fun videoErrorsUseBoundedFixedCategoriesWithoutExposingScriptPayloads() {
+        val config = """{"code":1,"data":"Vào Cấu hình, nhập đúng slug phim có quyền phát, chọn CDN đã được xác nhận và bật xác nhận quyền phát."}"""
+        val noStream = """{"code":1,"data":"API không trả luồng HTTPS trực tiếp từ CDN đã chọn, hoặc luồng không tương thích. Không mở máy chủ khác."}"""
+        val secret = """{"code":1,"data":"https://private.example.org/movie?token=secret-not-for-ui"}"""
+        assertEquals(VideoFailureKind.SCRIPT_CONFIGURATION, declaredVideoFailure(config))
+        assertEquals(VideoFailureKind.NO_VERIFIED_STREAM, declaredVideoFailure(noStream))
+        assertEquals(VideoFailureKind.SCRIPT_REJECTED, declaredVideoFailure(secret))
+        assertEquals(VideoFailureKind.SCRIPT_REJECTED, declaredVideoFailure("x".repeat(5000)))
+        assertFalse(videoLoadFailureNotice(VideoFailure(declaredVideoFailure(secret))).contains("secret-not-for-ui"))
+        assertFalse(videoLoadFailureNotice(java.io.IOException("https://private.example.org/movie?token=secret-not-for-ui")).contains("private.example.org"))
+        assertEquals("Nguồn trả HTTP 403.", videoLoadFailureNotice(SourceHttp(403)))
+
+        fun kind(block: () -> Unit) = (runCatching(block).exceptionOrNull() as? VideoFailure)?.kind
+        assertEquals(VideoFailureKind.ADDRESS, kind { policy.url("http://cdn.example.org/a") })
+        assertEquals(VideoFailureKind.ADDRESS, kind { policy.url("https://other.example.org/a") })
+        assertEquals(VideoFailureKind.HEADERS, kind { policy.headers(mapOf("Authorization" to "secret-not-for-ui")) })
+        assertEquals(VideoFailureKind.REDIRECT, kind { policy.redirect(policy.url("https://cdn.example.org/a"), "https://other.example.org/a", 0) })
+        assertEquals(VideoFailureKind.MALFORMED, kind {
+            checkedVideoMetadata { VideoContract.media(Json.parseToJsonElement("""{"notStreams":1}"""), policy) }
+        })
+        assertTrue(runCatching {
+            checkedVideoMetadata { VideoContract.media(Json.parseToJsonElement("""{"streams":[]}"""), policy) }
+        }.exceptionOrNull() is UnsupportedVideo)
     }
 
     @Test fun validateRedirectsAndFailureHandling() {
