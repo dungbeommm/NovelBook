@@ -37,7 +37,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -272,14 +272,14 @@ internal fun GlassReaderOverflowMenu(
         Box(modifier = buttonModifier) { buttonIcon() }
     } else {
         GlassIconButton(
-            onClick = { onShowChange(!show) },
+            onClick = { onShowChange(true) },
             modifier = buttonModifier,
             size = buttonSize,
             content = buttonIcon,
         )
     }
     val hasGroupedMenu = remember(actions) { actions.any { it.children.isNotEmpty() } }
-    val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
+    val popup: @Composable BoxScope.() -> Unit = {
         if (hasGroupedMenu && actions.any { group -> group.children.any { it.customIcon != null } }) {
             GlassSourcePopup(
                 show = show,
@@ -338,8 +338,13 @@ internal fun GlassReaderOverflowMenu(
             Box(Modifier.fillMaxSize()) { popup() }
         }
     } else {
+        // Publish the lifted popup after successful composition, like the pinned
+        // Miuix example's TopLayerState / TopLayerEntry. The host keeps its anchor
+        // identity and exit animation while receiving the current show/content.
+        val entry = remember { mutableStateOf<@Composable BoxScope.() -> Unit>({}) }
+        SideEffect { entry.value = popup }
         DisposableEffect(menus, anchor) {
-            menus[anchor] = { popup() }
+            menus[anchor] = { entry.value(this) }
             onDispose { menus.remove(anchor) }
         }
     }
