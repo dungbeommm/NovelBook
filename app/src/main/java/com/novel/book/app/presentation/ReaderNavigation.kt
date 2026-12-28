@@ -780,7 +780,6 @@ private class PlayerPanelShape(private val bounds: Rect, private val radius: Flo
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
 }
 
-@androidx.media3.common.util.UnstableApi
 @Composable
 private fun ReaderPlayerLayer(
     vm: PlayerViewModel,

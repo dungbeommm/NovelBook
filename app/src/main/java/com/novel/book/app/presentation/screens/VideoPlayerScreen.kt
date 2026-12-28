@@ -56,7 +56,7 @@ import top.yukonga.miuix.kmp.basic.Text
  * The stream was already resolved by chap.js (servers) + track.js in the
  * engine; this screen only plays it and offers server / episode switching.
  */
-@UnstableApi
+@android.annotation.SuppressLint("UnsafeOptInUsageError")
 @Composable
 internal fun VideoPlayerScreen(vm: PlayerViewModel, ui: UiState) {
     val context = LocalContext.current
