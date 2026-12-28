@@ -11,17 +11,19 @@ internal class VideoSource(source: String) {
     private val ext = NovelBookExtensionStore.videoExtensions().firstOrNull { it.id == source }
         ?: throw IllegalStateException("Source unavailable")
     private val policy = MediaPolicy(ext.metadata.mediaHosts)
-    private val client by lazy {
-        policy.client().newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
-    }
-
     suspend fun browse(query: String) = VideoContract.titles(
         if (query.isBlank()) call(ext.scripts.home) else call(ext.scripts.search, query.take(160), 1)
     )
 
-    suspend fun detail(id: String): Film = VideoContract.film(
-        videoId(id), call(ext.scripts.detail, id), call(ext.scripts.toc, id),
-    )
+    // The contract supplies independent metadata and episode-list scripts.
+    // Each gets its own validated transport/cancellation scope, so one response
+    // completing cannot cancel the other's network calls.
+    suspend fun detail(id: String): Film = coroutineScope {
+        val key = videoId(id)
+        val detail = async { call(ext.scripts.detail, key) }
+        val toc = async { call(ext.scripts.toc, key) }
+        VideoContract.film(key, detail.await(), toc.await())
+    }
 
     suspend fun resolve(film: String, episode: String) = VideoContract.media(
         call(ext.scripts.chap, videoId(film), videoId(episode)), policy,
@@ -29,6 +31,9 @@ internal class VideoSource(source: String) {
 
     private suspend fun call(script: String?, vararg args: Any): JsonElement = coroutineScope {
         val job = currentCoroutineContext().job
+        val client by lazy {
+            policy.client().newBuilder().callTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
+        }
         var failure: IOException? = null
         var requests = 0
         val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {

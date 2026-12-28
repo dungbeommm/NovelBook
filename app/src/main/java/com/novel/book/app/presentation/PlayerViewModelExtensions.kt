@@ -52,10 +52,10 @@ fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
                 NovelBookExtensionInstaller.refreshAllRepos(appCtx())
             }.getOrNull() ?: return@launchIo
             lastAutoRefreshReposAtMs = android.os.SystemClock.elapsedRealtime()
-            val snapshot = NovelBookExtensionStore.snapshot()
-            val currentRepoUrl = ui.value.novelbook.catalogRepoUrl
-            val keepCurrent = snapshot.repos.any { it.url.equals(currentRepoUrl, ignoreCase = true) }
             updateUiState {
+                val snapshot = NovelBookExtensionStore.snapshot()
+                val currentRepoUrl = it.novelbook.catalogRepoUrl
+                val keepCurrent = snapshot.repos.any { repo -> repo.url.equals(currentRepoUrl, ignoreCase = true) }
                 it.copy(
                     novelbook = it.novelbook.copy(
                         repos = snapshot.repos,
@@ -96,9 +96,11 @@ internal fun PlayerViewModel.syncBuiltInNovelBookRepos(feedback: ((String, Boole
         }.onSuccess { syncedList ->
             refreshExtensionStatus()
             val totalItems = syncedList.sumOf { it.items.size }
-            val currentRepoUrl = ui.value.novelbook.catalogRepoUrl
-            val keepCurrent = syncedList.any { it.repo.url.equals(currentRepoUrl, ignoreCase = true) }
             updateUiState {
+                val currentRepoUrl = it.novelbook.catalogRepoUrl
+                val keepCurrent = NovelBookExtensionStore.snapshot().repos.any { repo ->
+                    repo.url.equals(currentRepoUrl, ignoreCase = true)
+                }
                 it.copy(
                     novelbook = it.novelbook.copy(
                         installingUrl = null,
@@ -190,11 +192,23 @@ internal fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String, feedback:
                 is NovelBookExtensionInstaller.InstallOutcome.ExtensionInstalled ->
                     "Đã cài extension \"${outcome.extension.metadata.name}\" (v${outcome.extension.metadata.version})"
             }
-            updateUiState {
-                it.copy(
-                    novelbook = it.novelbook.copy(
+            updateUiState { current ->
+                val imported = outcome as? NovelBookExtensionInstaller.InstallOutcome.RepoSynced
+                val snapshot = if (imported != null) NovelBookExtensionStore.snapshot() else null
+                val selected = imported?.repo?.url?.takeIf { url ->
+                    current.videoUnlocked || !url.equals(
+                        com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true,
+                    )
+                }
+                val changed = selected != null && !selected.equals(current.novelbook.catalogRepoUrl, ignoreCase = true)
+                current.copy(
+                    novelbook = current.novelbook.copy(
                         installingUrl = null,
                         installProgress = -1,
+                        repos = snapshot?.repos ?: current.novelbook.repos,
+                        repoItems = snapshot?.repoItems ?: current.novelbook.repoItems,
+                        catalogRepoUrl = selected ?: current.novelbook.catalogRepoUrl,
+                        catalogFilterQuery = if (changed) "" else current.novelbook.catalogFilterQuery,
                         statusMessage = msg,
                         errorMessage = null,
                     )

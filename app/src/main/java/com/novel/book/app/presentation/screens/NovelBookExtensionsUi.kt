@@ -593,9 +593,15 @@ internal fun NovelBookCatalogPage(
     val canBulkStart = activeRepo != null && !bulkRunning &&
         novelbook.installingUrl == null && novelbook.busyKeys.isEmpty()
     val canBulkInstall = canBulkStart && (batchItems.getValue(NovelBookBulkMode.COMBINED).isNotEmpty() || retryItems.isNotEmpty())
+    val catalogListState = rememberLazyListState()
+    var previousRepoUrl by rememberSaveable { mutableStateOf(activeRepo?.url) }
     LaunchedEffect(activeRepo?.url) {
         downloadExpanded = false
         pendingBulk = null
+        if (previousRepoUrl != activeRepo?.url) {
+            previousRepoUrl = activeRepo?.url
+            catalogListState.requestScrollToItem(0)
+        }
     }
     LaunchedEffect(navigationEnabled) {
         if (!navigationEnabled) downloadExpanded = false
@@ -618,7 +624,6 @@ internal fun NovelBookCatalogPage(
         repoData.select(selectedTab, novelbook.catalogFilterQuery, recentFirst)
     }
 
-    val catalogListState = rememberLazyListState()
     val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
         catalogListState.searchHeaderPosition(activeRepo?.url)
     }

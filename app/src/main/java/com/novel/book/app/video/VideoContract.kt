@@ -32,6 +32,19 @@ internal fun resumeMs(position: Long, duration: Long): Long =
     if (duration > 0 && position >= duration) 0 else position.coerceAtLeast(0)
 
 internal fun mayPlay(started: Boolean, resumed: Boolean, pip: Boolean) = started && (resumed || pip)
+
+internal data class VideoBackdropWork(val render: Boolean, val capture: Boolean)
+
+internal fun videoBackdropWork(
+    glass: Boolean, pip: Boolean, controlsCurrent: Boolean, controlsTarget: Boolean,
+    settings: Boolean, error: Boolean, playerReady: Boolean,
+): VideoBackdropWork {
+    val enabled = glass && !pip
+    return VideoBackdropWork(
+        render = enabled && (controlsCurrent || controlsTarget || settings || error),
+        capture = enabled && (controlsTarget || settings) && !error && playerReady,
+    )
+}
 internal fun refreshAllowed(status: Int?, retries: Int) =
     retries == 0 && (status == 401 || status == 403 || status == 410)
 

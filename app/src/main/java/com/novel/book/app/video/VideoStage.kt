@@ -1,6 +1,7 @@
 package com.novel.book.app.video
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -74,30 +75,50 @@ internal fun VideoStage(
         }
     }
     val visible = !pip && !settings && (controls || !state.playing || state.error != null)
-    // SurfaceView renders outside Compose. Copy only a small genuine video frame
-    // while controls/modal are needed; maintain the existing Media3 surface.
+    // One transition owns both controls. A late/failed copy or a hide request
+    // must not switch their glass material to a differently tinted fallback
+    // while the header/dock are still animating out.
+    val controlsTransition = updateTransition(visible, label = "Video controls")
+    val glass = useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
+    val work = videoBackdropWork(
+        glass, pip, controlsTransition.currentState, controlsTransition.targetState,
+        settings, state.error != null, state.player != null && !state.waiting,
+    )
     var view by remember { mutableStateOf<PlayerView?>(null) }
-    var frame by remember(episode.id, state.player) { mutableStateOf<ImageBitmap?>(null) }
-    val capture = !pip && (visible || settings || state.error != null) && useMiuixGlass() &&
-        LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
-    LaunchedEffect(capture, view, episode.id, state.player) {
-        if (!capture) { frame = null; return@LaunchedEffect }
+    var frame by remember(state.source, state.film?.title?.id, episode.id, state.stream) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+    // A paused seek (or layout change) needs one fresh frame. Playing captures
+    // update periodically, but no capture is started during an exit or while
+    // the video is not ready, the UI is hidden, or the app is in PiP.
+    val pausedPosition = if (state.playing) null else clock.position
+    LaunchedEffect(work.capture, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full) {
+        if (!work.capture) return@LaunchedEffect
         val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
+        var pausedFailures = 0
         while (true) {
-            frame = withTimeoutOrNull(500) { copyVideoFrame(surface) }
+            val next = withTimeoutOrNull(500) { copyVideoFrame(surface) }
+            if (next != null) {
+                frame = next
+                if (!state.playing) break
+            } else if (!state.playing && ++pausedFailures >= 3) break
             delay(250)
         }
     }
-    val backdrop = if (capture && frame != null) rememberLayerBackdrop(backgroundColor = Color.Black) else null
+    // Retain the backdrop identity across show/hide and capture failures.
+    // When there has never been a good frame, its backing layer is black.
+    // Neither the image nor the layer is drawn while the controls are absent.
+    val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = Color.Black) else null
     val videoModifier = if (full || pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()
-    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
         // This backing image is a separate sibling, never a capture of the
         // controls. The real SurfaceView stays on top for playback.
-        if (backdrop != null) {
+        if (work.render && backdrop != null) {
             Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Color.Black)) {
-                Image(requireNotNull(frame), contentDescription = null, modifier = videoModifier,
-                    contentScale = ContentScale.Fit)
+                frame?.let {
+                    Image(it, contentDescription = null, modifier = videoModifier, contentScale = ContentScale.Fit)
+                }
             }
         }
         AndroidView(
@@ -117,7 +138,7 @@ internal fun VideoStage(
                 }
             }
         }
-        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(),
+        controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)) {
             ReaderTopAppBar(
                 title = episode.name,
@@ -134,7 +155,7 @@ internal fun VideoStage(
                 },
             )
         }
-        AnimatedVisibility(visible = visible, modifier = Modifier.align(Alignment.BottomCenter),
+        controlsTransition.AnimatedVisibility(visible = { it }, modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
             ReaderHudDock {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -198,11 +219,15 @@ private suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {
     return suspendCancellableCoroutine { continuation ->
         try {
             PixelCopy.request(surface, bitmap, { result ->
-                if (continuation.isActive) {
-                    continuation.resume(if (result == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null)
+                if (result == PixelCopy.SUCCESS && continuation.isActive) {
+                    continuation.resume(bitmap.asImageBitmap())
+                } else {
+                    bitmap.recycle()
+                    if (continuation.isActive) continuation.resume(null)
                 }
             }, Handler(Looper.getMainLooper()))
         } catch (_: RuntimeException) {
+            bitmap.recycle()
             if (continuation.isActive) continuation.resume(null)
         }
     }

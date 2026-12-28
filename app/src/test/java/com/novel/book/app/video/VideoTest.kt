@@ -80,6 +80,21 @@ class VideoTest {
         assertTrue(runCatching { client.newCall(request).execute().close() }.exceptionOrNull() is java.net.UnknownHostException)
     }
 
+    @Test fun videoGlassRemainsStableUntilExitCompletes() {
+        fun work(current: Boolean, target: Boolean, ready: Boolean = true,
+                 modal: Boolean = false, pip: Boolean = false, error: Boolean = false,
+                 glass: Boolean = true) =
+            videoBackdropWork(glass, pip, current, target, modal, error, ready)
+        assertEquals(VideoBackdropWork(true, false), work(false, true, ready = false))
+        assertEquals(VideoBackdropWork(true, true), work(false, true))
+        assertEquals(VideoBackdropWork(true, false), work(true, false))
+        assertEquals(VideoBackdropWork(false, false), work(false, false))
+        assertEquals(VideoBackdropWork(true, true), work(false, false, modal = true))
+        assertEquals(VideoBackdropWork(true, false), work(false, false, error = true))
+        assertEquals(VideoBackdropWork(false, false), work(true, true, pip = true))
+        assertEquals(VideoBackdropWork(false, false), work(true, true, glass = false))
+    }
+
     @Test fun playbackAndRecoveryRules() {
         assertFalse(mayPlay(false, false, true))
         assertFalse(mayPlay(true, false, false))
