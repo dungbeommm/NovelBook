@@ -100,6 +100,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         novelBookNotices.tryEmit(NovelBookOperationNotice(message, isError, catalog = false))
     }
 
+    private val voiceModelNotices = MutableSharedFlow<Pair<String, Boolean>>(
+        replay = 0,
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val voiceModelOperationNotices = voiceModelNotices.asSharedFlow()
+
+    internal fun postVoiceModelNotice(message: String, isError: Boolean) {
+        voiceModelNotices.tryEmit(message to isError)
+    }
+
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private val s get() = _ui.value
 
@@ -554,19 +565,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var catalogJob: Job? = null
 
-    fun reloadVoiceCatalog(manual: Boolean = false) {
+    fun reloadVoiceCatalog(manual: Boolean = false) = reloadVoiceCatalog(manual, null)
+
+    internal fun reloadVoiceCatalog(manual: Boolean, feedback: ((String, Boolean) -> Unit)?) {
         if (catalogJob?.isActive == true || NovelBookTtsRuntime.state.value.models.any { it.progress != null }) return
         catalogJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val updated = NovelBookTtsRuntime.loadCatalog(appCtx())
                 loadVoices()
                 if (manual && !updated) {
-                    postReaderNotice("Không tải được danh mục mới. Đang dùng danh sách đã lưu.", true)
+                    val message = "Không tải được danh mục mới. Đang dùng danh sách đã lưu."
+                    if (feedback != null) feedback(message, true) else postReaderNotice(message, true)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                postReaderNotice(error.message ?: "Không làm mới được danh mục giọng đọc.", true)
+                val message = error.message ?: "Không làm mới được danh mục giọng đọc."
+                if (feedback != null) feedback(message, true) else postReaderNotice(message, true)
             }
         }
     }
@@ -586,21 +601,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         refreshVoiceCatalog()
     }
 
-    fun updateVoiceModel(modelId: String, install: Boolean) {
+    fun updateVoiceModel(modelId: String, install: Boolean) = updateVoiceModel(modelId, install, null)
+
+    internal fun updateVoiceModel(modelId: String, install: Boolean, feedback: ((String, Boolean) -> Unit)?) {
         if (!install && s.selectedVoice.startsWith("novelbook:$modelId:")) {
-            _ui.update { it.copy(voiceActionStatus = "Chọn giọng khác trước khi xóa gói đang dùng.") }
+            val message = "Chọn giọng khác trước khi xóa gói đang dùng."
+            _ui.update { it.copy(voiceActionStatus = message) }
+            feedback?.invoke(message, true)
             return
         }
         if (!voiceModelOperations.add(modelId)) return
+        val modelName = NovelBookTtsRuntime.state.value.models.firstOrNull { it.model.id == modelId }?.model?.name
         _ui.update { it.copy(voiceActionStatus = null) }
         viewModelScope.launch {
             try {
                 if (install) NovelBookTtsRuntime.installModel(modelId) else NovelBookTtsRuntime.removeModel(modelId)
                 refreshVoiceCatalog()
+                // Report the result of this model operation, not the shared runtime
+                // message slot (another simultaneous model operation may overwrite it).
+                val installed = NovelBookTtsRuntime.state.value.models
+                    .firstOrNull { it.model.id == modelId }?.installed
+                if (installed == install) {
+                    feedback?.invoke(if (install) "Đã cài ${modelName ?: modelId}" else "Đã xóa model", false)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _ui.update { it.copy(voiceActionStatus = error.message ?: "Không thể cập nhật gói giọng") }
+                val message = error.message ?: "Không thể cập nhật gói giọng"
+                _ui.update { it.copy(voiceActionStatus = message) }
+                feedback?.invoke(message, true)
             } finally {
                 voiceModelOperations.remove(modelId)
             }
@@ -3482,7 +3511,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Generate and play a short sample without changing the selected story voice. */
     fun previewVoice(voiceId: String) = previewVoice(voiceId, 1f)
 
-    internal fun previewVoice(voiceId: String, speed: Float) {
+    internal fun previewVoice(voiceId: String, speed: Float) = previewVoice(voiceId, speed, null)
+
+    internal fun previewVoice(voiceId: String, feedback: (String, Boolean) -> Unit) =
+        previewVoice(voiceId, 1f, feedback)
+
+    private fun previewVoice(voiceId: String, speed: Float, feedback: ((String, Boolean) -> Unit)?) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
         voicePreviewJob = viewModelScope.launch(Dispatchers.IO) {
@@ -3494,22 +3528,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 null
             }
             if (bytes == null || bytes.isEmpty()) {
-                _ui.update { it.copy(voiceActionStatus = TtsManager.lastError ?: "Không tạo được audio nghe thử") }
+                val message = TtsManager.lastError ?: "Không tạo được audio nghe thử"
+                _ui.update { it.copy(voiceActionStatus = message) }
+                feedback?.invoke(message, true)
                 return@launch
             }
             withContext(Dispatchers.Main) {
-                playVoicePreview { player -> player.setDataSource(ByteArrayMediaDataSource(bytes)) }
+                playVoicePreview(feedback) { player -> player.setDataSource(ByteArrayMediaDataSource(bytes)) }
             }
         }
     }
 
-    fun previewVoiceModel(url: String) {
+    fun previewVoiceModel(url: String) = previewVoiceModel(url, null)
+
+    internal fun previewVoiceModel(url: String, feedback: ((String, Boolean) -> Unit)?) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
-        playVoicePreview { it.setDataSource(url) }
+        playVoicePreview(feedback) { it.setDataSource(url) }
     }
 
-    private fun playVoicePreview(setSource: (MediaPlayer) -> Unit) {
+    private fun playVoicePreview(feedback: ((String, Boolean) -> Unit)?, setSource: (MediaPlayer) -> Unit) {
         if (s.isPlaying) pause()
         voicePreviewPlayer?.release()
         voicePreviewPlayer = null
@@ -3526,7 +3564,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 failed.release()
                 if (voicePreviewPlayer === failed) {
                     voicePreviewPlayer = null
-                    _ui.update { it.copy(voiceActionStatus = "Không phát được mẫu giọng") }
+                    val message = "Không phát được mẫu giọng"
+                    _ui.update { it.copy(voiceActionStatus = message) }
+                    feedback?.invoke(message, true)
                 }
                 true
             }
@@ -3534,7 +3574,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure {
             voicePreviewPlayer?.release()
             voicePreviewPlayer = null
-            _ui.update { state -> state.copy(voiceActionStatus = "Không phát được mẫu giọng: ${it.message}") }
+            val message = "Không phát được mẫu giọng: ${it.message}"
+            _ui.update { state -> state.copy(voiceActionStatus = message) }
+            feedback?.invoke(message, true)
         }
     }
 

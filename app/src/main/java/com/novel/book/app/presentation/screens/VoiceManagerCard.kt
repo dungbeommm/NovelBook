@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,6 +56,8 @@ import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -62,6 +65,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SnackbarDuration
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -109,7 +115,20 @@ fun VoiceManagerPage(
         rememberSaveable { mutableStateOf<List<String>>(emptyList()) },
     )
 
-    LaunchedEffect(vm) { vm.reloadVoiceCatalog() }
+    val snackbarState = remember(navigationEnabled) { SnackbarHostState() }
+    LaunchedEffect(vm, navigationEnabled, snackbarState) {
+        if (!navigationEnabled) return@LaunchedEffect
+        vm.voiceModelOperationNotices.collect { (message, isError) ->
+            launch {
+                snackbarState.showSnackbar(
+                    message = message,
+                    withDismissAction = true,
+                    duration = if (isError) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+            }
+        }
+    }
+    LaunchedEffect(vm) { vm.reloadVoiceCatalog(manual = false, feedback = vm::postVoiceModelNotice) }
 
     val groups = remember(catalog.models, ui.voiceGroups) {
         val voices = ui.voiceGroups.flatMap { it.voices }
@@ -244,7 +263,7 @@ fun VoiceManagerPage(
                 var expanded by tabExpandedStates[page]
                 ReaderPullToRefresh(
                     busy = catalog.loadingCatalog || catalog.models.any { it.progress != null },
-                    onRefresh = { vm.reloadVoiceCatalog(manual = true) },
+                    onRefresh = { vm.reloadVoiceCatalog(manual = true, feedback = vm::postVoiceModelNotice) },
                     enabled = page == selectedTab && !searchHeader.isSearching,
                     scrollBehavior = searchHeader.scrollBehavior,
                 ) {
@@ -259,12 +278,10 @@ fun VoiceManagerPage(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val status = ui.voiceActionStatus ?: catalog.message
-                        if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
+                        if (!catalog.runtimeReady || (catalog.loadingCatalog && catalog.models.isEmpty())) {
                             item("status") {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
-                                    if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
                                     if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 }
                             }
@@ -308,6 +325,16 @@ fun VoiceManagerPage(
                     }
                 }
             }
+        }
+
+        if (navigationEnabled) {
+            SnackbarHost(
+                state = snackbarState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .padding(bottom = LocalBottomBarInset.current),
+            )
         }
 
         if (filtersOpen) {
@@ -384,7 +411,7 @@ fun VoiceManagerPage(
                             colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else
                                 readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
                             onClick = {
-                                if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
+                                if (!selected) vm.updateVoiceModel(pending.model.id, install = false, feedback = vm::postVoiceModelNotice)
                                 deleteModelId = null
                             },
                         )
@@ -518,8 +545,8 @@ private fun VoiceActionCluster(
     val current = voice?.id == selectedVoice
     val onlineSample = row?.model?.previewUrl?.takeIf { row.model.speakerCount == 1 }
     val preview: (() -> Unit)? = when {
-        voice != null -> { { vm.previewVoice(voice.id) } }
-        onlineSample != null -> { { vm.previewVoiceModel(onlineSample) } }
+        voice != null -> { { vm.previewVoice(voice.id, vm::postVoiceModelNotice) } }
+        onlineSample != null -> { { vm.previewVoiceModel(onlineSample, vm::postVoiceModelNotice) } }
         else -> null
     }
 
@@ -559,7 +586,7 @@ private fun VoiceActionCluster(
                     Icon(ReaderIcons.Delete, "Xóa gói ${row.model.name}", tint = cs.onSurfaceVariantSummary.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
                 else -> IconButton(
-                    onClick = { if (runtimeReady) vm.updateVoiceModel(row.model.id, install = true) },
+                    onClick = { if (runtimeReady) vm.updateVoiceModel(row.model.id, install = true, feedback = vm::postVoiceModelNotice) },
                     enabled = runtimeReady,
                     modifier = Modifier.size(32.dp),
                 ) {
