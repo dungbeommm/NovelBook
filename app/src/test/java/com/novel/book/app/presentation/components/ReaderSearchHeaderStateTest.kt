@@ -257,4 +257,36 @@ class ReaderSearchHeaderStateTest {
         header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
         assertEquals(-100f, native.state.heightOffset, 0.0001f)
     }
+
+    @Test fun contextualDockCloseCancelsPendingFocusAndRestoresNativeTitle() = runBlocking {
+        val native = FakeBehavior()
+        val header = ReaderSearchHeaderState(native)
+        header.open()
+        assertTrue(header.focusRequested)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        header.close()
+        assertFalse(header.focusRequested)
+        assertFalse(header.isSearching)
+        assertFalse(header.scrollBehavior.isPinned)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-50f, native.state.heightOffset, 0.0001f)
+        assertNull(header.titleTargetOffset)
+    }
+
+    @Test fun contextualDockCloseAfterListMovementKeepsCompactTitle() = runBlocking {
+        val native = FakeBehavior()
+        native.state.heightOffset = 0f
+        var current = listPosition()
+        val header = ReaderSearchHeaderState(native) { current }
+        header.open()
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        current = listPosition(index = 4, offset = 20)
+        header.observeListPosition(current)
+        header.close()
+        assertFalse(header.isSearching)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-100f, native.state.heightOffset, 0.0001f)
+        assertEquals(1f, header.fraction, 0.0001f)
+    }
 }

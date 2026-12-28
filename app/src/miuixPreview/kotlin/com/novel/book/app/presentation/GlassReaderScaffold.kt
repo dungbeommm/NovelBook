@@ -86,12 +86,18 @@ internal fun GlassReaderScaffold(
     snackbarHost: @Composable () -> Unit,
     videoActive: Boolean = false,
     videoMiniVisible: Boolean = false,
+    dockSearch: ReaderDockSearchAction,
     videoMiniContent: VideoMiniDockContent? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
     val navItems = remember(ui.videoUnlocked) { glassNavigationItems(ui.videoUnlocked) }
-    val railItems = remember(navItems) { navItems + searchNavigationItem }
+    val railItems = remember(navItems, dockSearch.visible, dockSearch.open, dockSearch.description) {
+        if (dockSearch.visible) navItems + GlassNavigationItem(
+            if (dockSearch.open) ReaderIcons.Back else ReaderIcons.Search,
+            dockSearch.description, dockSearch.description,
+        ) else navItems
+    }
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
     val pageSurface = if (wide) wallpaperSurfaceColor(colors.surface) else colors.surface
@@ -115,7 +121,6 @@ internal fun GlassReaderScaffold(
         }
     }
     val searchOpen = ui.currentTab == Tab.SEARCH
-    val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
     // All three players use this one surface. Only Miuix needs its native
     // shading pass enabled here; Liquid and Frosted already select their
@@ -158,8 +163,9 @@ internal fun GlassReaderScaffold(
                         videoMiniContent = videoMiniContent,
                     ) {
                         ReaderGlassBottomNavigation(
-                            selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, dockVisible,
-                            videoUnlocked = ui.videoUnlocked,
+                            selectedPage, onSelectPage, searchOpen, dockSearch.onClick, backdrop, dockMaterial, dockVisible,
+                            videoUnlocked = ui.videoUnlocked, searchActionVisible = dockSearch.visible,
+                            searchActionOpen = dockSearch.open, searchDescription = dockSearch.description,
                         )
                     }
                 }
@@ -205,12 +211,12 @@ internal fun GlassReaderScaffold(
             GlassNavigationRail(
                 items = railItems,
                 secondaryItems = landscapeShortcuts,
-                selectedIndex = if (searchOpen) navItems.size else selectedPage,
+                selectedIndex = if (searchOpen && dockSearch.visible) navItems.size else selectedPage,
                 onSelect = { index ->
-                    when (index) {
-                        navItems.size -> toggleSearch()
-                        railItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
-                        else -> onSelectPage(index)
+                    when {
+                        index == railItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
+                        dockSearch.visible && index == navItems.size -> dockSearch.onClick()
+                        index in navItems.indices -> onSelectPage(index)
                     }
                 },
                 backdrop = backdrop,
@@ -250,6 +256,9 @@ internal fun ReaderGlassBottomNavigation(
     material: GlassMaterial,
     visible: Boolean,
     videoUnlocked: Boolean = false,
+    searchActionVisible: Boolean = true,
+    searchActionOpen: Boolean = searchOpen,
+    searchDescription: String = if (searchActionOpen) "Thoát tìm kiếm" else "Tìm kiếm",
 ) {
     val navItems = remember(videoUnlocked) { glassNavigationItems(videoUnlocked) }
     val colors = MiuixTheme.colorScheme
@@ -261,11 +270,12 @@ internal fun ReaderGlassBottomNavigation(
             selectedIndex = selectedPage,
             onSelect = onSelectPage,
             backdrop = backdrop,
-            searchIcon = if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
-            searchDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+            searchIcon = if (searchActionOpen) ReaderIcons.Back else ReaderIcons.Search,
+            searchDescription = searchDescription,
             searchOpen = searchOpen,
             onSearch = toggleSearch,
             visible = visible,
+            searchVisible = searchActionVisible,
             modifier = Modifier.fillMaxWidth(),
         )
         return
@@ -281,21 +291,23 @@ internal fun ReaderGlassBottomNavigation(
         indicatorPressedColor = if (searchOpen) Color.Transparent else defaults.indicatorPressedColor(),
         defaultWindowInsetsPadding = false,
         modifier = Modifier.fillMaxWidth(),
-        trailingAction = {
-            GlassIconButton(
-                onClick = toggleSearch,
-                size = defaults.Height,
-                backdrop = backdrop,
-                fill = colors.surfaceContainer,
-                material = material,
-                shading = renderer == GlassRenderer.Miuix,
-            ) {
-                Icon(
-                    if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
-                    contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                    tint = colors.onSurface,
-                )
+        trailingAction = if (searchActionVisible) {
+            {
+                GlassIconButton(
+                    onClick = toggleSearch,
+                    size = defaults.Height,
+                    backdrop = backdrop,
+                    fill = colors.surfaceContainer,
+                    material = material,
+                    shading = renderer == GlassRenderer.Miuix,
+                ) {
+                    Icon(
+                        if (searchActionOpen) ReaderIcons.Back else ReaderIcons.Search,
+                        contentDescription = searchDescription,
+                        tint = colors.onSurface,
+                    )
+                }
             }
-        },
+        } else null,
     )
 }

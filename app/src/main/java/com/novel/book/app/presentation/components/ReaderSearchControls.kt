@@ -238,6 +238,15 @@ internal class ReaderSearchHeaderState(
         updateReturn(wasSearching)
     }
 
+    /** Closing a contextual dock search uses the same captured title/list
+     * restoration as a field losing focus, including a pending focus request. */
+    fun close() {
+        val wasSearching = isSearching
+        focused = false
+        focusRequested = false
+        updateReturn(wasSearching)
+    }
+
     internal fun onFocusChange(value: Boolean) {
         val wasSearching = isSearching
         if (value && !wasSearching) captureTitle()

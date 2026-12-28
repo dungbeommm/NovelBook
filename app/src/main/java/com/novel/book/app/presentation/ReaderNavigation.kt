@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
@@ -158,12 +161,13 @@ import com.novel.book.app.video.VideoSurfaceHost
 import com.novel.book.app.video.VideoMiniDock
 import com.novel.book.app.video.rememberVideoCoverBitmap
 import com.novel.book.app.video.revealVideoMiniOnTabEntry
-import com.novel.book.app.video.VideoBrowseHeaderSearchAction
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.ReaderSearchHeaderState
 import com.novel.book.app.presentation.components.searchHeaderPosition
 import com.novel.book.app.video.VideoBrowseHeaderTabs
 import com.novel.book.app.video.VideoChildDetailPage
 import com.novel.book.app.video.VideoState
+import com.novel.book.app.video.VideoShelf
 import com.novel.book.app.video.browserPage
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -332,8 +336,69 @@ private fun ReaderNavigationContent(
 ) {
     val videoState by videoPlayback.state.collectAsStateSafe()
     val filmBrowserState by videoBrowser.state.collectAsStateSafe()
+    val filmPage = filmBrowserState.browserPage()
+    // Separate scroll anchors and local filters per shelf; only Discover sends
+    // a network query. The root owns the one native search header so the dock
+    // and header always act on the same focus/restore state.
+    val filmHomeGrid = rememberLazyGridState()
+    val filmSavedGrid = rememberLazyGridState()
+    val filmHistoryGrid = rememberLazyGridState()
+    val filmGrid = when (filmPage.shelf) {
+        VideoShelf.HOME -> filmHomeGrid
+        VideoShelf.SAVED -> filmSavedGrid
+        VideoShelf.HISTORY -> filmHistoryGrid
+    }
+    var savedFilmQuery by rememberSaveable { mutableStateOf("") }
+    var historyFilmQuery by rememberSaveable { mutableStateOf("") }
+    val filmShelfQuery = when (filmPage.shelf) {
+        VideoShelf.HOME -> null
+        VideoShelf.SAVED -> savedFilmQuery
+        VideoShelf.HISTORY -> historyFilmQuery
+    }
+    val filmScroll = if (ui.videoUnlocked) MiuixScrollBehavior() else null
+    val filmSearchHeader = if (filmScroll != null) rememberReaderSearchHeader(filmScroll) {
+        filmGrid.searchHeaderPosition(filmPage.shelf to filmPage.source)
+    } else null
+    val filmSearchAvailable = ui.videoUnlocked && filmShelfSearchAvailable(filmPage.shelf,
+        filmPage.sources.isNotEmpty(), filmPage.library.saved.isNotEmpty(), filmPage.library.history.isNotEmpty())
+    val filmFocusManager = LocalFocusManager.current
+    val filmKeyboard = LocalSoftwareKeyboardController.current
+    val closeFilmSearch = {
+        if (filmSearchHeader?.isSearching == true) {
+            filmSearchHeader.close()
+            filmFocusManager.clearFocus(force = true)
+            filmKeyboard?.hide()
+        }
+    }
+    val updateFilmSearch: (String) -> Unit = { value ->
+        val query = value.take(160)
+        filmGrid.requestScrollToItem(0)
+        when (filmPage.shelf) {
+            VideoShelf.HOME -> if (filmPage.source.isNotBlank()) videoBrowser.browse(filmPage.source, query)
+            VideoShelf.SAVED -> savedFilmQuery = query
+            VideoShelf.HISTORY -> historyFilmQuery = query
+        }
+    }
     val filmDetailOpen = ui.videoUnlocked && ui.currentTab == Tab.VIDEO &&
         filmBrowserState.detailRoute != null && !ui.storyDetail.isOpen
+    val filmSearchOpen = ui.currentTab == Tab.VIDEO && filmSearchAvailable &&
+        !filmDetailOpen && filmSearchHeader?.isSearching == true
+    var previousFilmShelf by remember { mutableStateOf(filmPage.shelf) }
+    LaunchedEffect(ui.currentTab, filmPage.shelf, filmDetailOpen, filmSearchAvailable) {
+        val shelfChanged = previousFilmShelf != filmPage.shelf
+        previousFilmShelf = filmPage.shelf
+        if (ui.currentTab != Tab.VIDEO || filmDetailOpen || !filmSearchAvailable || shelfChanged) closeFilmSearch()
+    }
+    val searchTarget = readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
+    val dockSearch = ReaderDockSearchAction(searchTarget, ui.currentTab == Tab.SEARCH || filmSearchOpen) {
+        when (readerDockSearchTarget(vm.currentUi().currentTab, filmSearchAvailable)) {
+            ReaderDockSearchTarget.STORY ->
+                if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
+            ReaderDockSearchTarget.FILM ->
+                if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
+            ReaderDockSearchTarget.NONE -> Unit
+        }
+    }
     var previousFilmDetailState by remember { mutableStateOf<VideoState?>(null) }
     SideEffect { if (filmDetailOpen) previousFilmDetailState = filmBrowserState }
     LaunchedEffect(ui.currentTab, ui.videoUnlocked) {
@@ -363,6 +428,10 @@ private fun ReaderNavigationContent(
     val selectPage: (Int) -> Unit = { page ->
         tabs.getOrNull(page)?.let { tab ->
             // GlassNavigationBar settles its indicator as soon as onSelect returns.
+            // Selecting a root while global search is open closes that route
+            // first; otherwise a later Back would reopen a stale search.
+            if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack()
+            if (tab != Tab.VIDEO) closeFilmSearch()
             if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
             selectedLibraryStoryId = null
             if (tab == Tab.VIDEO) videoPlayback.revealMiniPlayer()
@@ -392,6 +461,7 @@ private fun ReaderNavigationContent(
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL
         filmDetailOpen -> BackPreviewTarget.VIDEO_DETAIL
+        filmSearchOpen -> null
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
@@ -440,6 +510,10 @@ private fun ReaderNavigationContent(
                 selectedLibraryStoryId = null
             } else if (previewTarget == BackPreviewTarget.VIDEO_DETAIL) {
                 videoBrowser.closeBrowserDetail()
+            } else if (filmSearchOpen && ui.sheet == null && !ui.pasteOpen &&
+                ui.standaloneSettingsRoute == null && ui.novelbook.exploreExt == null && !ui.isPlayerOpen &&
+                !ui.storyDetail.isOpen) {
+                closeFilmSearch()
             } else {
                 if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
                 vm.goBack()
@@ -578,6 +652,7 @@ private fun ReaderNavigationContent(
                 snackbarHost = {},
                 videoActive = videoExpanded || videoMiniVisible,
                 videoMiniVisible = videoMiniVisible,
+                dockSearch = dockSearch,
                 videoMiniContent = if (videoMiniVisible) { wide, compact, interactive ->
                     VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive)
                 } else null,
@@ -597,6 +672,10 @@ private fun ReaderNavigationContent(
                             videoBrowser = videoBrowser,
                             videoPlayback = videoPlayback,
                             videoExpanded = videoExpanded,
+                            filmGrid = filmGrid,
+                            filmSearchHeader = filmSearchHeader,
+                            filmShelfQuery = filmShelfQuery,
+                            onFilmSearchQuery = updateFilmSearch,
                         )
                     }
                 }
@@ -771,6 +850,10 @@ private fun ReaderTabs(
     videoBrowser: VideoViewModel,
     videoPlayback: VideoViewModel,
     videoExpanded: Boolean,
+    filmGrid: LazyGridState,
+    filmSearchHeader: ReaderSearchHeaderState?,
+    filmShelfQuery: String?,
+    onFilmSearchQuery: (String) -> Unit,
 ) {
     val currentFilmState by videoBrowser.state.collectAsStateSafe()
     val filmState = currentFilmState.browserPage()
@@ -780,11 +863,6 @@ private fun ReaderTabs(
     val homeRecommendations = rememberHomeRecommendationContent(ui)
     val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
     val scrollBehaviors = tabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
-    val videoGridState = rememberLazyGridState()
-    val videoScroll = scrollBehaviors.getOrNull(tabs.indexOf(Tab.VIDEO))
-    val videoSearchHeader = if (videoScroll != null) rememberReaderSearchHeader(videoScroll) {
-        videoGridState.searchHeaderPosition(filmState.source)
-    } else null
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
     val headerTab = tabs[(navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)]
@@ -798,7 +876,8 @@ private fun ReaderTabs(
     val swipeEnabled = selectedLibraryStoryId == null && ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && currentFilmState.detailRoute == null && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
-        !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
+        !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1) &&
+        !(ui.currentTab == Tab.VIDEO && filmSearchHeader?.isSearching == true)
     val selectedIndex by rememberUpdatedState(tabIndex)
     val crossAxis = swipeEnabled && ui.miuixAppearance.pagerGesture == MiuixPagerGesture.CROSS_AXIS
     val fling = PagerDefaults.flingBehavior(pager, snapAnimationSpec = PagerNavigationSpringSpec)
@@ -862,16 +941,13 @@ private fun ReaderTabs(
                             Tab.SEARCH -> "Tìm kiếm"
                         },
                         scrollBehavior = if (headerTab == Tab.VIDEO)
-                            videoSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
+                            filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
                         actions = {
                             when (headerTab) {
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
-                                Tab.VIDEO -> {
-                                    videoSearchHeader?.let { VideoBrowseHeaderSearchAction(filmState, it) }
-                                }
                                 else -> Unit
                             }
                         },
@@ -879,10 +955,8 @@ private fun ReaderTabs(
                             if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
                             } else if (headerTab == Tab.VIDEO) {
-                                VideoBrowseHeaderTabs(filmState, videoBrowser::shelf, videoSearchHeader) { query ->
-                                    videoGridState.requestScrollToItem(0)
-                                    videoBrowser.browse(filmState.source, query)
-                                }
+                                VideoBrowseHeaderTabs(filmState, videoBrowser::shelf,
+                                    filmSearchHeader, filmShelfQuery, onFilmSearchQuery)
                             }
                         },
                     )
@@ -919,9 +993,10 @@ private fun ReaderTabs(
                                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
                                     Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
                                     Tab.VIDEO -> com.novel.book.app.video.VideoTab(
-                                        scrollBehavior = videoSearchHeader?.scrollBehavior ?: scrollBehavior,
-                                        browseGridState = videoGridState,
-                                        searchHeader = videoSearchHeader,
+                                        scrollBehavior = filmSearchHeader?.scrollBehavior ?: scrollBehavior,
+                                        browseGridState = filmGrid,
+                                        searchHeader = filmSearchHeader,
+                                        shelfQuery = filmShelfQuery,
                                         insets = padding,
                                         active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
                                             !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded && currentFilmState.detailRoute == null,

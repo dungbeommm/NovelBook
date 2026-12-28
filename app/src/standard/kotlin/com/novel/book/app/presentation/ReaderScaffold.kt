@@ -1,8 +1,13 @@
 package com.novel.book.app.presentation
 
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +20,11 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassMotion
 
 @Composable
 internal fun ReaderScaffold(
@@ -52,12 +63,13 @@ internal fun ReaderScaffold(
     snackbarHost: @Composable () -> Unit,
     videoActive: Boolean = false,
     videoMiniVisible: Boolean = false,
+    dockSearch: ReaderDockSearchAction,
     videoMiniContent: VideoMiniDockContent? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
         GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, dockVisible, snackbarHost,
-            videoActive, videoMiniVisible, videoMiniContent, content)
+            videoActive, videoMiniVisible, dockSearch, videoMiniContent, content)
         return
     }
     val navigationItems = readerNavigationItems(ui.videoUnlocked)
@@ -75,7 +87,10 @@ internal fun ReaderScaffold(
     val dockHeight = 54.dp
     val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
     val searchOpen = ui.currentTab == Tab.SEARCH
-    val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
+    // Preserve the outgoing icon/label while the ordinary toolbar shrinks.
+    var retainedSearch by remember { mutableStateOf(dockSearch) }
+    SideEffect { if (dockSearch.visible) retainedSearch = dockSearch }
+    val displayedSearch = if (dockSearch.visible) dockSearch else retainedSearch
     Row(Modifier.fillMaxSize()) {
         if (wide && navigationVisible) {
             NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
@@ -87,11 +102,11 @@ internal fun ReaderScaffold(
                         onClick = { onSelectPage(index) },
                     )
                 }
-                NavigationRailItem(
+                if (dockSearch.visible) NavigationRailItem(
                     selected = searchOpen,
-                    icon = ReaderIcons.Search,
-                    label = "Tìm kiếm",
-                    onClick = toggleSearch,
+                    icon = if (dockSearch.open) ReaderIcons.Back else ReaderIcons.Search,
+                    label = dockSearch.description,
+                    onClick = dockSearch.onClick,
                 )
                 NavigationRailItem(
                     selected = false,
@@ -119,14 +134,15 @@ internal fun ReaderScaffold(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                // The modifier on FloatingNavigationBar applies inside its Column.
-                                Box(Modifier.weight(1f, fill = false).width(IntrinsicSize.Max)) {
+                                // Let the normal native bar claim the space released by the
+                                // trailing toolbar (including its animated gap).
+                                Box(Modifier.weight(1f)) {
                                     FloatingNavigationBar(
                                         defaultWindowInsetsPadding = false,
-                                        modifier = Modifier.height(dockHeight),
+                                        modifier = Modifier.fillMaxWidth().height(dockHeight),
                                         color = dockColor,
                                         horizontalOutSidePadding = 0.dp,
                                     ) {
@@ -140,17 +156,30 @@ internal fun ReaderScaffold(
                                         }
                                     }
                                 }
-                                FloatingToolbar(
-                                    color = dockColor,
-                                    cornerRadius = dockHeight / 2,
-                                    outSidePadding = PaddingValues(0.dp),
+                                AnimatedVisibility(
+                                    visible = dockSearch.visible,
+                                    enter = if (ui.smoothAnimations)
+                                        expandHorizontally(GlassMotion.navShowHide(), Alignment.End) + fadeIn(GlassMotion.navShowHide())
+                                        else EnterTransition.None,
+                                    exit = if (ui.smoothAnimations)
+                                        shrinkHorizontally(GlassMotion.navShowHide(), Alignment.End) + fadeOut(GlassMotion.navShowHide())
+                                        else ExitTransition.None,
                                 ) {
-                                    IconButton(onClick = toggleSearch, minWidth = dockHeight, minHeight = dockHeight) {
-                                        Icon(
-                                            if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
-                                            if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                                            tint = MiuixTheme.colorScheme.onSurface,
-                                        )
+                                    Box(Modifier.padding(start = 12.dp)) {
+                                        FloatingToolbar(
+                                            color = dockColor,
+                                            cornerRadius = dockHeight / 2,
+                                            outSidePadding = PaddingValues(0.dp),
+                                        ) {
+                                            IconButton(onClick = dockSearch.onClick, enabled = dockSearch.visible,
+                                                minWidth = dockHeight, minHeight = dockHeight) {
+                                                Icon(
+                                                    if (displayedSearch.open) ReaderIcons.Back else ReaderIcons.Search,
+                                                    displayedSearch.description,
+                                                    tint = MiuixTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

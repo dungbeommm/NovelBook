@@ -1,15 +1,12 @@
 package top.yukonga.miuix.kmp.glass
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -47,6 +44,7 @@ fun KyantBottomDock(
     onSearch: () -> Unit,
     visible: Boolean,
     modifier: Modifier = Modifier,
+    searchVisible: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
@@ -58,8 +56,24 @@ fun KyantBottomDock(
         showScale.animateTo(if (visible) 1f else GlassMotion.NAV_HIDE_SCALE, GlassMotion.navShowHide())
     }
     val fill = liquidTint(tuning, liquidOptics(tuning, colors.surface.luminance() < 0.5f))
-    Row(
-        modifier.fillMaxWidth().graphicsLayer {
+    val trailing: (@Composable () -> Unit)? = if (searchVisible) {
+        {
+            LiquidButton(
+                onClick = { if (visible) onSearch() },
+                backdrop = source,
+                modifier = Modifier.size(64.dp),
+                isInteractive = visible,
+                surfaceColor = fill,
+            ) {
+                Icon(searchIcon, contentDescription = searchDescription, tint = colors.onSurface,
+                    modifier = Modifier.size(28.dp))
+            }
+        }
+    } else null
+    // Keep Kyant's actual Liquid components, but reuse Miuix's native
+    // trailing-action measurement/retention spring for their shared space.
+    GlassNavigationBarLayout(
+        modifier = modifier.fillMaxWidth().graphicsLayer {
             val show = showScale.value
             val shown = ((show - GlassMotion.NAV_HIDE_SCALE) / (1f - GlassMotion.NAV_HIDE_SCALE)).coerceIn(0f, 1f)
             scaleX = show
@@ -68,8 +82,7 @@ fun KyantBottomDock(
             val blurPx = ((1f - shown) * GlassMotion.NAV_HIDE_BLUR_DP).dp.toPx()
             renderEffect = if (blurPx > 0.5f) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
         }.then(if (visible) Modifier else Modifier.clearAndSetSemantics {}),
-        horizontalArrangement = Arrangement.spacedBy(GlassNavigationBarDefaults.ActionSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        trailingAction = trailing,
     ) {
         LiquidBottomTabs(
             selectedTabIndex = { selectedIndex.coerceIn(0, items.lastIndex) },
@@ -78,7 +91,7 @@ fun KyantBottomDock(
             tabsCount = items.size,
             enabled = visible,
             showSelection = !searchOpen,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             items.forEachIndexed { index, item ->
                 LiquidBottomTab(
@@ -94,15 +107,6 @@ fun KyantBottomDock(
                     }
                 }
             }
-        }
-        LiquidButton(
-            onClick = { if (visible) onSearch() },
-            backdrop = source,
-            modifier = Modifier.size(64.dp),
-            isInteractive = visible,
-            surfaceColor = fill,
-        ) {
-            Icon(searchIcon, contentDescription = searchDescription, tint = colors.onSurface, modifier = Modifier.size(28.dp))
         }
     }
 }

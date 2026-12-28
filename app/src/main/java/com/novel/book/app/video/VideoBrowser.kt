@@ -74,6 +74,7 @@ internal fun VideoBrowseHeaderTabs(
     state: VideoState,
     onShelf: (VideoShelf) -> Unit,
     searchHeader: ReaderSearchHeaderState? = null,
+    shelfQuery: String? = null,
     onSearchQuery: ((String) -> Unit)? = null,
 ) {
     if (state.film != null) return
@@ -90,18 +91,23 @@ internal fun VideoBrowseHeaderTabs(
             },
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         )
-        if (state.shelf == VideoShelf.HOME && state.sources.isNotEmpty() &&
-            searchHeader != null && onSearchQuery != null
-        ) {
+        val available = filmShelfSearchAvailable(state.shelf, state.sources.isNotEmpty(),
+            state.library.saved.isNotEmpty(), state.library.history.isNotEmpty())
+        val query = if (state.shelf == VideoShelf.HOME) state.query else shelfQuery
+        if (available && query != null && searchHeader != null && onSearchQuery != null) {
             ReaderSearchHeaderField(searchHeader) {
                 ReaderSearchField(
-                    query = state.query,
+                    query = query,
                     onQueryChange = { value ->
-                        val query = value.take(160)
-                        if (query != state.query) onSearchQuery(query)
+                        val next = value.take(160)
+                        if (next != query) onSearchQuery(next)
                     },
                     onSearch = { focusManager.clearFocus(); keyboard?.hide() },
-                    label = "Tên phim",
+                    label = when (state.shelf) {
+                        VideoShelf.HOME -> "Tên phim"
+                        VideoShelf.SAVED -> "Tìm phim đã lưu"
+                        VideoShelf.HISTORY -> "Tìm trong lịch sử"
+                    },
                     headerState = searchHeader,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
@@ -137,6 +143,7 @@ internal fun VideoTab(
     onOpenHistory: ((Watch) -> Unit)? = null,
     browseGridState: LazyGridState? = null,
     searchHeader: ReaderSearchHeaderState? = null,
+    shelfQuery: String? = null,
 ) {
     val context = LocalContext.current
     val vm: VideoViewModel = browserVm ?: viewModel(key = "reader-video-browser")
@@ -159,6 +166,7 @@ internal fun VideoTab(
         headerIntegrated = headerIntegrated,
         browseGridState = browseGridState,
         searchHeader = searchHeader,
+        shelfQuery = shelfQuery,
         onOpenCatalog = onOpenCatalog,
         openDetail = { source, id ->
             if (active) {
@@ -352,6 +360,7 @@ private fun VideoContent(
     headerIntegrated: Boolean, onOpenCatalog: (() -> Unit)?,
     browseGridState: LazyGridState? = null,
     searchHeader: ReaderSearchHeaderState? = null,
+    shelfQuery: String? = null,
     openDetail: (String, String) -> Unit = { source, id -> vm.detail(source, id) },
     play: (Int) -> Unit, openHistory: (Watch) -> Unit,
 ) {
@@ -374,10 +383,10 @@ private fun VideoContent(
         headerInset = padding.calculateTopPadding(), onRefresh = { vm.browse(state.source, state.query) },
     ) {
         routeStates.SaveableStateProvider(routeKey) {
-            val gridState = if (isHome && browseGridState != null) browseGridState else rememberLazyGridState()
+            val gridState = if (browseGridState != null && (isHome || shelfQuery != null)) browseGridState else rememberLazyGridState()
             var libraryQuery by rememberSaveable { mutableStateOf("") }
             val localRows = if (shelf == VideoShelf.HISTORY) state.library.history else state.library.saved
-            val q = libraryQuery.trim()
+            val q = (shelfQuery ?: libraryQuery).trim()
             val rows = remember(localRows, q, state.sources) {
                 if (q.isBlank()) localRows else localRows.filter { mark ->
                     mark.title.name.contains(q, ignoreCase = true) || mark.name.contains(q, ignoreCase = true) ||
@@ -455,7 +464,7 @@ private fun VideoContent(
                     }
                 } else {
                     val history = shelf == VideoShelf.HISTORY
-                    if (localRows.isNotEmpty()) item("search", span = { GridItemSpan(maxLineSpan) }) {
+                    if (localRows.isNotEmpty() && shelfQuery == null) item("search", span = { GridItemSpan(maxLineSpan) }) {
                         ReaderSearchField(query = libraryQuery, onQueryChange = {
                             libraryQuery = it.take(160); gridState.requestScrollToItem(0)
                         }, onSearch = { dismissKeyboard() },
