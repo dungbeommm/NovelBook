@@ -8,6 +8,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.novel.book.app.NovelBookApplication
+import com.novel.book.app.engine.AppLogger
+import android.os.SystemClock
 import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import java.io.IOException
 import okhttp3.OkHttpClient
@@ -51,6 +53,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     private val library = VideoLibrary()
     private val mutable = MutableStateFlow(VideoState())
     val state = mutable.asStateFlow()
+    private val presentation = MutableStateFlow(false)
+    val expanded = presentation.asStateFlow()
     private val progress = MutableStateFlow(Clock())
     val time = progress.asStateFlow()
     private var ui: VideoState
@@ -62,6 +66,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     private var media: Media? = null
     private var transport: OkHttpClient? = null
     private var ready = false
+    private var firstFrameStartedAt: Long? = null
     private var retries = 0
     private var playWanted = true
     private var started = false
@@ -69,6 +74,44 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     private var pip = false
     private var retryAction: (() -> Unit)? = null
     private val allowed get() = mayPlay(started, resumed, pip)
+
+    /** Browser state is separate from this playback owner. Start with the
+     * already-resolved film instead of reloading its detail and episode list. */
+    fun playFromBrowser(browser: VideoState, index: Int) {
+        val film = browser.film ?: return
+        val episode = film.episodes.getOrNull(index) ?: return
+        if (ui.source == browser.source && ui.film?.title?.id == film.title.id && ui.episode?.id == episode.id) {
+            expand()
+            return
+        }
+        closeEpisode()
+        val history = (ui.library.history + browser.library.history)
+            .sortedByDescending { it.updated }.distinctBy { it.key }
+        ui = VideoState(sources = browser.sources, source = browser.source, shelf = browser.shelf,
+            library = browser.library.copy(history = history), film = film, speed = ui.speed, autoNext = ui.autoNext)
+        presentation.value = true
+        play(index)
+    }
+
+    fun openEpisode(source: String, titleId: String, episodeId: String) {
+        if (ui.source == source && ui.film?.title?.id == titleId && ui.episode?.id == episodeId) {
+            expand()
+            return
+        }
+        presentation.value = true
+        open(source, VideoShelf.HISTORY, titleId, episodeId)
+    }
+
+    fun expand() { if (ui.episode != null) presentation.value = true }
+    fun minimize() {
+        if (ui.episode == null) closePlayback() else presentation.value = false
+    }
+    fun closePlayback() {
+        closeEpisode()
+        retryAction = null
+        presentation.value = false
+        ui = ui.copy(film = null)
+    }
 
     fun open(source: String?, shelf: VideoShelf, titleId: String? = null, episodeId: String? = null) {
         closeEpisode()
@@ -156,6 +199,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             ui = ui.copy(film = film)
             val index = film.episodes.indexOfFirst { it.id == resume }
             if (index >= 0) play(index)
+            else if (resume != null) ui = ui.copy(error = "Không tìm thấy tập đã lưu.")
         }
     }
 
@@ -186,7 +230,9 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         val film = ui.film ?: return
         val episode = ui.episode ?: return
         val source = ui.source
+        val startedAt = SystemClock.elapsedRealtime()
         load(::resolve, { VideoSource(source).resolve(film.title.id, episode.id) }) { result ->
+            AppLogger.d("Video", "Đã phân giải luồng: ${SystemClock.elapsedRealtime() - startedAt} ms")
             media = result
             ui = ui.copy(streams = result.streams.map { it.label }, stream = ui.stream.coerceIn(result.streams.indices))
             if (allowed) prepare()
@@ -209,6 +255,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             transport?.dispatcher?.cancelAll()
             val client = selected.policy.client(selected.streams[ui.stream])
             transport = client
+            firstFrameStartedAt = SystemClock.elapsedRealtime()
             VideoPlayback.prepare(engine, selected, ui.stream, key, progress.value.position, client)
             if (playWanted && allowed) startPlayback(engine)
             ticker?.cancel()
@@ -235,6 +282,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val listener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            firstFrameStartedAt?.let {
+                AppLogger.d("Video", "Khung hình đầu tiên: ${SystemClock.elapsedRealtime() - it} ms")
+            }
+            firstFrameStartedAt = null
+        }
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
                     reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) {
@@ -296,7 +350,19 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         this.started = started
         this.resumed = resumed
         this.pip = pip
-        if (ui.episode == null) return
+        if (ui.episode == null) {
+            // A history detail still resolving must not run a foreground
+            // request indefinitely after the host is stopped.
+            if (presentation.value) {
+                if (!started) {
+                    request?.cancel()
+                    ui = ui.copy(waiting = false)
+                } else if (allowed && !previouslyAllowed && ui.error == null && request?.isActive != true) {
+                    retryAction?.invoke()
+                }
+            }
+            return
+        }
         val engine = player
         if (!allowed) {
             if (previouslyAllowed && engine != null && engine.playbackState != Player.STATE_ENDED) playWanted = engine.playWhenReady
@@ -326,6 +392,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             engine.pause()
             checkpoint()
         }
+    }
+
+    fun pauseForReaderAudio() {
+        if (player?.playWhenReady != true) return
+        playWanted = false
+        player?.pause()
+        checkpoint()
     }
 
     fun seek(ms: Long) {
@@ -382,6 +455,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             it.release()
         }
         ready = false
+        firstFrameStartedAt = null
         player = null
         ui = ui.copy(player = null, playing = false, waiting = false)
     }

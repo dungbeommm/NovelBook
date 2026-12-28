@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.ui.PlayerView
@@ -62,6 +65,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun VideoStage(
     vm: VideoViewModel, state: VideoState, pip: Boolean, full: Boolean, supportsPip: Boolean,
     onBack: () -> Unit, onFullscreen: () -> Unit, onRotate: () -> Unit, onPip: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize(), mini: Boolean = false,
+    onMinimize: (() -> Unit)? = null, onExpand: () -> Unit = {},
 ) {
     val episode = state.episode ?: return
     var controls by remember(episode.id) { mutableStateOf(true) }
@@ -74,12 +79,15 @@ internal fun VideoStage(
             controls = false
         }
     }
-    val visible = !pip && !settings && (controls || !state.playing || state.error != null)
+    LaunchedEffect(mini) {
+        if (mini) settings = false else controls = true
+    }
+    val visible = !mini && !pip && !settings && (controls || !state.playing || state.error != null)
     // One transition owns both controls. A late/failed copy or a hide request
     // must not switch their glass material to a differently tinted fallback
     // while the header/dock are still animating out.
     val controlsTransition = updateTransition(visible, label = "Video controls")
-    val glass = useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
+    val glass = !mini && useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
     val work = videoBackdropWork(
         glass, pip, controlsTransition.currentState, controlsTransition.targetState,
         settings, state.error != null, state.player != null && !state.waiting,
@@ -111,7 +119,8 @@ internal fun VideoStage(
     val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = Color.Black) else null
     val videoModifier = if (full || pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()
     CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(modifier.then(if (mini) Modifier else Modifier.background(Color.Black))) {
+        if (mini) WallpaperCard(Modifier.matchParentSize(), insideMargin = PaddingValues(0.dp)) {}
         // This backing image is a separate sibling, never a capture of the
         // controls. The real SurfaceView stays on top for playback.
         if (work.render && backdrop != null) {
@@ -125,8 +134,38 @@ internal fun VideoStage(
             factory = { context -> PlayerView(context).apply { useController = false; view = this } },
             update = { if (it.player !== state.player) it.player = state.player },
             onRelease = { it.player = null; if (view === it) view = null },
-            modifier = videoModifier,
+            modifier = if (mini) Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
+                .size(width = 96.dp, height = 54.dp).clip(RoundedCornerShape(12.dp)) else videoModifier,
         )
+        if (mini) {
+            // The same PlayerView is resized into the thumbnail; no new engine,
+            // media source, or playback request is created on minimize/expand.
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
+                .size(width = 96.dp, height = 54.dp)
+                .clickable(onClickLabel = "Mở trình phát phim", onClick = onExpand)) {
+                if (state.waiting) CircularProgressIndicator(Modifier.align(Alignment.Center), size = 20.dp)
+            }
+            Row(
+                Modifier.matchParentSize().padding(start = 112.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).clickable(onClick = onExpand)) {
+                    Text(state.film?.title?.name.orEmpty(), style = MiuixTheme.textStyles.body1,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (state.error != null) "Không phát được phim" else episode.name,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                ReaderIconButton(onClick = if (state.error != null) vm::retry else vm::toggle,
+                    enabled = state.player != null || state.error != null) {
+                    Icon(if (state.error != null) ReaderIcons.Refresh else if (state.playing) ReaderIcons.Pause else ReaderIcons.Play,
+                        if (state.error != null) "Thử lại" else if (state.playing) "Tạm dừng" else "Phát")
+                }
+                ReaderIconButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng phim") }
+            }
+            return@Box
+        }
         if (pip) return@Box
         Box(Modifier.matchParentSize().clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
         if (state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
@@ -147,6 +186,9 @@ internal fun VideoStage(
                     ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng") }
                 },
                 actions = {
+                    onMinimize?.let { minimize ->
+                        ReaderGlassHeaderButton(onClick = minimize) { Icon(ReaderIcons.ArrowDown, "Thu gọn trình phát") }
+                    }
                     ReaderGlassHeaderButton(onClick = onFullscreen) {
                         Icon(remember(full) {
                             (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()

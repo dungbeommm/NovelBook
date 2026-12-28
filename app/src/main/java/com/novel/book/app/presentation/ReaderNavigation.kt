@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -67,6 +70,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -141,6 +145,15 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderTextButton
+import com.novel.book.app.video.VideoViewModel
+import com.novel.book.app.video.videoMiniPlayerVisible
+import com.novel.book.app.video.VideoStage
+import com.novel.book.app.video.VideoBrowseHeaderTabs
+import com.novel.book.app.video.VideoFilmHeaderActions
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -192,8 +205,20 @@ internal class PlayerRevealState {
 }
 
 @Composable
-fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> Unit) {
+internal fun ReaderNavigation(
+    vm: PlayerViewModel, videoBrowser: VideoViewModel, videoPlayback: VideoViewModel,
+    videoPip: Boolean, videoFull: Boolean, supportsVideoPip: Boolean,
+    onVideoFullscreen: () -> Unit, onVideoRotate: () -> Unit, onVideoPip: () -> Unit,
+    onSystemBarsDarkChange: (Boolean) -> Unit,
+) {
     val ui by vm.contentUi.collectAsStateSafe()
+    val videoExpanded by videoPlayback.expanded.collectAsStateSafe()
+    LaunchedEffect(ui.videoUnlocked, ui.settingsLoaded) {
+        if (ui.settingsLoaded && !ui.videoUnlocked) videoPlayback.closePlayback()
+    }
+    LaunchedEffect(ui.playback.isPlaying) {
+        if (ui.playback.isPlaying) videoPlayback.pauseForReaderAudio()
+    }
     val settingsNavigator = rememberNavController(SettingsPageKey(null))
     LaunchedEffect(ui.currentTab) {
         if (ui.currentTab != Tab.SETTINGS) settingsNavigator.popUntil { it == SettingsPageKey(null) }
@@ -224,7 +249,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
         else -> flowDark
     }
-    val barsDark = flowDark.takeIf { fullPlayerVisible } ?: appDark
+    val barsDark = if (videoExpanded && ui.videoUnlocked) true else flowDark.takeIf { fullPlayerVisible } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
@@ -240,8 +265,10 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
                         vm.readerNotices.collect { (message, isError) -> showMessage(message, isError) }
                     }
                 }
-                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark)
-                if (!ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
+                ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark,
+                    videoBrowser, videoPlayback, videoExpanded, videoPip, videoFull,
+                    supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip)
+                if (!videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
                     SettingsUpdateNotice(updates)
@@ -259,7 +286,18 @@ private fun ReaderNavigationContent(
     artwork: Bitmap?,
     flowDark: Boolean?,
     playerSheetDark: Boolean?,
+    videoBrowser: VideoViewModel,
+    videoPlayback: VideoViewModel,
+    videoExpanded: Boolean,
+    videoPip: Boolean,
+    videoFull: Boolean,
+    supportsVideoPip: Boolean,
+    onVideoFullscreen: () -> Unit,
+    onVideoRotate: () -> Unit,
+    onVideoPip: () -> Unit,
 ) {
+    val videoState by videoPlayback.state.collectAsStateSafe()
+    val videoActive = ui.videoUnlocked && (videoExpanded || videoState.episode != null)
     val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
     // Adding the optional page must not reinterpret the current Settings page
     // as Video while the Easter egg is being revealed.
@@ -311,7 +349,7 @@ private fun ReaderNavigationContent(
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
-    val predictiveBack = !librarySelection && previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
+    val predictiveBack = !videoExpanded && !librarySelection && previewTarget != null && ui.backPreviewStyle != BackPreviewStyle.OFF
     val backPreview = remember { Animatable(0f) }
     val backSettle = remember { Animatable(0f) }
     var localPreviewProgress by remember { mutableStateOf<Float?>(null) }
@@ -324,6 +362,17 @@ private fun ReaderNavigationContent(
     var completedPreview by remember { mutableStateOf<BackPreviewTarget?>(null) }
     val previewRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val wantsDock = ui.standaloneSettingsRoute == null && settingsNavigator.backStack.size == 1
+    val videoMiniVisible = videoMiniPlayerVisible(
+        ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
+        wantsDock && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
+            !ui.pasteOpen && ui.novelbook.exploreExt == null,
+    )
+    var hadVideoSession by remember { mutableStateOf(false) }
+    LaunchedEffect(videoActive) {
+        if (!videoActive && hadVideoSession && ui.videoUnlocked) videoBrowser.refreshShelf()
+        hadVideoSession = videoActive
+    }
+    var videoDockInset by remember { mutableStateOf(0.dp) }
     val waitForRootDraw = wantsDock && ui.backPreviewStyle == BackPreviewStyle.OFF
     var rootDrawn by remember(waitForRootDraw) { mutableStateOf(false) }
 
@@ -333,7 +382,7 @@ private fun ReaderNavigationContent(
         } else progress
 
     BackHandler(
-        enabled = !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
+        enabled = !videoExpanded && !predictiveBack && (ui.isPlayerOpen || ui.pasteOpen || ui.sheet != null ||
             ui.storyDetail.isOpen || ui.standaloneSettingsRoute != null || ui.novelbook.exploreExt != null || ui.currentTab != Tab.HOME),
         onBack = {
             if (playerSelection) {
@@ -460,6 +509,7 @@ private fun ReaderNavigationContent(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
             animate = !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
+            Box(Modifier.fillMaxSize()) {
             ReaderScaffold(
                 vm, ui, selectedPage,
                 onSelectPage = { index ->
@@ -471,6 +521,9 @@ private fun ReaderNavigationContent(
                 navigationVisible = ui.standaloneSettingsRoute == null,
                 dockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn),
                 snackbarHost = {},
+                videoActive = videoActive,
+                videoMiniVisible = videoMiniVisible,
+                onVideoDockInset = { videoDockInset = it },
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     SettingsScreen(
@@ -484,6 +537,9 @@ private fun ReaderNavigationContent(
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                             selectedLibraryStoryId = selectedLibraryStoryId.takeIf { libraryContextAvailable },
                             onSelectLibraryStory = { selectedLibraryStoryId = it },
+                            videoBrowser = videoBrowser,
+                            videoPlayback = videoPlayback,
+                            videoExpanded = videoExpanded,
                         )
                     }
                 }
@@ -553,6 +609,42 @@ private fun ReaderNavigationContent(
                     }
                 }
             }
+            // One video stage remains at this location when switching between
+            // fullscreen and the live mini-player above the measured navbar.
+            if (videoActive) {
+                BackHandler(enabled = videoExpanded && !videoPip) { videoPlayback.minimize() }
+                if (videoState.episode != null && (videoExpanded || videoMiniVisible)) {
+                    val stageModifier = if (videoExpanded) Modifier.fillMaxSize()
+                        else Modifier.align(Alignment.BottomCenter)
+                            .padding(start = 12.dp, end = 12.dp, bottom = videoDockInset + 8.dp)
+                            .widthIn(max = 420.dp).fillMaxWidth().height(64.dp)
+                    VideoStage(videoPlayback, videoState, videoPip, videoFull,
+                        supportsPip = supportsVideoPip,
+                        onBack = videoPlayback::closePlayback,
+                        onFullscreen = onVideoFullscreen,
+                        onRotate = onVideoRotate,
+                        onPip = onVideoPip,
+                        modifier = stageModifier,
+                        mini = !videoExpanded,
+                        onMinimize = videoPlayback::minimize,
+                        onExpand = videoPlayback::expand)
+                } else if (videoExpanded) {
+                    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (videoState.waiting || videoState.error == null) {
+                                CircularProgressIndicator(size = 32.dp)
+                                Text("Đang tải phim…", color = Color.White)
+                            } else {
+                                Text(videoState.error.orEmpty(), color = Color.White)
+                                ReaderTextButton("Thử lại", videoPlayback::retry)
+                            }
+                            ReaderTextButton("Đóng", videoPlayback::closePlayback)
+                        }
+                    }
+                }
+            }
+            }
         }
     }
 
@@ -589,7 +681,11 @@ private fun ReaderTabs(
     searchPreview: Modifier,
     selectedLibraryStoryId: String?,
     onSelectLibraryStory: (String?) -> Unit,
+    videoBrowser: VideoViewModel,
+    videoPlayback: VideoViewModel,
+    videoExpanded: Boolean,
 ) {
+    val filmState by videoBrowser.state.collectAsStateSafe()
     val surface = MiuixTheme.colorScheme.surface
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
@@ -669,22 +765,28 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
-                            Tab.VIDEO -> "Phim"
+                            Tab.VIDEO -> if (filmState.film == null) "Phim" else "Chi tiết phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
                         scrollBehavior = scrollBehaviors[tabs.indexOf(headerTab)],
-                        hideTitleWithTopNavigation = true,
+                        hideTitleWithTopNavigation = headerTab != Tab.VIDEO || filmState.film == null,
+                        navigationIcon = {
+                            if (headerTab == Tab.VIDEO && filmState.film != null) {
+                                ReaderGlassHeaderButton(onClick = { videoBrowser.back() }) { Icon(ReaderIcons.Back, "Quay lại") }
+                            }
+                        },
                         actions = {
                             when (headerTab) {
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
+                                Tab.VIDEO -> VideoFilmHeaderActions(filmState, videoBrowser::favorite)
                                 else -> Unit
                             }
                         },
                         bottomContent = {
                             if (headerTab == Tab.LIBRARY) {
                                 LibraryCategoryTabs(libraryCategory) { onSelectLibraryStory(null); libraryCategory = it }
-                            }
+                            } else if (headerTab == Tab.VIDEO) VideoBrowseHeaderTabs(filmState, videoBrowser::shelf)
                         },
                     )
                 },
@@ -723,7 +825,11 @@ private fun ReaderTabs(
                                         scrollBehavior = scrollBehavior,
                                         insets = padding,
                                         active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
-                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen,
+                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded,
+                                        browserVm = videoBrowser,
+                                        headerIntegrated = true,
+                                        onPlay = videoPlayback::playFromBrowser,
+                                        onOpenHistory = { mark -> videoPlayback.openEpisode(mark.source, mark.title.id, mark.episode) },
                                         onOpenCatalog = {
                                             vm.selectNovelBookCatalogRepo(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG)
                                             vm.openSettingsRoute(SettingsRoute.EXTENSION_CATALOG)

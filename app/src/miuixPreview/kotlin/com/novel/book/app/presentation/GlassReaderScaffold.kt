@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.MiniPlayerVisibility
 import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
 import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
@@ -81,6 +83,9 @@ internal fun GlassReaderScaffold(
     navigationVisible: Boolean,
     dockVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
+    videoActive: Boolean = false,
+    videoMiniVisible: Boolean = false,
+    onVideoDockInset: (Dp) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -125,7 +130,8 @@ internal fun GlassReaderScaffold(
             shadow = GlassShadows.Float,
         )
     } else Modifier
-    val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
+    val audioVisibility = rememberMiniPlayerVisibility(ui, dockVisible && !videoActive)
+    val miniPlayerVisibility = if (videoActive) MiniPlayerVisibility(rendered = false, interactive = false) else audioVisibility
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -153,6 +159,8 @@ internal fun GlassReaderScaffold(
             snackbarHost = snackbarHost,
         ) { padding ->
             val bottomInset = padding.calculateBottomPadding()
+            SideEffect { onVideoDockInset(bottomInset) }
+            val sessionInset = if (videoMiniVisible) 76.dp else if (videoActive) 0.dp else ui.miniPlayerInset(wide)
             Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.fillMaxSize()
@@ -170,7 +178,7 @@ internal fun GlassReaderScaffold(
                             padding.calculateRightPadding(layoutDirection)
                     }
                     CompositionLocalProvider(
-                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
+                        LocalBottomBarInset provides (bottomInset + sessionInset),
                         LocalReaderNavigationRail provides rail.takeIf { showRail },
                         LocalReaderPageHorizontalInsets provides pageInsets.takeIf { wide },
                     ) {

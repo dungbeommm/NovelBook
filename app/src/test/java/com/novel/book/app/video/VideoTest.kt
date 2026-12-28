@@ -80,6 +80,15 @@ class VideoTest {
         assertTrue(runCatching { client.newCall(request).execute().close() }.exceptionOrNull() is java.net.UnknownHostException)
     }
 
+    @Test fun miniPlayerOnlyAppearsForAnActiveMinimizedUnlockedSessionOnRoot() {
+        assertTrue(videoMiniPlayerVisible(true, false, true, false, true))
+        assertFalse(videoMiniPlayerVisible(false, false, true, false, true))
+        assertFalse(videoMiniPlayerVisible(true, true, true, false, true))
+        assertFalse(videoMiniPlayerVisible(true, false, false, false, true))
+        assertFalse(videoMiniPlayerVisible(true, false, true, true, true))
+        assertFalse(videoMiniPlayerVisible(true, false, true, false, false))
+    }
+
     @Test fun videoGlassRemainsStableUntilExitCompletes() {
         fun work(current: Boolean, target: Boolean, ready: Boolean = true,
                  modal: Boolean = false, pip: Boolean = false, error: Boolean = false,

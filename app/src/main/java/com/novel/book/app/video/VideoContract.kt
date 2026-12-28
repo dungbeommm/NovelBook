@@ -33,6 +33,10 @@ internal fun resumeMs(position: Long, duration: Long): Long =
 
 internal fun mayPlay(started: Boolean, resumed: Boolean, pip: Boolean) = started && (resumed || pip)
 
+internal fun videoMiniPlayerVisible(
+    unlocked: Boolean, expanded: Boolean, hasEpisode: Boolean, pip: Boolean, rootVisible: Boolean,
+) = unlocked && hasEpisode && !expanded && !pip && rootVisible
+
 internal data class VideoBackdropWork(val render: Boolean, val capture: Boolean)
 
 internal fun videoBackdropWork(
