@@ -408,18 +408,20 @@ private fun ReaderNavigationContent(
             readerPagerSettled(navigationTarget.intValue, activePage, pager.settledPage, pager.isScrollInProgress)
         }
     }
-    val desiredSearch = ReaderDockSearchPresentation(
-        readerDockSearchTarget(ui.currentTab, filmSearchAvailable), ui.currentTab == Tab.SEARCH || filmSearchOpen,
+    val selectedPage = (navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)
+    // Miuix's native navigation example toggles the trailing search action
+    // with the selected indicator, not after the entire page animation.
+    val presentedSearch = readerDockSearchPresentation(
+        activeTab = ui.currentTab, indicatedTab = tabs[selectedPage],
+        filmSearchAvailable = filmSearchAvailable, filmSearchOpen = filmSearchOpen,
     )
-    var retainedSearch by remember(ui.videoUnlocked) { mutableStateOf(desiredSearch) }
-    val presentedSearch = readerDockSearchPresentation(retainedSearch, desiredSearch, pagerSettled)
-    SideEffect { if (pagerSettled) retainedSearch = desiredSearch }
-    val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE
+    val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE &&
+        presentedSearch.target == readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
     val currentDockClick by rememberUpdatedState<() -> Unit> {
         val actualTab = vm.currentUi().currentTab
         val actualTarget = readerDockSearchTarget(actualTab, filmSearchAvailable)
-        // A retained icon is only a visual during page motion; it must never
-        // search the wrong destination, even before the next composition.
+        // The visual action follows the indicator immediately. Only the
+        // actually settled destination may handle a search click.
         if (searchEnabled && actualTarget == presentedSearch.target &&
             readerPagerSettled(navigationTarget.intValue, tabs.indexOf(actualTab), pager.settledPage, pager.isScrollInProgress)
         ) {
@@ -453,7 +455,6 @@ private fun ReaderNavigationContent(
             selectedLibraryStoryId = null
         }
     }
-    val selectedPage = (navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)
     val selectPage: (Int) -> Unit = { page ->
         tabs.getOrNull(page)?.let { tab ->
             // GlassNavigationBar settles its indicator as soon as onSelect returns.

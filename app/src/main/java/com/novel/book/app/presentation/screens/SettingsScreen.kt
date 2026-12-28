@@ -677,6 +677,7 @@ internal fun SettingsPageFrame(
         Modifier.nestedScroll(it.nestedScrollConnection)
     },
     scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
+    pagePopup: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val wide = useReaderWideLayout()
@@ -686,79 +687,86 @@ internal fun SettingsPageFrame(
         { offset: Float -> scrollState.overscrollOffset = offset }
     }
     ReaderPageBackdrop { backdropModifier ->
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = wallpaperSurfaceColor(containerColor),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                val backButton: @Composable () -> Unit = {
-                    if (onBack != null) {
-                        ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
-                            Icon(ReaderIcons.Back, "Quay lại")
-                        }
-                    }
-                }
-                ReaderTopAppBar(
-                    title = title,
-                    hideTitleWithTopNavigation = onBack == null,
-                    expandable = expandable,
-                    color = containerColor,
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = backButton,
-                    actions = actions,
-                    bottomContent = {
-                        if (bottomContent != null) {
-                            if (wide) {
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                                    Box(Modifier.widthIn(max = SettingsSingleColumnMaxWidth)) {
-                                        bottomContent()
-                                    }
-                                }
-                            } else {
-                                bottomContent()
+        val pageContent: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = wallpaperSurfaceColor(containerColor),
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    val backButton: @Composable () -> Unit = {
+                        if (onBack != null) {
+                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
+                                Icon(ReaderIcons.Back, "Quay lại")
                             }
                         }
-                    },
-                )
-            },
-        ) { padding ->
-            val headerInset = padding.calculateTopPadding()
-            CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
-                if (onBack == null) {
-                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
-                        content(
-                            Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                .then(headerScroll),
-                        )
                     }
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().then(backdropModifier),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        if (colorfulBackground) {
-                            BgEffectBackground(
-                                modifier = Modifier.matchParentSize(),
-                                dynamicBackground = animateBackground,
-                                isFullSize = true,
-                            ) {}
+                    ReaderTopAppBar(
+                        title = title,
+                        hideTitleWithTopNavigation = onBack == null,
+                        expandable = expandable,
+                        color = containerColor,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = backButton,
+                        actions = actions,
+                        bottomContent = {
+                            if (bottomContent != null) {
+                                if (wide) {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                        Box(Modifier.widthIn(max = SettingsSingleColumnMaxWidth)) {
+                                            bottomContent()
+                                        }
+                                    }
+                                } else {
+                                    bottomContent()
+                                }
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                val headerInset = padding.calculateTopPadding()
+                CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
+                    if (onBack == null) {
+                        Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                            content(
+                                Modifier.fillMaxSize().consumeWindowInsets(padding)
+                                    .then(headerScroll),
+                            )
                         }
-                        val contentWidth = if (wide) {
-                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                .widthIn(max = SettingsSingleColumnMaxWidth)
-                        } else Modifier
+                    } else {
                         Box(
-                            contentWidth.fillMaxSize()
-                                .overScrollVertical(onOffsetChanged = reportOverscroll)
-                                .then(headerScroll),
+                            modifier = Modifier.fillMaxSize().then(backdropModifier),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                                content(Modifier)
+                            if (colorfulBackground) {
+                                BgEffectBackground(
+                                    modifier = Modifier.matchParentSize(),
+                                    dynamicBackground = animateBackground,
+                                    isFullSize = true,
+                                ) {}
+                            }
+                            val contentWidth = if (wide) {
+                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                    .widthIn(max = SettingsSingleColumnMaxWidth)
+                            } else Modifier
+                            Box(
+                                contentWidth.fillMaxSize()
+                                    .overScrollVertical(onOffsetChanged = reportOverscroll)
+                                    .then(headerScroll),
+                            ) {
+                                CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                                    content(Modifier)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        if (pagePopup == null) pageContent()
+        else Box(Modifier.fillMaxSize()) {
+            pageContent()
+            pagePopup()
         }
     }
 }

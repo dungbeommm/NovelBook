@@ -27,10 +27,16 @@ internal fun readerPagerSettled(
     navigationTarget: Int, activePage: Int, settledPage: Int, scrolling: Boolean,
 ): Boolean = !scrolling && navigationTarget < 0 && (activePage < 0 || activePage == settledPage)
 
-/** Let the native trailing button finish its own morph only after page motion has settled. */
+/** Match Miuix's navIndex-based action visibility; click eligibility is separate. */
 internal fun readerDockSearchPresentation(
-    retained: ReaderDockSearchPresentation, desired: ReaderDockSearchPresentation, settled: Boolean,
-): ReaderDockSearchPresentation = if (settled) desired else retained
+    activeTab: Tab, indicatedTab: Tab, filmSearchAvailable: Boolean, filmSearchOpen: Boolean,
+): ReaderDockSearchPresentation {
+    val visualTab = if (activeTab == Tab.SEARCH) Tab.SEARCH else indicatedTab
+    return ReaderDockSearchPresentation(
+        readerDockSearchTarget(visualTab, filmSearchAvailable),
+        visualTab == Tab.SEARCH || (visualTab == Tab.VIDEO && filmSearchOpen),
+    )
+}
 
 internal data class ReaderDockSearchAction(
     val target: ReaderDockSearchTarget,

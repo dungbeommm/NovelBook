@@ -31,15 +31,17 @@ class ReaderDockSearchPolicyTest {
         assertFalse(ReaderDockSearchAction(ReaderDockSearchTarget.NONE, false, onClick = {}).visible)
     }
 
-    @Test fun trailingSearchPresentationWaitsUntilPagerActuallySettled() {
-        val story = ReaderDockSearchPresentation(ReaderDockSearchTarget.STORY, false)
-        val film = ReaderDockSearchPresentation(ReaderDockSearchTarget.FILM, false)
+    @Test fun trailingSearchFollowsIndicatorWhileClicksWaitForActualSettle() {
         assertFalse(readerPagerSettled(2, 2, 1, false)) // optimistic dock selection
         assertFalse(readerPagerSettled(-1, 1, 1, true)) // user swipe in progress
         assertFalse(readerPagerSettled(-1, 1, 2, false)) // gesture settled before VM selection
-        assertEquals(story, readerDockSearchPresentation(story, film, settled = false))
+        assertEquals(ReaderDockSearchTarget.NONE, readerDockSearchPresentation(
+            Tab.HOME, Tab.SETTINGS, true, false).target)
+        assertEquals(ReaderDockSearchTarget.FILM, readerDockSearchPresentation(
+            Tab.LIBRARY, Tab.VIDEO, true, false).target)
         assertTrue(readerPagerSettled(-1, 2, 2, false))
-        assertEquals(film, readerDockSearchPresentation(story, film, settled = true))
         assertTrue(readerPagerSettled(-1, -1, 2, false)) // global search route over stable root
+        assertEquals(ReaderDockSearchPresentation(ReaderDockSearchTarget.STORY, true),
+            readerDockSearchPresentation(Tab.SEARCH, Tab.SETTINGS, true, false))
     }
 }

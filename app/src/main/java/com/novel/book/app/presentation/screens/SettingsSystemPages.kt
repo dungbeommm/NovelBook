@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -96,6 +97,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -951,12 +953,77 @@ internal fun SettingsExtensionsPage(
         installedListState.searchHeaderPosition(activeCategory)
     }
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
+    val overflowAnchor = rememberSettingsPagePopupAnchor()
+    LaunchedEffect(navigationEnabled, overflowAnchor) {
+        if (overflowAnchor != null && !navigationEnabled) showMoreMenu = false
+    }
+    val overflowIcon: @Composable () -> Unit = { Icon(ReaderIcons.More, "Tuỳ chọn tiện ích") }
+    val overflowActions = listOf(
+        ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
+            showImportSheet = true
+        },
+        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
+            vm.refreshExtensionStatus()
+            shownRepos.forEach { repo ->
+                vm.refreshNovelBookRepo(repo.url) { message, isError ->
+                    if (isError) vm.postInstalledExtensionNotice(message, true)
+                }
+            }
+            actionFeedback = when {
+                shownRepos.isEmpty() ->
+                    "Đã kiểm tra ${shownInstalled.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                updatableItems.isNotEmpty() ->
+                    "Đang làm mới ${shownRepos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                else -> "Đang kiểm tra ${shownInstalled.size} tiện ích từ ${shownRepos.size} kho…"
+            }
+        },
+        ReaderMenuAction(
+            if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
+            ReaderIcons.Download,
+        ) {
+            if (currentIndex == null) {
+                actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
+            } else if (updatableItems.isEmpty()) {
+                actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+            } else {
+                updatableItems.forEach { item ->
+                    vm.installNovelBookRepoItem(item) { message, isError ->
+                        if (isError) vm.postInstalledExtensionNotice(message, true)
+                    }
+                }
+                actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
+            }
+        },
+    )
+    val overflowPopup: (@Composable BoxScope.() -> Unit)? = if (overflowAnchor != null) {
+        {
+            SettingsPageTransformPopup(
+                anchor = overflowAnchor,
+                show = showMoreMenu && navigationEnabled,
+                onDismissRequest = { showMoreMenu = false },
+                icon = overflowIcon,
+            ) {
+                overflowActions.forEach { action ->
+                    GlassPopupItem(
+                        text = action.title,
+                        icon = action.icon,
+                        selected = action.selected,
+                        onClick = {
+                            showMoreMenu = false
+                            action.onClick()
+                        },
+                    )
+                }
+            }
+        }
+    } else null
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
         scrollBehavior = searchHeader.scrollBehavior,
+        pagePopup = overflowPopup,
         actions = {
             ReaderSearchHeaderAction(searchHeader) { open ->
                 ReaderGlassHeaderButton(onClick = open, modifier = Modifier.size(44.dp)) {
@@ -974,47 +1041,18 @@ internal fun SettingsExtensionsPage(
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            ReaderOverflowMenu(
+            if (overflowAnchor != null) {
+                SettingsPagePopupTrigger(
+                    anchor = overflowAnchor,
+                    enabled = navigationEnabled,
+                    onClick = { showMoreMenu = true },
+                    icon = overflowIcon,
+                )
+            } else ReaderOverflowMenu(
                 description = "Tuỳ chọn tiện ích",
                 show = showMoreMenu,
                 onShowChange = { showMoreMenu = it },
-                actions = listOf(
-                    ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
-                        showImportSheet = true
-                    },
-                    ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
-                        vm.refreshExtensionStatus()
-                        shownRepos.forEach { repo ->
-                            vm.refreshNovelBookRepo(repo.url) { message, isError ->
-                                if (isError) vm.postInstalledExtensionNotice(message, true)
-                            }
-                        }
-                        actionFeedback = when {
-                            shownRepos.isEmpty() ->
-                                "Đã kiểm tra ${shownInstalled.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
-                            updatableItems.isNotEmpty() ->
-                                "Đang làm mới ${shownRepos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                            else -> "Đang kiểm tra ${shownInstalled.size} tiện ích từ ${shownRepos.size} kho…"
-                        }
-                    },
-                    ReaderMenuAction(
-                        if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
-                        ReaderIcons.Download,
-                    ) {
-                        if (currentIndex == null) {
-                            actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
-                        } else if (updatableItems.isEmpty()) {
-                            actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
-                        } else {
-                            updatableItems.forEach { item ->
-                                vm.installNovelBookRepoItem(item) { message, isError ->
-                                    if (isError) vm.postInstalledExtensionNotice(message, true)
-                                }
-                            }
-                            actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
-                        }
-                    },
-                ),
+                actions = overflowActions,
             )
         },
         bottomContent = {

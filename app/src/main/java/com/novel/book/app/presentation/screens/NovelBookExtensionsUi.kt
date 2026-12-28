@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -654,12 +655,54 @@ internal fun NovelBookCatalogPage(
             vm.selectNovelBookCatalogRepo(url)
         }
     }
+    val downloadAnchor = rememberSettingsPagePopupAnchor()
+    val downloadIcon: @Composable () -> Unit = {
+        if (bulkRunning) {
+            CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(ReaderIcons.Download, "Tải tiện ích", Modifier.size(21.dp))
+        }
+    }
+    val downloadPopupContent: @Composable () -> Unit = {
+        val modes = buildList {
+            add(NovelBookBulkMode.MISSING)
+            add(NovelBookBulkMode.UPDATE)
+            add(NovelBookBulkMode.COMBINED)
+            if (retryItems.isNotEmpty()) add(NovelBookBulkMode.RETRY_FAILED)
+        }
+        modes.forEach { mode ->
+            val items = batchItems.getValue(mode)
+            val title = "${mode.catalogActionTitle()} (${items.size})"
+            val enabled = canBulkStart && items.isNotEmpty()
+            val onClick = {
+                downloadExpanded = false
+                activeRepo?.let { pendingBulk = PendingCatalogBulk(it, mode, items) }
+                Unit
+            }
+            if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
+            else BasicComponent(title = title, enabled = enabled, onClick = onClick)
+        }
+    }
+    val downloadPopup: (@Composable BoxScope.() -> Unit)? = if (downloadAnchor != null) {
+        {
+            SettingsPageTransformPopup(
+                anchor = downloadAnchor,
+                show = downloadExpanded && navigationEnabled,
+                onDismissRequest = { downloadExpanded = false },
+                icon = downloadIcon,
+                maxHeight = 240.dp,
+                minWidth = 220.dp,
+                content = downloadPopupContent,
+            )
+        }
+    } else null
     SettingsPageFrame(
         title = "Kho tiện ích",
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
         scrollBehavior = searchHeader.scrollBehavior,
+        pagePopup = downloadPopup,
         headerScrollModifier = { Modifier },
         actions = {
             if (orderedRepos.isNotEmpty()) {
@@ -673,39 +716,23 @@ internal fun NovelBookCatalogPage(
                     }
                 }
             }
-            ReaderHeaderPopup(
+            if (downloadAnchor != null) {
+                SettingsPagePopupTrigger(
+                    anchor = downloadAnchor,
+                    enabled = canBulkInstall && navigationEnabled,
+                    onClick = { downloadExpanded = true },
+                    headerButton = true,
+                    icon = downloadIcon,
+                )
+            } else ReaderHeaderPopup(
                 show = downloadExpanded,
                 onShowChange = { downloadExpanded = it },
                 maxHeight = 240.dp,
                 minWidth = 220.dp,
                 enabled = canBulkInstall && navigationEnabled,
-                icon = {
-                    if (bulkRunning) {
-                        CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(ReaderIcons.Download, "Tải tiện ích", Modifier.size(21.dp))
-                    }
-                },
-            ) {
-                val modes = buildList {
-                    add(NovelBookBulkMode.MISSING)
-                    add(NovelBookBulkMode.UPDATE)
-                    add(NovelBookBulkMode.COMBINED)
-                    if (retryItems.isNotEmpty()) add(NovelBookBulkMode.RETRY_FAILED)
-                }
-                modes.forEach { mode ->
-                    val items = batchItems.getValue(mode)
-                    val title = "${mode.catalogActionTitle()} (${items.size})"
-                    val enabled = canBulkStart && items.isNotEmpty()
-                    val onClick = {
-                        downloadExpanded = false
-                        activeRepo?.let { pendingBulk = PendingCatalogBulk(it, mode, items) }
-                        Unit
-                    }
-                    if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
-                    else BasicComponent(title = title, enabled = enabled, onClick = onClick)
-                }
-            }
+                icon = downloadIcon,
+                content = downloadPopupContent,
+            )
         },
         bottomContent = {
             if (orderedRepos.isNotEmpty()) {
