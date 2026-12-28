@@ -90,6 +90,7 @@ import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.RecommendationCard
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playDetailChapter
@@ -100,6 +101,7 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
+import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
@@ -986,13 +988,15 @@ private fun DetailChapterRow(
             "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
-    // Flat native preference row. Only the active chapter gets a subtle
-    // accent; there is no glass material or enclosing card/outline.
+    val rowBackground = if (chapter.isCurrent) {
+        val material = if (useGlassCards()) Modifier.readerCardMaterial(cs.surfaceContainer, 12.dp) else Modifier
+        material.background(cs.primary.copy(alpha = 0.06f))
+    } else Modifier
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
     ) {
         BasicComponent(
-            modifier = if (chapter.isCurrent) Modifier.background(cs.primary.copy(alpha = 0.06f)) else Modifier,
+            modifier = rowBackground,
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             endActions = {
                 if (chapter.locked) {
