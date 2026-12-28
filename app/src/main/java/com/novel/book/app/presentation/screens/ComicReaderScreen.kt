@@ -140,7 +140,7 @@ import kotlin.math.roundToInt
 private const val COMIC_MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
@@ -1222,6 +1222,42 @@ private fun ComicBottomHudDock(
     onToggleAutoScroll: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    ReaderHudDock(onHeightChanged) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            ComicPageScrubber(ui.comicChapterLabel, currentPage, totalPages, onSeekPage)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ReaderDockButton(
+                    ReaderIcons.ChevronBackward, "Chương trước", onPrevChapter, Modifier.weight(1f),
+                    enabled = ui.canNavigateComicChapter(-1),
+                )
+                ReaderDockButton(ReaderIcons.ListView, "Mục lục", onOpenChapters, Modifier.weight(1f))
+                if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
+                    ReaderDockButton(
+                        icon = if (autoScrollActive) ReaderIcons.Pause else ReaderIcons.Play,
+                        label = if (autoScrollActive) "Dừng cuộn tự động" else "Cuộn tự động",
+                        onClick = onToggleAutoScroll,
+                        modifier = Modifier.weight(1f),
+                        active = autoScrollActive,
+                    )
+                }
+                ReaderDockButton(ReaderIcons.Tune, "Cài đặt đọc", onOpenSettings, Modifier.weight(1f))
+                ReaderDockButton(
+                    ReaderIcons.ChevronForward, "Chương sau", onNextChapter, Modifier.weight(1f),
+                    enabled = ui.canNavigateComicChapter(1),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderHudDock(
+    onHeightChanged: (Int) -> Unit = {},
+    controls: @Composable () -> Unit,
+) {
     val renderGlass = useMiuixGlass() && isRuntimeShaderSupported()
     val liveBackdrop = LocalHeaderBackdrop.current
     val backdrop = if (renderGlass) liveBackdrop ?: rememberSolidMaterialBackdrop(MiuixTheme.colorScheme.surface) else null
@@ -1233,35 +1269,6 @@ private fun ComicBottomHudDock(
         .padding(horizontal = ReaderPageGutter, vertical = 6.dp)
         .widthIn(max = 420.dp).fillMaxWidth()
     val noPadding = PaddingValues(0.dp)
-    val controls: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            ComicPageScrubber(ui.comicChapterLabel, currentPage, totalPages, onSeekPage)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ComicDockButton(
-                    ReaderIcons.ChevronBackward, "Chương trước", onPrevChapter, Modifier.weight(1f),
-                    enabled = ui.canNavigateComicChapter(-1),
-                )
-                ComicDockButton(ReaderIcons.ListView, "Mục lục", onOpenChapters, Modifier.weight(1f))
-                if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
-                    ComicDockButton(
-                        icon = if (autoScrollActive) ReaderIcons.Pause else ReaderIcons.Play,
-                        label = if (autoScrollActive) "Dừng cuộn tự động" else "Cuộn tự động",
-                        onClick = onToggleAutoScroll,
-                        modifier = Modifier.weight(1f),
-                        active = autoScrollActive,
-                    )
-                }
-                ComicDockButton(ReaderIcons.Tune, "Cài đặt đọc", onOpenSettings, Modifier.weight(1f))
-                ComicDockButton(
-                    ReaderIcons.ChevronForward, "Chương sau", onNextChapter, Modifier.weight(1f),
-                    enabled = ui.canNavigateComicChapter(1),
-                )
-            }
-        }
-    }
     if (backdrop != null) {
         GlassFloatingToolbar(
             modifier = modifier,
@@ -1280,7 +1287,7 @@ private fun ComicBottomHudDock(
 }
 
 @Composable
-private fun ComicDockButton(
+internal fun ReaderDockButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,

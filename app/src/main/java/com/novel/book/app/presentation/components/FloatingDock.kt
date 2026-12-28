@@ -237,7 +237,7 @@ internal fun UiState.miniPlayerInset(wide: Boolean): Dp =
     if (taskbarStyle == TaskbarStyle.FIXED || miniPlayerStory() == null) 0.dp else miniPlayerHeight(wide) + 12.dp
 
 private fun UiState.miniPlayerHasChapter(story: Story, previous: Boolean): Boolean {
-    if (!story.isComic) return if (previous) playback.hasPrevious else playback.hasNext
+    if (!story.isComic && !isTextReader) return if (previous) playback.hasPrevious else playback.hasNext
     if (isBuffering) return false
     val directUrl = if (previous) story.prevUrl else story.nextUrl
     val chapter = chapterNumber + if (previous) -1 else 1
@@ -359,7 +359,7 @@ internal fun ReaderFloatingMiniPlayer(
                         enabled = interactive,
                         minWidth = 44.dp,
                         minHeight = 44.dp,
-                        modifier = Modifier.semantics { contentDescription = if (story.isComic) "Mở trình đọc" else "Mở trình phát" },
+                        modifier = Modifier.semantics { contentDescription = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát" },
                     ) {
                         CoverArt(
                             story,
@@ -510,7 +510,7 @@ private fun ReaderMiniPlayer(
                 }
                 .clickable(
                     enabled = interactive,
-                    onClickLabel = if (story.isComic) "Mở trình đọc" else "Mở trình phát",
+                    onClickLabel = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát",
                     onClick = openPlayer,
                 )
                 .chapterSwipe(swipe, vm, canGoBack, canGoForward, interactive, ui.smoothAnimations)
@@ -590,7 +590,7 @@ private fun MiniPlayerMainAction(
     enabled: Boolean,
 ) {
     val tint = MiuixTheme.colorScheme.onSurfaceContainer
-    if (story.isComic) {
+    if (story.isComic || ui.isTextReader) {
         IconButton(onClick = openPlayer, enabled = enabled, minWidth = 44.dp, minHeight = 44.dp) {
             Icon(ReaderIcons.Book, "Đọc tiếp", modifier = Modifier.size(iconSize), tint = tint)
         }

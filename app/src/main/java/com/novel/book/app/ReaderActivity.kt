@@ -145,7 +145,7 @@ class ReaderActivity : ComponentActivity() {
                         ) {
                             val readerColors = MiuixTheme.colorScheme
                             SideEffect { BrowserReaderPalette.colors = readerColors }
-                            val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
+                            val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && !ui.isTextReader && ui.comicImages.isEmpty()) {
                                 rememberPlayerBackdropColors(activeStory)
                             } else null
                             LaunchedEffect(readerColors.surface, playerBackdrop) {

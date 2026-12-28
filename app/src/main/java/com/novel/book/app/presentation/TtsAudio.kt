@@ -162,6 +162,7 @@ fun splitIntoChunks(
     text: String,
     firstOnly: Boolean = false,
     voiceId: String? = null,
+    onStart: ((Int) -> Unit)? = null,
 ): List<String> {
     val policy = com.novel.book.app.engine.speech.TtsManager.ttsPolicyForVoice(voiceId)
     val voice1 = SpeechAudioPolicy.isVoice1(voiceId)
@@ -173,8 +174,18 @@ fun splitIntoChunks(
     // Voice1: gop nhieu cau thanh mot doan dai doc lien mach, khong reset giong
     // tung cau. Chunk dau ngan hon de phat nhanh.
     val batchSize = if (voice1) 50 else policy?.sentencesPerRequest?.coerceIn(1, 10) ?: 1
+    var cursor = 0
+    fun locate(sentence: String, newChunk: Boolean) {
+        if (onStart == null) return
+        // SentenceSegments returns trimmed substrings. Search forward to disambiguate repeats.
+        val start = text.indexOf(sentence, cursor).takeIf { it >= 0 } ?: cursor
+        if (newChunk) onStart(start)
+        cursor = start + sentence.length
+    }
     if (batchSize <= 1) {
-        return SentenceSegments.split(text, maxChunk, firstOnly)
+        val parts = SentenceSegments.split(text, maxChunk, firstOnly)
+        if (onStart != null) parts.forEach { locate(it, true) }
+        return parts
     }
     val separator = policy?.sentenceSeparator?.ifEmpty { " " } ?: " "
     val rawSentences = SentenceSegments.split(text, maxChunk, false)
@@ -191,6 +202,7 @@ fun splitIntoChunks(
             buf.setLength(0)
             countInBuf = 0
         }
+        locate(sentence, buf.isEmpty())
         if (buf.isNotEmpty()) buf.append(separator)
         buf.append(sentence)
         countInBuf++

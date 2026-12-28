@@ -227,15 +227,26 @@ fun PlayerViewModel.toggleLibraryFromDetail() {
 }
 
 /** Plays or resumes the story currently displayed on the Story Detail screen. */
-fun PlayerViewModel.playFromStoryDetail() {
+fun PlayerViewModel.playFromStoryDetail(readText: Boolean = false) {
     val cur = currentUi()
     val detail = cur.storyDetail
     val story = detail.story ?: return
     val active = cur.activeStory
     val playerHasChapter = cur.sentences.isNotEmpty() || cur.comicImages.isNotEmpty() || cur.isBuffering || cur.chapterLoadError != null
     if (active != null && isSameStory(active, story) && playerHasChapter) {
-        closeStoryDetail()
-        openPlayer(active)
+        if (active.isComic || cur.textChapter != null || cur.isTextReader == readText) {
+            closeStoryDetail()
+            openPlayer(active)
+            if (!active.isComic) when {
+                readText -> openTextReader()
+                cur.isTextReader -> listenFromReader()
+                !cur.isPlaying && !cur.isBuffering -> togglePlay()
+            }
+            return
+        }
+        // A switch while the previous request is loading must carry the new intent.
+        val url = active.chapterUrl ?: return
+        startChapterPlaybackFromDetail(active.copy(readText = readText), url, active.currentChapter, active.sentenceIndex)
         return
     }
     val targetChapterUrl = story.chapterUrl?.takeIf { it.isNotBlank() }
@@ -249,6 +260,7 @@ fun PlayerViewModel.playFromStoryDetail() {
             detail.chapters.firstOrNull()?.index ?: 1
         }
         val enrichedStory = story.copy(
+            readText = readText && !story.isComic,
             totalChapters = maxOf(story.totalChapters, detail.chapters.size),
             storyUrl = story.storyUrl ?: detail.storyUrl.takeIf { it.isNotBlank() },
             chapterUrl = targetChapterUrl,
@@ -279,6 +291,7 @@ fun PlayerViewModel.playFromStoryDetail() {
                 extensionId = story.extensionId,
             ),
             fromDetailStoryId = story.id,
+            readText = readText && !story.isComic,
         )
     }
 }
@@ -290,7 +303,17 @@ fun PlayerViewModel.playDetailChapter(chapter: ChapterUiModel) {
     if (chapter.url.isBlank()) return
     val prevChapUrl = detail.chapters.getOrNull(detail.chapters.indexOfFirst { it.index == chapter.index } - 1)?.url
     val nextChapUrl = detail.chapters.getOrNull(detail.chapters.indexOfFirst { it.index == chapter.index } + 1)?.url
+    val active = currentUi().activeStory?.takeIf { isSameStory(it, story) }
+    val read = !story.isComic && (if (active != null) currentUi().isTextReader else story.readText)
+    if (StoryIds.chapterKey(chapter.url) == StoryIds.chapterKey((active ?: story).chapterUrl) &&
+        !(active ?: story).chapterUrl.isNullOrBlank()
+    ) {
+        playFromStoryDetail(read)
+        return
+    }
     val targetStory = story.copy(
+        readText = read,
+        textOffset = -1,
         totalChapters = maxOf(story.totalChapters, detail.chapters.size),
         storyUrl = story.storyUrl ?: detail.storyUrl.takeIf { it.isNotBlank() },
         chapterUrl = chapter.url,
@@ -325,7 +348,7 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     storyDetailJob?.cancel()
     storyDetailJob = null
-    if (cur.comicImages.isNotEmpty()) forceSaveProgress()
+    forceSaveProgress()
     updateUiState { st ->
         st.copy(
             activeStory = story,
@@ -343,7 +366,7 @@ private fun PlayerViewModel.startChapterPlaybackFromDetail(
     }
     loadChapterFromExternal(
         url = chapterUrl,
-        autoPlay = !story.isComic,
+        autoPlay = !story.isComic && !story.readText,
         baseStory = story,
         resumeSentence = resumeSentence,
         chapterNumberHint = chapterIndex,

@@ -119,6 +119,7 @@ import com.novel.book.app.presentation.screens.rememberHomeRecommendationContent
 import com.novel.book.app.presentation.screens.LibraryScreen
 import com.novel.book.app.presentation.screens.NovelBookExploreModal
 import com.novel.book.app.presentation.screens.ComicReaderScreen
+import com.novel.book.app.presentation.screens.TextReaderScreen
 import com.novel.book.app.presentation.screens.PlayerScreen
 import com.novel.book.app.presentation.screens.RecentListeningSheet
 import com.novel.book.app.presentation.screens.SearchScreen
@@ -203,7 +204,7 @@ fun ReaderNavigation(vm: PlayerViewModel, onSystemBarsDarkChange: (Boolean) -> U
         updates.check(automatic = true)
         onPauseOrDispose {}
     }
-    val audioStory = ui.activeStory?.takeIf { !it.isComic && ui.comicImages.isEmpty() }
+    val audioStory = ui.activeStory?.takeIf { !it.isComic && !ui.isTextReader && ui.comicImages.isEmpty() }
     val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
     val appDark = LocalUiStyleConfig.current.isDark
     val flowDark = if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
@@ -288,10 +289,10 @@ private fun ReaderNavigationContent(
     }
 
     var playerSentenceSelection by remember(ui.activeStory?.id, ui.chapterNumber, ui.sentences) { mutableStateOf<Int?>(null) }
-    val playerSelection = ui.isPlayerOpen && playerSentenceSelection != null &&
+    val playerSelection = !ui.isTextReader && ui.isPlayerOpen && playerSentenceSelection != null &&
         ui.sheet == null && ui.standaloneSettingsRoute == null
-    LaunchedEffect(ui.isPlayerOpen) {
-        if (!ui.isPlayerOpen) playerSentenceSelection = null
+    LaunchedEffect(ui.isPlayerOpen, ui.isTextReader) {
+        if (!ui.isPlayerOpen || ui.isTextReader) playerSentenceSelection = null
     }
     val previewTarget = when {
         playerSelection -> null
@@ -876,18 +877,18 @@ private fun ReaderPlayerLayer(
                 }
             }
 
-            val isComicReader = story.isComic || ui.comicImages.isNotEmpty()
+            val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
             val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
-            val hasHeroOverlay = morphing && !isComicReader && !(widePlayer && lyrics) &&
+            val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
                 reveal.dockCover?.let { dock?.contains(it.center) == true } == true
-            val hasLabelsOverlay = morphing && !isComicReader &&
+            val hasLabelsOverlay = morphing && !isReader &&
                 reveal.dockLabels?.let { dock?.contains(it.center) == true } == true
-            val vinyl = !isComicReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
+            val vinyl = !isReader && !lyrics && ui.playerSeekStyle == PlayerSeekStyle.VINYL
             val fullCoverAlpha = if (hasHeroOverlay) 0f else 1f
             val fullLabelAlpha = if (hasLabelsOverlay) 0f else 1f
             // The karaoke action capsule samples the actual player background,
             // not the wallpaper capture of the page underneath this player layer.
-            val capturePlayerBackdrop = open && lyrics && !isComicReader &&
+            val capturePlayerBackdrop = open && lyrics && !isReader &&
                 selectedSentenceIndex?.let { it in ui.sentences.indices } == true &&
                 ui.sheet == null && ui.standaloneSettingsRoute == null &&
                 useGlassCards() && isRuntimeShaderSupported()
@@ -898,10 +899,10 @@ private fun ReaderPlayerLayer(
             Box(
                 Modifier.fillMaxSize()
                     .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-                    .then(swipeBack)
+                    .then(if (ui.isTextReader && ui.textSettings.paged) Modifier else swipeBack)
                     .then(panelModifier),
             ) {
-                if (isComicReader) {
+                if (isReader) {
                     val colors = rememberPlayerBackdropColors(story)
                     val backdrop = remember(colors) { Brush.verticalGradient(colors) }
                     Box(Modifier.matchParentSize().background(backdrop))
@@ -926,7 +927,9 @@ private fun ReaderPlayerLayer(
                         }
                     },
                 ) {
-                    if (isComicReader) {
+                    if (ui.isTextReader && !story.isComic) {
+                        TextReaderScreen(vm, ui)
+                    } else if (isReader) {
                         ComicReaderScreen(vm, ui)
                     } else {
                         PlayerScreen(

@@ -229,7 +229,7 @@ internal fun HomeScreen(
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
                                 onPlay = { story ->
-                                    if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                                    if (!story.isComic && !ui.isTextReader && ui.activeStory?.id == story.id && ui.sentences.isNotEmpty()) vm.togglePlay() else vm.openPlayer(story)
                                 },
                             )
                         }
@@ -659,7 +659,7 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
                     },
                     onPlay = { story ->
                         vm.closeSheet()
-                        if (!story.isComic && ui.activeStory?.id == story.id) vm.togglePlay() else vm.openPlayer(story)
+                        if (!story.isComic && !ui.isTextReader && ui.activeStory?.id == story.id && ui.sentences.isNotEmpty()) vm.togglePlay() else vm.openPlayer(story)
                     },
                 )
             }
@@ -693,7 +693,7 @@ private fun HomeActivityList(
                     )
                 },
                 endActions = {
-                    if (story.isComic) {
+                    if (story.isComic || story.readText) {
                         IconButton(
                             onClick = { onPlay(story) },
                             minWidth = 44.dp,

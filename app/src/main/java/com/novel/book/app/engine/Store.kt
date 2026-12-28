@@ -76,7 +76,7 @@ object Store {
                 listOf("nextUrl", "prevUrl", "chapterTitle").forEach { key ->
                     if (key !in n) put(key, JsonPrimitive(""))
                 }
-                listOf("sentenceIndex", "sentenceCount", "progress", "positionMs").forEach { key ->
+                listOf("sentenceIndex", "sentenceCount", "progress", "positionMs", "textOffset").forEach { key ->
                     if (key !in n) put(key, JsonPrimitive(0))
                 }
             }

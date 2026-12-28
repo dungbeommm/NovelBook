@@ -305,7 +305,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
-        val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
+        val labels = if (isComic || ui.isTextReader) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
         ReaderFilterTabs(
             tabs = labels,
@@ -375,8 +375,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
+                                        if (isComic || ui.isTextReader) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (isComic || ui.isTextReader) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -436,7 +436,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
                                             ReaderIcons.Ok,
-                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
+                                            contentDescription = if (isComic || ui.isTextReader) "Đã đọc" else "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -1069,12 +1069,20 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                     }
-                    TextButton(
-                        text = if (result.story.isComic) "Đọc ngay" else "Nghe ngay",
-                        onClick = vm::openPastedStory,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            text = "Đọc ngay",
+                            onClick = { vm.openPastedStory(readText = !result.story.isComic) },
+                            modifier = Modifier.weight(1f),
+                            colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                        )
+                        if (!result.story.isComic) TextButton(
+                            text = "Nghe ngay",
+                            onClick = { vm.openPastedStory() },
+                            modifier = Modifier.weight(1f),
+                            colors = readerModalTextButtonColors(),
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             colors = readerModalTextButtonColors(),
@@ -1238,12 +1246,16 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                     }
-                    TextButton(
-                        text = "Nghe ngay",
-                        onClick = vm::listenImportedEpub,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            text = "Đọc ngay", onClick = { vm.openImportedEpub(readText = true) },
+                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                        )
+                        TextButton(
+                            text = "Nghe ngay", onClick = { vm.openImportedEpub(readText = false) },
+                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(),
+                        )
+                    }
                     TextButton(
                         colors = readerModalTextButtonColors(),
                         text = "Lưu vào thư viện",

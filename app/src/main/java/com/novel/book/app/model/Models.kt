@@ -34,6 +34,8 @@ data class Story(
     val mirrorUrls: List<String> = emptyList(),
     val extensionId: String? = null,
     val isComic: Boolean = false,
+    val textOffset: Int = -1,
+    val readText: Boolean = false,
 )
 
 internal enum class StoryCategory(val label: String) {

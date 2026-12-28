@@ -549,6 +549,7 @@ private fun ImmersivePlayerControls(
         PlayerAction(ReaderIcons.Audio, "Âm thanh", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
+        PlayerAction(ReaderIcons.Book, "Chuyển sang đọc chữ", onClick = vm::openTextReader)
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
     }
