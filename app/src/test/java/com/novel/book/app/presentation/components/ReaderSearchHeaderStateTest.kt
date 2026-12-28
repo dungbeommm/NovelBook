@@ -159,4 +159,102 @@ class ReaderSearchHeaderStateTest {
         assertEquals(0f, native.state.heightOffset, 0.0001f)
         assertNull(header.titleTargetOffset)
     }
+    private fun listPosition(
+        index: Int = 0,
+        offset: Int = 0,
+        backward: Boolean = index > 0 || offset > 0,
+        scrolling: Boolean = false,
+        page: String = "main",
+    ) = ReaderSearchListPosition(page, "row-$index", index, offset, backward, scrolling)
+
+    @Test fun unchangedAlreadyScrolledListRestoresPreviousPartialTitle() = runBlocking {
+        val native = FakeBehavior()
+        var current = listPosition(index = 5, offset = 30)
+        val header = ReaderSearchHeaderState(native) { current }
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        // An overscroll or horizontal gesture does not move the actual anchor.
+        header.scrollBehavior.nestedScrollConnection.onPostScroll(
+            Offset(40f, 20f), Offset.Zero, NestedScrollSource.UserInput,
+        )
+        header.onFocusChange(false)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-50f, native.state.heightOffset, 0.0001f)
+    }
+
+    @Test fun movedListKeepsCompactInsteadOfRestoringExpandedTitle() = runBlocking {
+        val native = FakeBehavior()
+        native.state.heightOffset = 0f
+        var current = listPosition()
+        val header = ReaderSearchHeaderState(native) { current }
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        current = listPosition(index = 3, offset = 12)
+        header.observeListPosition(current)
+        header.onFocusChange(false)
+        assertEquals(-100f, requireNotNull(header.titleTargetOffset), 0.0001f)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-100f, native.state.heightOffset, 0.0001f)
+        assertEquals(1f, header.fraction, 0.0001f)
+    }
+
+    @Test fun returningToRealTopRestoresOriginalTitleAfterScrollingOrQueryReset() = runBlocking {
+        val native = FakeBehavior()
+        native.state.heightOffset = 0f
+        var current = listPosition()
+        val header = ReaderSearchHeaderState(native) { current }
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        current = listPosition(index = 2)
+        header.observeListPosition(current)
+        current = listPosition()
+        header.observeListPosition(current)
+        header.onFocusChange(false)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(0f, native.state.heightOffset, 0.0001f)
+    }
+
+    @Test fun changingActivePagerPageToADisplacedListKeepsCompact() = runBlocking {
+        val native = FakeBehavior()
+        var current = listPosition(index = 4, page = "one")
+        val header = ReaderSearchHeaderState(native) { current }
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        current = listPosition(index = 4, page = "two")
+        header.onFocusChange(false)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-100f, native.state.heightOffset, 0.0001f)
+    }
+
+    @Test fun continuingFlingCannotRestoreExpandedTitleOverMovedList() = runBlocking {
+        val native = FakeBehavior()
+        native.state.heightOffset = 0f
+        var current = listPosition()
+        val header = ReaderSearchHeaderState(native) { current }
+        header.onFocusChange(true)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = true)
+        current = listPosition(scrolling = true)
+        header.onFocusChange(false)
+        val oldReturn = requireNotNull(header.titleTargetOffset)
+        current = listPosition(index = 1, scrolling = true)
+        header.observeListPosition(current)
+        header.moveTitle(oldReturn, searching = false)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-100f, native.state.heightOffset, 0.0001f)
+        current = listPosition(index = 1)
+        header.observeListPosition(current)
+        assertNull(header.titleTargetOffset)
+    }
+
+    @Test fun previouslyCompactTitleStaysCompactEvenAtRealTop() = runBlocking {
+        val native = FakeBehavior()
+        native.state.heightOffset = -100f
+        var current = listPosition()
+        val header = ReaderSearchHeaderState(native) { current }
+        header.open()
+        header.onFocusChange(true)
+        header.onFocusChange(false)
+        header.moveTitle(requireNotNull(header.titleTargetOffset), searching = false)
+        assertEquals(-100f, native.state.heightOffset, 0.0001f)
+    }
 }

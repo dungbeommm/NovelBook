@@ -101,6 +101,7 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
@@ -604,9 +605,10 @@ internal fun NovelBookCatalogPage(
         repoData.select(selectedTab, novelbook.catalogFilterQuery, recentFirst)
     }
 
-    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
-
     val catalogListState = rememberLazyListState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        catalogListState.searchHeaderPosition(activeRepo?.url)
+    }
     val catalogContext = LocalContext.current
     LaunchedEffect(selection, repoData, navigationEnabled, catalogContext) {
         if (!navigationEnabled || selection.items.isEmpty()) return@LaunchedEffect

@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -20,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,13 +80,46 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
 
 /**
  * The title is the only vertical scroll owner. The field and compact action
  * follow Miuix's collapsedFraction; focus temporarily pins the native title
  * compact, then restores the exact pre-search position as in a pinned search.
  */
-internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
+internal data class ReaderSearchListPosition(
+    val page: Any?,
+    val itemKey: Any?,
+    val index: Int,
+    val offset: Int,
+    val canScrollBackward: Boolean,
+    val scrolling: Boolean,
+) {
+    fun sameAnchor(other: ReaderSearchListPosition): Boolean =
+        page == other.page && index == other.index && offset == other.offset &&
+            (itemKey == null || other.itemKey == null || itemKey == other.itemKey)
+}
+
+internal fun LazyListState.searchHeaderPosition(page: Any? = this): ReaderSearchListPosition {
+    val index = firstVisibleItemIndex
+    return ReaderSearchListPosition(
+        page, layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key,
+        index, firstVisibleItemScrollOffset, canScrollBackward, isScrollInProgress,
+    )
+}
+
+internal fun LazyGridState.searchHeaderPosition(page: Any? = this): ReaderSearchListPosition {
+    val index = firstVisibleItemIndex
+    return ReaderSearchListPosition(
+        page, layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key,
+        index, firstVisibleItemScrollOffset, canScrollBackward, isScrollInProgress,
+    )
+}
+
+internal class ReaderSearchHeaderState(
+    private val behavior: ScrollBehavior,
+    private val position: () -> ReaderSearchListPosition? = { null },
+) {
     private data class TitleSnapshot(val limit: Float, val offset: Float, val fraction: Float) {
         fun offsetFor(currentLimit: Float): Float =
             (if (currentLimit == limit) offset else currentLimit * fraction).coerceIn(currentLimit, 0f)
@@ -93,6 +130,11 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
         private set
     private var savedTitle by mutableStateOf<TitleSnapshot?>(null)
     private var returnFromFraction by mutableStateOf<Float?>(null)
+    private var returnCompact by mutableStateOf(false)
+    private var guardReturnFling by mutableStateOf(false)
+    private var initialListPosition: ReaderSearchListPosition? = null
+    private var lastListPosition: ReaderSearchListPosition? = null
+    private var listMoved = false
     private var nativeSettleJob: Job? = null
     val isSearching: Boolean get() = focused || focusRequested
     val fraction: Float
@@ -104,9 +146,10 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
             // A focused field was fully visible even though its title was compact.
             // On return, interpolate from that visible field to the old field
             // fraction using the same native title motion, without flashing it away.
-            val distance = start - snapshot.fraction
-            if (kotlin.math.abs(distance) < 0.0001f) return snapshot.fraction
-            return snapshot.fraction * ((start - nativeFraction) / distance).coerceIn(0f, 1f)
+            val targetFraction = if (measuredLimit() == 0f) 0f else if (returnCompact) 1f else snapshot.fraction
+            val distance = start - targetFraction
+            if (kotlin.math.abs(distance) < 0.0001f) return targetFraction
+            return targetFraction * ((start - nativeFraction) / distance).coerceIn(0f, 1f)
         }
 
     // Miuix uses -Float.MAX_VALUE before the first title measurement and zero
@@ -115,6 +158,17 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
         behavior.state.heightOffsetLimit.takeIf { it.isFinite() && it <= 0f && it != -Float.MAX_VALUE }
 
     private fun captureTitle() {
+        // A rapid reopen after choosing compact should retain that intended
+        // return destination, not snapshot a half-finished animation.
+        if (returnCompact && savedTitle != null) {
+            val limit = measuredLimit() ?: 0f
+            savedTitle = TitleSnapshot(limit, limit, if (limit < 0f) 1f else 0f)
+        }
+        returnCompact = false
+        guardReturnFling = false
+        initialListPosition = position()
+        lastListPosition = initialListPosition
+        listMoved = false
         if (savedTitle == null) {
             val limit = measuredLimit() ?: 0f
             val offset = behavior.state.heightOffset.takeIf { it.isFinite() }?.coerceIn(limit, 0f) ?: 0f
@@ -125,9 +179,56 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
         nativeSettleJob?.cancel()
     }
 
+    private fun recordSearchPosition(current: ReaderSearchListPosition?) {
+        if (current == null) return
+        val previous = lastListPosition
+        val initial = initialListPosition
+        if (initial == null) initialListPosition = current
+        else if (!initial.sameAnchor(current) || (previous != null && !previous.sameAnchor(current))) listMoved = true
+        lastListPosition = current
+    }
+
     private fun updateReturn(wasSearching: Boolean) {
         if (isSearching) returnFromFraction = null
-        else if (wasSearching) returnFromFraction = behavior.state.collapsedFraction.coerceIn(0f, 1f)
+        else if (wasSearching) {
+            val current = position()
+            recordSearchPosition(current)
+            returnFromFraction = behavior.state.collapsedFraction.coerceIn(0f, 1f)
+            // Restore the old title if nothing really moved, or we are back at
+            // the actual top. Never expand the title over a displaced list.
+            returnCompact = listMoved && current?.canScrollBackward == true
+            guardReturnFling = current?.scrolling == true
+        }
+    }
+
+    internal val observingList: Boolean get() = isSearching || savedTitle != null || guardReturnFling
+    internal fun currentListPosition(): ReaderSearchListPosition? = position()
+
+    internal fun observeListPosition(current: ReaderSearchListPosition?) {
+        if (current == null) return
+        if (isSearching) {
+            recordSearchPosition(current)
+            return
+        }
+        if (savedTitle == null) return
+        val previous = lastListPosition
+        if (previous != null && !previous.sameAnchor(current)) {
+            listMoved = true
+            returnCompact = current.canScrollBackward
+        }
+        lastListPosition = current
+        guardReturnFling = current.scrolling
+        if (!guardReturnFling && behavior.state.heightOffset == titleTargetOffset) clearReturn()
+    }
+
+    private fun clearReturn() {
+        savedTitle = null
+        returnFromFraction = null
+        returnCompact = false
+        guardReturnFling = false
+        initialListPosition = null
+        lastListPosition = null
+        listMoved = false
     }
 
     fun open() {
@@ -154,7 +255,7 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
     /** While searching collapse only the title; the field's own fraction remains zero. */
     internal val titleTargetOffset: Float?
         get() = measuredLimit()?.let { limit ->
-            if (isSearching) limit else savedTitle?.offsetFor(limit)
+            if (isSearching) limit else savedTitle?.let { if (returnCompact) limit else it.offsetFor(limit) }
         }
 
     private fun transitionStillCurrent(target: Float, searching: Boolean): Boolean =
@@ -176,30 +277,23 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
         }
         if (transitionStillCurrent(target, searching)) {
             state.heightOffset = target
-            if (!searching) {
-                savedTitle = null
-                returnFromFraction = null
-            }
+            if (!searching && !guardReturnFling) clearReturn()
         }
     }
 
     private fun interruptRestore(source: NestedScrollSource, verticalMotion: Boolean) {
         // A fresh finger scroll takes over from the return spring. This also
         // invalidates old animation writes before recomposition can cancel them.
-        if (!isSearching && verticalMotion && source == NestedScrollSource.UserInput) {
-            savedTitle = null
-            returnFromFraction = null
-        }
+        if (!isSearching && verticalMotion && source == NestedScrollSource.UserInput) clearReturn()
     }
 
     internal fun dispose() {
-        val snapshot = savedTitle
+        val wasSearching = isSearching
         focused = false
         focusRequested = false
-        val limit = measuredLimit()
-        if (snapshot != null && limit != null) behavior.state.heightOffset = snapshot.offsetFor(limit)
-        savedTitle = null
-        returnFromFraction = null
+        updateReturn(wasSearching)
+        titleTargetOffset?.let { behavior.state.heightOffset = it }
+        clearReturn()
         nativeSettleJob?.cancel()
     }
 
@@ -215,8 +309,12 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (isSearching) return Offset.Zero
+                if (isSearching) {
+                    if (consumed.y != 0f) recordSearchPosition(position())
+                    return Offset.Zero
+                }
                 interruptRestore(source, consumed.y != 0f || available.y != 0f)
+                if (consumed.y != 0f && observingList) observeListPosition(position())
                 return behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
             }
 
@@ -240,10 +338,18 @@ internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
 }
 
 @Composable
-internal fun rememberReaderSearchHeader(scrollBehavior: ScrollBehavior): ReaderSearchHeaderState {
-    val header = remember(scrollBehavior) { ReaderSearchHeaderState(scrollBehavior) }
+internal fun rememberReaderSearchHeader(
+    scrollBehavior: ScrollBehavior,
+    listPosition: () -> ReaderSearchListPosition? = { null },
+): ReaderSearchHeaderState {
+    val latestPosition by rememberUpdatedState(listPosition)
+    val header = remember(scrollBehavior) { ReaderSearchHeaderState(scrollBehavior) { latestPosition() } }
     val target = header.titleTargetOffset
     val searching = header.isSearching
+    val observing = header.observingList
+    LaunchedEffect(header, observing) {
+        if (observing) snapshotFlow { header.currentListPosition() }.collect { header.observeListPosition(it) }
+    }
     LaunchedEffect(header, target, searching) {
         if (target != null) header.moveTitle(target, searching)
     }

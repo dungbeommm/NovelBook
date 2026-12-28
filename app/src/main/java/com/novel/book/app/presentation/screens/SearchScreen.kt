@@ -77,6 +77,7 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -103,8 +104,10 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
     val gridState = rememberLazyGridState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        gridState.searchHeaderPosition(Triple(ui.selectedWebSearchSource, ui.searchQuery.isBlank(), ui.searchExplore.showGenres))
+    }
     val wide = useReaderWideLayout()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
     val openBrowser = {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +71,7 @@ import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -958,7 +960,10 @@ internal fun SettingsExtensionsPage(
             if (!notice.catalog) showMessage(notice.message, notice.isError)
         }
     }
-    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    val installedListState = rememberLazyListState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        installedListState.searchHeaderPosition(category)
+    }
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
@@ -1062,6 +1067,7 @@ internal fun SettingsExtensionsPage(
             }
         }
         LazyColumn(
+            state = installedListState,
             modifier = Modifier.fillMaxSize().readerTabSwipe(
                 selectedIndex = category.ordinal,
                 tabCount = categories.size,

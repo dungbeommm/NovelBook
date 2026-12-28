@@ -51,6 +51,7 @@ import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
@@ -190,7 +191,9 @@ fun VoiceManagerPage(
 
     val visible = visibleBySection[tabs[selectedTab]].orEmpty()
 
-    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        tabScrollStates[selectedTab].searchHeaderPosition(tabs[selectedTab])
+    }
     SettingsPageFrame(
         title = "Quản lý mô hình",
         onBack = onBack,

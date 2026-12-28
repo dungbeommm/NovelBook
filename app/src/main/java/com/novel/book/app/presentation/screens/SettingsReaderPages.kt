@@ -51,6 +51,7 @@ import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
 import com.novel.book.app.presentation.components.ReaderSearchHeaderField
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import kotlin.math.roundToInt
@@ -373,7 +374,10 @@ internal fun SettingsVoiceApiPage(
         }
     }
 
-    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    val apiVoiceListState = rememberLazyListState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        apiVoiceListState.searchHeaderPosition()
+    }
     SettingsPageFrame(
         title = "Giọng tiện ích & nghe thử",
         onBack = onBack,
@@ -404,6 +408,7 @@ internal fun SettingsVoiceApiPage(
         },
     ) { pageModifier ->
         LazyColumn(
+            state = apiVoiceListState,
             modifier = pageModifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = SettingsOuterPadding,
