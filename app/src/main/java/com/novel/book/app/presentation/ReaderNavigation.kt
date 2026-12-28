@@ -159,6 +159,9 @@ import com.novel.book.app.video.videoMiniPlayerVisible
 import com.novel.book.app.video.VideoStage
 import com.novel.book.app.video.VideoSurfaceHost
 import com.novel.book.app.video.VideoMiniDock
+import com.novel.book.app.video.LocalVideoReveal
+import com.novel.book.app.video.VideoRevealState
+import com.novel.book.app.video.VideoRevealMode
 import com.novel.book.app.video.rememberVideoCoverBitmap
 import com.novel.book.app.video.revealVideoMiniOnTabEntry
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
@@ -193,12 +196,12 @@ internal fun useReaderWideLayout(): Boolean {
     return width >= 840.dp || (width >= 600.dp && window.height < window.width * 1.2f)
 }
 private val readerTravelSpring = spring<Float>(dampingRatio = 0.92f, stiffness = 460f)
-private val playerSettleSpring = spring<Float>(dampingRatio = 0.94f, stiffness = 460f)
+internal val playerSettleSpring = spring<Float>(dampingRatio = 0.94f, stiffness = 460f)
 private val pageSlideSpring = spring<IntOffset>(dampingRatio = 1f, stiffness = 480f)
 private val pageSlideFloatSpring = spring<Float>(dampingRatio = 1f, stiffness = 480f)
 
 // Interactive navigation uses a short local settle even if decorative animations are disabled.
-private object ReaderGestureDurationScale : MotionDurationScale {
+internal object ReaderGestureDurationScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
@@ -229,7 +232,9 @@ internal fun ReaderNavigation(
     val ui by vm.contentUi.collectAsStateSafe()
     val videoExpanded by videoPlayback.expanded.collectAsStateSafe()
     val playbackState by videoPlayback.state.collectAsStateSafe()
-    val videoArtwork = if (ui.videoUnlocked && videoExpanded && !videoFull && !videoPip) {
+    val videoReveal = remember { VideoRevealState() }
+    val videoStageVisible = videoExpanded || videoReveal.mode == VideoRevealMode.OPEN
+    val videoArtwork = if (ui.videoUnlocked && videoStageVisible && !videoFull && !videoPip) {
         playbackState.film?.title?.let { rememberVideoCoverBitmap(it) }
     } else null
     LaunchedEffect(ui.videoUnlocked, ui.settingsLoaded) {
@@ -272,7 +277,7 @@ internal fun ReaderNavigation(
         else -> flowDark
     }
     val videoDark = when {
-        !videoExpanded || !ui.videoUnlocked -> null
+        !videoStageVisible || !ui.videoUnlocked -> null
         videoFull || videoPip -> true
         videoArtwork != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> true
         videoArtwork != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW -> {
@@ -303,7 +308,7 @@ internal fun ReaderNavigation(
                 }
                 ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark,
                     videoBrowser, videoPlayback, videoExpanded, videoPip, videoFull,
-                    videoArtwork, videoDark, supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip)
+                    videoArtwork, videoDark, supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip, videoReveal)
                 if (!videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
@@ -333,6 +338,7 @@ private fun ReaderNavigationContent(
     onVideoFullscreen: () -> Unit,
     onVideoRotate: () -> Unit,
     onVideoPip: () -> Unit,
+    videoReveal: VideoRevealState,
 ) {
     val videoState by videoPlayback.state.collectAsStateSafe()
     val filmBrowserState by videoBrowser.state.collectAsStateSafe()
@@ -509,6 +515,9 @@ private fun ReaderNavigationContent(
         nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
             !ui.pasteOpen && ui.novelbook.exploreExt == null,
     )
+    LaunchedEffect(videoActive, videoPip, videoFull, videoState.source, videoState.film?.title?.id, videoState.episode?.id) {
+        videoReveal.reset()
+    }
     var hadVideoSession by remember { mutableStateOf(false) }
     LaunchedEffect(videoActive) {
         if (!videoActive) {
@@ -656,12 +665,13 @@ private fun ReaderNavigationContent(
     CompositionLocalProvider(
         LocalReaderBlurEnabled provides (ui.appBlur > 0),
         LocalPlayerReveal provides reveal,
+        LocalVideoReveal provides videoReveal,
     ) {
         ProvideReaderWallpaper(
             refreshSignal = { pager.currentPage + pager.currentPageOffsetFraction },
-            animate = !videoExpanded && !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
+            animate = !videoExpanded && !videoReveal.morphing && !ui.isPlayerOpen && ui.standaloneSettingsRoute != SettingsRoute.QUICK_START,
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { videoReveal.viewport = it.readerBounds() }) {
             ReaderScaffold(
                 vm, ui, selectedPage,
                 onSelectPage = { index ->
@@ -801,8 +811,10 @@ private fun ReaderNavigationContent(
             }
             // VideoViewModel is one continuous playback owner. The native
             // dock above and expanded stage attach only a visual surface.
-            if (videoActive && videoExpanded) {
-                BackHandler(enabled = !videoPip) { videoPlayback.minimize() }
+            if (videoActive && (videoExpanded || videoReveal.mode == VideoRevealMode.OPEN)) {
+                BackHandler(enabled = !videoPip) {
+                    if (videoReveal.mode != null) videoReveal.reset() else videoPlayback.minimize()
+                }
                 PlayerFlowTheme(ui.colorMode, videoDark) {
                     if (videoState.episode != null) {
                         VideoStage(videoPlayback, videoState, videoPip, videoFull,
@@ -1088,7 +1100,7 @@ internal fun LayoutCoordinates.readerBounds(): Rect {
     return Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
 }
 
-private fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Rect(
+internal fun interpolateBounds(from: Rect, to: Rect, fraction: Float): Rect = Rect(
     from.left + (to.left - from.left) * fraction,
     from.top + (to.top - from.top) * fraction,
     from.right + (to.right - from.right) * fraction,
@@ -1099,7 +1111,7 @@ private val MORPH_CORNER_SHAPES = Array(25) { step ->
     RoundedCornerShape((step * 50 / 24).coerceIn(0, 50))
 }
 
-private class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
+internal class PlayerPanelShape(private val bounds: Rect, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
 }

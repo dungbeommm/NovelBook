@@ -1,0 +1,174 @@
+package com.novel.book.app.video
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.components.ReaderPageGutter
+import com.novel.book.app.presentation.readerBounds
+import com.novel.book.app.presentation.playerSettleSpring
+import com.novel.book.app.presentation.interpolateBounds
+import com.novel.book.app.presentation.PlayerPanelShape
+import com.novel.book.app.presentation.ReaderGestureDurationScale
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal fun videoFrameKey(state: VideoState): String =
+    "${state.source}/${state.film?.title?.id}/${state.episode?.id}/${state.stream}"
+
+internal val LocalVideoReveal = staticCompositionLocalOf<VideoRevealState?> { null }
+
+internal enum class VideoRevealMode { OPEN, MINIMIZE, HIDE }
+
+internal class VideoRevealState {
+    var viewport by mutableStateOf<Rect?>(null)
+    var dock by mutableStateOf<Rect?>(null)
+    var artwork by mutableStateOf<Rect?>(null)
+    var mode by mutableStateOf<VideoRevealMode?>(null)
+        private set
+    var frame by mutableStateOf<ImageBitmap?>(null)
+        private set
+    private var drag by mutableFloatStateOf(0f)
+    private var settling by mutableStateOf(false)
+    private val springPosition = Animatable(0f)
+    private var generation = 0
+    val morphing get() = mode == VideoRevealMode.OPEN || mode == VideoRevealMode.MINIMIZE
+    val progress get() = if (settling) springPosition.value.coerceIn(0f, 1f) else drag
+
+    private fun travel(hideTravel: Float): Float =
+        if (mode == VideoRevealMode.HIDE) hideTravel.coerceAtLeast(1f)
+        else ((dock?.top ?: viewport?.bottom ?: 1f) - (viewport?.top ?: 0f)).coerceAtLeast(1f)
+
+    fun update(next: VideoRevealMode, distance: Float, hideTravel: Float, snapshot: ImageBitmap?) {
+        if (mode == null) frame = snapshot
+        mode = next
+        settling = false
+        drag = videoRevealFraction(distance, travel(hideTravel))
+    }
+
+    suspend fun finish(commit: Boolean, velocity: Float, hideTravel: Float, action: () -> Unit) {
+        if (mode == null) {
+            if (commit) action()
+            return
+        }
+        val token = generation
+        try {
+            springPosition.snapTo(drag)
+            settling = true
+            val initialVelocity = videoRevealVelocity(velocity, travel(hideTravel))
+            // Identical responsive settle to ReaderPlayerLayer.
+            withContext(ReaderGestureDurationScale) {
+                springPosition.animateTo(if (commit) 1f else 0f, playerSettleSpring, initialVelocity = initialVelocity)
+            }
+            if (commit && generation == token) action()
+        } finally {
+            if (generation == token) reset()
+        }
+    }
+
+    fun reset() {
+        generation++
+        mode = null
+        frame = null
+        settling = false
+        drag = 0f
+    }
+}
+
+/** Translate the actual shared glass/ordinary mini shell, not just its children. */
+@Composable
+internal fun Modifier.videoMiniRevealMotion(): Modifier {
+    val reveal = LocalVideoReveal.current ?: return this
+    return graphicsLayer {
+        if (reveal.mode == VideoRevealMode.HIDE) {
+            translationY = reveal.progress * 84.dp.toPx()
+            alpha = 1f - reveal.progress
+        }
+    }
+}
+
+private fun VideoRevealState.expandedFraction(): Float =
+    videoExpandedRevealFraction(progress, mode == VideoRevealMode.MINIMIZE)
+
+private fun VideoRevealState.localDock(density: Density): Rect? {
+    val viewport = viewport ?: return null
+    val bounds = dock ?: with(density) {
+        Rect(viewport.left + 16.dp.toPx(), viewport.bottom - 88.dp.toPx(),
+            viewport.right - 16.dp.toPx(), viewport.bottom - 36.dp.toPx())
+    }
+    return Rect(bounds.left - viewport.left, bounds.top - viewport.top,
+        bounds.right - viewport.left, bounds.bottom - viewport.top)
+}
+
+/** Same measured and rounded panel clip as the native audio ReaderPlayerLayer.
+ * Applied to the actual VideoStage; there is no second page or glass capture. */
+@Composable
+internal fun Modifier.videoStageRevealMotion(reveal: VideoRevealState?): Modifier {
+    if (reveal == null) return this
+    val density = LocalDensity.current
+    return graphicsLayer {
+        val dock = reveal.localDock(density)
+        val viewport = reveal.viewport
+        if (reveal.morphing && dock != null && viewport != null) {
+            val p = reveal.expandedFraction()
+            val panel = interpolateBounds(dock, Rect(0f, 0f, viewport.width, viewport.height), p)
+            shape = PlayerPanelShape(panel, 26.dp.toPx() * (1f - p))
+            clip = true
+        } else {
+            clip = false
+        }
+    }
+}
+
+internal fun VideoRevealState.controlAlpha(): Float =
+    if (morphing) ((expandedFraction() - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
+
+/** A single stable cached frame is the hero; the actual SurfaceView is not
+ * transformed by the gesture. The stage's own wallpaper and native controls
+ * remain in composition with the audio-style reveal opacity. */
+@Composable
+internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState) {
+    val viewport = reveal.viewport ?: return
+    val density = LocalDensity.current
+    val start = reveal.localDock(density) ?: return
+    val title = state.film?.title ?: return
+    val full = Rect(0f, 0f, viewport.width, viewport.height)
+    val p = reveal.expandedFraction()
+    fun local(rect: Rect) = Rect(rect.left - viewport.left, rect.top - viewport.top,
+        rect.right - viewport.left, rect.bottom - viewport.top)
+    var media by remember(viewport) { mutableStateOf<Rect?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(ReaderPageGutter)) {
+            val (width, height) = fittedVideoSize(maxWidth.value, maxHeight.value, state.videoAspect)
+            Box(Modifier.align(Alignment.Center).size(width.dp, height.dp)
+                .onGloballyPositioned { media = local(it.readerBounds()) })
+        }
+        val thumb = reveal.artwork?.let(::local) ?: start
+        val target = media ?: full
+        val image = interpolateBounds(thumb, target, p)
+        Box(with(density) {
+            Modifier.absoluteOffset { IntOffset(image.left.roundToInt(), image.top.roundToInt()) }
+                .size(image.width.coerceAtLeast(1f).toDp(), image.height.coerceAtLeast(1f).toDp())
+        }.clip(RoundedCornerShape(6.dp * (1f - p))), contentAlignment = Alignment.Center) {
+            val snapshot = reveal.frame
+            if (snapshot != null) {
+                Image(snapshot, contentDescription = null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+            } else {
+                VideoCover(title, Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+            }
+        }
+    }
+}

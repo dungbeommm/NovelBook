@@ -30,3 +30,14 @@ internal fun videoMiniSwipe(
 internal fun videoHeaderEpisodeLabel(title: String, episode: String, index: Int): String =
     episode.takeIf { it.isNotBlank() && it != title }
         ?: "Tập ${(index + 1).coerceAtLeast(1)}"
+
+
+/** Finger travel normalized to the measured dock-to-viewport distance. */
+internal fun videoRevealFraction(distance: Float, travel: Float): Float =
+    (distance / travel.coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+internal fun videoRevealVelocity(velocity: Float, travel: Float): Float =
+    (velocity / travel.coerceAtLeast(1f)).coerceIn(-8f, 8f)
+
+internal fun videoExpandedRevealFraction(progress: Float, minimizing: Boolean): Float =
+    if (minimizing) 1f - progress.coerceIn(0f, 1f) else progress.coerceIn(0f, 1f)

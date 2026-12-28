@@ -32,6 +32,23 @@ class VideoPresentationPolicyTest {
         assertEquals(VideoMiniSwipe.NONE, action(0f, 900f))
     }
 
+
+    @Test fun revealFollowsFingerAndReversesForMinimize() {
+        assertEquals(0f, videoRevealFraction(0f, 800f), 0f)
+        assertEquals(0.25f, videoRevealFraction(200f, 800f), 0.001f)
+        assertEquals(0.75f, videoExpandedRevealFraction(0.25f, true), 0.001f)
+        assertEquals(0.25f, videoExpandedRevealFraction(0.25f, false), 0.001f)
+        assertEquals(1f, videoRevealFraction(900f, 800f), 0f)
+        assertEquals(0f, videoRevealFraction(-20f, 800f), 0f)
+    }
+
+    @Test fun releaseVelocityUsesMeasuredTravelAndIsBounded() {
+        assertEquals(1f, videoRevealVelocity(800f, 800f), 0f)
+        assertEquals(-1f, videoRevealVelocity(-800f, 800f), 0f)
+        assertEquals(8f, videoRevealVelocity(9000f, 100f), 0f)
+        assertEquals(-8f, videoRevealVelocity(-9000f, 100f), 0f)
+    }
+
     @Test fun filmHeaderRetainsRealEpisodeOrUsesNumberForDuplicateLabel() {
         assertEquals("Tập đặc biệt", videoHeaderEpisodeLabel("Tên phim", "Tập đặc biệt", 1))
         assertEquals("Tập 3", videoHeaderEpisodeLabel("Tên phim", "Tên phim", 2))

@@ -87,6 +87,7 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import kotlinx.coroutines.Job
+import com.novel.book.app.video.videoMiniRevealMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.glass.GlassMotion
@@ -185,6 +186,7 @@ internal fun NbFloatingDock(
                     val modifier = Modifier.fillMaxWidth()
                         .padding(bottom = if (navigation != null) 8.dp else 0.dp)
                         .then(miniPlayerVisibility.modifier)
+                        .then(if (videoMiniContent != null) Modifier.videoMiniRevealMotion() else Modifier)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = {
                         if (videoMiniContent != null) videoMiniContent(wide, false, miniPlayerVisibility.interactive)
@@ -329,6 +331,7 @@ internal fun ReaderFloatingMiniPlayer(
                 }
                 .width(width)
                 .then(visibilityModifier.modifier)
+                .then(if (videoMiniContent != null) Modifier.videoMiniRevealMotion() else Modifier)
                 .onSizeChanged { toolbarHeight = it.height }
                 .semantics {
                     if (interactive) {

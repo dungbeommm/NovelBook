@@ -20,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -39,6 +41,7 @@ import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.screens.ReaderDockButton
 import com.novel.book.app.presentation.screens.ReaderHudDock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -69,6 +72,8 @@ internal fun VideoStage(
     onMinimize: (() -> Unit)? = null,
 ) {
     val episode = state.episode ?: return
+    val reveal = LocalVideoReveal.current
+    val preview = reveal?.morphing == true
     var controls by remember(episode.id) { mutableStateOf(true) }
     var settings by remember { mutableStateOf(false) }
     var pending by remember(episode.id) { mutableStateOf<Float?>(null) }
@@ -90,24 +95,24 @@ internal fun VideoStage(
         settings, state.error != null, state.player != null && !state.waiting,
     )
     val view = surfaceHost.view
-    val frameKey = remember(state.source, state.film?.title?.id, episode.id, state.stream) {
-        "${state.source}/${state.film?.title?.id}/${episode.id}/${state.stream}"
-    }
+    val frameKey = videoFrameKey(state)
     val frame = surfaceHost.frameFor(frameKey)
+    val scope = rememberCoroutineScope()
+    val hideTravel = with(LocalDensity.current) { 84.dp.toPx() }
     // A paused seek (or layout change) needs one fresh frame. Playing captures
     // update periodically, but no capture is started during an exit or while
     // the video is not ready, the UI is hidden, or the app is in PiP.
     val pausedPosition = if (state.playing) null else clock.position
-    LaunchedEffect(work.capture, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full) {
-        if (!work.capture) return@LaunchedEffect
+    LaunchedEffect(work.capture, preview, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full, state.waiting) {
+        if (preview || (!work.capture && (pip || full || state.waiting || state.player == null || frame != null))) return@LaunchedEffect
         val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
         var pausedFailures = 0
         while (true) {
             val next = withTimeoutOrNull(500) { copyVideoFrame(surface) }
             if (next != null) {
                 surfaceHost.cacheFrame(frameKey, next)
-                if (!state.playing) break
-            } else if (!state.playing && ++pausedFailures >= 3) break
+                if (!state.playing || !work.capture) break
+            } else if ((!state.playing || !work.capture) && ++pausedFailures >= 3) break
             delay(250)
         }
     }
@@ -122,7 +127,7 @@ internal fun VideoStage(
         if (cinema) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
     )
     CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
-        Box(modifier.background(background)) {
+        Box(modifier.videoStageRevealMotion(reveal).background(background)) {
         Box(
             Modifier.matchParentSize()
                 .then(if (work.render && backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
@@ -143,15 +148,17 @@ internal fun VideoStage(
                 }
             }
         }
-        BoxWithConstraints(mediaContainer) {
+        if (preview && reveal != null) {
+            VideoRevealHero(reveal, state)
+        } else BoxWithConstraints(mediaContainer) {
             VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect))
         }
         if (pip) return@Box
         Box(Modifier.matchParentSize()
-            .videoDockSwipe(enabled = !full && !pip && onMinimize != null, onHide = onMinimize)
+            .videoDockSwipe(enabled = !full && !pip && onMinimize != null && reveal?.mode != VideoRevealMode.OPEN, onHide = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) })
             .clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
-        if (state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
-        state.error?.let { error ->
+        if (!preview && state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
+        if (!preview) state.error?.let { error ->
             ReaderDialog(show = true, title = "Không phát được video", summary = error, onDismissRequest = onBack) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReaderTextButton("Đóng", onBack, Modifier.weight(1f))
@@ -160,7 +167,7 @@ internal fun VideoStage(
             }
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter)) {
+            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f }) {
             ReaderTopAppBar(
                 title = state.film?.title?.name?.takeIf { it.isNotBlank() } ?: "Phim",
                 expandable = false,
@@ -176,7 +183,13 @@ internal fun VideoStage(
                 },
                 actions = {
                     onMinimize?.let { minimize ->
-                        ReaderGlassHeaderButton(onClick = minimize) { Icon(ReaderIcons.ArrowDown, "Thu gọn trình phát") }
+                        ReaderGlassHeaderButton(onClick = {
+                            if (reveal == null || full || pip) minimize()
+                            else if (reveal.mode == null) {
+                                reveal.update(VideoRevealMode.MINIMIZE, 0f, hideTravel, frame)
+                                scope.launch { reveal.finish(true, 0f, hideTravel, minimize) }
+                            }
+                        }) { Icon(ReaderIcons.ArrowDown, "Thu gọn trình phát") }
                     }
                     ReaderGlassHeaderButton(onClick = onFullscreen) {
                         Icon(remember(full) {
@@ -186,7 +199,7 @@ internal fun VideoStage(
                 },
             )
         }
-        controlsTransition.AnimatedVisibility(visible = { it }, modifier = Modifier.align(Alignment.BottomCenter),
+        controlsTransition.AnimatedVisibility(visible = { it }, modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f },
             enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
             ReaderHudDock {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -216,7 +229,7 @@ internal fun VideoStage(
                 }
             }
         }
-        if (settings && state.error == null) ReaderBottomSheet(show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
+        if (!preview && settings && state.error == null) ReaderBottomSheet(show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
             PlayerSheetColumn {
                 PlayerSheetCard {
                     if (state.streams.size > 1) ReaderDropdownPreference("Luồng phát", state.streams, state.stream, vm::stream)
@@ -248,7 +261,7 @@ private fun BoxWithConstraintsScope.videoMediaBounds(cinema: Boolean, ratio: Flo
     return Modifier.align(Alignment.Center).size(width.dp, height.dp)
 }
 
-private suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {
+internal suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {
     if (surface.width <= 0 || surface.height <= 0 || !surface.holder.surface.isValid) return null
     val scale = (384f / maxOf(surface.width, surface.height)).coerceAtMost(1f)
     val bitmap = Bitmap.createBitmap((surface.width * scale).roundToInt().coerceAtLeast(1),
