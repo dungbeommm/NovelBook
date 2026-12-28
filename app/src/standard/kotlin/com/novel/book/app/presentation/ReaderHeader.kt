@@ -38,9 +38,16 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 internal fun ReaderPageBackdrop(
     captureHeader: Boolean = true,
     content: @Composable (Modifier) -> Unit,
+) = ReaderPageBackdrop(captureHeader, trackPagerMotion = true, content = content)
+
+@Composable
+internal fun ReaderPageBackdrop(
+    captureHeader: Boolean = true,
+    trackPagerMotion: Boolean,
+    content: @Composable (Modifier) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderPageBackdrop(captureHeader, content)
+        GlassReaderPageBackdrop(captureHeader, trackPagerMotion, content)
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
@@ -50,7 +57,7 @@ internal fun ReaderPageBackdrop(
     if (wallpaper?.background != null) {
         val pageCapture = if (wallpaper.useShader) rememberLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
+            ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture), trackPagerMotion)
             CompositionLocalProvider(LocalPageWallpaperBackdrop provides pageCapture) { content(page) }
         }
     } else content(page)

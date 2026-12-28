@@ -30,4 +30,16 @@ class ReaderDockSearchPolicyTest {
         assertEquals("Thoát tìm kiếm", ReaderDockSearchAction(ReaderDockSearchTarget.STORY, true, onClick = {}).description)
         assertFalse(ReaderDockSearchAction(ReaderDockSearchTarget.NONE, false, onClick = {}).visible)
     }
+
+    @Test fun trailingSearchPresentationWaitsUntilPagerActuallySettled() {
+        val story = ReaderDockSearchPresentation(ReaderDockSearchTarget.STORY, false)
+        val film = ReaderDockSearchPresentation(ReaderDockSearchTarget.FILM, false)
+        assertFalse(readerPagerSettled(2, 2, 1, false)) // optimistic dock selection
+        assertFalse(readerPagerSettled(-1, 1, 1, true)) // user swipe in progress
+        assertFalse(readerPagerSettled(-1, 1, 2, false)) // gesture settled before VM selection
+        assertEquals(story, readerDockSearchPresentation(story, film, settled = false))
+        assertTrue(readerPagerSettled(-1, 2, 2, false))
+        assertEquals(film, readerDockSearchPresentation(story, film, settled = true))
+        assertTrue(readerPagerSettled(-1, -1, 2, false)) // global search route over stable root
+    }
 }

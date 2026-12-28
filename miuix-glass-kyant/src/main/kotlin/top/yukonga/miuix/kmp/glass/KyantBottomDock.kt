@@ -45,6 +45,7 @@ fun KyantBottomDock(
     visible: Boolean,
     modifier: Modifier = Modifier,
     searchVisible: Boolean = true,
+    searchEnabled: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
@@ -59,10 +60,10 @@ fun KyantBottomDock(
     val trailing: (@Composable () -> Unit)? = if (searchVisible) {
         {
             LiquidButton(
-                onClick = { if (visible) onSearch() },
+                onClick = { if (visible && searchEnabled) onSearch() },
                 backdrop = source,
                 modifier = Modifier.size(64.dp),
-                isInteractive = visible,
+                isInteractive = visible && searchEnabled,
                 surfaceColor = fill,
             ) {
                 Icon(searchIcon, contentDescription = searchDescription, tint = colors.onSurface,

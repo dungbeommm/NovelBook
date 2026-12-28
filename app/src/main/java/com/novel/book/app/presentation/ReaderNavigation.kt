@@ -389,15 +389,45 @@ private fun ReaderNavigationContent(
         previousFilmShelf = filmPage.shelf
         if (ui.currentTab != Tab.VIDEO || filmDetailOpen || !filmSearchAvailable || shelfChanged) closeFilmSearch()
     }
-    val searchTarget = readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
-    val dockSearch = ReaderDockSearchAction(searchTarget, ui.currentTab == Tab.SEARCH || filmSearchOpen) {
-        when (readerDockSearchTarget(vm.currentUi().currentTab, filmSearchAvailable)) {
-            ReaderDockSearchTarget.STORY ->
-                if (vm.currentUi().currentTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
-            ReaderDockSearchTarget.FILM ->
-                if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
-            ReaderDockSearchTarget.NONE -> Unit
+    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
+    // Adding the optional page must not reinterpret the current Settings page
+    // as Video while the Easter egg is being revealed.
+    val pager = key(ui.videoUnlocked) {
+        rememberPagerState(initialPage = tabs.indexOf(ui.currentTab).coerceAtLeast(0)) { tabs.size }
+    }
+    val navigationTarget = remember(ui.videoUnlocked) { mutableIntStateOf(-1) }
+    val activePage = tabs.indexOf(ui.currentTab)
+    val pagerSettled by remember(pager, navigationTarget, activePage) {
+        derivedStateOf {
+            readerPagerSettled(navigationTarget.intValue, activePage, pager.settledPage, pager.isScrollInProgress)
         }
+    }
+    val desiredSearch = ReaderDockSearchPresentation(
+        readerDockSearchTarget(ui.currentTab, filmSearchAvailable), ui.currentTab == Tab.SEARCH || filmSearchOpen,
+    )
+    var retainedSearch by remember(ui.videoUnlocked) { mutableStateOf(desiredSearch) }
+    val presentedSearch = readerDockSearchPresentation(retainedSearch, desiredSearch, pagerSettled)
+    SideEffect { if (pagerSettled) retainedSearch = desiredSearch }
+    val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE
+    val currentDockClick by rememberUpdatedState<() -> Unit> {
+        val actualTab = vm.currentUi().currentTab
+        val actualTarget = readerDockSearchTarget(actualTab, filmSearchAvailable)
+        // A retained icon is only a visual during page motion; it must never
+        // search the wrong destination, even before the next composition.
+        if (searchEnabled && actualTarget == presentedSearch.target &&
+            readerPagerSettled(navigationTarget.intValue, tabs.indexOf(actualTab), pager.settledPage, pager.isScrollInProgress)
+        ) {
+            when (actualTarget) {
+                ReaderDockSearchTarget.STORY ->
+                    if (actualTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
+                ReaderDockSearchTarget.FILM ->
+                    if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
+                ReaderDockSearchTarget.NONE -> Unit
+            }
+        }
+    }
+    val dockSearch = remember(presentedSearch, searchEnabled) {
+        ReaderDockSearchAction(presentedSearch.target, presentedSearch.open, enabled = searchEnabled) { currentDockClick() }
     }
     var previousFilmDetailState by remember { mutableStateOf<VideoState?>(null) }
     SideEffect { if (filmDetailOpen) previousFilmDetailState = filmBrowserState }
@@ -407,13 +437,6 @@ private fun ReaderNavigationContent(
     val videoHidden by videoPlayback.miniHidden.collectAsStateSafe()
     val videoSurfaceHost = remember { VideoSurfaceHost() }
     val videoActive = ui.videoUnlocked && (videoExpanded || videoState.episode != null)
-    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
-    // Adding the optional page must not reinterpret the current Settings page
-    // as Video while the Easter egg is being revealed.
-    val pager = key(ui.videoUnlocked) {
-        rememberPagerState(initialPage = tabs.indexOf(ui.currentTab).coerceAtLeast(0)) { tabs.size }
-    }
-    val navigationTarget = remember(ui.videoUnlocked) { mutableIntStateOf(-1) }
     var selectedLibraryStoryId by remember { mutableStateOf<String?>(null) }
     val libraryContextAvailable = ui.currentTab == Tab.LIBRARY && !ui.isPlayerOpen &&
         !ui.storyDetail.isOpen && ui.sheet == null && !ui.pasteOpen &&
@@ -676,6 +699,7 @@ private fun ReaderNavigationContent(
                             filmSearchHeader = filmSearchHeader,
                             filmShelfQuery = filmShelfQuery,
                             onFilmSearchQuery = updateFilmSearch,
+                            pagerSettled = pagerSettled,
                         )
                     }
                 }
@@ -854,6 +878,7 @@ private fun ReaderTabs(
     filmSearchHeader: ReaderSearchHeaderState?,
     filmShelfQuery: String?,
     onFilmSearchQuery: (String) -> Unit,
+    pagerSettled: Boolean,
 ) {
     val currentFilmState by videoBrowser.state.collectAsStateSafe()
     val filmState = currentFilmState.browserPage()
@@ -926,7 +951,7 @@ private fun ReaderTabs(
         }
     }
     Box(Modifier.fillMaxSize()) {
-        ReaderPageBackdrop { backdropModifier ->
+        ReaderPageBackdrop(trackPagerMotion = false) { backdropModifier ->
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = wallpaperSurfaceColor(surface),
@@ -1000,6 +1025,7 @@ private fun ReaderTabs(
                                         insets = padding,
                                         active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
                                             !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded && currentFilmState.detailRoute == null,
+                                        settled = pagerSettled,
                                         browserVm = videoBrowser,
                                         headerIntegrated = true,
                                         onPlay = videoPlayback::playFromBrowser,

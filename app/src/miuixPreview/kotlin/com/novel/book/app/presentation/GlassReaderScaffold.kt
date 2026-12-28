@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -166,6 +168,7 @@ internal fun GlassReaderScaffold(
                             selectedPage, onSelectPage, searchOpen, dockSearch.onClick, backdrop, dockMaterial, dockVisible,
                             videoUnlocked = ui.videoUnlocked, searchActionVisible = dockSearch.visible,
                             searchActionOpen = dockSearch.open, searchDescription = dockSearch.description,
+                            searchActionEnabled = dockSearch.enabled,
                         )
                     }
                 }
@@ -181,7 +184,7 @@ internal fun GlassReaderScaffold(
                         .background(pageSurface),
                 ) {
                     // Record the fixed wallpaper behind the rail and the page's safe insets.
-                    if (wide && backdrop != null) ReaderWallpaperLayer()
+                    if (wide && backdrop != null) ReaderWallpaperLayer(trackPagerMotion = false)
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp
@@ -215,7 +218,7 @@ internal fun GlassReaderScaffold(
                 onSelect = { index ->
                     when {
                         index == railItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
-                        dockSearch.visible && index == navItems.size -> dockSearch.onClick()
+                        dockSearch.visible && index == navItems.size -> if (dockSearch.enabled) dockSearch.onClick() else Unit
                         index in navItems.indices -> onSelectPage(index)
                     }
                 },
@@ -259,6 +262,7 @@ internal fun ReaderGlassBottomNavigation(
     searchActionVisible: Boolean = true,
     searchActionOpen: Boolean = searchOpen,
     searchDescription: String = if (searchActionOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+    searchActionEnabled: Boolean = true,
 ) {
     val navItems = remember(videoUnlocked) { glassNavigationItems(videoUnlocked) }
     val colors = MiuixTheme.colorScheme
@@ -276,6 +280,7 @@ internal fun ReaderGlassBottomNavigation(
             onSearch = toggleSearch,
             visible = visible,
             searchVisible = searchActionVisible,
+            searchEnabled = searchActionEnabled,
             modifier = Modifier.fillMaxWidth(),
         )
         return
@@ -294,7 +299,8 @@ internal fun ReaderGlassBottomNavigation(
         trailingAction = if (searchActionVisible) {
             {
                 GlassIconButton(
-                    onClick = toggleSearch,
+                    onClick = { if (searchActionEnabled) toggleSearch() },
+                    modifier = if (searchActionEnabled) Modifier else Modifier.clearAndSetSemantics { disabled() },
                     size = defaults.Height,
                     backdrop = backdrop,
                     fill = colors.surfaceContainer,

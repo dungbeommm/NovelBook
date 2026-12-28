@@ -106,7 +106,7 @@ internal fun ReaderScaffold(
                     selected = searchOpen,
                     icon = if (dockSearch.open) ReaderIcons.Back else ReaderIcons.Search,
                     label = dockSearch.description,
-                    onClick = dockSearch.onClick,
+                    onClick = { if (dockSearch.enabled) dockSearch.onClick() },
                 )
                 NavigationRailItem(
                     selected = false,
@@ -171,7 +171,7 @@ internal fun ReaderScaffold(
                                             cornerRadius = dockHeight / 2,
                                             outSidePadding = PaddingValues(0.dp),
                                         ) {
-                                            IconButton(onClick = dockSearch.onClick, enabled = dockSearch.visible,
+                                            IconButton(onClick = dockSearch.onClick, enabled = dockSearch.visible && dockSearch.enabled,
                                                 minWidth = dockHeight, minHeight = dockHeight) {
                                                 Icon(
                                                     if (displayedSearch.open) ReaderIcons.Back else ReaderIcons.Search,

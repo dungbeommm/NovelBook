@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +95,9 @@ private object VideoCoverImages {
         }
     }
 
+    fun cached(source: String, validatedUrl: String): Bitmap? =
+        validatedUrl.takeIf { it.isNotBlank() }?.let { cache.get("$source|$it") }
+
     suspend fun load(source: String, raw: String): Bitmap? {
         val url = validatedVideoCover(source, raw).takeIf { it.isNotBlank() } ?: return null
         val cacheKey = "$source|$url"
@@ -144,6 +148,9 @@ private object VideoCoverImages {
     }
 }
 
+/** Only the root Film browser defers new poster work until its pager settles. */
+internal val LocalVideoCoverFetchEnabled = compositionLocalOf { true }
+
 /** Shared artwork for posters, detail, mini player and optional player backdrop. */
 @Composable
 internal fun rememberVideoCoverBitmap(title: Title): Bitmap? {
@@ -151,11 +158,17 @@ internal fun rememberVideoCoverBitmap(title: Title): Bitmap? {
     val url = remember(snapshot.installed, title.coverSource, title.coverUrl) {
         validatedVideoCover(title.coverSource, title.coverUrl)
     }
+    val fetchEnabled = LocalVideoCoverFetchEnabled.current
     // Key the state itself to avoid showing the old movie for one frame while
-    // a recycled list cell starts a different request.
+    // a recycled list cell starts a different request. A validated LRU hit
+    // is immediately visible, including on an adjacent precomposed page.
     return key(title.coverSource, url) {
-        val bitmap by produceState<Bitmap?>(initialValue = null, key1 = title.coverSource, key2 = url) {
-            if (url.isNotBlank()) value = VideoCoverImages.load(title.coverSource, url)
+        val cached = remember(title.coverSource, url) { VideoCoverImages.cached(title.coverSource, url) }
+        val bitmap by produceState<Bitmap?>(initialValue = cached, key1 = title.coverSource, key2 = url, key3 = fetchEnabled) {
+            if (value == null && url.isNotBlank()) {
+                value = VideoCoverImages.cached(title.coverSource, url)
+                    ?: if (fetchEnabled) VideoCoverImages.load(title.coverSource, url) else null
+            }
         }
         bitmap
     }

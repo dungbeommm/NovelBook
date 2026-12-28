@@ -20,9 +20,22 @@ internal fun filmShelfSearchAvailable(shelf: VideoShelf, hasSources: Boolean, ha
         VideoShelf.HISTORY -> hasHistory
     }
 
+internal data class ReaderDockSearchPresentation(val target: ReaderDockSearchTarget, val open: Boolean)
+
+/** The current root must be the actually settled page; global search overlays it. */
+internal fun readerPagerSettled(
+    navigationTarget: Int, activePage: Int, settledPage: Int, scrolling: Boolean,
+): Boolean = !scrolling && navigationTarget < 0 && (activePage < 0 || activePage == settledPage)
+
+/** Let the native trailing button finish its own morph only after page motion has settled. */
+internal fun readerDockSearchPresentation(
+    retained: ReaderDockSearchPresentation, desired: ReaderDockSearchPresentation, settled: Boolean,
+): ReaderDockSearchPresentation = if (settled) desired else retained
+
 internal data class ReaderDockSearchAction(
     val target: ReaderDockSearchTarget,
     val open: Boolean,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 ) {
     val visible: Boolean get() = target != ReaderDockSearchTarget.NONE

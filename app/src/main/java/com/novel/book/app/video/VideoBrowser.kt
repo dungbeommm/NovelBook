@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.novel.book.app.R
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
@@ -144,50 +146,56 @@ internal fun VideoTab(
     browseGridState: LazyGridState? = null,
     searchHeader: ReaderSearchHeaderState? = null,
     shelfQuery: String? = null,
+    settled: Boolean = true,
 ) {
     val context = LocalContext.current
     val vm: VideoViewModel = browserVm ?: viewModel(key = "reader-video-browser")
     val currentState by vm.state.collectAsStateSafe()
     val state = if (browserVm != null) currentState.browserPage() else currentState
-    LaunchedEffect(active) {
-        if (active) {
+    // A tab activation and an Android resume are the same refresh event.
+    // Wait for the actual pager settle, not the dock's optimistic selection;
+    // a cancelled gesture on the same tab does not restart this lifecycle job.
+    val scope = rememberCoroutineScope()
+    val isSettled by rememberUpdatedState(settled)
+    LifecycleResumeEffect(active) {
+        val job = if (active) scope.launch {
+            snapshotFlow { isSettled }.first { it }
             if (vm.state.value == VideoState()) vm.open(null, VideoShelf.HOME)
             else vm.refreshShelf()
-        }
+        } else null
+        onPauseOrDispose { job?.cancel() }
     }
-    LifecycleResumeEffect(active) {
-        if (active && vm.state.value != VideoState()) vm.refreshShelf()
-        onPauseOrDispose {}
+    BackHandler(enabled = active && settled && state.film != null) { vm.back() }
+    CompositionLocalProvider(LocalVideoCoverFetchEnabled provides (active && settled)) {
+        VideoContent(
+            vm, state, scrollBehavior, insets,
+            bottomInset = LocalBottomBarInset.current,
+            headerIntegrated = headerIntegrated,
+            browseGridState = browseGridState,
+            searchHeader = searchHeader,
+            shelfQuery = shelfQuery,
+            onOpenCatalog = onOpenCatalog?.let { open -> { if (active && settled) open() } },
+            openDetail = { source, id ->
+                if (active && settled) {
+                    if (browserVm != null) vm.openBrowserDetail(source, id) else vm.detail(source, id)
+                }
+            },
+            play = { index ->
+                val film = state.film
+                val episode = film?.episodes?.getOrNull(index)
+                if (active && settled && film != null && episode != null) {
+                    if (onPlay != null) onPlay(state, index)
+                    else VideoActivity.openEpisode(context, state.source, film.title.id, episode.id)
+                }
+            },
+            openHistory = { mark ->
+                if (active && settled) {
+                    if (onOpenHistory != null) onOpenHistory(mark)
+                    else VideoActivity.openEpisode(context, mark.source, mark.title.id, mark.episode)
+                }
+            },
+        )
     }
-    BackHandler(enabled = active && state.film != null) { vm.back() }
-    VideoContent(
-        vm, state, scrollBehavior, insets,
-        bottomInset = LocalBottomBarInset.current,
-        headerIntegrated = headerIntegrated,
-        browseGridState = browseGridState,
-        searchHeader = searchHeader,
-        shelfQuery = shelfQuery,
-        onOpenCatalog = onOpenCatalog,
-        openDetail = { source, id ->
-            if (active) {
-                if (browserVm != null) vm.openBrowserDetail(source, id) else vm.detail(source, id)
-            }
-        },
-        play = { index ->
-            val film = state.film
-            val episode = film?.episodes?.getOrNull(index)
-            if (active && film != null && episode != null) {
-                if (onPlay != null) onPlay(state, index)
-                else VideoActivity.openEpisode(context, state.source, film.title.id, episode.id)
-            }
-        },
-        openHistory = { mark ->
-            if (active) {
-                if (onOpenHistory != null) onOpenHistory(mark)
-                else VideoActivity.openEpisode(context, mark.source, mark.title.id, mark.episode)
-            }
-        },
-    )
 }
 
 

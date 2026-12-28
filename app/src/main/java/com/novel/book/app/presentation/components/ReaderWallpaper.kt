@@ -382,7 +382,7 @@ private fun DrawScope.drawWallpaperOverlays(scene: WallpaperScene) {
 }
 
 @Composable
-internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
+internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier, trackPagerMotion: Boolean = true) {
     val scene = LocalReaderWallpaper.current ?: return
     val bitmap = scene.background ?: return
     val backdrop = LocalFixedWallpaperBackdrop.current
@@ -398,8 +398,9 @@ internal fun BoxScope.ReaderWallpaperLayer(modifier: Modifier = Modifier) {
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                 val target = RectF()
                 onDrawBehind {
-                    // Invalidate the sample as the pager or its enclosing region moves.
-                    motion()
+                    // Moving page regions still invalidate their wallpaper sample. A fixed
+                    // sibling outside the pager has no changing coordinates to resample.
+                    if (trackPagerMotion) motion()
                     @Suppress("UNUSED_VARIABLE")
                     val regionPosition = positionInRoot
                     val region = coordinates?.takeIf { it.isAttached } ?: return@onDrawBehind
