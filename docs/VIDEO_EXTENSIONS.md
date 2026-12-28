@@ -1,13 +1,13 @@
 # Video trong NovelBook
 
-## Cài và xem thử
+## Cài nguồn phim
 
-1. Vào **Kho tiện ích → Video**. Tải **Phim mở Blender** rồi chọn **Xem**. Nếu đã cài mà nút bị mờ, bật tiện ích trong **Tiện ích → Video**.
-2. Vào **Trang chủ → Xem video** hoặc **Khám phá** trong thẻ tiện ích đã cài. Chọn nguồn và tìm `Sintel` hoặc `Bunny`. Mở **Tuyển tập phim mở** để thử hai tập liên tiếp. Hai mục lẻ giữ lịch sử độc lập với tuyển tập.
+1. Mở khóa mục **Phim** trong Giới thiệu, rồi vào **Kho tiện ích → Phim → Thêm kho phim** để nhập kho hoặc ZIP nguồn hợp lệ của bạn. Kho phim mặc định không cài sẵn phim mẫu. Nếu một nguồn đã cài bị mờ, bật lại nguồn trong **Tiện ích mở rộng → Phim**.
+2. Vào mục **Phim** trên thanh điều hướng, chọn nguồn và tìm phim. Nguồn đã cài trước đó, phim đã lưu và lịch sử xem vẫn được giữ nguyên.
 3. Chọn tập. Chạm màn hình để bật hoặc ẩn dock. Kéo thanh thời gian, nhấn nút trước/sau hoặc xoay màn hình. Trong **Tùy chọn phát**, chọn luồng MP4, chất lượng HLS, âm thanh hoặc phụ đề nếu có. Phụ đề mẫu tiếng Việt chỉ giới thiệu phim trong 15,5 giây đầu. Nút **Cửa sổ nổi (PiP)** yêu cầu thiết bị hỗ trợ và quyền hệ thống tương ứng.
 4. Nhấn dấu trang ở chi tiết để lưu. Vào **Thư viện → Lọc theo tiến độ → Video đã lưu** hoặc **Lịch sử xem video**. Cũng có thể vào hai tab này từ trang Video. Lịch sử mở thẳng tập và vị trí đã ghi. Phim xem hết được phát lại từ đầu.
 
-Catalog thử nghiệm nằm trong [assets](../app/src/main/assets/video_catalog/plugin.json). Hai đường dẫn dưới tên miền dành riêng `video.novelbook.invalid` là khóa nội bộ ánh xạ chính xác tới JSON và ZIP trong app. Chúng không phải địa chỉ để nhập bằng tay hoặc tải qua mạng. App vẫn đi qua parser catalog, kiểm tra ZIP, cài và lưu cấu hình như các nguồn khác. Phần phát cần kết nối mạng.
+Kho mặc định rỗng nằm ở [assets](../app/src/main/assets/video_catalog/plugin.json). Ví dụ **Phim mở Blender** và ZIP/JSON thử nghiệm được giữ riêng trong [test resources](../app/src/test/resources/video_catalog/) cho kiểm thử và phát triển, không đóng gói vào APK mặc định. Tên miền dành riêng `video.novelbook.invalid` dùng cho khóa nội bộ/fixture, không phải địa chỉ truy cập mạng. Phần phát cần kết nối mạng.
 
 ## Viết extension
 
@@ -63,7 +63,7 @@ function execute(filmId, episodeId) {
 - Khai báo 1–16 hostname cụ thể trong `metadata.mediaHosts`, bao gồm API metadata, CDN, các playlist, segment và phụ đề. Chỉ HTTPS cổng 443. Chặn địa chỉ nội bộ, userinfo, fragment và chuyển hướng khác origin. Giới hạn ba lần chuyển hướng. Header được phép gồm Accept, Accept-Language, User-Agent, Origin và Referer. Hai trường cuối cũng cần đúng host cho phép và không có query. Header luồng chỉ được gắn cho host của luồng đó.
 - Bridge video chỉ cho phép đọc metadata bằng GET, xử lý HTML và lấy User-Agent. Không hỗ trợ WebView, cookie, WebSocket, DRM, đăng nhập hoặc JavaScript trong quá trình giải mã. Mỗi lần gọi có tối đa 12 request, mỗi phản hồi tối đa 2 MiB. Nguồn phải có quyền phát.
 - HTTP 401, 403 hoặc 410 khi phát được xử lý bằng một lần gọi lại chap với cùng ID, không đổi quyền truy cập. Khi vẫn lỗi, app hiện thông báo và chờ thao tác thử lại. URL tạm thời không được ghi vào lịch sử.
-- Để phát hành riêng, chạy `python3 scripts/pack_video_sample.py` từ thư mục gốc để đóng gói lại ví dụ. Khi dùng kho riêng, đặt ZIP tại HTTPS do bạn kiểm soát, đổi `data[0].path` trong bản sao catalog thành URL HTTPS thật, tăng version đồng thời trong hai manifest rồi thêm URL JSON vào Kho tiện ích. Không cần thay kho bên thứ ba.
+- Để tạo lại fixture phát triển, chạy `python3 scripts/pack_video_sample.py` từ thư mục gốc; đầu ra chỉ nằm trong test resources. Khi có quyền phát hành nguồn riêng, đặt ZIP tại HTTPS do bạn kiểm soát, khai báo URL ZIP trong catalog rồi nhập URL JSON vào Kho tiện ích. Không cần thay kho bên thứ ba.
 
 ## Nguồn và giấy phép
 

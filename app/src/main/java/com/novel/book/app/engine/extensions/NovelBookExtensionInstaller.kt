@@ -968,7 +968,7 @@ object NovelBookExtensionInstaller {
     ): ByteArray {
         val asset = when (url) {
             NovelBookMahoaCodec.VIDEO_CATALOG -> "video_catalog/plugin.json"
-            NovelBookMahoaCodec.VIDEO_PACKAGE -> "video_catalog/open-movies.zip"
+            NovelBookMahoaCodec.VIDEO_PACKAGE -> throw IllegalStateException("Gói phim mẫu không còn được cung cấp trong kho mặc định.")
             else -> return downloadBytes(url, limit, progress)
         }
         return withContext(Dispatchers.IO) {

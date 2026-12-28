@@ -906,6 +906,21 @@ internal fun NovelBookCatalogPage(
                                 }
                             }
 
+                            if (activeRepo?.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) &&
+                                rawItems.isEmpty() && !repoBusy) {
+                                Button(
+                                    colors = readerModalButtonColors(),
+                                    onClick = { importOpen = true },
+                                    enabled = navigationEnabled && novelbook.installingUrl == null && !bulkRunning,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minHeight = 48.dp,
+                                ) {
+                                    Icon(ReaderIcons.Link, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Thêm kho phim")
+                                }
+                            }
+
                             if (rawItems.isNotEmpty()) {
                                 val isBuiltInCategory = activeRepo != null &&
                                     com.novel.book.app.engine.extensions.NovelBookMahoaCodec.builtInCatalogForUrl(activeRepo.url) != null
@@ -1469,6 +1484,8 @@ private fun LazyListScope.novelbookReposCatalogItems(
             ) {
                 Text(
                     text = when {
+                        rawItems.isEmpty() && activeRepo?.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) ->
+                            "Chưa có nguồn phim mặc định. Hãy thêm kho phim hoặc tiện ích phim của bạn."
                         rawItems.isEmpty() -> "Chưa có tiện ích nào trong mục này."
                         filterQuery.isNotBlank() -> "Không tìm thấy tiện ích khớp \"$filterQuery\"."
                         selectedTab == CatalogFilterTab.ADDON -> "Chưa có tiện ích bổ sung nào trong kho."

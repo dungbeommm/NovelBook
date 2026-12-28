@@ -16,14 +16,24 @@ class VideoTest {
     @Test fun packageToQuickJsPlaybackAndSourceIsolation() = runBlocking {
         val store = NovelBookExtensionStore
         store.initForDir(folder.newFolder("store"))
-        val base = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.isDirectory }
-        val repo = NovelBookExtensionInstaller.syncRepoFromBytes(NovelBookMahoaCodec.VIDEO_CATALOG,
-            File(base, "video_catalog/plugin.json").readBytes())
+        val fixture = listOf(File("src/test/resources/video_catalog"), File("app/src/test/resources/video_catalog"))
+            .first { File(it, "plugin.json").isFile }
+        val fixtureCatalog = File(fixture, "plugin.json").readBytes()
+        val repo = NovelBookExtensionInstaller.syncRepoFromBytes(NovelBookMahoaCodec.VIDEO_CATALOG, fixtureCatalog)
         val item = repo.items.single()
         assertEquals(NovelBookMahoaCodec.VIDEO_PACKAGE, item.path)
-        val bytes = File(base, "video_catalog/open-movies.zip").readBytes()
+        val bytes = File(fixture, "open-movies.zip").readBytes()
         val installed = NovelBookExtensionInstaller.installZipBytesInternal(bytes, item.path, repoItemFallback = item)
+        val externalUrl = "https://catalog.example.org/video/plugin.json"
+        val externalCatalog = fixtureCatalog.toString(Charsets.UTF_8)
+            .replace(NovelBookMahoaCodec.VIDEO_PACKAGE, "https://catalog.example.org/video/extension.zip")
+        NovelBookExtensionInstaller.syncRepoFromBytes(externalUrl, externalCatalog.toByteArray())
         store.reload()
+        // Old built-in demo cache disappears without deleting any installed
+        // extension or filtering independently imported video catalogs.
+        assertTrue(store.snapshot().repoItems[NovelBookMahoaCodec.VIDEO_CATALOG].orEmpty().isEmpty())
+        assertEquals(0, store.snapshot().repos.single { it.url == NovelBookMahoaCodec.VIDEO_CATALOG }.itemCount)
+        assertEquals(1, store.snapshot().repoItems[externalUrl].orEmpty().size)
         assertEquals(installed.id, store.videoExtensions().single().id)
         assertFalse(store.browsableExtensions().any { it.id == installed.id })
         assertNull(store.findForUrl(installed.metadata.source))
@@ -43,6 +53,18 @@ class VideoTest {
         assertTrue(runCatching { source.resolve("blender", "missing") }.isFailure)
         store.setEnabled(installed.id, false)
         assertTrue(runCatching { VideoSource(installed.id) }.isFailure)
+    }
+
+    @Test fun defaultVideoCatalogIsEmptyButStillRegistered() {
+        val base = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.isDirectory }
+        val catalog = NovelBookExtensionInstaller.parseRepoJson(
+            NovelBookMahoaCodec.VIDEO_CATALOG, File(base, "video_catalog/plugin.json").readText(),
+        )
+        assertTrue(catalog.items.isEmpty())
+        assertEquals(0, catalog.repo.itemCount)
+        assertEquals(0, catalog.repo.totalCatalogCount)
+        assertNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(NovelBookMahoaCodec.VIDEO_CATALOG))
+        assertFalse(File(base, "video_catalog/open-movies.zip").exists())
     }
 
     @Test fun rejectsInvalidDataAndUnsafeRequests() {

@@ -360,17 +360,30 @@ object NovelBookExtensionStore {
                 NovelBookExtensionPolicy.isSupportedType(ext.metadata.type) &&
                 !ext.metadata.encrypt
         }.map { ext -> hydrateConfigMetadataFromManifest(ext) }
-        val repos = SafeJsonFiles.readOrRecover(
+        val cachedRepos = SafeJsonFiles.readOrRecover(
             file = File(dir, "repos.json"),
             defaultValue = { emptyList() },
             parse = { text -> json.decodeFromString<List<NovelBookRepo>>(text) },
         )
-        val repoItems = repos.associate { repo ->
-            repo.url to SafeJsonFiles.readOrRecover(
+        val repoItems = cachedRepos.associate { repo ->
+            val cached = SafeJsonFiles.readOrRecover(
                 file = repoCacheFileFor(dir, repo.url),
                 defaultValue = { emptyList() },
                 parse = { text -> json.decodeFromString<List<NovelBookRepoItem>>(text) },
             )
+            // Older APKs may have cached the retired built-in demo. Hide only
+            // that exact listing immediately; normal refresh persists the
+            // empty catalog. Installed extensions/config/history are separate.
+            repo.url to if (repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)) {
+                cached.filterNot { it.path.equals(NovelBookMahoaCodec.VIDEO_PACKAGE, ignoreCase = true) }
+            } else cached
+        }
+        val repos = cachedRepos.map { repo ->
+            if (!repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)) repo
+            else {
+                val count = repoItems[repo.url].orEmpty().size
+                repo.copy(itemCount = count, totalCatalogCount = count)
+            }
         }
         val configs = installed.associate { ext ->
             ext.id to readStringMap(configFileFor(dir, ext.id))

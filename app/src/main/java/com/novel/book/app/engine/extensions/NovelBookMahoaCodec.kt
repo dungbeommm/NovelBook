@@ -62,11 +62,12 @@ object NovelBookMahoaCodec {
         ),
     )
 
-    // Stable identifiers only. The installer reads these exact two entries from app assets.
+    // Stable built-in category and legacy sample identity. The default catalog
+    // is empty; the old package identifier is retained solely for cache migration and tests.
     const val VIDEO_CATALOG = "https://video.novelbook.invalid/plugin.json"
     const val VIDEO_PACKAGE = "https://video.novelbook.invalid/open-movies.zip"
     val ALL_CATALOG_REPOS = BUILTIN_CATALOG_REPOS +
-        BuiltInCatalogRepo(VIDEO_CATALOG, "Video", "Phim mở và video")
+        BuiltInCatalogRepo(VIDEO_CATALOG, "Video", "Kho tiện ích phim")
 
     fun builtInCatalogForUrl(url: String): BuiltInCatalogRepo? =
         ALL_CATALOG_REPOS.firstOrNull { it.url.equals(url.trim(), ignoreCase = true) }
