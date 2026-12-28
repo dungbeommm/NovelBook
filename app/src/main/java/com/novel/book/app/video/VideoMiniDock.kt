@@ -1,5 +1,6 @@
 package com.novel.book.app.video
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -10,8 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,7 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIconButton
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.components.miniPlayerHeight
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -50,9 +52,6 @@ internal fun Modifier.videoDockSwipe(
     )
 }
 
-internal fun videoMiniDockHeight(wide: Boolean, compact: Boolean): Dp =
-    if (compact) (if (wide) 64.dp else 56.dp) else (if (wide) 72.dp else 64.dp)
-
 /** Native mini-player content using the existing reading dock's artwork,
  * typography, icon controls, touch sizes and compact layout. Its outer
  * card/toolbar and position come from NbFloatingDock/ReaderFloatingMiniPlayer. */
@@ -64,9 +63,10 @@ internal fun VideoMiniDock(
     val film = state.film ?: return
     val episode = state.episode ?: return
     val colors = MiuixTheme.colorScheme
-    val height = videoMiniDockHeight(wide, compact)
-    // A wider 16:9 preview is useful for video; keep the audio dock unchanged.
-    val artHeight = if (compact) (if (wide) 46.dp else 40.dp) else (if (wide) 56.dp else 48.dp)
+    val height = miniPlayerHeight(wide)
+    // Match the audio artwork height and allow only the extra width of a 16:9 frame.
+    // Together with the native 8.dp vertical inset this fits the shared dock shell.
+    val artHeight = if (compact) (if (wide) 36.dp else 30.dp) else (if (wide) 44.dp else 36.dp)
     val artWidth = artHeight * (16f / 9f)
     val artwork: @Composable () -> Unit = {
         Box(Modifier.size(width = artWidth, height = artHeight).clip(RoundedCornerShape(if (compact) 8.dp else 6.dp)),
@@ -75,7 +75,11 @@ internal fun VideoMiniDock(
                 VideoPlayerSurface(host, state.player, Modifier.matchParentSize())
             }
             if (state.player == null || state.error != null || state.waiting) {
-                VideoCover(film.title, Modifier.matchParentSize())
+                VideoCover(
+                    film.title,
+                    Modifier.matchParentSize().background(colors.surfaceContainer),
+                    contentScale = ContentScale.Fit,
+                )
             }
         }
     }
