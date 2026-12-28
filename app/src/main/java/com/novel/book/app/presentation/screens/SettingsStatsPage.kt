@@ -2,6 +2,8 @@ package com.novel.book.app.presentation.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,12 +30,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.engine.Store
 import com.novel.book.app.model.StoryCategory
@@ -56,6 +67,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -376,27 +388,108 @@ private fun ChapterListeningChart(
         ListeningPeriod.WEEK -> 1
         ListeningPeriod.MONTH -> 7
     }
-    val horizontalLabels = when (period) {
-        ListeningPeriod.DAY -> listOf(0f to "00:00", 6f to "06:00", 12f to "12:00", 18f to "18:00", 24f to "23:00")
-        ListeningPeriod.WEEK -> listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").mapIndexed { index, label ->
-            (index + 0.5f) to label
-        }
-        ListeningPeriod.MONTH -> (0 until counts.size step axisDivisor).map { index ->
-            index.toFloat() to start.plusDays(index.toLong()).format(dateFormat)
-        }
-    }
     val measurer = rememberTextMeasurer()
     val axisStyle = MiuixTheme.textStyles.footnote2
-    val xTicks = horizontalLabels.map { (slot, label) -> slot to measurer.measure(label, axisStyle) }
-    val yTicks = listOf(max, max / 2, 0L).map {
-        val title = if (metric == ListeningMetric.TIME) metric.format(it) else it.toString()
-        it to measurer.measure(title, axisStyle)
+    val xTicks = remember(period, start, counts.size, measurer, axisStyle) {
+        val labels = when (period) {
+            ListeningPeriod.DAY -> listOf(0f to "00:00", 6f to "06:00", 12f to "12:00", 18f to "18:00", 24f to "23:00")
+            ListeningPeriod.WEEK -> listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").mapIndexed { index, label ->
+                (index + 0.5f) to label
+            }
+            ListeningPeriod.MONTH -> (counts.indices step axisDivisor).map { index ->
+                index.toFloat() to start.plusDays(index.toLong()).format(dateFormat)
+            }
+        }
+        labels.map { (slot, label) -> slot to measurer.measure(label, axisStyle) }
     }
-    val averageLabel = average?.let { measurer.measure("TB", axisStyle.copy(fontWeight = FontWeight.Medium)) }
-    Canvas(Modifier.fillMaxWidth().height(228.dp)) {
-        val gutter = maxOf(yTicks.maxOf { it.second.size.width }, averageLabel?.size?.width ?: 0) + 8.dp.toPx()
+    val yTicks = remember(max, metric, measurer, axisStyle) {
+        listOf(max, max / 2, 0L).map {
+            val title = if (metric == ListeningMetric.TIME) metric.format(it) else it.toString()
+            it to measurer.measure(title, axisStyle)
+        }
+    }
+    val averageLabel = remember(average, measurer, axisStyle) {
+        if (average != null) measurer.measure("TB", axisStyle) else null
+    }
+    val gutter = maxOf(yTicks.maxOf { it.second.size.width }, averageLabel?.size?.width ?: 0) +
+        with(LocalDensity.current) { 8.dp.toPx() }
+    var selected by remember(counts, period, start, metric) { mutableIntStateOf(-1) }
+    var pressed by remember(counts, period, start, metric) { mutableStateOf(false) }
+    LaunchedEffect(selected, pressed) {
+        if (selected >= 0 && !pressed) {
+            delay(1_600L)
+            selected = -1
+        }
+    }
+    val prompt = counts.getOrNull(selected)?.let { value ->
+        val label = when (period) {
+            ListeningPeriod.DAY -> {
+                val hour = selected.toString().padStart(2, '0')
+                val next = ((selected + 1) % 24).toString().padStart(2, '0')
+                "$hour:00 – $next:00"
+            }
+            else -> start.plusDays(selected.toLong()).format(dateFormat)
+        }
+        "$label · ${metric.format(value)}"
+    }
+    val promptStyle = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold)
+    val promptTextHeight = remember(measurer, promptStyle) { measurer.measure("00:00", promptStyle).size.height }
+    Canvas(
+        Modifier.fillMaxWidth().height(228.dp)
+            .semantics {
+                contentDescription = prompt ?: "Biểu đồ ${metric.label} theo ${period.label}"
+                customActions = listOf(
+                    CustomAccessibilityAction("Cột trước") {
+                        selected = if (selected <= 0) counts.lastIndex else selected - 1
+                        true
+                    },
+                    CustomAccessibilityAction("Cột sau") {
+                        selected = (selected + 1) % counts.size
+                        true
+                    },
+                )
+            }
+            .pointerInput(counts, period, start, metric, gutter) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val width = size.width - gutter
+                    if (width <= 0f || down.position.x !in 0f..width) return@awaitEachGesture
+                    fun indexAt(x: Float) = (x / width * counts.size).toInt().coerceIn(counts.indices)
+                    pressed = true
+                    selected = indexAt(down.position.x)
+                    var scrubbing = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) {
+                                selected = -1
+                                break
+                            }
+                            val delta = change.position - down.position
+                            if (!scrubbing && delta.getDistance() > viewConfiguration.touchSlop) {
+                                // Let the enclosing LazyColumn take vertical drags.
+                                if (abs(delta.y) > abs(delta.x)) {
+                                    selected = -1
+                                    break
+                                }
+                                scrubbing = true
+                            }
+                            if (scrubbing || !change.pressed) {
+                                selected = indexAt(change.position.x)
+                                change.consume()
+                            }
+                            if (!change.pressed) break
+                        }
+                    } finally {
+                        pressed = false
+                    }
+                }
+            },
+    ) {
         val right = size.width - gutter
-        val top = yTicks.first().second.size.height / 2f
+        val promptHeight = promptTextHeight + 8.dp.toPx()
+        val top = promptHeight + 4.dp.toPx() + yTicks.first().second.size.height / 2f
         val bottom = size.height - xTicks.maxOf { it.second.size.height } - 6.dp.toPx()
         if (right <= 0 || bottom <= top) return@Canvas
         val slotWidth = right / counts.size
@@ -420,6 +513,27 @@ private fun ChapterListeningChart(
                 drawText(label, color = cs.onSurfaceVariantActions, topLeft = Offset(right + 8.dp.toPx(), tickY - label.size.height / 2f))
             }
         }
+        if (prompt != null) {
+            val center = (selected + 0.5f) * slotWidth
+            drawRect(
+                cs.primary.copy(alpha = 0.12f),
+                topLeft = Offset(selected * slotWidth, top),
+                size = Size(slotWidth, bottom - top),
+            )
+            drawLine(cs.primary, Offset(center, promptHeight), Offset(center, bottom), 1.dp.toPx())
+            val padding = 10.dp.toPx()
+            val text = measurer.measure(
+                prompt, promptStyle, overflow = TextOverflow.Ellipsis, maxLines = 1,
+                constraints = Constraints(maxWidth = (size.width - 2f * padding).toInt().coerceAtLeast(1)),
+            )
+            val width = (text.size.width + 2f * padding).coerceAtMost(size.width)
+            val left = (center - width / 2f).coerceIn(0f, size.width - width)
+            drawRoundRect(
+                cs.primary, Offset(left, 0f), Size(width, promptHeight),
+                CornerRadius(promptHeight / 2f),
+            )
+            drawText(text, color = cs.onPrimary, topLeft = Offset(left + padding, (promptHeight - text.size.height) / 2f))
+        }
         val bar = Path()
         counts.forEachIndexed { index, count ->
             if (count == 0L) return@forEachIndexed
@@ -434,7 +548,7 @@ private fun ChapterListeningChart(
                     topRight = radius,
                 ),
             )
-            drawPath(bar, cs.primary)
+            drawPath(bar, cs.primary, alpha = if (selected < 0 || index == selected) 1f else 0.42f)
         }
         if (averageY != null && averageLabel != null) {
             drawLine(cs.primary.copy(alpha = 0.7f), Offset(0f, averageY), Offset(right, averageY), 2.dp.toPx())

@@ -41,6 +41,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -115,6 +119,31 @@ internal fun GlassReaderOverlayHost(
     }
 }
 
+// A dropdown may extend above its sheet or outside a dialog. Sample the full
+// host first, then the empty modal surface, never the controls or popup itself.
+@Composable
+private fun rememberDropdownBackdrop(): Backdrop? {
+    val scene = LocalOverlayBackdrop.current
+    if (!LocalModalGlassContent.current) return LocalPageWallpaperBackdrop.current ?: scene
+    val surface = LocalModalSurfaceBackdrop.current ?: return scene
+    if (scene == null || scene === surface) return scene
+    return remember(scene, surface) {
+        object : Backdrop by scene {
+            override val isCoordinatesDependent = true
+
+            override fun DrawScope.drawBackdrop(
+                density: Density,
+                coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?,
+                downscaleFactor: Float,
+            ) {
+                with(scene) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+                with(surface) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
+            }
+        }
+    }
+}
+
 @Composable
 @RequiresApi(33)
 internal fun GlassReaderDropdownPreference(
@@ -133,7 +162,7 @@ internal fun GlassReaderDropdownPreference(
         items = items,
         selectedIndex = selectedIndex,
         onSelectedIndexChange = onSelectedIndexChange,
-        backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current,
+        backdrop = rememberDropdownBackdrop(),
         modifier = modifier,
         enabled = enabled,
         showValue = showValue,
@@ -148,7 +177,7 @@ internal fun GlassReaderSourceDropdownPreference(title: String, options: List<Re
     val open = remember { mutableStateOf(false) }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
     val anchor = rememberGlassPopupAnchor()
-    val backdrop = if (LocalModalGlassContent.current) LocalModalSurfaceBackdrop.current else LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+    val backdrop = rememberDropdownBackdrop()
     val selected = options.firstOrNull { it.selected }
     val colors = MiuixTheme.colorScheme
     val actionColor = if (enabled) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant

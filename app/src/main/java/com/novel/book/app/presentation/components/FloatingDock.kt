@@ -3,6 +3,8 @@ package com.novel.book.app.presentation.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -11,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +45,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -81,7 +86,9 @@ import com.novel.book.app.presentation.readerTabs
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -337,8 +344,13 @@ internal fun ReaderFloatingMiniPlayer(
             if (compact) {
                 val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
                 val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
+                val swipe = remember(story.id, interactive && (canGoBack || canGoForward), ui.smoothAnimations) { ChapterSwipe() }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = height).swipeUpToOpen(ui, interactive, openPlayer).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = height)
+                        .swipeUpToOpen(ui, interactive, openPlayer)
+                        .chapterSwipe(swipe, vm, canGoBack, canGoForward, interactive, ui.smoothAnimations)
+                        .graphicsLayer { translationX = swipe.progress * 4.dp.toPx() }
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -396,6 +408,71 @@ internal fun ReaderFloatingMiniPlayer(
     }
 }
 
+// Keep the hit target stationary. The cover and labels read the physical
+// displacement in graphicsLayer, so dragging does not recompose the dock.
+private class ChapterSwipe {
+    var progress by mutableFloatStateOf(0f)
+    var rebound: Job? = null
+}
+
+@Composable
+private fun Modifier.chapterSwipe(
+    swipe: ChapterSwipe,
+    vm: PlayerViewModel,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    enabled: Boolean,
+    smooth: Boolean,
+): Modifier {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+    val previousAllowed by rememberUpdatedState(canGoBack)
+    val nextAllowed by rememberUpdatedState(canGoForward)
+    if (!enabled || (!canGoBack && !canGoForward)) return this
+    return pointerInput(swipe, rtl, vm) {
+        val threshold = 42.dp.toPx()
+        var distance = 0f
+        var origin = 0f
+        fun release() {
+            swipe.rebound?.cancel()
+            val start = swipe.progress
+            if (start == 0f) return
+            swipe.rebound = scope.launch {
+                animate(start, 0f, animationSpec = spring(dampingRatio = 0.88f, stiffness = 300f)) { value, _ ->
+                    swipe.progress = value
+                }
+            }
+        }
+        detectHorizontalDragGestures(
+            onDragStart = {
+                swipe.rebound?.cancel()
+                origin = swipe.progress
+                distance = 0f
+            },
+            onHorizontalDrag = { change, dx ->
+                change.consume()
+                distance += if (rtl) -dx else dx
+                if (smooth) {
+                    val allowed = if (distance > 0f) previousAllowed else nextAllowed
+                    val fraction = (distance / threshold).coerceIn(-1f, 1f)
+                    val shift = if (rtl) -fraction else fraction
+                    // Catch a returning label without counting its momentum as a new swipe.
+                    swipe.progress = origin * (1f - kotlin.math.abs(fraction)) +
+                        shift * (if (allowed) 1f else 0.12f)
+                }
+            },
+            onDragCancel = { release() },
+            onDragEnd = {
+                release()
+                when {
+                    distance <= -threshold && nextAllowed -> vm.nextChapter()
+                    distance >= threshold && previousAllowed -> vm.prevChapter()
+                }
+            },
+        )
+    }
+}
+
 @Composable
 private fun ReaderMiniPlayer(
     vm: PlayerViewModel,
@@ -407,11 +484,9 @@ private fun ReaderMiniPlayer(
 ) {
     val colors = MiuixTheme.colorScheme
     val reveal = LocalPlayerReveal.current
-    val threshold = with(LocalDensity.current) { 42.dp.toPx() }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
     val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
-    var dragDistance by remember(story.id) { mutableFloatStateOf(0f) }
+    val swipe = remember(story.id, interactive && (canGoBack || canGoForward), ui.smoothAnimations) { ChapterSwipe() }
 
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = miniPlayerHeight(wide))
@@ -438,46 +513,59 @@ private fun ReaderMiniPlayer(
                     onClickLabel = if (story.isComic) "Mở trình đọc" else "Mở trình phát",
                     onClick = openPlayer,
                 )
-                .draggable(
-                    state = rememberDraggableState { dragDistance += it },
-                    orientation = Orientation.Horizontal,
-                    enabled = interactive && (canGoBack || canGoForward),
-                    onDragStarted = { dragDistance = 0f },
-                    onDragStopped = {
-                        val distance = if (rtl) -dragDistance else dragDistance
-                        if (distance <= -threshold && canGoForward) vm.nextChapter()
-                        if (distance >= threshold && canGoBack) vm.prevChapter()
-                        dragDistance = 0f
-                    },
-                )
+                .chapterSwipe(swipe, vm, canGoBack, canGoForward, interactive, ui.smoothAnimations)
                 .padding(vertical = 8.dp, horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CoverArt(
                 story,
-                modifier = Modifier.size(if (wide) 44.dp else 36.dp).onGloballyPositioned { reveal?.dockCover = it.readerBounds() },
+                modifier = Modifier.size(if (wide) 44.dp else 36.dp)
+                    .onGloballyPositioned { reveal?.dockCover = it.readerBounds() }
+                    .graphicsLayer { translationX = swipe.progress * 4.dp.toPx() },
                 corner = 6.dp,
                 sizeHintPx = 128,
             )
-            Column(Modifier.weight(1f).onGloballyPositioned { reveal?.dockLabels = it.readerBounds() }) {
-                Text(
-                    story.title,
-                    style = MiuixTheme.textStyles.body2,
-                    color = colors.onSurfaceContainer,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (story.isComic && ui.comicImages.isNotEmpty()) {
-                        "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
-                    } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colors.onSurfaceContainer.copy(alpha = 0.74f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            Box(
+                Modifier.weight(1f).onGloballyPositioned { reveal?.dockLabels = it.readerBounds() }.clipToBounds(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (ui.smoothAnimations) {
+                    for (side in 0..1) {
+                        val previous = side == 0
+                        val direction = if (previous != rtl) 1f else -1f
+                        Box(
+                            Modifier.align(if (previous) Alignment.CenterStart else Alignment.CenterEnd)
+                                .graphicsLayer {
+                                    val amount = (direction * swipe.progress).coerceIn(0f, 1f)
+                                    alpha = amount
+                                    translationX = direction * (amount - 1f) * 32.dp.toPx()
+                                },
+                        ) {
+                            ReaderChapterSkipIcon(previous, 20.dp, colors.primary)
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth().graphicsLayer { translationX = swipe.progress * 32.dp.toPx() }) {
+                    Text(
+                        story.title,
+                        style = MiuixTheme.textStyles.body2,
+                        color = colors.onSurfaceContainer,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (story.isComic && ui.comicImages.isNotEmpty()) {
+                            "${ui.comicChapterLabel} · Trang ${ui.comicPageIndex + 1}/${ui.comicImages.size}"
+                        } else ui.chapterTitle.ifBlank { "Chương ${ui.chapterNumber}" },
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colors.onSurfaceContainer.copy(alpha = 0.74f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         MiniPlayerMainAction(vm, ui, story, openPlayer, iconSize = 24.dp, enabled = interactive)
