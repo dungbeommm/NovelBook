@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
@@ -247,9 +246,12 @@ fun VoiceManagerPage(
             }
         },
     ) { pageModifier ->
+        // Like the catalog, let rows scroll beneath the captured native header.
+        // The inset belongs to lazy content and the refresh indicator, not to
+        // the Pager viewport (which would clip the material at the header edge).
+        val headerInset = LocalSettingsHeaderInset.current
         Column(
-            modifier = pageModifier.fillMaxSize()
-                .padding(top = LocalSettingsHeaderInset.current + 4.dp),
+            modifier = pageModifier.fillMaxSize().imePadding(),
         ) {
             ReaderTabPager(
                 pager = pager,
@@ -266,13 +268,14 @@ fun VoiceManagerPage(
                     onRefresh = { vm.reloadVoiceCatalog(manual = true, feedback = vm::postVoiceModelNotice) },
                     enabled = page == selectedTab && !searchHeader.isSearching,
                     scrollBehavior = searchHeader.scrollBehavior,
+                    headerInset = headerInset,
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = tabScrollStates[page],
                         contentPadding = PaddingValues(
                             start = SettingsOuterPadding,
-                            top = 8.dp,
+                            top = headerInset + 4.dp,
                             end = SettingsOuterPadding,
                             bottom = 28.dp + LocalBottomBarInset.current,
                         ),
@@ -288,9 +291,6 @@ fun VoiceManagerPage(
                         }
 
                         if (visible.isNotEmpty()) {
-                            if (section == Installed) {
-                                item("section:$section") { VoiceSectionTitle(section, visible.size) }
-                            }
                             items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
                                 val defaultOpen = group.key == firstInstalledKey ||
                                     group.variants.any { it.key == ui.selectedVoice } ||
@@ -454,14 +454,6 @@ private fun voiceGroupKey(value: String): String =
 internal fun voiceSearchKey(value: String): String =
     java.text.Normalizer.normalize(value.lowercase(Locale.ROOT).replace('đ', 'd'), java.text.Normalizer.Form.NFD)
         .replace(voiceDiacritics, "")
-
-@Composable
-private fun VoiceSectionTitle(title: String, count: Int) {
-    SmallTitle(
-        text = "$title ($count)",
-        insideMargin = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
-    )
-}
 
 @Composable
 private fun NamedVoiceCard(
