@@ -27,11 +27,35 @@ function get(path) {
   if (!res.ok) throw new Error('Kho phim trả HTTP ' + res.status);
   return res.json();
 }
+// Optional producer-supplied film thumbnail. No guessed path, query, credentials,
+// redirects, external host, or additional request is needed to obtain the URL.
+function coverUrl(v) {
+    var base = "https://" + HOST;
+    function safe(raw) {
+        if (typeof raw !== "string") return "";
+        var path = raw.indexOf(base + "/") === 0 ? raw.slice(base.length) : raw;
+        if (!/^\/(?:lazy-static|static)\/thumbnails\/[A-Za-z0-9_\-]+\.(?:jpe?g|png|webp|avif)$/i.test(path)) return "";
+        return base + path;
+    }
+    // Prefer a source-declared mid-size thumbnail (not the large preview),
+    // then the standard thumbnail from the same public API row.
+    var candidates = Array.isArray(v.thumbnails) ? v.thumbnails.filter(function (t) {
+        return t && typeof t.width === "number" && typeof t.height === "number" &&
+            t.width > 0 && t.height > 0 && t.width <= 960 && t.height <= 960 && safe(t.fileUrl);
+    }) : [];
+    candidates.sort(function (a, b) {
+        return Math.abs(Math.max(a.width, a.height) - 850) - Math.abs(Math.max(b.width, b.height) - 850);
+    });
+    return candidates.length ? safe(candidates[0].fileUrl) : (safe(v.thumbnailUrl) || safe(v.thumbnailPath));
+}
 function row(v) {
   var desc = clip(v.description || v.truncatedDescription, 3500);
   var info = 'Phục dựng · CC BY-SA · New Ellijay Television.\n' +
     'Thời lượng: ' + Math.ceil(v.duration / 60) + ' phút.\nNguồn: https://' + HOST + '/videos/watch/' + v.uuid + '\nGiấy phép: Attribution–ShareAlike (theo nguồn)';
-  return {id:v.uuid, name:clip(v.name,240), author:'New Ellijay Television', description:(desc ? desc+'\n\n' : '')+info};
+  var item = {id:v.uuid, name:clip(v.name,240), author:'New Ellijay Television', description:(desc ? desc+'\n\n' : '')+info};
+    var cover = coverUrl(v);
+    if (cover) item.coverUrl = cover;
+    return item;
 }
 function normalized(s) {return str(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();}
 function list(query) {

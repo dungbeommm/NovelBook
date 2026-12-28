@@ -39,11 +39,35 @@ function complete(v) {
         !/\b(making[ -]of|teaser|trailer|behind[ -]the[ -]scenes|preview)\b/i.test(v.name) &&
         Boolean(license(v));
 }
+// Optional producer-supplied film thumbnail. No guessed path, query, credentials,
+// redirects, external host, or additional request is needed to obtain the URL.
+function coverUrl(v) {
+    var base = "https://" + HOST;
+    function safe(raw) {
+        if (typeof raw !== "string") return "";
+        var path = raw.indexOf(base + "/") === 0 ? raw.slice(base.length) : raw;
+        if (!/^\/(?:lazy-static|static)\/thumbnails\/[A-Za-z0-9_\-]+\.(?:jpe?g|png|webp|avif)$/i.test(path)) return "";
+        return base + path;
+    }
+    // Prefer a source-declared mid-size thumbnail (not the large preview),
+    // then the standard thumbnail from the same public API row.
+    var candidates = Array.isArray(v.thumbnails) ? v.thumbnails.filter(function (t) {
+        return t && typeof t.width === "number" && typeof t.height === "number" &&
+            t.width > 0 && t.height > 0 && t.width <= 960 && t.height <= 960 && safe(t.fileUrl);
+    }) : [];
+    candidates.sort(function (a, b) {
+        return Math.abs(Math.max(a.width, a.height) - 850) - Math.abs(Math.max(b.width, b.height) - 850);
+    });
+    return candidates.length ? safe(candidates[0].fileUrl) : (safe(v.thumbnailUrl) || safe(v.thumbnailPath));
+}
 function title(v) {
     var d = String(v.description || "").trim().slice(0, 3100);
     var s = Math.floor(v.duration), dur = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     var credit = "Nguồn phát chính thức · Blender Foundation / Blender Studio\nThời lượng: " + dur + "\nGiấy phép: " + license(v) + "\n" + BASE + "/videos/watch/" + v.uuid;
-    return { id: v.uuid, name: v.name.trim().slice(0, 240), author: "Blender Foundation / Blender Studio", description: (d ? d + "\n\n" : "") + credit };
+    var item = { id: v.uuid, name: v.name.trim().slice(0, 240), author: "Blender Foundation / Blender Studio", description: (d ? d + "\n\n" : "") + credit };
+    var cover = coverUrl(v);
+    if (cover) item.coverUrl = cover;
+    return item;
 }
 function browse(query, page) {
     page = Math.max(1, Math.min(10, Math.floor(Number(page) || 1)));

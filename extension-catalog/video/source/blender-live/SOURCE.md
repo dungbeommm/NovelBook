@@ -22,6 +22,7 @@ New items with explicit local PeerTube license CC BY or CC BY-SA can appear auto
 
 All credit belongs to the Blender Foundation and relevant artists / producers. This plugin is not affiliated with or endorsed by Blender. Unverified releases, teasers, and making-of videos are not listed. License information is not a substitute for checking the original terms and local law. Source metadata and video stream are requested live from the origin.
 
-## Live verification
 
-The API returned 23 uploads (97,423 bytes) on the checked date; 16 passed the independent full/open-film filter. Exact NovelBook `novelbook_core.js` executed all five entry scripts against real live HTTP responses. All 16 detail and chap calls passed; each first/default stream was verified on the producer origin (13 direct MP4 ftyp/HTTP 206, 3 HLS master and rendition manifests HTTP 200; HLS URIs remained local). Search of freshly fetched metadata found Sintel, nonmatching search returned no items, invalid identifiers and episodes failed. Cloud API single detail probes varied ~2.8–9.9 s, the home response ~4–10 s and some gateway 503s were observed. Temporary verification requests retried transient gateway errors; the installed extension does not automatically retry or bypass them. Actual Android start-up latency is unmeasured.
+## Official cover metadata (v2)
+
+The current public source returned 16 eligible titles; 16 carried official same-origin cover URLs. 16 distinct source image URLs returned HTTP 200 and an image content type via bounded HEAD without redirect. QuickJS home/search/detail/toc/chap metadata parity with v1 passed; missing/invalid cover fields are omitted and URL guard negatives passed. No protected media or audio requested. Android rendering not tested.

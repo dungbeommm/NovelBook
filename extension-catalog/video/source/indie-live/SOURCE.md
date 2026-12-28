@@ -8,3 +8,8 @@
 - Repeated live metadata requests (3 each to the list, Outlaw and Way Down West) all succeeded, 70,283-byte list and ~17 KB details, 4–13.7 seconds in this research environment. QuickJS using the actual NovelBook JS runtime and fresh API metadata passed list, search, detail, single-video TOC and chap/stream resolution, including negative checks for licence, local origin, NSFW, year, UUID and media host. Android/network speed not verified.
 
 Final check: 12/12 results returned successfully in the live detail API and eligible stream resolver; all default progressive MP4 URLs returned 206 with `video/mp4`, original URL, and genuine `ftyp` header bytes. QuickJS with current NovelBook runtime passed home/search/detail/toc/chap for the two verified feature films and negative scope cases. Cloud API observations ranged 4–14 seconds; the detail-plus-media probe took 7–14 seconds. Actual phone/network speed is not measured.
+
+
+## Official cover metadata (v2)
+
+The current public source returned 12 eligible titles; 12 carried official same-origin cover URLs. 12 distinct source image URLs returned HTTP 200 and an image content type via bounded HEAD without redirect. QuickJS home/search/detail/toc/chap metadata parity with v1 passed; missing/invalid cover fields are omitted and URL guard negatives passed. No protected media or audio requested. Android rendering not tested.

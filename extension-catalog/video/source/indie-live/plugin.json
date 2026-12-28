@@ -2,12 +2,20 @@
   "metadata": {
     "name": "New Ellijay TV · Phim phục dựng",
     "author": "NovelBook",
-    "version": 1,
+    "version": 2,
     "type": "video",
     "locale": "vi_VN",
     "source": "https://vod.newellijay.tv/c/archives/videos",
-    "description": "Kho phim phục dựng trực tuyến, giấy phép CC BY-SA, lấy danh mục và link MP4/HLS trực tiếp từ New Ellijay Television.",
-    "mediaHosts": ["vod.newellijay.tv"]
+    "description": "Kho phim phục dựng trực tuyến, giấy phép CC BY-SA, lấy danh mục và link MP4/HLS trực tiếp từ New Ellijay Television. Ảnh bìa lấy trực tiếp từ thumbnail chính thức nếu có.",
+    "mediaHosts": [
+      "vod.newellijay.tv"
+    ]
   },
-  "script": {"home":"home.js","search":"search.js","detail":"detail.js","toc":"toc.js","chap":"chap.js"}
+  "script": {
+    "home": "home.js",
+    "search": "search.js",
+    "detail": "detail.js",
+    "toc": "toc.js",
+    "chap": "chap.js"
+  }
 }

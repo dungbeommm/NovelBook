@@ -12,3 +12,18 @@ The extension only links to six public-domain early film editions held by the In
 | A Muddy Romance (1913) | [Public Domain Mark 1.0](https://archive.org/metadata/AMuddyRomance1913) | `https://dn800308.us.archive.org/0/items/AMuddyRomance1913/AMuddyRomance.mp4` |
 
 Original Internet Archive metadata license links for the first five: `http://creativecommons.org/licenses/publicdomain/`; sixth: `http://creativecommons.org/publicdomain/mark/1.0/`. The metadata title/creator and descriptions were used as factual references; descriptions in the plugin are original concise Vietnamese summaries. No user login or cookies.
+
+## Cover thumbnails (v2)
+
+The official Internet Archive item metadata endpoint (`https://archive.org/metadata/{identifier}`) lists the generated `__ia_thumb.jpg` file for each of the six existing curated public-domain silent film editions (the source metadata explicitly declares Public Domain or Public Domain Mark). The cover URL uses the same exact pinned archive storage host and item directory as each existing film; no new origins, fabricated artwork, or metadata guessing.
+
+Verification: direct HTTPS with redirects disabled, HTTP 206 / image/jpeg, JPEG signature from the first 32 bytes only. No video or audio content was fetched, and no image bytes are packaged. The cover field is optional; the original videos, stream URLs, episode IDs and script logic remain unchanged.
+
+| Film ID | Thumbnail | JPEG total bytes (range header) |
+|---|---|---:|
+| `a-muddy-romance-1913` | [Official image](https://dn800308.us.archive.org/0/items/AMuddyRomance1913/__ia_thumb.jpg) | 7488 |
+| `church-window-1911` | [Official image](https://dn801209.us.archive.org/0/items/The_Diabolical_Church_Window/__ia_thumb.jpg) | 9361 |
+| `the-black-imp-1905` | [Official image](https://dn801204.us.archive.org/0/items/The_Black_Imp/__ia_thumb.jpg) | 6079 |
+| `the-frozen-north-1922` | [Official image](https://dn800301.us.archive.org/0/items/The_Frozen_North/__ia_thumb.jpg) | 7351 |
+| `the-general-1926` | [Official image](https://dn800209.us.archive.org/0/items/The_General_Buster_Keaton/__ia_thumb.jpg) | 9633 |
+| `the-paleface-1922` | [Official image](https://dn800306.us.archive.org/0/items/ThePaleface/__ia_thumb.jpg) | 3161 |

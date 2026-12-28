@@ -25,3 +25,7 @@ Các danh mục được chọn lọc từ nguồn có thông tin quyền rõ r�
 ## Kiểm tra
 
 Ba gói tĩnh cũ: tất cả 22 mục đã được chạy `home/search/detail/toc/chap` qua QuickJS với `novelbook_core.js` của app; ID, tìm kiếm và từ chối ID sai, manifest, host HTTPS, ZIP được kiểm tra. 29 URL MP4 hỗ trợ byte range HTTP 206 và không chuyển hướng; 6 phim câm có track H.264 video-only. Hai gói online mới: QuickJS thật đọc phản hồi API trực tuyến; Blender 16/16 detail/chap/default media (13 MP4 range 206, 3 master/variant HLS HTTP 200); New Ellijay 12/12 detail và MP4 range 206. HLS và các luồng bổ sung được chọn từ metadata nguồn. Trình phát trên thiết bị Android chưa được kiểm thử. SHA-256 của từng ZIP: [SHA256SUMS](SHA256SUMS).
+
+## Ảnh bìa chính thức (v2)
+
+Tất cả 5 tiện ích cập nhật lên v2, dùng `coverUrl` tùy chọn trong metadata phim. Khi kiểm tra có 50 ảnh nguồn thật: LOC 9, NASA 7, Archive 6, Blender 16, New Ellijay 12. Ảnh đều từ metadata/trang chính thức được quyền truy cập, HTTPS, không cần tài khoản, không URL có query hoặc chuyển hướng khác origin; không vẽ bìa phim giả. Các poster/thumbnail có thể có tỷ lệ gốc khác nhau và một mục không có ảnh sẽ dùng nền cục bộ của ứng dụng. ID phim/tập, luồng phát, tác giả và đường dẫn ZIP không đổi. Kéo xuống làm mới kho, cập nhật tiện ích lên v2 để app hỗ trợ ảnh bìa sử dụng; bản app cũ bỏ qua trường tùy chọn.

@@ -10,6 +10,15 @@ var films = [
  {id:"a-muddy-romance-1913",name:"A Muddy Romance (1913)",author:"Mack Sennett",year:1913,minutes:10,description:"Phim hài ngắn của Keystone tại Echo Park, Los Angeles.",archiveId:"AMuddyRomance1913",url:"https://dn800308.us.archive.org/0/items/AMuddyRomance1913/AMuddyRomance.mp4",rights:"Public Domain Mark 1.0"}
 ];
 function byId(id) { return films.find(function(f) { return f.id === id; }); }
+// Official archival thumbnails from exact verified source records; optional fallback if absent.
+var coverById = {
+  "a-muddy-romance-1913": "https://dn800308.us.archive.org/0/items/AMuddyRomance1913/__ia_thumb.jpg",
+  "church-window-1911": "https://dn801209.us.archive.org/0/items/The_Diabolical_Church_Window/__ia_thumb.jpg",
+  "the-black-imp-1905": "https://dn801204.us.archive.org/0/items/The_Black_Imp/__ia_thumb.jpg",
+  "the-frozen-north-1922": "https://dn800301.us.archive.org/0/items/The_Frozen_North/__ia_thumb.jpg",
+  "the-general-1926": "https://dn800209.us.archive.org/0/items/The_General_Buster_Keaton/__ia_thumb.jpg",
+  "the-paleface-1922": "https://dn800306.us.archive.org/0/items/ThePaleface/__ia_thumb.jpg"
+};
 function publicFilm(f) {
- return {id:f.id,name:f.name,author:f.author,description:f.description+" · "+f.minutes+" phút (xấp xỉ) · "+f.rights+" · Nguồn: Internet Archive, "+f.archiveId};
+ return {id:f.id,name:f.name,author:f.author,description:f.description+" · "+f.minutes+" phút (xấp xỉ) · "+f.rights+" · Nguồn: Internet Archive, "+f.archiveId,coverUrl:coverById[f.id]};
 }

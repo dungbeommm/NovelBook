@@ -2,13 +2,14 @@
   "metadata": {
     "name": "Phim cổ điển · Library of Congress",
     "author": "NovelBook",
-    "version": 1,
+    "version": 2,
     "type": "video",
     "locale": "vi_VN",
     "source": "https://www.loc.gov/free-to-use/public-domain-films-from-the-national-film-registry",
     "description": "9 phim cổ điển, hoạt hình và tài liệu trong danh sách Public Domain thật của Library of Congress · MP4 gốc",
     "mediaHosts": [
-      "tile.loc.gov"
+      "tile.loc.gov",
+      "www.loc.gov"
     ]
   },
   "script": {

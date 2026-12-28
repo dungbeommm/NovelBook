@@ -53,8 +53,18 @@ var nasaFilms = [
 function filmById(id) {
     return nasaFilms.find(function (f) { return f.id === id; });
 }
+// Official archival thumbnails from exact verified source records; optional fallback if absent.
+var coverById = {
+  "apollo11-archive": "https://images-assets.nasa.gov/video/KSC-19690716-MH-NAS01-0001-Apollo_11_Historical_Footage_and_Broll-DVC_1560/KSC-19690716-MH-NAS01-0001-Apollo_11_Historical_Footage_and_Broll-DVC_1560~thumb.jpg",
+  "apollo11-hq194": "https://images-assets.nasa.gov/video/KSC-19690716-MH-NAS01-0001-The_Flight_of_Apollo_11_The_Eagle_Has_Landed_HS_from_Film_JSC-DVC_1928/KSC-19690716-MH-NAS01-0001-The_Flight_of_Apollo_11_The_Eagle_Has_Landed_HS_from_Film_JSC-DVC_1928~thumb.jpg",
+  "apollo11-launch": "https://images-assets.nasa.gov/video/KSC-19690716-MH-NAS01-0001-Apollo_11_Breakfast_C7Exit_Convoy_WhiteRmHatchClosing_Launch-HM_0083/KSC-19690716-MH-NAS01-0001-Apollo_11_Breakfast_C7Exit_Convoy_WhiteRmHatchClosing_Launch-HM_0083~thumb.jpg",
+  "apollo11-mission-control": "https://images-assets.nasa.gov/video/KSC-19690716-MH-NAS01-0001-Apollo_11_Mission_Control_Center_Film_Rolls1/KSC-19690716-MH-NAS01-0001-Apollo_11_Mission_Control_Center_Film_Rolls1~thumb.jpg",
+  "apollo12-hq197": "https://images-assets.nasa.gov/video/KSC-1969-MH-NAS01-0001-Apollo_12_Pinpoint_for_Science-B_425/KSC-1969-MH-NAS01-0001-Apollo_12_Pinpoint_for_Science-B_425~thumb.jpg",
+  "saturn-v": "https://images-assets.nasa.gov/video/KSC-1960s-MH-NAS01-0001-Apollo_Saturn_V_Crawler,_VAB_Pad_Film_To_Tape/KSC-1960s-MH-NAS01-0001-Apollo_Saturn_V_Crawler,_VAB_Pad_Film_To_Tape~thumb.jpg",
+  "skylab": "https://images-assets.nasa.gov/video/GRC-2022-CM-0138/GRC-2022-CM-0138~thumb.jpg"
+};
 function publicFilm(f) {
-    return {id: f.id, name: f.name, author: f.author, description: f.description};
+    return {id: f.id, name: f.name, author: f.author, description: f.description, coverUrl: coverById[f.id]};
 }
 function normalized(s) {
     return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");

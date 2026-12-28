@@ -67,8 +67,20 @@ var catalog = [
   }
 ];
 function findFilm(id) { return catalog.find(function (f) { return f.id === id; }); }
+// Official archival thumbnails from exact verified source records; optional fallback if absent.
+var coverById = {
+  "loc-00009301": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image7.jpg",
+  "loc-00021068": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image4.jpg",
+  "loc-00045468": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image5.jpg",
+  "loc-00046435": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image13.jpg",
+  "loc-00047382": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image11.jpg",
+  "loc-00068306": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image2.jpg",
+  "loc-01836081": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image10.jpg",
+  "loc-02023537": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image9.jpg",
+  "loc-02297907": "https://www.loc.gov/static/portals/free-to-use/public-domain/national-film-registry/image6.jpg"
+};
 function publicFilm(f) {
-    return { id: f.id, name: f.name, author: f.author, description: f.description };
+    return { id: f.id, name: f.name, author: f.author, description: f.description, coverUrl: coverById[f.id] };
 }
 function normalize(value) {
     return String(value || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
