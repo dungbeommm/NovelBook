@@ -11,7 +11,16 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
-internal data class Title(val id: String, val name: String, val description: String = "", val author: String = "")
+internal data class Title(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val author: String = "",
+    // Optional public image only. Source is assigned by native code, never
+    // by the extension response; images are revalidated before fetch/storage.
+    val coverUrl: String = "",
+    val coverSource: String = "",
+)
 internal data class Episode(val id: String, val name: String)
 internal data class Film(val title: Title, val episodes: List<Episode>)
 internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
@@ -59,15 +68,25 @@ private fun JsonObject.string(key: String, limit: Int = 240): String =
     }
 
 internal object VideoContract {
-    fun title(obj: JsonObject) = Title(videoId(obj.string("id")), obj.string("name"),
-        if ("description" in obj) obj.string("description", 4096) else "",
-        if ("author" in obj) obj.string("author") else "")
+    fun title(obj: JsonObject, policy: MediaPolicy? = null, source: String = ""): Title {
+        // Bad or missing optional artwork must not prevent browsing/playback.
+        val raw = (obj["coverUrl"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        val cover = if (policy != null && source.isNotBlank() && raw.isNotBlank()) {
+            runCatching { policy.coverUrl(raw).toString() }.getOrDefault("")
+        } else ""
+        return Title(videoId(obj.string("id")), obj.string("name"),
+            if ("description" in obj) obj.string("description", 4096) else "",
+            if ("author" in obj) obj.string("author") else "",
+            cover, source.takeIf { cover.isNotBlank() }.orEmpty())
+    }
 
-    fun titles(raw: JsonElement) = raw.jsonArray.also { require(it.size <= 200) }
-        .map { title(it.jsonObject) }.also { require(it.distinctBy(Title::id).size == it.size) }
+    fun titles(raw: JsonElement, policy: MediaPolicy? = null, source: String = "") =
+        raw.jsonArray.also { require(it.size <= 200) }
+            .map { title(it.jsonObject, policy, source) }
+            .also { require(it.distinctBy(Title::id).size == it.size) }
 
-    fun film(id: String, detail: JsonElement, toc: JsonElement): Film {
-        val title = title(detail.jsonObject)
+    fun film(id: String, detail: JsonElement, toc: JsonElement, policy: MediaPolicy? = null, source: String = ""): Film {
+        val title = title(detail.jsonObject, policy, source)
         require(title.id == id && toc.jsonArray.size in 1..2000)
         val episodes = toc.jsonArray.map { row ->
             val obj = row.jsonObject
@@ -127,6 +146,15 @@ internal class MediaPolicy(private val hosts: List<String>) {
         require(url.port == 443 && url.host in hosts && url.host == uri.host?.lowercase())
         NovelBookUrlNormalizer.assertSafeExternalUrl(raw)
         url
+    }
+
+    // Only stable public image paths. No query (potential signed/credential
+    // URLs), embedded data, player paths or arbitrary API requests as covers.
+    fun coverUrl(raw: String): HttpUrl = checkedVideoPolicy(VideoFailureKind.ADDRESS) {
+        val cover = url(raw)
+        val path = cover.encodedPath.lowercase(java.util.Locale.ROOT)
+        require(cover.query == null && listOf(".jpg", ".jpeg", ".png", ".webp", ".avif").any { path.endsWith(it) })
+        cover
     }
 
     fun headers(values: Map<String, String>): Map<String, String> = checkedVideoPolicy(VideoFailureKind.HEADERS) {

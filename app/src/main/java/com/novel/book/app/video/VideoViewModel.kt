@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.novel.book.app.NovelBookApplication
 import com.novel.book.app.engine.AppLogger
@@ -38,6 +39,7 @@ internal data class VideoState(
     val manualVideo: Boolean = false,
     val speed: Float = 1f,
     val autoNext: Boolean = true,
+    val videoAspect: Float = 16f / 9f,
 ) {
     val episode get() = film?.episodes?.getOrNull(index)
     val saved get() = library.saved.any { it.source == source && it.title.id == film?.title?.id }
@@ -54,6 +56,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     val state = mutable.asStateFlow()
     private val presentation = MutableStateFlow(false)
     val expanded = presentation.asStateFlow()
+    private val minimizedHidden = MutableStateFlow(false)
+    val miniHidden = minimizedHidden.asStateFlow()
     private val progress = MutableStateFlow(Clock())
     val time = progress.asStateFlow()
     private var ui: VideoState
@@ -81,6 +85,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         val episode = film.episodes.getOrNull(index) ?: return
         if (ui.source == browser.source && ui.film?.title?.id == film.title.id && ui.episode?.id == episode.id) {
             expand()
+            resumeByUser()
             return
         }
         closeEpisode()
@@ -95,20 +100,49 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     fun openEpisode(source: String, titleId: String, episodeId: String) {
         if (ui.source == source && ui.film?.title?.id == titleId && ui.episode?.id == episodeId) {
             expand()
+            resumeByUser()
             return
         }
         presentation.value = true
         open(source, VideoShelf.HISTORY, titleId, episodeId)
     }
 
-    fun expand() { if (ui.episode != null) presentation.value = true }
-    fun minimize() {
-        if (ui.episode == null) closePlayback() else presentation.value = false
+    fun expand() {
+        if (ui.episode != null) {
+            minimizedHidden.value = false
+            presentation.value = true
+        }
     }
+
+    fun minimize() {
+        if (ui.episode == null) closePlayback()
+        else {
+            minimizedHidden.value = false
+            presentation.value = false
+        }
+    }
+
+    // X on the native mini dock is deliberately NOT stop/release. It also
+    // cancels the intent to auto-play if the source is still resolving.
+    fun hideMiniPlayer() {
+        if (ui.episode == null) return
+        playWanted = false
+        player?.pause()
+        checkpoint()
+        minimizedHidden.value = true
+        presentation.value = false
+    }
+
+    /** Entering the Film tab restores controls, never playback. */
+    fun revealMiniPlayer() {
+        if (ui.episode != null) minimizedHidden.value = false
+    }
+
     fun closePlayback() {
         closeEpisode()
         retryAction = null
         presentation.value = false
+        minimizedHidden.value = false
         ui = ui.copy(film = null)
     }
 
@@ -215,7 +249,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         playWanted = true
         val mark = ui.history(film.title.id, episode.id)
         progress.value = if (mark == null) Clock() else Clock(resumeMs(mark.position, mark.duration), mark.duration)
-        ui = ui.copy(index = index, stream = 0)
+        minimizedHidden.value = false
+        ui = ui.copy(index = index, stream = 0, videoAspect = 16f / 9f)
         resolve()
     }
 
@@ -228,7 +263,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             AppLogger.d("Video", "Đã phân giải luồng: ${SystemClock.elapsedRealtime() - startedAt} ms")
             media = result
             ui = ui.copy(streams = result.streams.map { it.label }, stream = ui.stream.coerceIn(result.streams.indices))
-            if (allowed) prepare()
+            if (allowed && !minimizedHidden.value) prepare()
         }
     }
 
@@ -280,6 +315,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 AppLogger.d("Video", "Khung hình đầu tiên: ${SystemClock.elapsedRealtime() - it} ms")
             }
             firstFrameStartedAt = null
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                val ratio = validVideoAspect(videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio / videoSize.height)
+                ui = ui.copy(videoAspect = ratio)
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -368,7 +410,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 release()
                 media = null
             }
-        } else if (ui.error == null) {
+        } else if (ui.error == null && (!minimizedHidden.value || playWanted)) {
             when {
                 engine != null && playWanted -> startPlayback(engine)
                 engine == null && media != null -> prepare()
@@ -377,8 +419,29 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun resumeByUser() {
+        if (ui.episode == null) return
+        playWanted = true
+        if (!allowed) return
+        val engine = player
+        when {
+            engine != null -> {
+                if (engine.playbackState == Player.STATE_ENDED) engine.seekTo(0)
+                startPlayback(engine)
+            }
+            media != null -> prepare()
+            request?.isActive != true -> { retries = 0; resolve() }
+        }
+    }
+
     fun toggle() {
-        val engine = player ?: return
+        val engine = player
+        if (engine == null) {
+            // A paused hidden session may have released its surface/engine
+            // while the Activity was stopped. Only this explicit action resumes.
+            resumeByUser()
+            return
+        }
         if (engine.playbackState == Player.STATE_ENDED) {
             engine.seekTo(0)
             playWanted = true

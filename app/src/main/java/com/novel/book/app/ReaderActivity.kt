@@ -83,7 +83,7 @@ class ReaderActivity : ComponentActivity() {
     private val videoPlayback by lazy(LazyThreadSafetyMode.NONE) {
         ViewModelProvider(this)["reader-video-playback", VideoViewModel::class.java]
     }
-    private var videoFull by mutableStateOf(true)
+    private var videoFull by mutableStateOf(false)
     private var videoPip by mutableStateOf(false)
     private var videoStarted = false
     private var videoResumed = false
@@ -443,7 +443,7 @@ class ReaderActivity : ComponentActivity() {
         if (!expanded && videoWasExpanded) {
             if (videoRequestedOrientation) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             videoRequestedOrientation = false
-            videoFull = true
+            videoFull = false
         }
         videoWasExpanded = expanded
         val hide = expanded && (videoFull || videoPip)

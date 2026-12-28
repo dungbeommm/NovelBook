@@ -152,6 +152,52 @@ class VideoTest {
         assertEquals(VideoBackdropWork(false, false), work(true, true, glass = false))
     }
 
+    @Test fun optionalCoverAcceptsOnlyStableImageOnSourceHost() {
+        fun title(extra: String = "", source: String = "video-source", p: MediaPolicy? = policy) =
+            VideoContract.title(Json.parseToJsonElement("""{"id":"movie","name":"Movie"$extra}""").let {
+                it as kotlinx.serialization.json.JsonObject
+            }, p, source)
+        assertEquals("", title().coverUrl)
+        assertEquals("", title(",\"coverUrl\":null").coverUrl)
+        assertEquals("", title(",\"coverUrl\":{}").coverUrl)
+        val valid = title(",\"coverUrl\":\"https://cdn.example.org/posters/a.jpg\"")
+        assertEquals("https://cdn.example.org/posters/a.jpg", valid.coverUrl)
+        assertEquals("video-source", valid.coverSource)
+        assertEquals("", title(",\"coverUrl\":\"https://cdn.example.org/a.jpg\"", p = null).coverUrl)
+        assertEquals("", title(",\"coverUrl\":\"https://cdn.example.org/a.jpg\"", source = "").coverSource)
+        listOf(
+            "http://cdn.example.org/a.jpg",
+            "https://other.example.org/a.jpg",
+            "https://user:secret@cdn.example.org/a.jpg",
+            "https://cdn.example.org/a.jpg?token=secret",
+            "https://cdn.example.org/a.jpg#frag",
+            "https://cdn.example.org/movie.mp4",
+            "https://cdn.example.org/api/private",
+            "https://cdn.example.org:8443/a.jpg",
+            "data:image/png;base64,abc",
+            "file:///a.jpg",
+        ).forEach { url ->
+            val row = title(",\"coverUrl\":\"$url\"")
+            assertEquals("", row.coverUrl)
+            assertEquals("", row.coverSource)
+            assertEquals("Movie", row.name)
+        }
+        val list = VideoContract.titles(Json.parseToJsonElement(
+            """[{"id":"movie","name":"Movie","coverUrl":"https://cdn.example.org/a.webp"}]"""
+        ), policy, "video-source")
+        assertEquals("https://cdn.example.org/a.webp", list.single().coverUrl)
+        val film = VideoContract.film("movie", Json.parseToJsonElement(
+            """{"id":"movie","name":"Movie","coverUrl":"https://cdn.example.org/a.png"}"""
+        ), Json.parseToJsonElement("""[{"id":"full","name":"Full"}]"""), policy, "video-source")
+        assertEquals("video-source", film.title.coverSource)
+        assertEquals("https://cdn.example.org/a.png", film.title.coverUrl)
+        // Same-origin image redirects retain the image-specific validation;
+        // normal video URL handling remains unchanged.
+        assertEquals("/b.jpg", policy.redirect(policy.coverUrl("https://cdn.example.org/a.jpg"), "/b.jpg", 0).encodedPath)
+        assertTrue(runCatching { policy.coverUrl(policy.redirect(policy.coverUrl("https://cdn.example.org/a.jpg"), "/not-image", 0).toString()) }.isFailure)
+        assertTrue(runCatching { policy.redirect(policy.coverUrl("https://cdn.example.org/a.jpg"), "https://other.example.org/b.jpg", 0) }.isFailure)
+    }
+
     @Test fun playbackAndRecoveryRules() {
         assertFalse(mayPlay(false, false, true))
         assertFalse(mayPlay(true, false, false))

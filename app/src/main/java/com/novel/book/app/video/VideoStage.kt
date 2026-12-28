@@ -20,15 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
-import androidx.media3.ui.PlayerView
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
@@ -65,8 +61,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun VideoStage(
     vm: VideoViewModel, state: VideoState, pip: Boolean, full: Boolean, supportsPip: Boolean,
     onBack: () -> Unit, onFullscreen: () -> Unit, onRotate: () -> Unit, onPip: () -> Unit,
-    modifier: Modifier = Modifier.fillMaxSize(), mini: Boolean = false,
-    onMinimize: (() -> Unit)? = null, onExpand: () -> Unit = {},
+    surfaceHost: VideoSurfaceHost,
+    artwork: Bitmap?,
+    backdropStyle: PlayerBackdropStyle,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onMinimize: (() -> Unit)? = null,
 ) {
     val episode = state.episode ?: return
     var controls by remember(episode.id) { mutableStateOf(true) }
@@ -79,23 +78,21 @@ internal fun VideoStage(
             controls = false
         }
     }
-    LaunchedEffect(mini) {
-        if (mini) settings = false else controls = true
-    }
-    val visible = !mini && !pip && !settings && (controls || !state.playing || state.error != null)
+    val visible = !pip && !settings && (controls || !state.playing || state.error != null)
     // One transition owns both controls. A late/failed copy or a hide request
     // must not switch their glass material to a differently tinted fallback
     // while the header/dock are still animating out.
     val controlsTransition = updateTransition(visible, label = "Video controls")
-    val glass = !mini && useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
+    val glass = useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
     val work = videoBackdropWork(
         glass, pip, controlsTransition.currentState, controlsTransition.targetState,
         settings, state.error != null, state.player != null && !state.waiting,
     )
-    var view by remember { mutableStateOf<PlayerView?>(null) }
-    var frame by remember(state.source, state.film?.title?.id, episode.id, state.stream) {
-        mutableStateOf<ImageBitmap?>(null)
+    val view = surfaceHost.view
+    val frameKey = remember(state.source, state.film?.title?.id, episode.id, state.stream) {
+        "${state.source}/${state.film?.title?.id}/${episode.id}/${state.stream}"
     }
+    val frame = surfaceHost.frameFor(frameKey)
     // A paused seek (or layout change) needs one fresh frame. Playing captures
     // update periodically, but no capture is started during an exit or while
     // the video is not ready, the UI is hidden, or the app is in PiP.
@@ -107,64 +104,46 @@ internal fun VideoStage(
         while (true) {
             val next = withTimeoutOrNull(500) { copyVideoFrame(surface) }
             if (next != null) {
-                frame = next
+                surfaceHost.cacheFrame(frameKey, next)
                 if (!state.playing) break
             } else if (!state.playing && ++pausedFailures >= 3) break
             delay(250)
         }
     }
-    // Retain the backdrop identity across show/hide and capture failures.
-    // When there has never been a good frame, its backing layer is black.
-    // Neither the image nor the layer is drawn while the controls are absent.
-    val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = Color.Black) else null
-    val videoModifier = if (full || pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()
+    // The normal player shares the app's actual fixed cover backdrop or
+    // wallpaper. Fullscreen/PiP deliberately remain black and aspect-FIT.
+    // Record precisely that independent background and the small cached frame
+    // for the material; the real SurfaceView is a sibling, never copied with controls.
+    val cinema = full || pip
+    val background = if (cinema) Color.Black else MiuixTheme.colorScheme.surface
+    val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = background) else null
+    val mediaContainer = Modifier.fillMaxSize().then(
+        if (cinema) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
+    )
     CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
-        Box(modifier.then(if (mini) Modifier else Modifier.background(Color.Black))) {
-        if (mini) WallpaperCard(Modifier.matchParentSize(), insideMargin = PaddingValues(0.dp)) {}
-        // This backing image is a separate sibling, never a capture of the
-        // controls. The real SurfaceView stays on top for playback.
-        if (work.render && backdrop != null) {
-            Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Color.Black)) {
-                frame?.let {
-                    Image(it, contentDescription = null, modifier = videoModifier, contentScale = ContentScale.Fit)
+        Box(modifier.background(background)) {
+        Box(
+            Modifier.matchParentSize()
+                .then(if (work.render && backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                .background(background),
+        ) {
+            if (!cinema) {
+                if (artwork != null) {
+                    PlayerBackdrop(artwork = artwork, style = backdropStyle, animate = false,
+                        flowPlaying = false, modifier = Modifier.matchParentSize())
+                } else ReaderWallpaperLayer()
+            }
+            if (work.render && backdrop != null) {
+                BoxWithConstraints(mediaContainer) {
+                    frame?.let {
+                        Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect),
+                            contentScale = ContentScale.Fit)
+                    }
                 }
             }
         }
-        AndroidView(
-            factory = { context -> PlayerView(context).apply { useController = false; view = this } },
-            update = { if (it.player !== state.player) it.player = state.player },
-            onRelease = { it.player = null; if (view === it) view = null },
-            modifier = if (mini) Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                .size(width = 96.dp, height = 54.dp).clip(RoundedCornerShape(12.dp)) else videoModifier,
-        )
-        if (mini) {
-            // The same PlayerView is resized into the thumbnail; no new engine,
-            // media source, or playback request is created on minimize/expand.
-            Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                .size(width = 96.dp, height = 54.dp)
-                .clickable(onClickLabel = "Mở trình phát phim", onClick = onExpand)) {
-                if (state.waiting) CircularProgressIndicator(Modifier.align(Alignment.Center), size = 20.dp)
-            }
-            Row(
-                Modifier.matchParentSize().padding(start = 112.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).clickable(onClick = onExpand)) {
-                    Text(state.film?.title?.name.orEmpty(), style = MiuixTheme.textStyles.body1,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (state.error != null) "Không phát được phim" else episode.name,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ReaderIconButton(onClick = if (state.error != null) vm::retry else vm::toggle,
-                    enabled = state.player != null || state.error != null) {
-                    Icon(if (state.error != null) ReaderIcons.Refresh else if (state.playing) ReaderIcons.Pause else ReaderIcons.Play,
-                        if (state.error != null) "Thử lại" else if (state.playing) "Tạm dừng" else "Phát")
-                }
-                ReaderIconButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng phim") }
-            }
-            return@Box
+        BoxWithConstraints(mediaContainer) {
+            VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect))
         }
         if (pip) return@Box
         Box(Modifier.matchParentSize().clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
@@ -183,7 +162,7 @@ internal fun VideoStage(
                 title = episode.name,
                 expandable = false,
                 navigationIcon = {
-                    ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng") }
+                    ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng hẳn phim") }
                 },
                 actions = {
                     onMinimize?.let { minimize ->
@@ -251,6 +230,12 @@ internal fun VideoStage(
         }
     }
     }
+}
+
+private fun BoxWithConstraintsScope.videoMediaBounds(cinema: Boolean, ratio: Float): Modifier {
+    if (cinema) return Modifier.fillMaxSize()
+    val (width, height) = fittedVideoSize(maxWidth.value, maxHeight.value, ratio)
+    return Modifier.align(Alignment.Center).size(width.dp, height.dp)
 }
 
 private suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {

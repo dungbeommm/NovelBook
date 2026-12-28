@@ -106,6 +106,12 @@ internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
     (if (wide) 32.dp else 28.dp) * (LocalMiuixAppearance.current.tuning().corner / 100f)
 private fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
+/** Film and reading share the same fixed/floating dock shell and sizing. */
+internal typealias VideoMiniDockContent = @Composable (Boolean, Boolean, Boolean) -> Unit
+
+internal fun UiState.videoMiniDockInset(wide: Boolean): Dp =
+    if (taskbarStyle == TaskbarStyle.FIXED) 0.dp else miniPlayerHeight(wide) + 12.dp
+
 internal fun readerNavigationItems(videoUnlocked: Boolean = false) = readerTabs(videoUnlocked).map { tab ->
     tab to when (tab) {
         Tab.HOME -> NavigationItem("Trang chủ", ReaderIcons.HomeScreen)
@@ -155,6 +161,7 @@ internal fun NbFloatingDock(
     navigationVisible: Boolean = true,
     miniPlayerVisibility: MiniPlayerVisibility = MiniPlayerVisibility(),
     maxWidth: Dp = 440.dp,
+    videoMiniContent: VideoMiniDockContent? = null,
     navigation: (@Composable () -> Unit)? = null,
 ) {
     val wide = useReaderWideLayout()
@@ -171,14 +178,18 @@ internal fun NbFloatingDock(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) dock@{
             if (ui.taskbarStyle == TaskbarStyle.FIXED && miniPlayerVisibility.rendered) {
-                ui.miniPlayerStory()?.let { story ->
-                    val openPlayer = rememberOpenMiniPlayer(vm, story)
+                val story = if (videoMiniContent == null) ui.miniPlayerStory() else null
+                if (videoMiniContent != null || story != null) {
+                    val openPlayer = story?.let { rememberOpenMiniPlayer(vm, it) }
                     val modifier = Modifier.fillMaxWidth()
                         .padding(bottom = if (navigation != null) 8.dp else 0.dp)
                         .then(miniPlayerVisibility.modifier)
                     val cornerRadius = readerMiniPlayerCorner(wide)
                     val player: @Composable () -> Unit = {
-                        ReaderMiniPlayer(vm, ui, story, openPlayer, wide, miniPlayerVisibility.interactive)
+                        if (videoMiniContent != null) videoMiniContent(wide, false, miniPlayerVisibility.interactive)
+                        else if (story != null && openPlayer != null) {
+                            ReaderMiniPlayer(vm, ui, story, openPlayer, wide, miniPlayerVisibility.interactive)
+                        }
                     }
                     if (useMiuixGlass()) {
                         Card(
@@ -268,13 +279,15 @@ internal fun ReaderFloatingMiniPlayer(
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
     visibilityModifier: MiniPlayerVisibility = MiniPlayerVisibility(),
+    videoMiniContent: VideoMiniDockContent? = null,
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var yFraction by rememberSaveable { mutableFloatStateOf(1f) }
     if (ui.taskbarStyle == TaskbarStyle.FIXED || !visibilityModifier.rendered) return
     val interactive = visibilityModifier.interactive
-    val story = ui.miniPlayerStory() ?: return
+    val story = if (videoMiniContent == null) ui.miniPlayerStory() else null
+    if (story == null && videoMiniContent == null) return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
     val wide = useReaderWideLayout()
     val height = miniPlayerHeight(wide)
@@ -282,7 +295,7 @@ internal fun ReaderFloatingMiniPlayer(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val hapticEnabled by rememberUpdatedState(ui.hapticEnabled)
-    val openPlayer = rememberOpenMiniPlayer(vm, story)
+    val openPlayer = story?.let { rememberOpenMiniPlayer(vm, it) }
     val safeInsets = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -346,7 +359,9 @@ internal fun ReaderFloatingMiniPlayer(
             outSidePadding = PaddingValues(0.dp),
             shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
         ) {
-            if (compact) {
+            if (videoMiniContent != null) {
+                videoMiniContent(wide, compact, interactive)
+            } else if (compact && story != null && openPlayer != null) {
                 val canGoBack = ui.miniPlayerHasChapter(story, previous = true)
                 val canGoForward = ui.miniPlayerHasChapter(story, previous = false)
                 val swipe = remember(story.id, interactive && (canGoBack || canGoForward), ui.smoothAnimations) { ChapterSwipe() }
@@ -406,7 +421,7 @@ internal fun ReaderFloatingMiniPlayer(
                         )
                     }
                 }
-            } else {
+            } else if (story != null && openPlayer != null) {
                 ReaderMiniPlayer(vm, ui, story, openPlayer, wide, interactive)
             }
         }

@@ -15,7 +15,7 @@ internal class VideoSource(source: String) {
     private val policy = MediaPolicy(ext.metadata.mediaHosts)
     suspend fun browse(query: String): List<Title> {
         val raw = if (query.isBlank()) call(ext.scripts.home) else call(ext.scripts.search, query.take(160), 1)
-        return checkedVideoMetadata { VideoContract.titles(raw) }
+        return checkedVideoMetadata { VideoContract.titles(raw, policy, ext.id) }
     }
 
     // The contract supplies independent metadata and episode-list scripts.
@@ -27,7 +27,7 @@ internal class VideoSource(source: String) {
         val toc = async { call(ext.scripts.toc, key) }
         val detailData = detail.await()
         val tocData = toc.await()
-        checkedVideoMetadata { VideoContract.film(key, detailData, tocData) }
+        checkedVideoMetadata { VideoContract.film(key, detailData, tocData, policy, ext.id) }
     }
 
     suspend fun resolve(film: String, episode: String): Media {

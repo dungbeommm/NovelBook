@@ -16,7 +16,7 @@ internal data class Watch(
 
 internal data class ShelfData(val saved: List<Watch> = emptyList(), val history: List<Watch> = emptyList())
 
-/** Never persist a stream URI, request headers, script output or subtitle content. */
+/** Never persist stream URIs, request headers, raw script output or subtitle content.\n * Only a revalidated stable public cover URL (no query) may be kept with a title. */
 internal class VideoLibrary {
     companion object {
         private val writes = Dispatchers.IO.limitedParallelism(1)
@@ -27,7 +27,12 @@ internal class VideoLibrary {
         fun rows(prefix: String) = data.filterKeys { it.startsWith(prefix) }.values.mapNotNull {
             runCatching {
                 val obj = JSONObject(it as String)
-                Watch(obj.getString("source"), Title(videoId(obj.getString("id")), obj.getString("title")),
+                val source = obj.getString("source")
+                // Legacy v1 rows have no cover field. Do not trust persisted URLs
+                // without rechecking the current installed source policy.
+                val cover = validatedVideoCover(source, obj.optString("cover"))
+                Watch(source, Title(videoId(obj.getString("id")), obj.getString("title"),
+                    coverUrl = cover, coverSource = source.takeIf { cover.isNotBlank() }.orEmpty()),
                     videoId(obj.getString("episode")), obj.getString("name"),
                     obj.getLong("position"), obj.getLong("duration"), obj.getLong("updated"))
             }.getOrNull()
@@ -47,6 +52,12 @@ internal class VideoLibrary {
                 val json = JSONObject().put("source", watch.source).put("id", watch.title.id)
                     .put("title", watch.title.name).put("episode", watch.episode).put("name", watch.name)
                     .put("position", watch.position).put("duration", watch.duration).put("updated", watch.updated)
+                // Persist only a stable cover from the same source. Leave legacy
+                // rows and playback/history keys otherwise unchanged.
+                if (watch.title.coverSource == watch.source) {
+                    validatedVideoCover(watch.source, watch.title.coverUrl)
+                        .takeIf { it.isNotBlank() }?.let { json.put("cover", it) }
+                }
                 prefs.edit().putString(key, json.toString()).apply()
             }
         }
