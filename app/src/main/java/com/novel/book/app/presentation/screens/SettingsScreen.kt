@@ -109,6 +109,7 @@ import com.novel.book.app.presentation.components.ReaderButton as Button
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -662,10 +663,15 @@ internal fun SettingsPageFrame(
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
     actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: (@Composable () -> Unit)? = null,
+    headerScrollModifier: @Composable (ScrollBehavior) -> Modifier = {
+        Modifier.nestedScroll(it.nestedScrollConnection)
+    },
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val wide = useReaderWideLayout()
     val scrollBehavior = MiuixScrollBehavior()
+    val headerScroll = headerScrollModifier(scrollBehavior)
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
         { offset: Float -> scrollState.overscrollOffset = offset }
@@ -691,6 +697,19 @@ internal fun SettingsPageFrame(
                     scrollBehavior = scrollBehavior,
                     navigationIcon = backButton,
                     actions = actions,
+                    bottomContent = {
+                        if (bottomContent != null) {
+                            if (wide) {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                    Box(Modifier.widthIn(max = SettingsSingleColumnMaxWidth)) {
+                                        bottomContent()
+                                    }
+                                }
+                            } else {
+                                bottomContent()
+                            }
+                        }
+                    },
                 )
             },
         ) { padding ->
@@ -700,7 +719,7 @@ internal fun SettingsPageFrame(
                     Box(Modifier.fillMaxSize().then(backdropModifier)) {
                         content(
                             Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .then(headerScroll),
                         )
                     }
                 } else {
@@ -722,7 +741,7 @@ internal fun SettingsPageFrame(
                         Box(
                             contentWidth.fillMaxSize()
                                 .overScrollVertical(onOffsetChanged = reportOverscroll)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .then(headerScroll),
                         ) {
                             CompositionLocalProvider(LocalOverscrollFactory provides null) {
                                 content(Modifier)

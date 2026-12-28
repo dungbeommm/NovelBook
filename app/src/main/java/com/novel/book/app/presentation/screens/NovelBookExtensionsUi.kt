@@ -6,11 +6,9 @@ import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,18 +45,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,6 +73,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -96,9 +98,13 @@ import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderIcons
-import com.novel.book.app.presentation.ReaderAnchoredPopup
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderHeaderPopup
 import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.components.ReaderHeaderMorphMillis
+import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
+import com.novel.book.app.presentation.components.collapseHeaderOnScroll
+import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
@@ -602,6 +608,13 @@ internal fun NovelBookCatalogPage(
         repoData.select(selectedTab, novelbook.catalogFilterQuery, recentFirst)
     }
 
+    val smooth = LocalUiStyleConfig.current.smoothAnimations
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val searchFocus = remember { FocusRequester() }
+    var searchExpanded by rememberSaveable { mutableStateOf(true) }
+    var focusOnOpen by remember { mutableStateOf(false) }
+
     val catalogListState = rememberLazyListState()
     val catalogContext = LocalContext.current
     LaunchedEffect(selection, repoData, navigationEnabled, catalogContext) {
@@ -627,7 +640,37 @@ internal fun NovelBookCatalogPage(
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
+        headerScrollModifier = { behavior ->
+            Modifier.collapseHeaderOnScroll(
+                scrollBehavior = behavior,
+                controlExpanded = searchExpanded,
+                smooth = smooth,
+                onCollapse = {
+                    if (searchExpanded && orderedRepos.isNotEmpty()) {
+                        searchExpanded = false
+                        focusOnOpen = false
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                    }
+                },
+                onExpand = { searchExpanded = true },
+            )
+        },
         actions = {
+            if (orderedRepos.isNotEmpty()) {
+                ReaderHeaderMorphSlot(!searchExpanded, expandedSlot = false, smooth = smooth) {
+                    ReaderGlassHeaderButton(
+                        onClick = {
+                            focusOnOpen = true
+                            searchExpanded = true
+                        },
+                        enabled = navigationEnabled && !searchExpanded,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(ReaderIcons.Search, "Tìm tiện ích", Modifier.size(22.dp))
+                    }
+                }
+            }
             ReaderHeaderPopup(
                 show = downloadExpanded,
                 onShowChange = { downloadExpanded = it },
@@ -659,6 +702,51 @@ internal fun NovelBookCatalogPage(
                     }
                     if (useMiuixGlass()) GlassPopupItem(text = title, enabled = enabled, onClick = onClick)
                     else BasicComponent(title = title, enabled = enabled, onClick = onClick)
+                }
+            }
+        },
+        bottomContent = {
+            if (orderedRepos.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = SettingsOuterPadding)
+                        .padding(top = 4.dp, bottom = 8.dp),
+                ) {
+                    if (orderedRepos.size > 1) {
+                        ReaderFilterTabs(
+                            tabs = remember(orderedRepos) { orderedRepos.map(::catalogTabName) },
+                            selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
+                            onTabSelected = { index ->
+                                val url = orderedRepos[index].url
+                                if (url != activeRepo?.url) {
+                                    catalogListState.requestScrollToItem(0)
+                                    vm.selectNovelBookCatalogRepo(url)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    ReaderHeaderMorphSlot(searchExpanded, expandedSlot = true, smooth = smooth) {
+                        LaunchedEffect(focusOnOpen, searchExpanded) {
+                            if (focusOnOpen && searchExpanded) {
+                                withFrameNanos { }
+                                if (smooth) delay(ReaderHeaderMorphMillis.toLong())
+                                searchFocus.requestFocus()
+                                keyboard?.show()
+                                focusOnOpen = false
+                            }
+                        }
+                        ReaderSearchField(
+                            query = novelbook.catalogFilterQuery,
+                            onQueryChange = { query ->
+                                catalogListState.requestScrollToItem(0)
+                                vm.setNovelBookCatalogFilter(query)
+                            },
+                            label = "Tên tiện ích hoặc địa chỉ web",
+                            modifier = Modifier.fillMaxWidth().padding(top = if (orderedRepos.size > 1) 12.dp else 0.dp),
+                            inputModifier = Modifier.focusRequester(searchFocus),
+                        )
+                    }
                 }
             }
         },
@@ -700,8 +788,7 @@ internal fun NovelBookCatalogPage(
         )
 
         val headerInset = LocalSettingsHeaderInset.current
-        // A single native lazy list keeps all existing controls reachable on
-        // compact landscape screens and when the keyboard reduces the viewport.
+        // The measured inset includes the catalog tabs and search field as the title collapses.
         ReaderPullToRefresh(
             modifier = pageModifier.fillMaxSize().imePadding(),
             enabled = activeRepo != null,
@@ -786,64 +873,6 @@ internal fun NovelBookCatalogPage(
                                 }
                             }
                         } else {
-                            if (orderedRepos.size > 1) {
-                                val labels = orderedRepos.map(::catalogTabName)
-                                val textMeasurer = rememberTextMeasurer()
-                                val selectedStyle = MiuixTheme.textStyles.subtitle
-                                val normalStyle = MiuixTheme.textStyles.body2
-                                val textWidthPx = labels.maxOf { label ->
-                                    maxOf(textMeasurer.measure(label, selectedStyle).size.width,
-                                        textMeasurer.measure(label, normalStyle).size.width)
-                                }
-                                val minimumTabWidth = with(LocalDensity.current) {
-                                    textWidthPx.toDp() + 8.dp
-                                }
-                                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                    // Four built-in tabs occupy the available width when possible;
-                                    // extra/custom repositories remain reachable without crushing labels.
-                                    val minimumTrackWidth = minimumTabWidth * labels.size +
-                                        8.dp * (labels.size - 1) + 6.dp
-                                    val needsScroll = minimumTrackWidth > maxWidth
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Box(if (needsScroll) Modifier.weight(1f).horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()) {
-                                            ReaderFilterTabs(
-                                                tabs = labels,
-                                                selectedTabIndex = orderedRepos.indexOf(activeRepo).coerceAtLeast(0),
-                                                onTabSelected = { vm.selectNovelBookCatalogRepo(orderedRepos[it].url) },
-                                                modifier = if (needsScroll) Modifier.width(minimumTrackWidth) else Modifier.fillMaxWidth(),
-                                                minWidth = minimumTabWidth,
-                                                maxWidth = minimumTabWidth,
-                                            )
-                                        }
-                                        if (needsScroll) {
-                                            var repoPickerExpanded by remember { mutableStateOf(false) }
-                                            ReaderAnchoredPopup(
-                                                show = repoPickerExpanded,
-                                                onDismissRequest = { repoPickerExpanded = false },
-                                                maxHeight = 280.dp,
-                                                anchor = {
-                                                    IconButton(onClick = { repoPickerExpanded = true }, modifier = Modifier.size(36.dp)) {
-                                                        Icon(ReaderIcons.ArrowDown, "Đổi kho", modifier = Modifier.size(18.dp))
-                                                    }
-                                                },
-                                            ) {
-                                                orderedRepos.forEach { repo ->
-                                                    val chooseRepo = { repoPickerExpanded = false; vm.selectNovelBookCatalogRepo(repo.url); Unit }
-                                                    if (useMiuixGlass()) GlassPopupItem(text = catalogTabName(repo), selected = repo.url == activeRepo?.url, onClick = chooseRepo)
-                                                    else BasicComponent(title = catalogTabName(repo), onClick = chooseRepo)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            ReaderSearchField(
-                                query = novelbook.catalogFilterQuery,
-                                onQueryChange = vm::setNovelBookCatalogFilter,
-                                label = "Tên tiện ích hoặc địa chỉ web",
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-
                             // Cho phép gỡ kho tuỳ chỉnh nếu người dùng tự thêm (ẩn hoàn toàn kho mặc định)
                             if (activeRepo != null && !isBuiltInNovelBookRepo(activeRepo)) {
                                 Row(
