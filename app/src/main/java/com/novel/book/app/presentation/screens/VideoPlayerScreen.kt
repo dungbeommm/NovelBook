@@ -38,6 +38,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -53,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Text
  * The stream was already resolved by chap.js (servers) + track.js in the
  * engine; this screen only plays it and offers server / episode switching.
  */
+@OptIn(UnstableApi::class)
 @Composable
 internal fun VideoPlayerScreen(vm: PlayerViewModel, ui: UiState) {
     val context = LocalContext.current
