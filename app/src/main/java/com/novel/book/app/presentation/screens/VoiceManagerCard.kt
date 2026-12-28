@@ -271,7 +271,9 @@ fun VoiceManagerPage(
                         }
 
                         if (visible.isNotEmpty()) {
-                            item("section:$section") { VoiceSectionTitle(section, visible.size) }
+                            if (section == Installed) {
+                                item("section:$section") { VoiceSectionTitle(section, visible.size) }
+                            }
                             items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
                                 val defaultOpen = group.key == firstInstalledKey ||
                                     group.variants.any { it.key == ui.selectedVoice } ||
