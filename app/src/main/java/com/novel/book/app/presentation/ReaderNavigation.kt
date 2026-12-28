@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -161,7 +162,9 @@ import com.novel.book.app.video.VideoBrowseHeaderSearchAction
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.searchHeaderPosition
 import com.novel.book.app.video.VideoBrowseHeaderTabs
-import com.novel.book.app.video.VideoFilmHeaderActions
+import com.novel.book.app.video.VideoChildDetailPage
+import com.novel.book.app.video.VideoState
+import com.novel.book.app.video.browserPage
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -328,6 +331,14 @@ private fun ReaderNavigationContent(
     onVideoPip: () -> Unit,
 ) {
     val videoState by videoPlayback.state.collectAsStateSafe()
+    val filmBrowserState by videoBrowser.state.collectAsStateSafe()
+    val filmDetailOpen = ui.videoUnlocked && ui.currentTab == Tab.VIDEO &&
+        filmBrowserState.detailRoute != null && !ui.storyDetail.isOpen
+    var previousFilmDetailState by remember { mutableStateOf<VideoState?>(null) }
+    SideEffect { if (filmDetailOpen) previousFilmDetailState = filmBrowserState }
+    LaunchedEffect(ui.currentTab, ui.videoUnlocked) {
+        if (!ui.videoUnlocked || ui.currentTab != Tab.VIDEO) videoBrowser.closeBrowserDetail()
+    }
     val videoHidden by videoPlayback.miniHidden.collectAsStateSafe()
     val videoSurfaceHost = remember { VideoSurfaceHost() }
     val videoActive = ui.videoUnlocked && (videoExpanded || videoState.episode != null)
@@ -380,6 +391,7 @@ private fun ReaderNavigationContent(
         ui.standaloneSettingsRoute != null -> BackPreviewTarget.STANDALONE_SETTINGS
         ui.isPlayerOpen -> BackPreviewTarget.PLAYER
         ui.storyDetail.isOpen -> BackPreviewTarget.DETAIL
+        filmDetailOpen -> BackPreviewTarget.VIDEO_DETAIL
         ui.currentTab == Tab.SEARCH -> BackPreviewTarget.SEARCH
         else -> null
     }
@@ -401,7 +413,7 @@ private fun ReaderNavigationContent(
     val nativeDockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn)
     val videoMiniVisible = !videoHidden && videoMiniPlayerVisible(
         ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
-        nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
+        nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
             !ui.pasteOpen && ui.novelbook.exploreExt == null,
     )
     var hadVideoSession by remember { mutableStateOf(false) }
@@ -426,6 +438,8 @@ private fun ReaderNavigationContent(
                 playerSentenceSelection = null
             } else if (librarySelection) {
                 selectedLibraryStoryId = null
+            } else if (previewTarget == BackPreviewTarget.VIDEO_DETAIL) {
+                videoBrowser.closeBrowserDetail()
             } else {
                 if (previewTarget == BackPreviewTarget.PLAYER) reveal.fromDock = reveal.dockBounds != null
                 vm.goBack()
@@ -449,7 +463,11 @@ private fun ReaderNavigationContent(
             completedPreview = target
             previewLayer = null
         }
-        if (target == BackPreviewTarget.DETAIL) vm.closeStoryDetail() else vm.goBack()
+        when (target) {
+            BackPreviewTarget.DETAIL -> vm.closeStoryDetail()
+            BackPreviewTarget.VIDEO_DETAIL -> videoBrowser.closeBrowserDetail()
+            else -> vm.goBack()
+        }
     }
 
     PredictiveBackHandler(enabled = predictiveBack) { events ->
@@ -607,6 +625,36 @@ private fun ReaderNavigationContent(
                 }
             }
 
+            // A film detail is an independent child surface, matching the story
+            // detail transition. Keep its last state during the exit animation.
+            AnimatedVisibility(
+                visible = filmDetailOpen,
+                enter = if (ui.backPreviewStyle == BackPreviewStyle.OFF) EnterTransition.None
+                    else slideInHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+                exit = if (ui.backPreviewStyle == BackPreviewStyle.OFF) ExitTransition.None
+                    else slideOutHorizontally(pageSlideSpring) { width ->
+                        (width * readerPageOffsetFraction(ui.backPreviewStyle, -1f, previewRtl)).roundToInt()
+                    },
+            ) {
+                val detailState = if (filmDetailOpen) filmBrowserState else previousFilmDetailState
+                if (detailState != null) {
+                    Box(Modifier.fillMaxSize().swipeBackFrom(BackPreviewTarget.VIDEO_DETAIL)
+                        .then(previewModifier(BackPreviewTarget.VIDEO_DETAIL))) {
+                        key(detailState.detailRoute?.source, detailState.detailRoute?.titleId) {
+                            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                                VideoChildDetailPage(
+                                    videoBrowser, detailState,
+                                    back = { videoBrowser.closeBrowserDetail() },
+                                    play = { index -> if (filmDetailOpen) videoPlayback.playFromBrowser(detailState, index) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             CompositionLocalProvider(LocalReaderWallpaper provides null) {
                 PlayerFlowTheme(ui.colorMode, flowDark) {
                     ReaderPlayerLayer(
@@ -706,7 +754,7 @@ private fun ReaderNavigationContent(
     DeleteDialogModal(vm, ui)
 }
 
-private enum class BackPreviewTarget { SEARCH, DETAIL, STANDALONE_SETTINGS, PLAYER }
+private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, STANDALONE_SETTINGS, PLAYER }
 
 
 @Composable
@@ -724,7 +772,8 @@ private fun ReaderTabs(
     videoPlayback: VideoViewModel,
     videoExpanded: Boolean,
 ) {
-    val filmState by videoBrowser.state.collectAsStateSafe()
+    val currentFilmState by videoBrowser.state.collectAsStateSafe()
+    val filmState = currentFilmState.browserPage()
     val surface = MiuixTheme.colorScheme.surface
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
@@ -747,7 +796,7 @@ private fun ReaderTabs(
     val tabIndex = tabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeEnabled = selectedLibraryStoryId == null && ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
-        ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
+        ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && currentFilmState.detailRoute == null && ui.standaloneSettingsRoute == null &&
         ui.novelbook.exploreExt == null &&
         !(ui.currentTab == Tab.SETTINGS && settingsNavigator.backStack.size > 1)
     val selectedIndex by rememberUpdatedState(tabIndex)
@@ -809,24 +858,18 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
-                            Tab.VIDEO -> if (filmState.film == null) "Phim" else "Chi tiết phim"
+                            Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
                         scrollBehavior = if (headerTab == Tab.VIDEO)
                             videoSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
-                        hideTitleWithTopNavigation = headerTab != Tab.VIDEO || filmState.film == null,
-                        navigationIcon = {
-                            if (headerTab == Tab.VIDEO && filmState.film != null) {
-                                ReaderGlassHeaderButton(onClick = { videoBrowser.back() }) { Icon(ReaderIcons.Back, "Quay lại") }
-                            }
-                        },
+                        hideTitleWithTopNavigation = true,
                         actions = {
                             when (headerTab) {
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
                                 Tab.VIDEO -> {
-                                    VideoFilmHeaderActions(filmState, videoBrowser::favorite)
                                     videoSearchHeader?.let { VideoBrowseHeaderSearchAction(filmState, it) }
                                 }
                                 else -> Unit
@@ -881,7 +924,7 @@ private fun ReaderTabs(
                                         searchHeader = videoSearchHeader,
                                         insets = padding,
                                         active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
-                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded,
+                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded && currentFilmState.detailRoute == null,
                                         browserVm = videoBrowser,
                                         headerIntegrated = true,
                                         onPlay = videoPlayback::playFromBrowser,

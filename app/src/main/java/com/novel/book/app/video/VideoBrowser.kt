@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +46,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -143,7 +140,8 @@ internal fun VideoTab(
 ) {
     val context = LocalContext.current
     val vm: VideoViewModel = browserVm ?: viewModel(key = "reader-video-browser")
-    val state by vm.state.collectAsStateSafe()
+    val currentState by vm.state.collectAsStateSafe()
+    val state = if (browserVm != null) currentState.browserPage() else currentState
     LaunchedEffect(active) {
         if (active) {
             if (vm.state.value == VideoState()) vm.open(null, VideoShelf.HOME)
@@ -162,6 +160,11 @@ internal fun VideoTab(
         browseGridState = browseGridState,
         searchHeader = searchHeader,
         onOpenCatalog = onOpenCatalog,
+        openDetail = { source, id ->
+            if (active) {
+                if (browserVm != null) vm.openBrowserDetail(source, id) else vm.detail(source, id)
+            }
+        },
         play = { index ->
             val film = state.film
             val episode = film?.episodes?.getOrNull(index)
@@ -217,71 +220,90 @@ internal fun VideoBrowser(vm: VideoViewModel, state: VideoState, back: () -> Uni
     }
 }
 
-/** Geometry and typography match LibraryScreen.BookCard; the secure VideoCover helper
- * supplies a real source poster or the shared cover placeholder. */
+/** Main Film opens a full child page, just as StoryDetailScreen does.
+ * Source browsing remains composed beneath this overlay; the loading and retry
+ * states belong to the child so a failed lookup does not lose the shelf. */
 @Composable
-private fun VideoPosterCard(
-    title: Title,
-    summary: String,
-    progress: Int?,
-    wide: Boolean,
-    onClick: () -> Unit,
+internal fun VideoChildDetailPage(
+    vm: VideoViewModel,
+    state: VideoState,
+    back: () -> Unit,
+    play: (Int) -> Unit,
 ) {
-    val cs = MiuixTheme.colorScheme
-    val coverCorner = rememberCoverCornerDp()
-    if (wide) {
-        WallpaperCard(
-            modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp,
-            insideMargin = PaddingValues(10.dp), onClick = onClick,
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                VideoCover(title, modifier = Modifier.size(width = 46.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title.name, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(summary, modifier = Modifier.weight(1f),
-                            style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        progress?.let {
-                            Text("$it%", style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
-                        }
+    val scrollBehavior = MiuixScrollBehavior()
+    ReaderPageBackdrop { capture ->
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ReaderTopAppBar(
+                    title = "Chi tiết phim", scrollBehavior = scrollBehavior,
+                    navigationIcon = { ReaderGlassHeaderButton(onClick = back) { Icon(ReaderIcons.Back, "Quay lại") } },
+                )
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().then(capture)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                val film = state.film
+                if (film != null) {
+                    VideoFilmDetail(vm, state, film, scrollBehavior, padding,
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        headerIntegrated = true, play = play)
+                } else {
+                    Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
+                        .navigationBarsPadding(), contentAlignment = Alignment.Center) {
+                        if (state.error != null) {
+                            VideoMessage("Không tải được phim", state.error, "Thử lại", vm::retry)
+                        } else VideoLoading("Đang tải chi tiết phim…")
                     }
                 }
             }
         }
-        return
     }
-    WallpaperCard(
-        modifier = Modifier.fillMaxWidth(), cornerRadius = coverCorner,
-        insideMargin = PaddingValues(0.dp), onClick = onClick,
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            VideoCover(title, modifier = Modifier.fillMaxWidth().aspectRatio(0.72f))
-            if (progress != null) {
-                // Same cover label geometry/palette as LibraryCoverLabel.
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                    shape = CircleShape, color = Color.Black.copy(alpha = 0.62f), contentColor = Color.White,
-                ) {
-                    Text("$progress%", style = MiuixTheme.textStyles.footnote2,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
+/** Source SearchResultRow's native horizontal composition: real cover,
+ * title, metadata and bounded synopsis, no empty oversized poster card. */
+@Composable
+private fun VideoTitleRow(
+    title: Title, summary: String, progress: Int?, history: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        ReaderBasicComponent(
+            insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+            startAction = {
+                VideoCover(title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(8.dp)))
+            },
+            endActions = {
+                Icon(if (history) ReaderIcons.Play else ReaderIcons.ChevronForward,
+                    null, Modifier.size(20.dp),
+                    tint = if (history) cs.primary else cs.onSurfaceVariantActions)
+            },
+            role = Role.Button,
+            onClickLabel = if (history) "Xem tiếp ${title.name}" else "Chi tiết ${title.name}",
+            onClick = onClick,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title.name, style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold, color = cs.onSurfaceContainer,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(summary.takeIf { it.isNotBlank() }, progress?.let { "$it%" }).joinToString(" · ")
+                if (meta.isNotBlank()) Text(meta, style = MiuixTheme.textStyles.body2,
+                    color = cs.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title.description.isNotBlank() && title.description != summary) {
+                    Text(title.description, style = MiuixTheme.textStyles.footnote2,
+                        color = cs.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Text(title.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp))
-        if (summary.isNotBlank()) Text(summary, style = MiuixTheme.textStyles.footnote2,
-            color = cs.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp))
     }
 }
 
 @Composable
-private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit, onOpenCatalog: (() -> Unit)?) {
+private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit) {
     SettingsPreferenceGroup {
         ReaderDropdownPreference(
             title = "Nguồn phim",
@@ -289,14 +311,7 @@ private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit, o
             selectedIndex = state.sources.indexOfFirst { it.id == state.source }.coerceAtLeast(0),
             onSelectedIndexChange = { index -> state.sources.getOrNull(index)?.let { onSource(it.id) } },
         )
-        if (onOpenCatalog != null) {
-            SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
-            ReaderArrowPreference(
-                title = "Kho tiện ích",
-                startAction = { Icon(ReaderIcons.ThirdPartyAppsData, null, Modifier.size(22.dp)) },
-                onClick = onOpenCatalog,
-            )
-        }
+
     }
 }
 
@@ -337,6 +352,7 @@ private fun VideoContent(
     headerIntegrated: Boolean, onOpenCatalog: (() -> Unit)?,
     browseGridState: LazyGridState? = null,
     searchHeader: ReaderSearchHeaderState? = null,
+    openDetail: (String, String) -> Unit = { source, id -> vm.detail(source, id) },
     play: (Int) -> Unit, openHistory: (Watch) -> Unit,
 ) {
     val routeStates = rememberSaveableStateHolder()
@@ -368,15 +384,15 @@ private fun VideoContent(
                         state.sources.firstOrNull { it.id == mark.source }?.name?.contains(q, ignoreCase = true) == true
                 }
             }
-            // LibraryScreen's GridCells.Adaptive and spacing keep the same cover rhythm.
+            // SearchScreen uses horizontal result rows; wide windows can display two or more columns.
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
+                columns = if (wide) GridCells.Adaptive(300.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
                 contentPadding = PaddingValues(start = ReaderPageGutter, end = ReaderPageGutter,
                     top = padding.calculateTopPadding() + 8.dp, bottom = 24.dp + bottomInset),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (!headerIntegrated) item("shelves", span = { GridItemSpan(maxLineSpan) }) {
                     ReaderFilterTabs(tabs = listOf("Khám phá", "Đã lưu", "Lịch sử"),
@@ -407,7 +423,7 @@ private fun VideoContent(
                                     gridState.requestScrollToItem(0)
                                     vm.browse(source, "")
                                 }
-                            }, onOpenCatalog)
+                            })
                         }
                         if (state.titles.isNotEmpty() && state.query.isNotBlank()) {
                             item("status", span = { GridItemSpan(maxLineSpan) }) {
@@ -432,9 +448,9 @@ private fun VideoContent(
                         else VideoMessage(if (state.query.isBlank()) "Chưa có phim trong nguồn này" else "Không tìm thấy phim",
                             action = "Tải lại", onClick = { vm.browse(state.source, state.query) })
                     }
-                    items(state.titles, key = { "${state.source}/${it.id}" }, contentType = { "poster" }) { title ->
-                        VideoPosterCard(title, title.author, watchPercent(state.history(title.id)), wide) {
-                            dismissKeyboard(); vm.detail(state.source, title.id)
+                    items(state.titles, key = { "${state.source}/${it.id}" }, contentType = { "film_row" }) { title ->
+                        VideoTitleRow(title, title.author, watchPercent(state.history(title.id))) {
+                            dismissKeyboard(); openDetail(state.source, title.id)
                         }
                     }
                 } else {
@@ -456,15 +472,15 @@ private fun VideoContent(
                             if (history) "Phim đã xem sẽ hiện ở đây." else "Lưu phim từ trang chi tiết.",
                             "Khám phá", { vm.shelf(VideoShelf.HOME) })
                     }
-                    items(rows, key = { it.key }, contentType = { "poster" }) { mark ->
+                    items(rows, key = { it.key }, contentType = { "film_row" }) { mark ->
                         val source = state.sources.firstOrNull { it.id == mark.source }
                         val label = source?.name ?: "Cần bật lại nguồn"
                         val summary = if (history) "${mark.name} · ${timestamp(mark.position)}" else label
-                        VideoPosterCard(mark.title, if (source == null) label else summary,
-                            watchPercent(mark), wide) {
+                        VideoTitleRow(mark.title, if (source == null) label else summary,
+                            watchPercent(mark), history = history) {
                             dismissKeyboard()
                             if (source == null && onOpenCatalog != null) onOpenCatalog()
-                            else if (history) openHistory(mark) else vm.detail(mark.source, mark.title.id)
+                            else if (history) openHistory(mark) else openDetail(mark.source, mark.title.id)
                         }
                     }
                 }

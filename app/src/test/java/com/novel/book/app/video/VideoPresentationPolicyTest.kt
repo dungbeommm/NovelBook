@@ -19,4 +19,40 @@ class VideoPresentationPolicyTest {
         assertEquals(300f, fittedVideoSize(600f, 300f, 9f / 16f).second, 0.01f)
         assertEquals(16f / 9f, validVideoAspect(Float.NaN), 0.001f)
     }
+
+    @Test fun videoMiniUsesAudioDistanceAndFlickDirections() {
+        fun action(distance: Float, velocity: Float = 0f) =
+            videoMiniSwipe(distance, velocity, 32f, 10f, 600f)
+        assertEquals(VideoMiniSwipe.OPEN, action(-32f))
+        assertEquals(VideoMiniSwipe.HIDE, action(32f))
+        assertEquals(VideoMiniSwipe.OPEN, action(-10f, -600f))
+        assertEquals(VideoMiniSwipe.HIDE, action(10f, 600f))
+        assertEquals(VideoMiniSwipe.NONE, action(-9f, -900f))
+        assertEquals(VideoMiniSwipe.NONE, action(10f, -900f))
+        assertEquals(VideoMiniSwipe.NONE, action(0f, 900f))
+    }
+
+    @Test fun filmHeaderRetainsRealEpisodeOrUsesNumberForDuplicateLabel() {
+        assertEquals("Tập đặc biệt", videoHeaderEpisodeLabel("Tên phim", "Tập đặc biệt", 1))
+        assertEquals("Tập 3", videoHeaderEpisodeLabel("Tên phim", "Tên phim", 2))
+        assertEquals("Tập 1", videoHeaderEpisodeLabel("Tên phim", "", 0))
+    }
+
+    @Test fun childFilmRouteRestoresSourceShelfQueryAndTitlesEvenAcrossSources() {
+        val originalTitles = listOf(Title("original", "Kết quả đang xem"))
+        val route = VideoDetailRoute("source-b", "film-b", "source-a",
+            VideoShelf.SAVED, "query", originalTitles)
+        val detail = VideoState(source = "source-b", shelf = VideoShelf.SAVED,
+            film = Film(Title("film-b", "Phim khác nguồn"), listOf(Episode("e1", "Tập 1"))),
+            waiting = true, error = "lỗi giả lập", detailRoute = route)
+        val restored = detail.browserPage()
+        assertEquals("source-a", restored.source)
+        assertEquals(VideoShelf.SAVED, restored.shelf)
+        assertEquals("query", restored.query)
+        assertEquals(originalTitles, restored.titles)
+        assertNull(restored.film)
+        assertNull(restored.detailRoute)
+        assertNull(restored.error)
+        assertFalse(restored.waiting)
+    }
 }

@@ -15,3 +15,18 @@ internal fun fittedVideoSize(width: Float, height: Float, ratio: Float): Pair<Fl
     val fittedHeight = minOf(height, width / aspect)
     return (fittedHeight * aspect).coerceAtMost(width) to fittedHeight
 }
+
+/** Audio dock's distance/flick thresholds, in logical pixels supplied by the caller. */
+internal enum class VideoMiniSwipe { NONE, OPEN, HIDE }
+
+internal fun videoMiniSwipe(
+    distance: Float, velocity: Float, threshold: Float, flickDistance: Float, flickSpeed: Float,
+): VideoMiniSwipe = when {
+    distance <= -threshold || (distance <= -flickDistance && velocity <= -flickSpeed) -> VideoMiniSwipe.OPEN
+    distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed) -> VideoMiniSwipe.HIDE
+    else -> VideoMiniSwipe.NONE
+}
+
+internal fun videoHeaderEpisodeLabel(title: String, episode: String, index: Int): String =
+    episode.takeIf { it.isNotBlank() && it != title }
+        ?: "Tập ${(index + 1).coerceAtLeast(1)}"

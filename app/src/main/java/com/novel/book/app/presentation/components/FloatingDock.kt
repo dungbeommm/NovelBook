@@ -110,7 +110,8 @@ private fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 internal typealias VideoMiniDockContent = @Composable (Boolean, Boolean, Boolean) -> Unit
 
 internal fun UiState.videoMiniDockInset(wide: Boolean): Dp =
-    if (taskbarStyle == TaskbarStyle.FIXED) 0.dp else miniPlayerHeight(wide) + 12.dp
+    if (taskbarStyle == TaskbarStyle.FIXED) 0.dp
+    else com.novel.book.app.video.videoMiniDockHeight(wide, taskbarStyle == TaskbarStyle.PILL_CD) + 12.dp
 
 internal fun readerNavigationItems(videoUnlocked: Boolean = false) = readerTabs(videoUnlocked).map { tab ->
     tab to when (tab) {
@@ -290,7 +291,8 @@ internal fun ReaderFloatingMiniPlayer(
     if (story == null && videoMiniContent == null) return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
     val wide = useReaderWideLayout()
-    val height = miniPlayerHeight(wide)
+    val height = if (videoMiniContent != null) com.novel.book.app.video.videoMiniDockHeight(wide, compact)
+        else miniPlayerHeight(wide)
     val reveal = LocalPlayerReveal.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current

@@ -1,12 +1,17 @@
 package com.novel.book.app.video
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -17,6 +22,36 @@ import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** Reuse the audio player's vertical drag conventions: up expands, down
+ * pauses and hides. This is separate from long-press positioning of the dock. */
+@Composable
+internal fun Modifier.videoDockSwipe(
+    enabled: Boolean, onOpen: (() -> Unit)? = null, onHide: (() -> Unit)? = null,
+): Modifier {
+    val density = LocalDensity.current
+    val threshold = with(density) { 32.dp.toPx() }
+    val flickDistance = with(density) { 10.dp.toPx() }
+    val flickSpeed = with(density) { 600.dp.toPx() }
+    var distance by remember { mutableFloatStateOf(0f) }
+    return draggable(
+        state = rememberDraggableState { distance += it },
+        orientation = Orientation.Vertical,
+        enabled = enabled,
+        onDragStarted = { distance = 0f },
+        onDragStopped = { velocity ->
+            if (enabled) when (videoMiniSwipe(distance, velocity, threshold, flickDistance, flickSpeed)) {
+                VideoMiniSwipe.OPEN -> onOpen?.invoke()
+                VideoMiniSwipe.HIDE -> onHide?.invoke()
+                VideoMiniSwipe.NONE -> Unit
+            }
+            distance = 0f
+        },
+    )
+}
+
+internal fun videoMiniDockHeight(wide: Boolean, compact: Boolean): Dp =
+    if (compact) (if (wide) 64.dp else 56.dp) else (if (wide) 72.dp else 64.dp)
 
 /** Native mini-player content using the existing reading dock's artwork,
  * typography, icon controls, touch sizes and compact layout. Its outer
@@ -29,20 +64,18 @@ internal fun VideoMiniDock(
     val film = state.film ?: return
     val episode = state.episode ?: return
     val colors = MiuixTheme.colorScheme
-    val height = if (wide) 64.dp else 52.dp
-    val artSize = if (compact) (if (wide) 36.dp else 30.dp) else (if (wide) 44.dp else 36.dp)
+    val height = videoMiniDockHeight(wide, compact)
+    // A wider 16:9 preview is useful for video; keep the audio dock unchanged.
+    val artHeight = if (compact) (if (wide) 46.dp else 40.dp) else (if (wide) 56.dp else 48.dp)
+    val artWidth = artHeight * (16f / 9f)
     val artwork: @Composable () -> Unit = {
-        Box(Modifier.size(artSize).clip(RoundedCornerShape(if (compact) 8.dp else 6.dp)),
+        Box(Modifier.size(width = artWidth, height = artHeight).clip(RoundedCornerShape(if (compact) 8.dp else 6.dp)),
             contentAlignment = Alignment.Center) {
             if (state.player != null && state.error == null) {
                 VideoPlayerSurface(host, state.player, Modifier.matchParentSize())
             }
             if (state.player == null || state.error != null || state.waiting) {
-                if (film.title.coverUrl.isNotBlank()) {
-                    VideoCover(film.title, Modifier.matchParentSize())
-                } else {
-                    Icon(ReaderIcons.Movie, "Phim", Modifier.size(24.dp), tint = colors.onSurfaceContainer)
-                }
+                VideoCover(film.title, Modifier.matchParentSize())
             }
         }
     }
@@ -68,7 +101,8 @@ internal fun VideoMiniDock(
     }
 
     if (compact) {
-        Row(Modifier.fillMaxWidth().heightIn(min = height).padding(horizontal = 6.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = height)
+            .videoDockSwipe(interactive, vm::expand, vm::hideMiniPlayer).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             ReaderIconButton(onClick = vm::expand, enabled = interactive, minWidth = 44.dp, minHeight = 44.dp) {
                 artwork()
@@ -78,6 +112,7 @@ internal fun VideoMiniDock(
         }
     } else {
         Row(Modifier.fillMaxWidth().heightIn(min = height)
+            .videoDockSwipe(interactive, vm::expand, vm::hideMiniPlayer)
             .padding(start = if (wide) 16.dp else 12.dp, end = if (wide) 10.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f)

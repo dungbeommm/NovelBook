@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import com.novel.book.app.presentation.LocalHeaderBackdrop
@@ -146,7 +147,9 @@ internal fun VideoStage(
             VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect))
         }
         if (pip) return@Box
-        Box(Modifier.matchParentSize().clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
+        Box(Modifier.matchParentSize()
+            .videoDockSwipe(enabled = !full && !pip && onMinimize != null, onHide = onMinimize)
+            .clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
         if (state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
         state.error?.let { error ->
             ReaderDialog(show = true, title = "Không phát được video", summary = error, onDismissRequest = onBack) {
@@ -159,10 +162,17 @@ internal fun VideoStage(
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)) {
             ReaderTopAppBar(
-                title = episode.name,
+                title = state.film?.title?.name?.takeIf { it.isNotBlank() } ?: "Phim",
                 expandable = false,
                 navigationIcon = {
                     ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng hẳn phim") }
+                },
+                bottomContent = {
+                    Text(videoHeaderEpisodeLabel(state.film?.title?.name.orEmpty(), episode.name, state.index),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, bottom = 8.dp),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 actions = {
                     onMinimize?.let { minimize ->

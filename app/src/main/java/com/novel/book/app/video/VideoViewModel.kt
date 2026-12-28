@@ -18,6 +18,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal data class SourceOption(val id: String, val name: String)
+
+/** A browser detail route keeps the originating shelf/search independent of its source. */
+internal data class VideoDetailRoute(
+    val source: String, val titleId: String, val returnSource: String,
+    val returnShelf: VideoShelf, val returnQuery: String, val returnTitles: List<Title>,
+)
 internal data class VideoState(
     val sources: List<SourceOption> = emptyList(),
     val source: String = "",
@@ -40,12 +46,20 @@ internal data class VideoState(
     val speed: Float = 1f,
     val autoNext: Boolean = true,
     val videoAspect: Float = 16f / 9f,
+    val detailRoute: VideoDetailRoute? = null,
 ) {
     val episode get() = film?.episodes?.getOrNull(index)
     val saved get() = library.saved.any { it.source == source && it.title.id == film?.title?.id }
     fun history(titleId: String, episodeId: String? = null) = library.history.firstOrNull {
         it.source == source && it.title.id == titleId && (episodeId == null || episodeId == it.episode)
     }
+}
+
+/** Keep the list/header rendered under the child while its source or detail loads. */
+internal fun VideoState.browserPage(): VideoState {
+    val route = detailRoute ?: return this
+    return copy(source = route.returnSource, shelf = route.returnShelf, query = route.returnQuery,
+        titles = route.returnTitles, film = null, waiting = false, error = null, detailRoute = null)
 }
 
 internal data class Clock(val position: Long = 0, val duration: Long = 0)
@@ -177,7 +191,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             val selected = sources.firstOrNull { it.id == ui.source }
             val hadSource = ui.source.isNotBlank()
             ui = ui.copy(sources = sources, library = data)
-            if (!ui.waiting && ui.episode == null && selected == null) {
+            if (!ui.waiting && ui.episode == null && ui.detailRoute == null && selected == null) {
                 val first = sources.firstOrNull()
                 if (first != null && ui.shelf == VideoShelf.HOME) browse(first.id, "")
                 else if (hadSource) ui = ui.copy(source = first?.id.orEmpty(), film = null, titles = emptyList(), query = "")
@@ -204,7 +218,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun browse(source: String, query: String) {
-        ui = ui.copy(source = source, query = query, shelf = VideoShelf.HOME, titles = emptyList(), film = null)
+        ui = ui.copy(source = source, query = query, shelf = VideoShelf.HOME, titles = emptyList(), film = null, detailRoute = null)
         load({ browse(source, query) }, {
             if (query.isNotEmpty()) delay(350)
             VideoSource(source).browse(query)
@@ -218,6 +232,24 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         }
         request?.cancel()
         ui = ui.copy(shelf = value, waiting = false, error = null)
+    }
+
+    /** Open the child immediately, including its own loading/retry state. Only the
+     * browser VM uses this route; the separate playback/legacy VMs retain detail(). */
+    fun openBrowserDetail(source: String, id: String) {
+        val page = ui.browserPage()
+        ui = ui.copy(film = null, error = null, detailRoute = VideoDetailRoute(
+            source, id, page.source, page.shelf, page.query, page.titles,
+        ))
+        detail(source, id)
+    }
+
+    fun closeBrowserDetail(): Boolean {
+        if (ui.detailRoute == null) return false
+        request?.cancel()
+        retryAction = null
+        ui = ui.browserPage()
+        return true
     }
 
     fun detail(source: String, id: String, resume: String? = null) {
@@ -533,6 +565,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun back(): Boolean {
+        if (closeBrowserDetail()) return true
         if (ui.episode != null) closeEpisode()
         else if (ui.film != null) ui = ui.copy(film = null, error = null)
         else return false
