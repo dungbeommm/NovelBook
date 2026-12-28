@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -97,7 +96,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -953,11 +951,9 @@ internal fun SettingsExtensionsPage(
         installedListState.searchHeaderPosition(activeCategory)
     }
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
-    val overflowAnchor = rememberSettingsPagePopupAnchor()
-    LaunchedEffect(navigationEnabled, overflowAnchor) {
-        if (overflowAnchor != null && !navigationEnabled) showMoreMenu = false
+    LaunchedEffect(navigationEnabled) {
+        if (!navigationEnabled) showMoreMenu = false
     }
-    val overflowIcon: @Composable () -> Unit = { Icon(ReaderIcons.More, "Tuỳ chọn tiện ích") }
     val overflowActions = listOf(
         ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
             showImportSheet = true
@@ -995,35 +991,12 @@ internal fun SettingsExtensionsPage(
             }
         },
     )
-    val overflowPopup: (@Composable BoxScope.() -> Unit)? = if (overflowAnchor != null) {
-        {
-            SettingsPageTransformPopup(
-                anchor = overflowAnchor,
-                show = showMoreMenu && navigationEnabled,
-                onDismissRequest = { showMoreMenu = false },
-                icon = overflowIcon,
-            ) {
-                overflowActions.forEach { action ->
-                    GlassPopupItem(
-                        text = action.title,
-                        icon = action.icon,
-                        selected = action.selected,
-                        onClick = {
-                            showMoreMenu = false
-                            action.onClick()
-                        },
-                    )
-                }
-            }
-        }
-    } else null
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
         scrollBehavior = searchHeader.scrollBehavior,
-        pagePopup = overflowPopup,
         actions = {
             ReaderSearchHeaderAction(searchHeader) { open ->
                 ReaderGlassHeaderButton(onClick = open, modifier = Modifier.size(44.dp)) {
@@ -1041,14 +1014,7 @@ internal fun SettingsExtensionsPage(
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            if (overflowAnchor != null) {
-                SettingsPagePopupTrigger(
-                    anchor = overflowAnchor,
-                    enabled = navigationEnabled,
-                    onClick = { showMoreMenu = true },
-                    icon = overflowIcon,
-                )
-            } else ReaderOverflowMenu(
+            ReaderOverflowMenu(
                 description = "Tuỳ chọn tiện ích",
                 show = showMoreMenu,
                 onShowChange = { showMoreMenu = it },

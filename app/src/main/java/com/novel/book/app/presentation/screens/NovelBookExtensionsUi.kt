@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -655,7 +654,6 @@ internal fun NovelBookCatalogPage(
             vm.selectNovelBookCatalogRepo(url)
         }
     }
-    val downloadAnchor = rememberSettingsPagePopupAnchor()
     val downloadIcon: @Composable () -> Unit = {
         if (bulkRunning) {
             CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp)
@@ -683,26 +681,12 @@ internal fun NovelBookCatalogPage(
             else BasicComponent(title = title, enabled = enabled, onClick = onClick)
         }
     }
-    val downloadPopup: (@Composable BoxScope.() -> Unit)? = if (downloadAnchor != null) {
-        {
-            SettingsPageTransformPopup(
-                anchor = downloadAnchor,
-                show = downloadExpanded && navigationEnabled,
-                onDismissRequest = { downloadExpanded = false },
-                icon = downloadIcon,
-                maxHeight = 240.dp,
-                minWidth = 220.dp,
-                content = downloadPopupContent,
-            )
-        }
-    } else null
     SettingsPageFrame(
         title = "Kho tiện ích",
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
         scrollBehavior = searchHeader.scrollBehavior,
-        pagePopup = downloadPopup,
         headerScrollModifier = { Modifier },
         actions = {
             if (orderedRepos.isNotEmpty()) {
@@ -716,15 +700,7 @@ internal fun NovelBookCatalogPage(
                     }
                 }
             }
-            if (downloadAnchor != null) {
-                SettingsPagePopupTrigger(
-                    anchor = downloadAnchor,
-                    enabled = canBulkInstall && navigationEnabled,
-                    onClick = { downloadExpanded = true },
-                    headerButton = true,
-                    icon = downloadIcon,
-                )
-            } else ReaderHeaderPopup(
+            ReaderHeaderPopup(
                 show = downloadExpanded,
                 onShowChange = { downloadExpanded = it },
                 maxHeight = 240.dp,

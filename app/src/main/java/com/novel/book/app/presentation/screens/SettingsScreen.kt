@@ -677,7 +677,6 @@ internal fun SettingsPageFrame(
         Modifier.nestedScroll(it.nestedScrollConnection)
     },
     scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
-    pagePopup: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val wide = useReaderWideLayout()
@@ -763,11 +762,7 @@ internal fun SettingsPageFrame(
                 }
             }
         }
-        if (pagePopup == null) pageContent()
-        else Box(Modifier.fillMaxSize()) {
-            pageContent()
-            pagePopup()
-        }
+        pageContent()
     }
 }
 
