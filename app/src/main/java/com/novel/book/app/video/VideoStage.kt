@@ -169,7 +169,7 @@ internal fun VideoStage(
                 },
                 bottomContent = {
                     Text(videoHeaderEpisodeLabel(state.film?.title?.name.orEmpty(), episode.name, state.index),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = ReaderPageGutter, end = ReaderPageGutter, bottom = 8.dp),
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceSecondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
