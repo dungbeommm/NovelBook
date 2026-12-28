@@ -17,6 +17,8 @@ import com.novel.book.app.engine.extensions.sameBatchArchive
 import com.novel.book.app.engine.extensions.NovelBookTab
 import com.novel.book.app.model.WebSearchHit
 
+internal data class NovelBookOperationNotice(val message: String, val isError: Boolean, val catalog: Boolean)
+
 fun PlayerViewModel.clearNovelBookBanner() {
     updateUiState {
         it.copy(novelbook = it.novelbook.copy(statusMessage = null, errorMessage = null))
@@ -72,7 +74,9 @@ fun PlayerViewModel.autoRefreshNovelBookRepos(force: Boolean = false) {
     }
 }
 
-fun PlayerViewModel.syncBuiltInNovelBookRepos() {
+fun PlayerViewModel.syncBuiltInNovelBookRepos() = syncBuiltInNovelBookRepos(null)
+
+internal fun PlayerViewModel.syncBuiltInNovelBookRepos(feedback: ((String, Boolean) -> Unit)?) {
     synchronized(this) {
         if (ui.value.novelbook.installingUrl != null || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
@@ -105,6 +109,7 @@ fun PlayerViewModel.syncBuiltInNovelBookRepos() {
                     )
                 )
             }
+            feedback?.invoke("Đã đồng bộ ${syncedList.size} mục kho (${totalItems} tiện ích)", false)
         }.onFailure { err ->
             updateUiState {
                 it.copy(
@@ -115,6 +120,7 @@ fun PlayerViewModel.syncBuiltInNovelBookRepos() {
                     )
                 )
             }
+            feedback?.invoke(err.message ?: "Không tải được kho tiện ích mặc định.", true)
         }
     }
 }
@@ -146,7 +152,9 @@ fun PlayerViewModel.consumePendingSettingsRoute() {
     updateUiState { it.copy(pendingSettingsRoute = null) }
 }
 
-fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
+fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) = addOrDownloadNovelBookUrl(rawUrl, null)
+
+internal fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String, feedback: ((String, Boolean) -> Unit)?) {
     val clean = rawUrl.trim()
     if (clean.isBlank()) return
     synchronized(this) {
@@ -192,6 +200,7 @@ fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
                     )
                 )
             }
+            feedback?.invoke(msg, false)
         }.onFailure { err ->
             updateUiState {
                 it.copy(
@@ -202,11 +211,14 @@ fun PlayerViewModel.addOrDownloadNovelBookUrl(rawUrl: String) {
                     )
                 )
             }
+            feedback?.invoke(err.message ?: "Không tải được từ liên kết này.", true)
         }
     }
 }
 
-fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
+fun PlayerViewModel.importNovelBookZipUri(uri: Uri) = importNovelBookZipUri(uri, null)
+
+internal fun PlayerViewModel.importNovelBookZipUri(uri: Uri, feedback: ((String, Boolean) -> Unit)?) {
     synchronized(this) {
         if (ui.value.novelbook.installingUrl != null || ui.value.novelbook.bulkInstall?.running == true) return
         updateUiState {
@@ -240,6 +252,7 @@ fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
                     )
                 )
             }
+            feedback?.invoke("Đã cài extension \"${ext.metadata.name}\" (v${ext.metadata.version})", false)
         }.onFailure { err ->
             updateUiState {
                 it.copy(
@@ -250,11 +263,14 @@ fun PlayerViewModel.importNovelBookZipUri(uri: Uri) {
                     )
                 )
             }
+            feedback?.invoke(err.message ?: "Không cài được gói ZIP.", true)
         }
     }
 }
 
-fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
+fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) = refreshNovelBookRepo(repoUrl, null)
+
+internal fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String, feedback: ((String, Boolean) -> Unit)?) {
     val current = ui.value.novelbook
     if (current.bulkInstall?.running == true || repoUrl in current.busyKeys) return
     // Claim the active tab before dispatching so the toolbar and pull share a single request.
@@ -290,6 +306,7 @@ fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
                 )
             }
             refreshExtensionStatus()
+            feedback?.invoke("Đã làm mới kho \"${synced.repo.name}\" (${synced.items.size} tiện ích)", false)
         }.onFailure { err ->
             updateUiState {
                 it.copy(
@@ -299,6 +316,7 @@ fun PlayerViewModel.refreshNovelBookRepo(repoUrl: String) {
                     )
                 )
             }
+            feedback?.invoke(err.message ?: "Không làm mới được kho.", true)
         }
     }
 }
@@ -320,7 +338,9 @@ fun PlayerViewModel.removeNovelBookRepo(repoUrl: String) {
     }
 }
 
-fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
+fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) = installNovelBookRepoItem(item, null)
+
+internal fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem, feedback: ((String, Boolean) -> Unit)?) {
     val itemKey = item.path
     synchronized(this) {
         if (itemKey in ui.value.novelbook.busyKeys || ui.value.novelbook.bulkInstall?.running == true) return
@@ -353,6 +373,7 @@ fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
             }
             refreshExtensionStatus()
             reloadWebSearchSources()
+            feedback?.invoke("Đã cài \"${ext.metadata.name}\" (v${ext.metadata.version})", false)
         }.onFailure { err ->
             val reason = err.message?.takeIf { it.isNotBlank() }
                 ?: "Tải extension \"${item.name}\" thất bại."
@@ -365,6 +386,7 @@ fun PlayerViewModel.installNovelBookRepoItem(item: NovelBookRepoItem) {
                     )
                 )
             }
+            feedback?.invoke("${item.name}: $reason", true)
         }
     }
 }
@@ -456,6 +478,7 @@ fun PlayerViewModel.installAllNovelBookRepoItems(
                     statusMessage = message,
                 ))
             }
+            postCatalogNotice(message, failedCount > 0)
             // Refresh only once for the whole batch, not after every archive.
             refreshExtensionStatus()
             reloadWebSearchSources()
@@ -480,7 +503,9 @@ fun PlayerViewModel.toggleNovelBookExtension(id: String, enabled: Boolean) {
     }
 }
 
-fun PlayerViewModel.removeNovelBookExtension(id: String) {
+fun PlayerViewModel.removeNovelBookExtension(id: String) = removeNovelBookExtension(id, null)
+
+internal fun PlayerViewModel.removeNovelBookExtension(id: String, feedback: ((String, Boolean) -> Unit)?) {
     synchronized(this) {
         val state = ui.value.novelbook
         if (state.bulkInstall?.running == true || state.busyKeys.isNotEmpty() || state.installingUrl != null) return
@@ -496,13 +521,16 @@ fun PlayerViewModel.removeNovelBookExtension(id: String) {
             updateUiState {
                 it.copy(novelbook = it.novelbook.copy(statusMessage = "Đã xoá extension \"$name\""))
             }
+            feedback?.invoke("Đã xoá extension \"$name\"", false)
         } finally {
             updateUiState { it.copy(novelbook = it.novelbook.copy(busyKeys = it.novelbook.busyKeys - id)) }
         }
     }
 }
 
-fun PlayerViewModel.updateNovelBookConfig(id: String, values: Map<String, String>) {
+fun PlayerViewModel.updateNovelBookConfig(id: String, values: Map<String, String>) = updateNovelBookConfig(id, values, null)
+
+internal fun PlayerViewModel.updateNovelBookConfig(id: String, values: Map<String, String>, feedback: ((String, Boolean) -> Unit)?) {
     launchIo {
         NovelBookExtensionStore.init(appCtx())
         NovelBookExtensionStore.setConfigValues(id, values)
@@ -510,6 +538,7 @@ fun PlayerViewModel.updateNovelBookConfig(id: String, values: Map<String, String
         updateUiState {
             it.copy(novelbook = it.novelbook.copy(statusMessage = "Đã lưu cấu hình extension"))
         }
+        feedback?.invoke("Đã lưu cấu hình extension", false)
     }
 }
 

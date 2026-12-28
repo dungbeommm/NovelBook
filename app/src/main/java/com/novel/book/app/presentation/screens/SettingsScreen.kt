@@ -476,6 +476,7 @@ internal fun SettingsScreen(
                         vm, ui,
                         onBack = navigateBack,
                         onOpenCatalog = { navigateTo(SettingsRoute.EXTENSION_CATALOG) },
+                        navigationEnabled = canNavigate && foregroundRoute,
                     )
                     return@CompositionLocalProvider
                 }

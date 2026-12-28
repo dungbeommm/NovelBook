@@ -169,6 +169,7 @@ fun VoiceManagerPage(
 
         }
     }
+
     val visible = visibleBySection[tabs[selectedTab]].orEmpty()
 
     val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
@@ -181,8 +182,8 @@ fun VoiceManagerPage(
         headerScrollModifier = { Modifier },
         actions = {
             ReaderSearchHeaderAction(searchHeader) { onClick ->
-                ReaderGlassHeaderButton(onClick = onClick, enabled = navigationEnabled) {
-                    Icon(ReaderIcons.Search, "Tìm giọng đọc")
+                ReaderGlassHeaderButton(onClick = onClick, enabled = navigationEnabled, modifier = Modifier.size(44.dp)) {
+                    Icon(ReaderIcons.Search, "Tìm giọng đọc", Modifier.size(22.dp))
                 }
             }
             ReaderGlassHeaderButton(
@@ -195,13 +196,16 @@ fun VoiceManagerPage(
                 Icon(
                     ReaderIcons.Tune,
                     if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
+                    modifier = Modifier.size(22.dp),
                     tint = if (activeFilterCount > 0) cs.primary else cs.onSurface,
                 )
             }
         },
         bottomContent = {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = SettingsOuterPadding)
+                    .padding(top = 4.dp, bottom = 8.dp),
             ) {
                 ReaderFilterTabs(
                     tabs = tabs,
@@ -211,19 +215,16 @@ fun VoiceManagerPage(
                         tabSelection.onSelect(it)
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    minWidth = 112.dp,
-                    maxWidth = 170.dp,
                 )
                 ReaderSearchHeaderField(searchHeader) {
                     ReaderSearchField(
                         query = query,
                         onQueryChange = { query = it },
                         label = "Tìm giọng đọc",
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         headerState = searchHeader,
                     )
                 }
-                Spacer(Modifier.height(4.dp))
             }
         },
     ) { pageModifier ->
@@ -231,12 +232,6 @@ fun VoiceManagerPage(
             modifier = pageModifier.fillMaxSize()
                 .padding(top = LocalSettingsHeaderInset.current + 4.dp),
         ) {
-            Text(
-                text = if (activeFilterCount > 0) "${visible.size} giọng đọc · Bộ lọc ($activeFilterCount)" else "${visible.size} giọng đọc",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding + 8.dp),
-                style = MiuixTheme.textStyles.body2,
-                color = cs.onSurfaceVariantSummary,
-            )
             ReaderTabPager(
                 pager = pager,
                 selection = tabSelection,

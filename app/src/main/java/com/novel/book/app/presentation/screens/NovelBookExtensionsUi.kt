@@ -71,6 +71,8 @@ import coil.size.Precision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookConfigDiscovery
 import com.novel.book.app.engine.extensions.NovelBookExtension
@@ -86,7 +88,6 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addOrDownloadNovelBookUrl
-import com.novel.book.app.presentation.clearNovelBookBanner
 import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
@@ -133,6 +134,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.SnackbarDuration
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
@@ -169,16 +173,6 @@ internal fun LazyListScope.novelbookExtensionsItems(
     item("novelbook_section_label", contentType = "section_label") {
         Spacer(Modifier.height(6.dp))
         SectionLabel("Extension Truyện chữ (NovelBook)")
-    }
-
-    if (!novelbook.statusMessage.isNullOrBlank() || !novelbook.errorMessage.isNullOrBlank()) {
-        item("novelbook_banner", contentType = "banner") {
-            NovelBookBannerCard(
-                message = novelbook.errorMessage ?: novelbook.statusMessage.orEmpty(),
-                isError = novelbook.errorMessage != null,
-                onDismiss = { vm.clearNovelBookBanner() },
-            )
-        }
     }
 
     item("novelbook_importer", contentType = "importer") {
@@ -244,16 +238,6 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
 ) {
     val novelbook = ui.novelbook
     val q = searchQuery.trim()
-
-    if (!novelbook.statusMessage.isNullOrBlank() || !novelbook.errorMessage.isNullOrBlank()) {
-        item("novelbook_banner", contentType = "banner") {
-            NovelBookBannerCard(
-                message = novelbook.errorMessage ?: novelbook.statusMessage.orEmpty(),
-                isError = novelbook.errorMessage != null,
-                onDismiss = { vm.clearNovelBookBanner() },
-            )
-        }
-    }
 
     item("novelbook_installed_header", contentType = "section_label") {
         val label = if (q.isEmpty()) {
@@ -343,9 +327,9 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
                 isBusy = matchingRepoItem?.path in novelbook.busyKeys,
                 onToggle = { enabled -> vm.toggleNovelBookExtension(ext.id, enabled) },
                 onExplore = { vm.openNovelBookExplore(ext) },
-                onUpdate = { matchingRepoItem?.let { vm.installNovelBookRepoItem(it) } },
-                onSaveConfig = { values -> vm.updateNovelBookConfig(ext.id, values) },
-                onDelete = { vm.removeNovelBookExtension(ext.id) },
+                onUpdate = { matchingRepoItem?.let { vm.installNovelBookRepoItem(it, vm::postInstalledExtensionNotice) } },
+                onSaveConfig = { values -> vm.updateNovelBookConfig(ext.id, values, vm::postInstalledExtensionNotice) },
+                onDelete = { vm.removeNovelBookExtension(ext.id, vm::postInstalledExtensionNotice) },
             )
         }
     }
@@ -356,6 +340,7 @@ internal fun NovelBookImportExtensionDialog(
     vm: PlayerViewModel,
     ui: UiState,
     show: Boolean,
+    feedback: ((String, Boolean) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     ReaderDialog(
@@ -368,7 +353,7 @@ internal fun NovelBookImportExtensionDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            NovelBookImporterForm(vm, ui)
+            NovelBookImporterForm(vm, ui, feedback = feedback)
             TextButton(
                 colors = readerModalTextButtonColors(),
                 text = "Đóng",
@@ -532,6 +517,22 @@ internal fun NovelBookCatalogPage(
     var pendingBulk by remember { mutableStateOf<PendingCatalogBulk?>(null) }
     var downloadExpanded by remember { mutableStateOf(false) }
 
+    // Route-local, non-replaying event host. Leaving this route cancels pending
+    // displays and discards its host so an old result cannot reappear on return.
+    val snackbarState = remember(navigationEnabled) { SnackbarHostState() }
+    LaunchedEffect(vm, navigationEnabled, snackbarState) {
+        if (!navigationEnabled) return@LaunchedEffect
+        vm.novelBookOperationNotices.collect { notice ->
+            if (notice.catalog) launch {
+                snackbarState.showSnackbar(
+                    message = notice.message,
+                    withDismissAction = true,
+                    duration = if (notice.isError) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+            }
+        }
+    }
+
     // Tự động đồng bộ 4 mục kho mặc định (Truyện Chữ, Truyện Tranh, Giọng Đọc, Mở Rộng)
     // nếu chưa có hoặc còn dùng kho ext.json cũ.
     val needsBuiltInSync = remember(novelbook.repos) {
@@ -544,7 +545,7 @@ internal fun NovelBookCatalogPage(
     }
     LaunchedEffect(needsBuiltInSync) {
         if (needsBuiltInSync && novelbook.installingUrl == null) {
-            vm.syncBuiltInNovelBookRepos()
+            vm.syncBuiltInNovelBookRepos(vm::postCatalogNotice)
         } else {
             vm.autoRefreshNovelBookRepos()
         }
@@ -751,6 +752,7 @@ internal fun NovelBookCatalogPage(
             ui = ui,
             show = importOpen,
             onDismiss = { importOpen = false },
+            feedback = vm::postCatalogNotice,
         )
 
         val headerInset = LocalSettingsHeaderInset.current
@@ -766,7 +768,7 @@ internal fun NovelBookCatalogPage(
             scrollBehavior = searchHeader.scrollBehavior,
             busy = repoBusy || bulkRunning,
             headerInset = headerInset,
-            onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
+            onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url, vm::postCatalogNotice) } },
         ) {
             LazyColumn(
                 state = catalogListState,
@@ -822,7 +824,7 @@ internal fun NovelBookCatalogPage(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Button(
-                                            onClick = { vm.syncBuiltInNovelBookRepos() },
+                                            onClick = { vm.syncBuiltInNovelBookRepos(vm::postCatalogNotice) },
                                             modifier = Modifier.fillMaxWidth(),
                                             minHeight = 48.dp,
                                             colors = readerModalButtonColors(GlassDialogButtonRole.Primary),
@@ -969,47 +971,19 @@ internal fun NovelBookCatalogPage(
                         selectedTab = selectedTab,
                         precomputedItems = selection.items,
                         precomputedKeys = selection.keys,
+                        feedback = vm::postCatalogNotice,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NovelBookBannerCard(
-    message: String,
-    isError: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val cs = MiuixTheme.colorScheme
-    val container = if (isError) cs.errorContainer else cs.secondaryContainer
-    val content = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = container,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                if (isError) ReaderIcons.Error1 else ReaderIcons.AuthenticityCheck,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(18.dp),
+        if (navigationEnabled) {
+            SnackbarHost(
+                state = snackbarState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .padding(bottom = LocalBottomBarInset.current),
             )
-            Text(
-                text = message,
-                modifier = Modifier.weight(1f),
-                style = MiuixTheme.textStyles.body2,
-                color = content,
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                Icon(ReaderIcons.Close1, "Đóng", tint = content, modifier = Modifier.size(16.dp))
-            }
         }
     }
 }
@@ -1030,6 +1004,7 @@ private fun NovelBookImporterForm(
     vm: PlayerViewModel,
     ui: UiState,
     modifier: Modifier = Modifier,
+    feedback: ((String, Boolean) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
     val novelbook = ui.novelbook
@@ -1037,10 +1012,10 @@ private fun NovelBookImporterForm(
     val busy = novelbook.installingUrl != null
     val inputFill = cs.onSurface.copy(alpha = 0.10f)
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importNovelBookZipUri(uri)
+        if (uri != null) vm.importNovelBookZipUri(uri, feedback)
     }
     val submit = {
-        if (urlInput.isNotBlank() && !busy) vm.addOrDownloadNovelBookUrl(urlInput.trim())
+        if (urlInput.isNotBlank() && !busy) vm.addOrDownloadNovelBookUrl(urlInput.trim(), feedback)
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1450,6 +1425,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
     selectedTab: CatalogFilterTab,
     precomputedItems: List<NovelBookRepoItem>? = null,
     precomputedKeys: List<String>? = null,
+    feedback: ((String, Boolean) -> Unit)? = null,
 ) {
     val novelbook = ui.novelbook
     val filterQuery = novelbook.catalogFilterQuery
@@ -1522,7 +1498,7 @@ private fun LazyListScope.novelbookReposCatalogItems(
                 busy = item.path in novelbook.busyKeys,
                 errorText = itemError,
                 alternativeNames = sameHostAlternatives,
-                onInstall = { vm.installNovelBookRepoItem(item) },
+                onInstall = { vm.installNovelBookRepoItem(item, feedback) },
             )
         }
     }

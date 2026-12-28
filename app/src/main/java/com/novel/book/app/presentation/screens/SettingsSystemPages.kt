@@ -6,7 +6,6 @@ import java.text.DateFormat
 import java.util.Date
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +62,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
-import com.novel.book.app.presentation.clearNovelBookBanner
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -93,6 +92,7 @@ import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.toggleBrowserAdFilter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Badge
@@ -926,15 +926,15 @@ internal fun SettingsExtensionsPage(
     ui: UiState,
     onBack: () -> Unit,
     onOpenCatalog: () -> Unit,
+    navigationEnabled: Boolean = true,
 ) {
-    val cs = MiuixTheme.colorScheme
+    val showMessage by rememberUpdatedState(LocalReaderMessage.current)
 
     LaunchedEffect(Unit) {
         vm.refreshExtensionStatus()
         vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
-    val floatingError = novelbook.errorMessage
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(InstalledExtensionCategory.TEXT) }
@@ -952,11 +952,18 @@ internal fun SettingsExtensionsPage(
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
+    LaunchedEffect(vm, navigationEnabled) {
+        if (!navigationEnabled) return@LaunchedEffect
+        vm.novelBookOperationNotices.collect { notice ->
+            if (!notice.catalog) showMessage(notice.message, notice.isError)
+        }
+    }
     val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
+        navigationEnabled = navigationEnabled,
         expandable = true,
         scrollBehavior = searchHeader.scrollBehavior,
         actions = {
@@ -986,7 +993,11 @@ internal fun SettingsExtensionsPage(
                     },
                     ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
                         vm.refreshExtensionStatus()
-                        novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
+                        novelbook.repos.forEach { repo ->
+                            vm.refreshNovelBookRepo(repo.url) { message, isError ->
+                                if (isError) vm.postInstalledExtensionNotice(message, true)
+                            }
+                        }
                         actionFeedback = when {
                             novelbook.repos.isEmpty() ->
                                 "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
@@ -1004,7 +1015,11 @@ internal fun SettingsExtensionsPage(
                         } else if (updatableItems.isEmpty()) {
                             actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
                         } else {
-                            updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
+                            updatableItems.forEach { item ->
+                                vm.installNovelBookRepoItem(item) { message, isError ->
+                                    if (isError) vm.postInstalledExtensionNotice(message, true)
+                                }
+                            }
                             actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
                         }
                     },
@@ -1050,14 +1065,14 @@ internal fun SettingsExtensionsPage(
             modifier = Modifier.fillMaxSize().readerTabSwipe(
                 selectedIndex = category.ordinal,
                 tabCount = categories.size,
-                enabled = !searchHeader.isSearching && !showMoreMenu && !showImportSheet,
+                enabled = navigationEnabled && !searchHeader.isSearching && !showMoreMenu && !showImportSheet,
                 onSelect = selectInstalledTab,
             ),
             contentPadding = PaddingValues(
                 start = SettingsOuterPadding,
                 top = LocalSettingsHeaderInset.current + 4.dp,
                 end = SettingsOuterPadding,
-                bottom = (if (floatingError != null) 96.dp else 28.dp) + LocalBottomBarInset.current,
+                bottom = 28.dp + LocalBottomBarInset.current,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1086,56 +1101,9 @@ internal fun SettingsExtensionsPage(
             ui = ui,
             show = showImportSheet,
             onDismiss = { showImportSheet = false },
+            feedback = vm::postInstalledExtensionNotice,
         )
 
-        if (!floatingError.isNullOrBlank()) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(
-                        start = SettingsOuterPadding,
-                        end = SettingsOuterPadding,
-                        bottom = 12.dp + LocalBottomBarInset.current,
-                    ),
-                shape = RoundedCornerShape(18.dp),
-                color = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.35f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        ReaderIcons.Error1,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = floatingError,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onErrorContainer,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(
-                        onClick = { vm.clearNovelBookBanner() },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            ReaderIcons.Close1,
-                            contentDescription = "Đóng",
-                            tint = cs.onErrorContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
+
     }
 }

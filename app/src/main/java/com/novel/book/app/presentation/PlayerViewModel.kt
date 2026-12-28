@@ -83,6 +83,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         notices.tryEmit(message to isError)
     }
 
+    // Operation results are transient, not replayed from the persistent NovelBook state.
+    // Explicit origin prevents catalog results from surfacing in another route.
+    private val novelBookNotices = MutableSharedFlow<NovelBookOperationNotice>(
+        replay = 0,
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val novelBookOperationNotices = novelBookNotices.asSharedFlow()
+
+    internal fun postCatalogNotice(message: String, isError: Boolean) {
+        novelBookNotices.tryEmit(NovelBookOperationNotice(message, isError, catalog = true))
+    }
+
+    internal fun postInstalledExtensionNotice(message: String, isError: Boolean) {
+        novelBookNotices.tryEmit(NovelBookOperationNotice(message, isError, catalog = false))
+    }
+
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private val s get() = _ui.value
 
