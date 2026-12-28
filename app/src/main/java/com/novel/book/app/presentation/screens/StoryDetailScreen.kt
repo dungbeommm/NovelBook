@@ -4,7 +4,6 @@ import com.novel.book.app.presentation.components.ReaderChapterList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -126,7 +126,6 @@ import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StoryDetailScreen(
     vm: PlayerViewModel,
@@ -310,7 +309,6 @@ fun StoryDetailScreen(
             BoxWithConstraints(
                 Modifier.fillMaxSize().then(backdropModifier)
                     .consumeWindowInsets(padding)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .imePadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .navigationBarsPadding(),
@@ -407,7 +405,7 @@ fun StoryDetailScreen(
                                 )
                                 DetailAction(
                                     label = playLabel,
-                                    icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                    icon = if (isComic) ReaderIcons.Book else ImageVector.vectorResource(R.drawable.melox_player_play),
                                     modifier = Modifier.weight(1.4f),
                                     showIcon = !twoPanes,
                                     emphasized = isComic || !reading,
@@ -449,7 +447,8 @@ fun StoryDetailScreen(
                         },
                         selectedTabIndex = activeTabIndex,
                         onTabSelected = selectStoryTab,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
+                            .padding(top = 10.dp, bottom = 6.dp),
                     )
                 }
                 val sections: LazyListScope.() -> Unit = {
@@ -713,7 +712,8 @@ fun StoryDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.width(overviewWidth).fillMaxHeight(),
+                            modifier = Modifier.width(overviewWidth).fillMaxHeight()
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
                                 start = ReaderPageGutter,
                                 top = headerInset + 4.dp,
@@ -722,8 +722,7 @@ fun StoryDetailScreen(
                         ) {
                             item(key = "story_overview") { storyHero(Modifier) }
                         }
-                        Column(Modifier.weight(1f).fillMaxHeight().padding(top = headerInset + 4.dp)) {
-                            storyTabs()
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
                             ReaderChapterList(
                                 chapters = scrollChapters,
                                 refreshing = busy,
@@ -731,10 +730,13 @@ fun StoryDetailScreen(
                                 state = landscapeListState,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                                     .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
+                                contentPadding = PaddingValues(top = headerInset + 4.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
-                                content = sections,
-                            )
+                                scrollBehavior = scrollBehavior,
+                            ) {
+                                item(key = "story_tabs", contentType = "story_tabs") { storyTabs() }
+                                sections(this)
+                            }
                         }
                     }
                 } else {
@@ -752,29 +754,23 @@ fun StoryDetailScreen(
                             refreshing = busy,
                             onRefresh = refresh,
                             state = portraitListState,
-                            // Native stickyHeader sticks to the viewport edge, so keep
-                            // that edge below the current (collapsible) app-bar inset.
+                            // The whole list is captured beneath the header; reserve its
+                            // measured height with lazy content padding, not viewport clipping.
                             modifier = Modifier.fillMaxSize()
-                                .padding(
-                                    top = padding.calculateTopPadding(),
-                                    bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp,
-                                )
+                                .padding(bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp)
                                 .then(actionBarCapture.modifier)
                                 .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
                             contentPadding = PaddingValues(
-                                top = 4.dp,
+                                top = padding.calculateTopPadding() + 4.dp,
                                 bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
+                            scrollBehavior = scrollBehavior,
                         ) {
                             item(key = "story_hero", contentType = "story_hero") {
                                 storyHero(Modifier.padding(horizontal = ReaderPageGutter))
                             }
-                            stickyHeader(key = "story_tabs", contentType = "story_tabs") {
-                                Box(Modifier.fillMaxWidth().background(wallpaperSurfaceColor(cs.surface))) {
-                                    storyTabs()
-                                }
-                            }
+                            item(key = "story_tabs", contentType = "story_tabs") { storyTabs() }
                             sections(this)
                         }
                         ReaderGlassActionBar(
@@ -784,7 +780,7 @@ fun StoryDetailScreen(
                             items = listOfNotNull(
                                 if (!isComic) ReaderGlassAction(icon = ReaderIcons.Book, label = readLabel) else null,
                                 ReaderGlassAction(
-                                    icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
+                                    icon = if (isComic) ReaderIcons.Book else ImageVector.vectorResource(R.drawable.melox_player_play),
                                     label = playLabel,
                                 ),
                                 ReaderGlassAction(

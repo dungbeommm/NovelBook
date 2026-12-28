@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,11 +39,13 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
+import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderTextButton
 import com.novel.book.app.presentation.components.WallpaperCard
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -68,7 +72,7 @@ private fun ReaderWindow(settings: TextReaderSettings) {
 }
 
 @Composable
-private fun ReadingProgress(vm: PlayerViewModel, chapter: TextChapter, number: Int, ink: Color, modifier: Modifier) {
+private fun ReadingProgress(vm: PlayerViewModel, chapter: TextChapter, number: Int, modifier: Modifier) {
     val offset = vm.readingOffset.collectAsStateSafe()
     val percent by remember(chapter, offset) { derivedStateOf { (chapter.fraction(offset.value) * 100).toInt() } }
     val clockFormat = remember { java.time.format.DateTimeFormatter.ofPattern("HH:mm") }
@@ -79,8 +83,15 @@ private fun ReadingProgress(vm: PlayerViewModel, chapter: TextChapter, number: I
             clock = java.time.LocalTime.now().format(clockFormat)
         }
     }
-    Text("Chương $number  ·  $percent%  ·  $clock", modifier, maxLines = 1,
-        color = ink.copy(alpha = .7f), style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp))
+    Surface(shape = RoundedCornerShape(999.dp), color = Color.Black.copy(alpha = 0.62f), modifier = modifier) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Chương $number", modifier = Modifier.weight(1f, fill = false), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.92f),
+                style = MiuixTheme.textStyles.footnote1)
+            Text(" · $percent% · $clock", maxLines = 1, color = Color.White.copy(alpha = 0.92f),
+                style = MiuixTheme.textStyles.footnote1)
+        }
+    }
 }
 
 @Composable
@@ -90,25 +101,46 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
     val chapter = ui.textChapter
     var controls by remember(story.id) { mutableStateOf(false) }
     var auto by remember(story.id, settings.paged) { mutableStateOf(false) }
+    var paused by remember(story.id, settings.paged) { mutableStateOf(false) }
+    var pendingAdvance by remember(story.id) { mutableStateOf<TextChapter?>(null) }
     val visible = controls || ui.chapterLoadError != null
     val active = ui.isPlayerOpen && ui.sheet == null && ui.standaloneSettingsRoute == null
-    val scrolling = auto && active && !ui.isBuffering && chapter != null
+    val scrolling = auto && !paused && !visible && active && !ui.isBuffering && chapter != null && pendingAdvance == null
     if (ui.isPlayerOpen) ReaderWindow(settings)
     LaunchedEffect(ui.chapterLoadError, ui.isPlayerOpen) {
-        if (ui.chapterLoadError != null || !ui.isPlayerOpen) auto = false
+        if (ui.chapterLoadError != null || !ui.isPlayerOpen) {
+            auto = false
+            paused = false
+            pendingAdvance = null
+        }
+    }
+    LaunchedEffect(pendingAdvance, chapter, ui.isBuffering) {
+        val old = pendingAdvance ?: return@LaunchedEffect
+        val current = vm.currentUi()
+        if (current.isBuffering || current.textChapter == null) return@LaunchedEffect
+        pendingAdvance = null
+        if (current.textChapter === old) {
+            auto = false
+            paused = false
+            controls = true
+        }
     }
     val background = readingPapers.getOrElse(settings.theme) { readingPapers[1] }
     val paper = background.color
     val ink = background.ink
     val openPanel: (String) -> Unit = { name ->
         controls = false
-        auto = false
         vm.openSheet(name)
     }
     val next: () -> Unit = {
-        if (!vm.advanceTextChapter()) {
-            auto = false
-            controls = true
+        if (pendingAdvance == null) {
+            if (vm.advanceTextChapter()) {
+                if (auto) pendingAdvance = chapter
+            } else {
+                auto = false
+                paused = false
+                controls = true
+            }
         }
     }
     ReaderPageBackdrop { capture ->
@@ -162,15 +194,64 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
                                 chapter == null -> TextReaderStatus("Đang tải chương…")
                                 else -> TextReaderPages(
                                     chapter, settings, ink, vm::readingAnchor, ui.readerJump, scrolling,
+                                    autoScrollActive = auto,
                                     onPosition = { vm.updateReadingPosition(chapter, it) },
-                                    onToggleControls = { if (auto) { auto = false; controls = true } else controls = !controls },
-                                    onAutoStop = { auto = false; controls = true },
+                                    onToggleControls = { controls = !controls },
+                                    onAutoPause = { paused = true },
+                                    onAutoTap = { paused = false; controls = true },
+                                    onAutoStop = { auto = false; paused = false; controls = true },
                                     onEnd = next,
                                 )
                             }
                         }
-                        if (settings.showProgress && chapter != null) {
-                            ReadingProgress(vm, chapter, ui.chapterNumber, ink, Modifier.padding(horizontal = settings.margin.dp))
+                    }
+                }
+            }
+            val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            if (chapter != null) AnimatedVisibility(
+                visible = !visible && settings.showProgress,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .windowInsetsPadding(systemInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(bottom = if (auto) 42.dp else 0.dp),
+            ) {
+                ReadingProgress(vm, chapter, ui.chapterNumber, Modifier.widthIn(max = 300.dp))
+            }
+            // The compact controls use the existing comic reader's native floating pill.
+            AnimatedVisibility(
+                visible = auto && !visible && !settings.paged,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .windowInsetsPadding(systemInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Surface(shape = RoundedCornerShape(999.dp), color = Color.Black.copy(alpha = 0.72f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        IconButton(onClick = { paused = !paused }, modifier = Modifier.size(34.dp)) {
+                            Icon(if (paused) ReaderIcons.Play else ReaderIcons.Pause,
+                                if (paused) "Tiếp tục cuộn" else "Tạm dừng cuộn",
+                                tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { vm.setTextSettings(settings.copy(speed = (settings.speed - 5).coerceAtLeast(5))) },
+                            modifier = Modifier.size(32.dp)) {
+                            Icon(ReaderIcons.Minus, "Chậm hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        Text("${settings.speed} dp/s", color = Color.White, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
+                        IconButton(onClick = { vm.setTextSettings(settings.copy(speed = (settings.speed + 5).coerceAtMost(110))) },
+                            modifier = Modifier.size(32.dp)) {
+                            Icon(ReaderIcons.Add, "Nhanh hơn", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { auto = false; paused = false }, modifier = Modifier.size(32.dp)) {
+                            Icon(ReaderIcons.Close1, "Tắt cuộn tự động", tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -227,10 +308,14 @@ internal fun TextReaderScreen(vm: PlayerViewModel, ui: UiState) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             ReaderDockButton(ReaderIcons.ChevronBackward, "Chương trước", vm::prevChapter, Modifier.weight(1f))
                             ReaderDockButton(ReaderIcons.ListView, "Mục lục", { openPanel("chapters") }, Modifier.weight(1f))
-                            if (!settings.paged) ReaderDockButton(ReaderIcons.Play, "Cuộn tự động", {
-                                controls = false
-                                auto = true
-                            }, Modifier.weight(1f))
+                            if (!settings.paged) ReaderDockButton(
+                                if (auto) ReaderIcons.Pause else ReaderIcons.Play,
+                                if (auto) "Dừng cuộn tự động" else "Cuộn tự động", {
+                                    auto = !auto
+                                    paused = false
+                                    if (auto) controls = false
+                                }, Modifier.weight(1f), active = auto,
+                            )
                             ReaderDockButton(ReaderIcons.Tune, "Cài đặt đọc", { openPanel(TEXT_READER_TYPE) }, Modifier.weight(1f))
                             ReaderDockButton(ReaderIcons.Audio, "Nghe từ đây", vm::listenFromReader, Modifier.weight(1f))
                             ReaderDockButton(ReaderIcons.ChevronForward, "Chương sau", next, Modifier.weight(1f))

@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,8 +134,11 @@ internal fun TextReaderPages(
     readOffset: () -> Int,
     jump: Long,
     autoScroll: Boolean,
+    autoScrollActive: Boolean,
     onPosition: (Int) -> Unit,
     onToggleControls: () -> Unit,
+    onAutoPause: () -> Unit,
+    onAutoTap: () -> Unit,
     onAutoStop: () -> Unit,
     onEnd: () -> Unit,
 ) {
@@ -157,6 +161,8 @@ internal fun TextReaderPages(
     val position by rememberUpdatedState(onPosition)
     val finish by rememberUpdatedState(onEnd)
     val stop by rememberUpdatedState(onAutoStop)
+    val pause by rememberUpdatedState(onAutoPause)
+    val autoTap by rememberUpdatedState(onAutoTap)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     BoxWithConstraints(
@@ -298,17 +304,28 @@ internal fun TextReaderPages(
                     if (!autoScroll) return@LaunchedEffect
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         val speed = with(density) { settings.speed.dp.toPx() }
-                        // One scroll mutation for the whole run. Reopening one every frame
-                        // flips isScrollInProgress and wakes every observer, even between lines.
-                        state.scroll {
-                            var previous = withFrameNanos { it }
-                            while (state.canScrollForward) {
-                                val now = withFrameNanos { it }
-                                val delta = (now - previous).coerceIn(0L, 50_000_000L)
-                                previous = now
-                                scrollBy(speed * (delta / 1_000_000_000f))
+                        // Keep one mutation for uninterrupted motion; a native touch may
+                        // cancel MutatorMutex's mutation, not this lifecycle session.
+                        while (isActive && automatic && state.canScrollForward) {
+                            if (state.isScrollInProgress) {
+                                withFrameNanos { }
+                                continue
                             }
+                            val mutation = launch {
+                                state.scroll {
+                                    var previous = withFrameNanos { it }
+                                    while (automatic && state.canScrollForward) {
+                                        val now = withFrameNanos { it }
+                                        val delta = (now - previous).coerceIn(0L, 50_000_000L)
+                                        previous = now
+                                        scrollBy(speed * (delta / 1_000_000_000f))
+                                    }
+                                }
+                            }
+                            mutation.join()
+                            if (automatic && state.canScrollForward) withFrameNanos { }
                         }
+                        if (!automatic) return@repeatOnLifecycle
                         val dwell = if (state.canScrollBackward) 1200L else
                             (chapter.text.length * 70L).coerceIn(4000L, 90000L)
                         delay(dwell)
@@ -321,16 +338,42 @@ internal fun TextReaderPages(
                 LazyColumn(
                     state = state,
                     modifier = Modifier.fillMaxSize().nestedScroll(boundary)
-                        .pointerInput(autoScroll) {
-                            if (autoScroll) {
-                                // Stop before the scrollable consumes the down event to interrupt motion.
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                    stop()
+                        .pointerInput(state) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val wasAutomatic = automatic
+                                val info = state.layoutInfo
+                                val footer = info.visibleItemsInfo.firstOrNull { it.key == "end" }
+                                val footerHit = footer?.let {
+                                    val top = it.offset - info.viewportStartOffset
+                                    down.position.y >= top && down.position.y < top + it.size
+                                } == true
+                                // Native scrollable can consume this down while cancelling the
+                                // active mutation. Keep the session but pause before it wins.
+                                if (wasAutomatic) pause()
+                                var moved = false
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                    if (event.changes.any { it.id != down.id && it.pressed }) break
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    val delta = change.position - down.position
+                                    if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
+                                    if (!change.pressed) {
+                                        // One tap owner: recover the running-auto tap even if
+                                        // the scrollable consumed it, but leave footer clicks
+                                        // and any deliberate drag to their native handlers.
+                                        if (!moved && !footerHit && (wasAutomatic || !change.isConsumed) &&
+                                            change.position.x in 0f..size.width.toFloat() &&
+                                            change.position.y in 0f..size.height.toFloat()
+                                        ) {
+                                            if (wasAutomatic) autoTap() else tap()
+                                        }
+                                        break
+                                    }
                                 }
-                            } else detectTapGestures { tap() }
+                            }
                         },
-                    contentPadding = PaddingValues(bottom = if (autoScroll) with(density) { (height * .8f).toDp() } else 0.dp),
+                    contentPadding = PaddingValues(bottom = if (autoScrollActive) with(density) { (height * .8f).toDp() } else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(settings.spacing.dp),
                 ) {
                     items(blocks.size, key = { blocks[it].start }) { index ->

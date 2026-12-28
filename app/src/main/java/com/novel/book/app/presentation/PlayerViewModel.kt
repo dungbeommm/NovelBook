@@ -1953,8 +1953,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             ) {
                 postReaderNotice("Đã đến chương cuối")
             } else {
-                // Resolve a missing link once, with auto-scroll stopped if the TOC has no next chapter.
+                // A pending TOC resolution may successfully load the next chapter.
                 resolveAdjacentChapterFromTocAndLoad(1)
+                return s.isBuffering
             }
             return false
         }

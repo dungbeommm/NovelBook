@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.ChapterUiModel
 import top.yukonga.miuix.kmp.basic.ScrollBarAdapter
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.basic.verticalScrollBar
@@ -45,6 +46,7 @@ internal fun ReaderChapterList(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    scrollBehavior: ScrollBehavior? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val fastScroll = chapters.size >= FastScrollThreshold
@@ -91,6 +93,7 @@ internal fun ReaderChapterList(
             onRefresh = { onRefresh?.invoke() },
             modifier = Modifier,
             headerInset = contentPadding.calculateTopPadding(),
+            scrollBehavior = scrollBehavior,
         ) {
             LazyColumn(
                 state = state,

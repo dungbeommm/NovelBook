@@ -7,6 +7,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import com.novel.book.app.presentation.ReaderOverflowMenu
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.ComicScreenOrientation
@@ -71,15 +76,10 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
         if (theme) {
             SmallTitle(text = "Trang sách")
             ReaderDenseInnerCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                ReaderDropdownPreference(
-                    title = "Nền đọc",
-                    items = readingPapers.map { it.label },
-                    selectedIndex = prefs.theme,
-                    onSelectedIndexChange = {
-                        if (it == PHOTO_PAPER && prefs.photo.isEmpty()) picker.launch(arrayOf("image/*"))
-                        else save(prefs.copy(theme = it))
-                    },
-                )
+                ReadingPaperPreference(prefs.theme) {
+                    if (it == PHOTO_PAPER && prefs.photo.isEmpty()) picker.launch(arrayOf("image/*"))
+                    else save(prefs.copy(theme = it))
+                }
                 ReaderArrowPreference(title = "Chọn ảnh nền", onClick = { picker.launch(arrayOf("image/*")) })
             }
             SmallTitle(text = "Hiển thị và màn hình")
@@ -128,6 +128,44 @@ internal fun TextReaderOptions(vm: PlayerViewModel, prefs: TextReaderSettings, t
             }
         }
     }
+}
+
+@Composable
+private fun ReadingPaperPreference(selected: Int, onSelect: (Int) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    val selectedLabel = readingPapers.getOrElse(selected) { readingPapers[1] }.label
+    fun leaf(index: Int) = ReaderMenuAction(
+        title = readingPapers[index].label,
+        selected = selected == index,
+        onClick = { onSelect(index) },
+    )
+    val groups = listOf(
+        ReaderMenuAction("Màu trơn", children = (0 until PHOTO_PAPER).map(::leaf)),
+        ReaderMenuAction("Giả giấy", children = readingPapers.indices.drop(PHOTO_PAPER + 1).map(::leaf)),
+        leaf(PHOTO_PAPER),
+    )
+    ReaderBasicComponent(
+        title = "Nền đọc",
+        holdDownState = show,
+        onClick = { show = !show },
+        endActions = {
+            Text(
+                text = selectedLabel,
+                modifier = Modifier.padding(end = 8.dp),
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                style = MiuixTheme.textStyles.body2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ReaderOverflowMenu(
+                description = "Nền đọc",
+                show = show,
+                onShowChange = { show = it },
+                actions = groups,
+                inlineTrigger = true,
+            )
+        },
+    )
 }
 
 @Composable

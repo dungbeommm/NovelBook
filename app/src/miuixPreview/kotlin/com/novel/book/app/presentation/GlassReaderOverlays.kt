@@ -122,7 +122,7 @@ internal fun GlassReaderOverlayHost(
 // A dropdown may extend above its sheet or outside a dialog. Sample the full
 // host first, then the empty modal surface, never the controls or popup itself.
 @Composable
-private fun rememberDropdownBackdrop(): Backdrop? {
+internal fun rememberDropdownBackdrop(): Backdrop? {
     val scene = LocalOverlayBackdrop.current
     if (!LocalModalGlassContent.current) return LocalPageWallpaperBackdrop.current ?: scene
     val surface = LocalModalSurfaceBackdrop.current ?: return scene

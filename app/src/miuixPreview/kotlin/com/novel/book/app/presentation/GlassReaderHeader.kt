@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -61,6 +64,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
@@ -73,6 +77,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
@@ -243,7 +248,9 @@ internal fun GlassReaderOverflowMenu(
     val anchor = rememberGlassPopupAnchor()
     val rootMenus = LocalRootPageMenus.current
     val menus = rootMenus ?: LocalPageMenus.current
-    val backdrop = if (inlineTrigger) LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+    val modalInline = inlineTrigger && LocalModalGlassContent.current && actions.any { it.children.isNotEmpty() }
+    val backdrop = if (modalInline) rememberDropdownBackdrop()
+        else if (inlineTrigger) LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
         else LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current
     val icon: @Composable () -> Unit = {
         if (inlineTrigger) {
@@ -316,8 +323,24 @@ internal fun GlassReaderOverflowMenu(
             }
         }
     }
-    DisposableEffect(menus, anchor) {
-        menus[anchor] = { popup() }
-        onDispose { menus.remove(anchor) }
+    if (modalInline) {
+        // Match GlassReaderDropdownPreference's native modal host; a root-page
+        // menu would sit under the sheet instead of above it.
+        val visible = remember { mutableStateOf(show) }
+        LaunchedEffect(show) { visible.value = show }
+        PopupLayout(
+            visible = visible,
+            enableWindowDim = false,
+            enableBackHandler = false,
+            enterTransition = EnterTransition.None,
+            exitTransition = fadeOut(),
+        ) {
+            Box(Modifier.fillMaxSize()) { popup() }
+        }
+    } else {
+        DisposableEffect(menus, anchor) {
+            menus[anchor] = { popup() }
+            onDispose { menus.remove(anchor) }
+        }
     }
 }
