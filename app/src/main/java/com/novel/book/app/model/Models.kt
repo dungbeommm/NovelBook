@@ -111,7 +111,7 @@ enum class ComicScreenOrientation(val id: String, val label: String) {
 @Immutable data class VoiceGroup(val name: String, val voices: List<VoiceOption>)
 @Immutable data class Suggestion(val label: String, val url: String)
 
-enum class Tab { HOME, LIBRARY, SEARCH, SETTINGS }
+enum class Tab { HOME, LIBRARY, SEARCH, SETTINGS, VIDEO }
 enum class UiTheme { DARK, LIGHT, SYSTEM }
 enum class ColorMode { SYSTEM_WALLPAPER, CUSTOM_SEED, COVER_ART, MIUIX_DEFAULT }
 enum class FrameRateMode { AUTO, FPS_60, FPS_90, FPS_120 }

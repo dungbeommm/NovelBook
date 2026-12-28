@@ -5,6 +5,9 @@ import android.system.Os
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +25,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -63,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +99,8 @@ internal fun SettingsAboutPage(
     onOpenCredits: () -> Unit,
     onOpenEnvironment: () -> Unit,
     animateBackground: Boolean,
+    videoUnlocked: Boolean = false,
+    onUnlockVideo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
@@ -114,6 +122,9 @@ internal fun SettingsAboutPage(
     }
     val showTitle by remember { derivedStateOf { scrollProgress >= 0.45f } }
     val collapsed by remember { derivedStateOf { scrollProgress >= 1f } }
+    var logoTaps by remember { mutableIntStateOf(0) }
+    val canTapLogo by rememberUpdatedState(!videoUnlocked && scrollProgress <= 0.35f)
+    val unlockVideo by rememberUpdatedState(onUnlockVideo)
     val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(200), label = "About title")
     val barAlpha by animateFloatAsState(if (collapsed) 1f else 0f, tween(200), label = "About bar")
     val dark = colors.background.luminance() < 0.5f
@@ -189,7 +200,32 @@ internal fun SettingsAboutPage(
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         Layout(
-                            modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
+                            modifier = Modifier.widthIn(max = 600.dp).fillMaxSize().pointerInput(videoUnlocked, logoTop) {
+                                // The logo is drawn below the scroll list. Observe the same
+                                // pointer path at the enclosing layout without consuming scrolls.
+                                val iconSize = 88.dp.toPx()
+                                val iconTop = logoTop.toPx()
+                                fun hitsLogo(x: Float, y: Float): Boolean {
+                                    val left = (size.width - iconSize) / 2f
+                                    return x in left..(left + iconSize) && y in iconTop..(iconTop + iconSize)
+                                }
+                                if (!videoUnlocked) awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    if (canTapLogo && hitsLogo(down.position.x, down.position.y)) {
+                                        val up = waitForUpOrCancellation(PointerEventPass.Final)
+                                        if (up != null && canTapLogo && hitsLogo(up.position.x, up.position.y) &&
+                                            (up.position - down.position).getDistance() <= viewConfiguration.touchSlop &&
+                                            up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                                        ) {
+                                            logoTaps++
+                                            if (logoTaps == 10) {
+                                                logoTaps = 0
+                                                unlockVideo()
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                             content = {
                                 Column(
                                     Modifier.fillMaxWidth().padding(top = logoTop),

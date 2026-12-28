@@ -170,6 +170,8 @@ internal fun LazyListScope.novelbookExtensionsItems(
     ui: UiState,
 ) {
     val novelbook = ui.novelbook
+    val shownInstalled = novelbook.installed.filter { ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+    val shownRepos = novelbook.repos.filter { ui.videoUnlocked || !it.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
 
     item("novelbook_section_label", contentType = "section_label") {
         Spacer(Modifier.height(6.dp))
@@ -180,11 +182,11 @@ internal fun LazyListScope.novelbookExtensionsItems(
         NovelBookImporterCard(vm = vm, ui = ui)
     }
 
-    if (novelbook.installed.isNotEmpty()) {
+    if (shownInstalled.isNotEmpty()) {
         item("novelbook_installed_header", contentType = "section_label") {
-            SectionLabel("Đã cài đặt (${novelbook.installed.size})")
+            SectionLabel("Đã cài đặt (${shownInstalled.size})")
         }
-        items(novelbook.installed, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
+        items(shownInstalled, key = { "novelbook_inst_${it.id}" }, contentType = { "installed_ext" }) { ext ->
             val matchingRepoItem = remember(ext, novelbook.repoItems) {
                 novelbook.repoItems.values.asSequence().flatten()
                     .firstOrNull { repoItem -> NovelBookExtensionPolicy.matchesRepoItem(ext, repoItem) }
@@ -203,10 +205,12 @@ internal fun LazyListScope.novelbookExtensionsItems(
         }
     }
 
-    if (novelbook.repos.isNotEmpty()) {
-        val activeRepo = novelbook.repos.firstOrNull { it.url == novelbook.catalogRepoUrl }
-            ?: novelbook.repos.firstOrNull()
-        val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
+    if (shownRepos.isNotEmpty()) {
+        val activeRepo = shownRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
+            ?: shownRepos.firstOrNull()
+        val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty().filter {
+            ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.type)
+        }
         val installedByPath = rawItems.associate { item ->
             item.path to novelbook.installed.firstOrNull { ext ->
                 NovelBookExtensionPolicy.matchesRepoItem(ext, item)
@@ -249,7 +253,7 @@ internal fun LazyListScope.novelbookInstalledExtensionsItems(
         SectionLabel(label)
     }
 
-    if (novelbook.installed.isEmpty()) {
+    if (novelbook.installed.none { ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }) {
         item("novelbook_installed_empty", contentType = "empty") {
             val cs = MiuixTheme.colorScheme
             Column(
@@ -381,7 +385,7 @@ internal enum class InstalledExtensionCategory(val catalogUrl: String) {
     VIDEO(NovelBookMahoaCodec.VIDEO_CATALOG);
 
     val label: String
-        get() = checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
+        get() = if (this == VIDEO) "Phim" else checkNotNull(NovelBookMahoaCodec.builtInCatalogForUrl(catalogUrl)).label
 
     companion object {
         fun classify(extension: NovelBookExtension, item: NovelBookRepoItem?): InstalledExtensionCategory {
@@ -429,6 +433,7 @@ private fun catalogTabName(repo: NovelBookRepo): String = when (repo.url.lowerca
     NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL.lowercase() -> "Tranh"
     NovelBookMahoaCodec.ENGINE_TTS_CATALOG_URL.lowercase() -> "Giọng đọc"
     NovelBookMahoaCodec.MODULE_EXT_CATALOG_URL.lowercase() -> "Mở rộng"
+    NovelBookMahoaCodec.VIDEO_CATALOG.lowercase() -> "Phim"
     else -> displayRepoName(repo)
 }
 
@@ -554,11 +559,13 @@ internal fun NovelBookCatalogPage(
         }
     }
 
-    val orderedRepos = remember(novelbook.repos) {
+    val orderedRepos = remember(novelbook.repos, ui.videoUnlocked) {
         val builtInOrder = com.novel.book.app.engine.extensions.NovelBookMahoaCodec.ALL_CATALOG_REPOS
             .mapIndexed { index, spec -> spec.url.lowercase() to index }
             .toMap()
-        novelbook.repos.sortedWith(
+        novelbook.repos.filter { repo ->
+            ui.videoUnlocked || !repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)
+        }.sortedWith(
             compareBy<NovelBookRepo> { builtInOrder[it.url.lowercase()] ?: Int.MAX_VALUE }
                 .thenBy { it.name.lowercase() }
         )
@@ -566,9 +573,13 @@ internal fun NovelBookCatalogPage(
     val activeRepo = orderedRepos.firstOrNull { it.url == novelbook.catalogRepoUrl }
         ?: orderedRepos.firstOrNull()
     var selectedTab by rememberSaveable(activeRepo?.url) { mutableStateOf(CatalogFilterTab.ALL) }
-    val rawItems = activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty()
+    val rawItems = remember(activeRepo?.url, novelbook.repoItems, ui.videoUnlocked) {
+        activeRepo?.let { novelbook.repoItems[it.url].orEmpty() }.orEmpty().filter {
+            ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.type)
+        }
+    }
     val repoBusy = activeRepo != null && activeRepo.url in novelbook.busyKeys
-    val syncingInitial = novelbook.repos.isEmpty() && novelbook.installingUrl != null
+    val syncingInitial = orderedRepos.isEmpty() && novelbook.installingUrl != null
     val repoCache = remember { CatalogRepoCache() }
     val repoData = remember(activeRepo?.url, rawItems, novelbook.installed) {
         repoCache.get(activeRepo?.url.orEmpty(), rawItems, novelbook.installed)
@@ -790,7 +801,7 @@ internal fun NovelBookCatalogPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (novelbook.repos.isEmpty()) {
+                        if (orderedRepos.isEmpty()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -965,7 +976,7 @@ internal fun NovelBookCatalogPage(
                         }
                     }
                 }
-                if (novelbook.repos.isNotEmpty()) {
+                if (orderedRepos.isNotEmpty()) {
                     novelbookReposCatalogItems(
                         vm = vm,
                         ui = ui,

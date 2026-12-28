@@ -153,7 +153,9 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
-internal val readerTabs = listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+internal fun readerTabs(videoUnlocked: Boolean): List<Tab> =
+    if (videoUnlocked) listOf(Tab.HOME, Tab.LIBRARY, Tab.VIDEO, Tab.SETTINGS)
+    else listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
 internal const val RECENT_LISTENING_SHEET = "recent_listening"
 
 @Composable
@@ -258,8 +260,13 @@ private fun ReaderNavigationContent(
     flowDark: Boolean?,
     playerSheetDark: Boolean?,
 ) {
-    val pager = rememberPagerState(initialPage = readerTabs.indexOf(ui.currentTab).coerceAtLeast(0)) { readerTabs.size }
-    val navigationTarget = remember { mutableIntStateOf(-1) }
+    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
+    // Adding the optional page must not reinterpret the current Settings page
+    // as Video while the Easter egg is being revealed.
+    val pager = key(ui.videoUnlocked) {
+        rememberPagerState(initialPage = tabs.indexOf(ui.currentTab).coerceAtLeast(0)) { tabs.size }
+    }
+    val navigationTarget = remember(ui.videoUnlocked) { mutableIntStateOf(-1) }
     var selectedLibraryStoryId by remember { mutableStateOf<String?>(null) }
     val libraryContextAvailable = ui.currentTab == Tab.LIBRARY && !ui.isPlayerOpen &&
         !ui.storyDetail.isOpen && ui.sheet == null && !ui.pasteOpen &&
@@ -270,9 +277,9 @@ private fun ReaderNavigationContent(
             selectedLibraryStoryId = null
         }
     }
-    val selectedPage = navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage
+    val selectedPage = (navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)
     val selectPage: (Int) -> Unit = { page ->
-        readerTabs.getOrNull(page)?.let { tab ->
+        tabs.getOrNull(page)?.let { tab ->
             // GlassNavigationBar settles its indicator as soon as onSelect returns.
             if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
             selectedLibraryStoryId = null
@@ -587,16 +594,17 @@ private fun ReaderTabs(
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
-    val scrollBehaviors = readerTabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
+    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
+    val scrollBehaviors = tabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
-    val headerTab = readerTabs[navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage]
+    val headerTab = tabs[(navigationTarget.intValue.takeIf { it >= 0 } ?: pager.currentPage).coerceIn(tabs.indices)]
     val hasGlassRail = LocalReaderNavigationRail.current != null
     val searchOpen = ui.currentTab == Tab.SEARCH
     LaunchedEffect(searchOpen) {
         if (searchOpen) vm.prepareWebSearchSources()
     }
-    val tabIndex = readerTabs.indexOf(ui.currentTab)
+    val tabIndex = tabs.indexOf(ui.currentTab)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeEnabled = selectedLibraryStoryId == null && ui.miuixAppearance.swipePages && tabIndex >= 0 && !ui.isPlayerOpen &&
         ui.sheet == null && !ui.pasteOpen && !ui.storyDetail.isOpen && ui.standaloneSettingsRoute == null &&
@@ -631,9 +639,9 @@ private fun ReaderTabs(
             pager.settledPage.takeIf { navigationTarget.intValue < 0 && !pager.isScrollInProgress }
         }.drop(1).collect { page ->
             if (page != null && page != selectedIndex && pager.settledPage == page &&
-                vm.currentUi().currentTab == readerTabs.getOrNull(selectedIndex)
+                vm.currentUi().currentTab == tabs.getOrNull(selectedIndex)
             ) {
-                vm.setTab(readerTabs[page])
+                tabs.getOrNull(page)?.let(vm::setTab)
             }
         }
     }
@@ -661,9 +669,10 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
+                            Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
-                        scrollBehavior = scrollBehaviors[readerTabs.indexOf(headerTab)],
+                        scrollBehavior = scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
                         actions = {
                             when (headerTab) {
@@ -691,9 +700,9 @@ private fun ReaderTabs(
                         flingBehavior = fling,
                         verticalAlignment = Alignment.Top,
                         beyondViewportPageCount = 1,
-                        key = { readerTabs[it].name },
+                        key = { tabs[it].name },
                     ) { index ->
-                        val tab = readerTabs[index]
+                        val tab = tabs[index]
                         pageState.SaveableStateProvider(tab.name) {
                             val constraintsModifier = if (hasGlassRail) {
                                 val hidden = remember(pager, index) {
@@ -710,6 +719,16 @@ private fun ReaderTabs(
                                 when (tab) {
                                     Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
                                     Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
+                                    Tab.VIDEO -> com.novel.book.app.video.VideoTab(
+                                        scrollBehavior = scrollBehavior,
+                                        insets = padding,
+                                        active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
+                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen,
+                                        onOpenCatalog = {
+                                            vm.selectNovelBookCatalogRepo(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG)
+                                            vm.openSettingsRoute(SettingsRoute.EXTENSION_CATALOG)
+                                        },
+                                    )
                                     Tab.SETTINGS -> settingsRoot(
                                         Modifier.fillMaxSize().consumeWindowInsets(padding)
                                             .nestedScroll(scrollBehavior.nestedScrollConnection),

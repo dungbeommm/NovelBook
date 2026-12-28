@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
@@ -937,20 +938,37 @@ internal fun SettingsExtensionsPage(
         vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
+    val shownInstalled = remember(novelbook.installed, ui.videoUnlocked) {
+        novelbook.installed.filter { ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+    }
+    val shownRepos = remember(novelbook.repos, ui.videoUnlocked) {
+        novelbook.repos.filter { ui.videoUnlocked || !it.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
+    }
+    val shownRepoItems = remember(novelbook.repoItems, ui.videoUnlocked) {
+        if (ui.videoUnlocked) novelbook.repoItems else novelbook.repoItems
+            .filterKeys { !it.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
+            .mapValues { (_, items) -> items.filterNot { NovelBookExtensionPolicy.isVideoType(it.type) } }
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(InstalledExtensionCategory.TEXT) }
-    val categories = InstalledExtensionCategory.entries
+    val categories = remember(ui.videoUnlocked) {
+        InstalledExtensionCategory.entries.filter { ui.videoUnlocked || it != InstalledExtensionCategory.VIDEO }
+    }
+    val activeCategory = category.takeIf { it in categories } ?: InstalledExtensionCategory.TEXT
+    LaunchedEffect(categories) {
+        if (category !in categories) category = InstalledExtensionCategory.TEXT
+    }
     var showImportSheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    val index by produceState<InstalledExtensionIndex?>(null, novelbook.installed, novelbook.repoItems) {
+    val index by produceState<InstalledExtensionIndex?>(null, shownInstalled, shownRepoItems) {
         value = withContext(Dispatchers.Default) {
-            indexInstalledExtensions(novelbook.installed, novelbook.repoItems)
+            indexInstalledExtensions(shownInstalled, shownRepoItems)
         }
     }
-    val currentIndex = index?.takeIf { it.installed == novelbook.installed && it.repos == novelbook.repoItems }
+    val currentIndex = index?.takeIf { it.installed == shownInstalled && it.repos == shownRepoItems }
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
@@ -962,7 +980,7 @@ internal fun SettingsExtensionsPage(
     }
     val installedListState = rememberLazyListState()
     val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
-        installedListState.searchHeaderPosition(category)
+        installedListState.searchHeaderPosition(activeCategory)
     }
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
     SettingsPageFrame(
@@ -998,17 +1016,17 @@ internal fun SettingsExtensionsPage(
                     },
                     ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
                         vm.refreshExtensionStatus()
-                        novelbook.repos.forEach { repo ->
+                        shownRepos.forEach { repo ->
                             vm.refreshNovelBookRepo(repo.url) { message, isError ->
                                 if (isError) vm.postInstalledExtensionNotice(message, true)
                             }
                         }
                         actionFeedback = when {
-                            novelbook.repos.isEmpty() ->
-                                "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                            shownRepos.isEmpty() ->
+                                "Đã kiểm tra ${shownInstalled.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
                             updatableItems.isNotEmpty() ->
-                                "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                            else -> "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
+                                "Đang làm mới ${shownRepos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                            else -> "Đang kiểm tra ${shownInstalled.size} tiện ích từ ${shownRepos.size} kho…"
                         }
                     },
                     ReaderMenuAction(
@@ -1039,7 +1057,7 @@ internal fun SettingsExtensionsPage(
             ) {
                 ReaderFilterTabs(
                     tabs = categories.map { it.label },
-                    selectedTabIndex = category.ordinal,
+                    selectedTabIndex = categories.indexOf(activeCategory),
                     onTabSelected = selectInstalledTab,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1056,7 +1074,7 @@ internal fun SettingsExtensionsPage(
         },
     ) {
         val matchedRepoByExtId = index?.matches.orEmpty()
-        val categoryItems = index?.groups?.get(category).orEmpty()
+        val categoryItems = index?.groups?.get(activeCategory).orEmpty()
         val visibleItems = remember(categoryItems, searchQuery) {
             val q = searchQuery.trim()
             if (q.isEmpty()) categoryItems else categoryItems.filter { ext ->
@@ -1069,7 +1087,7 @@ internal fun SettingsExtensionsPage(
         LazyColumn(
             state = installedListState,
             modifier = Modifier.fillMaxSize().readerTabSwipe(
-                selectedIndex = category.ordinal,
+                selectedIndex = categories.indexOf(activeCategory),
                 tabCount = categories.size,
                 enabled = navigationEnabled && !searchHeader.isSearching && !showMoreMenu && !showImportSheet,
                 onSelect = selectInstalledTab,
@@ -1082,7 +1100,7 @@ internal fun SettingsExtensionsPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (index == null && novelbook.installed.isNotEmpty()) {
+            if (index == null && shownInstalled.isNotEmpty()) {
                 item("extension_list_loading") {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(size = 20.dp)

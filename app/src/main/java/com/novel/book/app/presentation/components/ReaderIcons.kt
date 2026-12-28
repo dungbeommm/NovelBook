@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.Mic
 import top.yukonga.miuix.kmp.icon.symbol.Microphone
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Movie
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
@@ -141,6 +142,7 @@ internal object ReaderIcons {
     val Mic by lazy { MiuixIcons.Symbol.Mic.toImageVector() }
     val Microphone by lazy { MiuixIcons.Symbol.Microphone.toImageVector() }
     val More by lazy { MiuixIcons.Symbol.More.toImageVector() }
+    val Movie by lazy { MiuixIcons.Symbol.Movie.toImageVector() }
     val Notes by lazy { MiuixIcons.Symbol.Notes.toImageVector() }
     val Ok by lazy { MiuixIcons.Symbol.Ok.toImageVector() }
     val OpenWithOtherApp by lazy { MiuixIcons.Symbol.OpenWithOtherApp.toImageVector() }

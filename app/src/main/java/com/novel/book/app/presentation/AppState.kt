@@ -269,6 +269,7 @@ data class UiState(
     val settingsLoaded: Boolean = false,
     val autoOpenClipboardLink: Boolean = false,
     val quickStartRequired: Boolean = false,
+    val videoUnlocked: Boolean = false,
 )
 
 internal val UiState.comicChapterLabel: String

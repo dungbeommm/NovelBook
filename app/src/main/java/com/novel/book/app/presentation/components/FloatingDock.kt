@@ -106,11 +106,15 @@ internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
     (if (wide) 32.dp else 28.dp) * (LocalMiuixAppearance.current.tuning().corner / 100f)
 private fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
-internal val readerNavigationItems = listOf(
-    Tab.HOME to NavigationItem("Trang chủ", ReaderIcons.HomeScreen),
-    Tab.LIBRARY to NavigationItem("Thư viện", ReaderIcons.Book),
-    Tab.SETTINGS to NavigationItem("Cài đặt", ReaderIcons.AppSettings),
-)
+internal fun readerNavigationItems(videoUnlocked: Boolean = false) = readerTabs(videoUnlocked).map { tab ->
+    tab to when (tab) {
+        Tab.HOME -> NavigationItem("Trang chủ", ReaderIcons.HomeScreen)
+        Tab.LIBRARY -> NavigationItem("Thư viện", ReaderIcons.Book)
+        Tab.VIDEO -> NavigationItem("Phim", ReaderIcons.Movie)
+        Tab.SETTINGS -> NavigationItem("Cài đặt", ReaderIcons.AppSettings)
+        Tab.SEARCH -> NavigationItem("Tìm kiếm", ReaderIcons.Search)
+    }
+}
 
 internal data class MiniPlayerVisibility(
     val modifier: Modifier = Modifier,
@@ -154,6 +158,7 @@ internal fun NbFloatingDock(
     navigation: (@Composable () -> Unit)? = null,
 ) {
     val wide = useReaderWideLayout()
+    val tabs = readerTabs(ui.videoUnlocked)
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -210,14 +215,14 @@ internal fun NbFloatingDock(
                     Modifier.fillMaxWidth().draggable(
                         state = rememberDraggableState { swipe += it },
                         orientation = Orientation.Horizontal,
-                        enabled = navigationVisible && ui.currentTab in readerTabs && !ui.isPlayerOpen && ui.sheet == null,
+                        enabled = navigationVisible && ui.currentTab in tabs && !ui.isPlayerOpen && ui.sheet == null,
                         onDragStarted = { swipe = 0f },
                         onDragStopped = {
                             val distance = if (rtl) -swipe else swipe
-                            val index = readerTabs.indexOf(ui.currentTab)
+                            val index = tabs.indexOf(ui.currentTab)
                             if (kotlin.math.abs(distance) >= swipeThreshold) {
                                 val nextIndex = if (distance < 0f) index + 1 else index - 1
-                                readerTabs.getOrNull(nextIndex)?.let(vm::setTab)
+                                tabs.getOrNull(nextIndex)?.let(vm::setTab)
                             }
                         },
                     ),

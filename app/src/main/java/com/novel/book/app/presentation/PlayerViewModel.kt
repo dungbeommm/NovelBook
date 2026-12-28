@@ -357,6 +357,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 settingsLoaded = true,
+                videoUnlocked = it.videoUnlocked || p.videoUnlocked,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
                 monetTheme = p.colorMode != ColorMode.MIUIX_DEFAULT,
@@ -439,6 +440,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         loadVoices()
         refreshStatsAndStorage()
         refreshExtensionStatus()
+    }
+
+    private var videoUnlockJob: Job? = null
+
+    fun unlockVideo() {
+        if (s.videoUnlocked || videoUnlockJob?.isActive == true) return
+        videoUnlockJob = viewModelScope.launch {
+            try {
+                store.unlockVideo()
+                _ui.update { it.copy(videoUnlocked = true) }
+                postReaderNotice("Đã mở khóa mục Phim")
+            } catch (error: IOException) {
+                AppLogger.w("Settings", "Không lưu được trạng thái mở khóa Phim", error)
+                postReaderNotice("Không thể mở khóa Phim. Hãy thử lại.", true)
+            }
+        }
     }
 
     internal fun persist() {
@@ -816,6 +833,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- navigation ----------
     fun setTab(tab: Tab) = _ui.update {
         when {
+            tab == Tab.VIDEO && !it.videoUnlocked -> it
             tab == it.currentTab && tab == Tab.SETTINGS -> it.copy(pendingSettingsRoute = SETTINGS_HOME_ROUTE)
             tab == it.currentTab -> it
             else -> it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))

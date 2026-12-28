@@ -70,17 +70,42 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     private var retryAction: (() -> Unit)? = null
     private val allowed get() = mayPlay(started, resumed, pip)
 
-    fun open(source: String?, shelf: VideoShelf) {
+    fun open(source: String?, shelf: VideoShelf, titleId: String? = null, episodeId: String? = null) {
         closeEpisode()
         ui = VideoState(shelf = shelf)
-        load({ open(source, shelf) }, {
+        load({ open(source, shelf, titleId, episodeId) }, {
             NovelBookExtensionStore.init(getApplication<Application>())
             NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
                 library.read(getApplication<Application>())
         }) { (sources, data) ->
             val selected = sources.firstOrNull { it.id == source } ?: sources.firstOrNull()
             ui = ui.copy(sources = sources, source = selected?.id.orEmpty(), library = data)
-            if (shelf == VideoShelf.HOME && selected != null) browse(selected.id, "")
+            if (titleId != null && episodeId != null && source != null) {
+                detail(source, titleId, episodeId)
+            } else if (shelf == VideoShelf.HOME && selected != null) browse(selected.id, "")
+        }
+    }
+
+    // Re-read only the source index and shelves after returning from playback or
+    // extension settings. Do not interrupt a selected film or pending query.
+    private var shelfRefresh: Job? = null
+    fun refreshShelf() {
+        shelfRefresh?.cancel()
+        shelfRefresh = viewModelScope.launch {
+            val result = try { withContext(Dispatchers.IO) {
+                NovelBookExtensionStore.init(getApplication<Application>())
+                NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
+                    library.read(getApplication<Application>())
+            } } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { return@launch }
+            val (sources, data) = result
+            val selected = sources.firstOrNull { it.id == ui.source }
+            val hadSource = ui.source.isNotBlank()
+            ui = ui.copy(sources = sources, library = data)
+            if (!ui.waiting && ui.episode == null && selected == null) {
+                val first = sources.firstOrNull()
+                if (first != null && ui.shelf == VideoShelf.HOME) browse(first.id, "")
+                else if (hadSource) ui = ui.copy(source = first?.id.orEmpty(), film = null, titles = emptyList(), query = "")
+            }
         }
     }
 

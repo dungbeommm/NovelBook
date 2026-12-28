@@ -5,6 +5,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,11 +18,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.ui.PlayerView
+import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.LocalReaderBlurEnabled
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.ReaderTopAppBar
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -25,6 +38,18 @@ import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.screens.ReaderDockButton
 import com.novel.book.app.presentation.screens.ReaderHudDock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.FullScreen
+import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
@@ -49,12 +74,37 @@ internal fun VideoStage(
         }
     }
     val visible = !pip && !settings && (controls || !state.playing || state.error != null)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // SurfaceView renders outside Compose. Copy only a small genuine video frame
+    // while controls/modal are needed; maintain the existing Media3 surface.
+    var view by remember { mutableStateOf<PlayerView?>(null) }
+    var frame by remember(episode.id, state.player) { mutableStateOf<ImageBitmap?>(null) }
+    val capture = !pip && (visible || settings || state.error != null) && useMiuixGlass() &&
+        LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
+    LaunchedEffect(capture, view, episode.id, state.player) {
+        if (!capture) { frame = null; return@LaunchedEffect }
+        val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
+        while (true) {
+            frame = withTimeoutOrNull(500) { copyVideoFrame(surface) }
+            delay(250)
+        }
+    }
+    val backdrop = if (capture && frame != null) rememberLayerBackdrop(backgroundColor = Color.Black) else null
+    val videoModifier = if (full || pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()
+    CompositionLocalProvider(LocalHeaderBackdrop provides backdrop) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // This backing image is a separate sibling, never a capture of the
+        // controls. The real SurfaceView stays on top for playback.
+        if (backdrop != null) {
+            Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Color.Black)) {
+                Image(requireNotNull(frame), contentDescription = null, modifier = videoModifier,
+                    contentScale = ContentScale.Fit)
+            }
+        }
         AndroidView(
-            factory = { context -> PlayerView(context).apply { useController = false } },
+            factory = { context -> PlayerView(context).apply { useController = false; view = this } },
             update = { if (it.player !== state.player) it.player = state.player },
-            onRelease = { it.player = null },
-            modifier = if (full || pip) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding(),
+            onRelease = { it.player = null; if (view === it) view = null },
+            modifier = videoModifier,
         )
         if (pip) return@Box
         Box(Modifier.matchParentSize().clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
@@ -69,14 +119,20 @@ internal fun VideoStage(
         }
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)) {
-            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .58f))
-                .statusBarsPadding().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderTextButton("Đóng", onBack, minWidth = 48.dp)
-                Text(episode.name, modifier = Modifier.weight(1f), color = Color.White,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MiuixTheme.textStyles.body2)
-                ReaderTextButton(if (full) "Thu nhỏ" else "Toàn màn hình", onFullscreen, minWidth = 56.dp)
-            }
+            ReaderTopAppBar(
+                title = episode.name,
+                expandable = false,
+                navigationIcon = {
+                    ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng") }
+                },
+                actions = {
+                    ReaderGlassHeaderButton(onClick = onFullscreen) {
+                        Icon(remember(full) {
+                            (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()
+                        }, if (full) "Thu nhỏ" else "Toàn màn hình")
+                    }
+                },
+            )
         }
         AnimatedVisibility(visible = visible, modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
@@ -129,6 +185,25 @@ internal fun VideoStage(
                         onClick = { settings = false; onPip() })
                 }
             }
+        }
+    }
+    }
+}
+
+private suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {
+    if (surface.width <= 0 || surface.height <= 0 || !surface.holder.surface.isValid) return null
+    val scale = (384f / maxOf(surface.width, surface.height)).coerceAtMost(1f)
+    val bitmap = Bitmap.createBitmap((surface.width * scale).roundToInt().coerceAtLeast(1),
+        (surface.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    return suspendCancellableCoroutine { continuation ->
+        try {
+            PixelCopy.request(surface, bitmap, { result ->
+                if (continuation.isActive) {
+                    continuation.resume(if (result == PixelCopy.SUCCESS) bitmap.asImageBitmap() else null)
+                }
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: RuntimeException) {
+            if (continuation.isActive) continuation.resume(null)
         }
     }
 }

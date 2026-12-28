@@ -96,6 +96,7 @@ data class PersistedSettings(
     val comicImageSpacingDp: Int = 0,
     val comicHideStatusBar: Boolean = false,
     val autoOpenClipboardLink: Boolean = false,
+    val videoUnlocked: Boolean = false,
 )
 
 internal fun resolveColorMode(storedName: String?, legacyMonet: Boolean): ColorMode = when (storedName) {
@@ -147,6 +148,7 @@ class SettingsStore(private val context: Context) {
         val miuixAppearance = stringPreferencesKey("miuixAppearance")
         val keepScreenAwake = booleanPreferencesKey("keepScreenAwake")
         val autoOpenClipboardLink = booleanPreferencesKey("autoOpenClipboardLink")
+        val videoUnlocked = booleanPreferencesKey("videoUnlocked")
         val playerLayoutStyle = stringPreferencesKey("playerLayoutStyle")
         val dynamicFlowColorMode = stringPreferencesKey("dynamicFlowColorMode")
         val playerBackdropStyle = stringPreferencesKey("playerBackdropStyle")
@@ -275,6 +277,7 @@ class SettingsStore(private val context: Context) {
             miuixAppearance = appearance,
             keepScreenAwake = p[Keys.keepScreenAwake] ?: false,
             autoOpenClipboardLink = p[Keys.autoOpenClipboardLink] ?: false,
+            videoUnlocked = p[Keys.videoUnlocked] ?: false,
             playerLayoutStyle = PlayerLayoutStyle.fromId(p[Keys.playerLayoutStyle]),
             dynamicFlowColorMode = DynamicFlowColorMode.fromId(p[Keys.dynamicFlowColorMode]),
             playerBackdropStyle = PlayerBackdropStyle.fromId(p[Keys.playerBackdropStyle]),
@@ -312,6 +315,15 @@ class SettingsStore(private val context: Context) {
             comicImageSpacingDp = (p[Keys.comicImageSpacingDp] ?: 0).coerceIn(0, 24),
         )
     }
+
+    // A local, one-way opt-in. Generic settings saves and backup imports must not
+    // accidentally enable or erase the hidden movie entry.
+    internal suspend fun unlockVideo() {
+        context.dataStore.edit { it[Keys.videoUnlocked] = true }
+    }
+
+    internal suspend fun isVideoUnlocked(): Boolean =
+        context.dataStore.data.first()[Keys.videoUnlocked] ?: false
 
     suspend fun save(s: UiState) {
         context.dataStore.edit { e ->

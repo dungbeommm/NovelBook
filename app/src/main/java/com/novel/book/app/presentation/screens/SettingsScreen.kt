@@ -505,6 +505,8 @@ internal fun SettingsScreen(
                         onOpenCredits = { navigateTo(SettingsRoute.ABOUT_CREDITS) },
                         onOpenEnvironment = { navigateTo(SettingsRoute.ABOUT_ENVIRONMENT) },
                         animateBackground = foregroundRoute && ui.smoothAnimations && !ui.isPlayerOpen && !ui.storyDetail.isOpen,
+                        videoUnlocked = ui.videoUnlocked,
+                        onUnlockVideo = vm::unlockVideo,
                     )
                     return@CompositionLocalProvider
                 }

@@ -203,9 +203,6 @@ internal fun HomeScreen(
                     onOpen = vm::openStoryDetailFromExplore,
                 )
             }
-            if (ui.novelbook.installed.any { it.enabled && NovelBookExtensionPolicy.isVideoType(it.metadata.type) }) {
-                item(key = "video_sources") { com.novel.book.app.video.VideoEntry() }
-            }
             if (resumeStories.isNotEmpty()) {
                 item(key = "resume", contentType = "resume_section") {
                     val resumeTabs = remember {

@@ -117,7 +117,6 @@ internal fun LibraryTabActions(
     selectedCategory: StoryCategory,
     openEpubPicker: () -> Unit,
 ) {
-    val videoContext = androidx.compose.ui.platform.LocalContext.current
     var filterOpen by remember { mutableStateOf(false) }
     val reading = ui.libFilter == "reading"
     ReaderGlassHeaderButton(onClick = vm::openPaste) {
@@ -134,12 +133,6 @@ internal fun LibraryTabActions(
         show = filterOpen,
         onShowChange = { filterOpen = it },
         actions = listOf(
-            ReaderMenuAction("Video đã lưu", ReaderIcons.Play) {
-                com.novel.book.app.video.VideoActivity.open(videoContext, shelf = "saved")
-            },
-            ReaderMenuAction("Lịch sử xem video", ReaderIcons.Playlist) {
-                com.novel.book.app.video.VideoActivity.open(videoContext, shelf = "history")
-            },
             ReaderMenuAction("Tất cả truyện đã lưu", selected = !reading) { vm.setLibFilter("all") },
             ReaderMenuAction(selectedCategory.progressFilterLabel, selected = reading) { vm.setLibFilter("reading") },
         ),

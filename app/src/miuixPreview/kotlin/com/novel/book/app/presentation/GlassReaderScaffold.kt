@@ -61,11 +61,12 @@ private val landscapeShortcuts = listOf(
     GlassNavigationItem(ReaderIcons.Recent, "Nghe gần đây", "Nghe gần đây"),
 )
 
-private val glassNavigationItems = readerNavigationItems.map { (_, item) ->
+private fun glassNavigationItems(videoUnlocked: Boolean) = readerNavigationItems(videoUnlocked).map { (_, item) ->
     GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
 }
-internal val landscapeNavigationItems = glassNavigationItems +
-    GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
+private val searchNavigationItem = GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
+// Header title matching does not expose navigation destinations.
+internal val landscapeNavigationItems = glassNavigationItems(false) + searchNavigationItem
 
 internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigationRailState?> { null }
 internal val LocalReaderPageHorizontalInsets = staticCompositionLocalOf<WindowInsets?> { null }
@@ -83,6 +84,8 @@ internal fun GlassReaderScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
+    val navItems = remember(ui.videoUnlocked) { glassNavigationItems(ui.videoUnlocked) }
+    val railItems = remember(navItems) { navItems + searchNavigationItem }
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
     val pageSurface = if (wide) wallpaperSurfaceColor(colors.surface) else colors.surface
@@ -142,6 +145,7 @@ internal fun GlassReaderScaffold(
                     ) {
                         ReaderGlassBottomNavigation(
                             selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, dockVisible,
+                            videoUnlocked = ui.videoUnlocked,
                         )
                     }
                 }
@@ -183,13 +187,13 @@ internal fun GlassReaderScaffold(
         }
         if (showRail) {
             GlassNavigationRail(
-                items = landscapeNavigationItems,
+                items = railItems,
                 secondaryItems = landscapeShortcuts,
-                selectedIndex = if (searchOpen) glassNavigationItems.size else selectedPage,
+                selectedIndex = if (searchOpen) navItems.size else selectedPage,
                 onSelect = { index ->
                     when (index) {
-                        glassNavigationItems.size -> toggleSearch()
-                        landscapeNavigationItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
+                        navItems.size -> toggleSearch()
+                        railItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
                         else -> onSelectPage(index)
                     }
                 },
@@ -229,13 +233,15 @@ internal fun ReaderGlassBottomNavigation(
     backdrop: Backdrop?,
     material: GlassMaterial,
     visible: Boolean,
+    videoUnlocked: Boolean = false,
 ) {
+    val navItems = remember(videoUnlocked) { glassNavigationItems(videoUnlocked) }
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
     val renderer = LocalGlassRenderer.current
     if (renderer == GlassRenderer.Kyant && backdrop != null) {
         KyantBottomDock(
-            items = glassNavigationItems,
+            items = navItems,
             selectedIndex = selectedPage,
             onSelect = onSelectPage,
             backdrop = backdrop,
@@ -249,7 +255,7 @@ internal fun ReaderGlassBottomNavigation(
         return
     }
     GlassNavigationBar(
-        items = glassNavigationItems,
+        items = navItems,
         selectedIndex = selectedPage,
         visible = visible,
         onSelect = onSelectPage,

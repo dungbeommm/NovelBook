@@ -53,6 +53,7 @@ internal fun ReaderScaffold(
         GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, dockVisible, snackbarHost, content)
         return
     }
+    val navigationItems = readerNavigationItems(ui.videoUnlocked)
     val wide = useReaderWideLayout()
     val surface = MiuixTheme.colorScheme.surface
     val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
@@ -65,7 +66,7 @@ internal fun ReaderScaffold(
     Row(Modifier.fillMaxSize()) {
         if (wide && navigationVisible) {
             NavigationRail(expanded = windowWidth >= 1200.dp, color = pageSurface) {
-                readerNavigationItems.forEachIndexed { index, (_, item) ->
+                navigationItems.forEachIndexed { index, (_, item) ->
                     NavigationRailItem(
                         selected = !searchOpen && selectedPage == index,
                         icon = item.icon,
@@ -114,7 +115,7 @@ internal fun ReaderScaffold(
                                         color = dockColor,
                                         horizontalOutSidePadding = 0.dp,
                                     ) {
-                                        readerNavigationItems.forEachIndexed { index, (_, item) ->
+                                        navigationItems.forEachIndexed { index, (_, item) ->
                                             FloatingNavigationBarItem(
                                                 selected = !searchOpen && selectedPage == index,
                                                 icon = item.icon,
