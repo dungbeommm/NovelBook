@@ -511,6 +511,14 @@ internal fun SettingsScreen(
                     SettingsAboutEnvironmentScreen(onBack = navigateBack, navigationEnabled = canNavigate)
                     return@CompositionLocalProvider
                 }
+                if (route == SettingsRoute.VOICE_MODELS) {
+                    VoiceManagerPage(vm, ui, onBack = navigateBack, navigationEnabled = canNavigate && foregroundRoute)
+                    return@CompositionLocalProvider
+                }
+                if (route == SettingsRoute.VOICE_API) {
+                    SettingsVoiceApiPage(vm, ui, onBack = navigateBack, navigationEnabled = canNavigate && foregroundRoute)
+                    return@CompositionLocalProvider
+                }
                 var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
                 var statsCategory by rememberSaveable { mutableStateOf(StoryCategory.TEXT) }
                 val comicStats = statsCategory == StoryCategory.COMICS
@@ -598,8 +606,6 @@ internal fun SettingsScreen(
                             ui = ui,
                             onNavigate = navigateTo,
                         )
-                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                        SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
                         SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
                             vm = vm,
                             ui = ui,
@@ -667,10 +673,10 @@ internal fun SettingsPageFrame(
     headerScrollModifier: @Composable (ScrollBehavior) -> Modifier = {
         Modifier.nestedScroll(it.nestedScrollConnection)
     },
+    scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val wide = useReaderWideLayout()
-    val scrollBehavior = MiuixScrollBehavior()
     val headerScroll = headerScrollModifier(scrollBehavior)
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {

@@ -47,6 +47,11 @@ import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -340,7 +345,12 @@ private fun ReaderSettingIcon(icon: ImageVector) {
 }
 
 @Composable
-internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
+internal fun SettingsVoiceApiPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onBack: (() -> Unit)? = null,
+    navigationEnabled: Boolean = true,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val voiceGroups = remember(ui.voiceGroups) {
         ui.voiceGroups
@@ -362,94 +372,114 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (voiceGroups.isNotEmpty()) {
-            item("api_voice_search") {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    label = "Tìm giọng đọc hoặc nhà cung cấp",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        if (selected != null) {
-            val (provider, voice) = selected
-            item("api_current_voice") {
-                Column {
-                    SettingsSubHeader("Giọng đang dùng")
-                    SettingsPreferenceGroup {
-                        BasicComponent(
-                            title = voice.label,
-                            summary = provider,
-                            endActions = {
-                                ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
-                            },
-                        )
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    SettingsPageFrame(
+        title = "Giọng tiện ích & nghe thử",
+        onBack = onBack,
+        navigationEnabled = navigationEnabled,
+        expandable = true,
+        scrollBehavior = searchHeader.scrollBehavior,
+        actions = {
+            if (voiceGroups.isNotEmpty()) {
+                ReaderSearchHeaderAction(searchHeader) { onClick ->
+                    ReaderGlassHeaderButton(onClick = onClick, enabled = navigationEnabled) {
+                        Icon(ReaderIcons.Search, "Tìm giọng đọc hoặc nhà cung cấp")
                     }
                 }
             }
-        }
-
-        if (visibleGroups.isEmpty()) {
-            item("api_no_voices") {
-                SettingsPreferenceGroup {
-                    BasicComponent(
-                        title = if (voiceGroups.isEmpty()) "Chưa có giọng đọc khả dụng" else "Không tìm thấy giọng đọc",
-                        summary = if (voiceGroups.isEmpty()) null else "Thử tên giọng hoặc nhà cung cấp khác",
+        },
+        bottomContent = {
+            if (voiceGroups.isNotEmpty()) {
+                ReaderSearchHeaderField(searchHeader) {
+                    ReaderSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        label = "Tìm giọng đọc hoặc nhà cung cấp",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+                        headerState = searchHeader,
                     )
                 }
             }
-        }
-
-        visibleGroups.forEach { group ->
-            item("api_grp_${group.name}") {
-                Column {
-                    SettingsSubHeader(group.name)
-                    var draftVoiceId by rememberSaveable(group.name, ui.selectedVoice) {
-                        mutableStateOf(ui.selectedVoice)
+        },
+    ) { pageModifier ->
+        LazyColumn(
+            modifier = pageModifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = SettingsOuterPadding,
+                top = LocalSettingsHeaderInset.current + 4.dp,
+                end = SettingsOuterPadding,
+                bottom = 28.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (selected != null) {
+                val (provider, voice) = selected
+                item("api_current_voice") {
+                    Column {
+                        SettingsSubHeader("Giọng đang dùng")
+                        SettingsPreferenceGroup {
+                            BasicComponent(
+                                title = voice.label,
+                                summary = provider,
+                                endActions = {
+                                    ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
+                                },
+                            )
+                        }
                     }
-                    val draftIndex = group.voices.indexOfFirst { it.id == draftVoiceId }.coerceAtLeast(0)
-                    val draftVoice = group.voices[draftIndex]
-                    val active = draftVoice.id == ui.selectedVoice
+                }
+            }
+
+            if (visibleGroups.isEmpty()) {
+                item("api_no_voices") {
                     SettingsPreferenceGroup {
-                        ReaderDropdownPreference(
-                            title = "Giọng đọc",
-                            items = group.voices.map { it.label },
-                            selectedIndex = draftIndex,
-                            summary = draftVoice.sub.ifBlank { draftVoice.provider }.ifBlank { null },
-                            onSelectedIndexChange = { index ->
-                                group.voices.getOrNull(index)?.let { draftVoiceId = it.id }
-                            },
+                        BasicComponent(
+                            title = if (voiceGroups.isEmpty()) "Chưa có giọng đọc khả dụng" else "Không tìm thấy giọng đọc",
+                            summary = if (voiceGroups.isEmpty()) null else "Thử tên giọng hoặc nhà cung cấp khác",
                         )
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TextButton(
-                                text = "Nghe thử",
-                                onClick = { vm.previewVoice(draftVoice.id) },
-                                modifier = Modifier.weight(1f),
-                                minWidth = 0.dp,
+                    }
+                }
+            }
+
+            visibleGroups.forEach { group ->
+                item("api_grp_${group.name}") {
+                    Column {
+                        SettingsSubHeader(group.name)
+                        var draftVoiceId by rememberSaveable(group.name, ui.selectedVoice) {
+                            mutableStateOf(ui.selectedVoice)
+                        }
+                        val draftIndex = group.voices.indexOfFirst { it.id == draftVoiceId }.coerceAtLeast(0)
+                        val draftVoice = group.voices[draftIndex]
+                        val active = draftVoice.id == ui.selectedVoice
+                        SettingsPreferenceGroup {
+                            ReaderDropdownPreference(
+                                title = "Giọng đọc",
+                                items = group.voices.map { it.label },
+                                selectedIndex = draftIndex,
+                                summary = draftVoice.sub.ifBlank { draftVoice.provider }.ifBlank { null },
+                                onSelectedIndexChange = { index ->
+                                    group.voices.getOrNull(index)?.let { draftVoiceId = it.id }
+                                },
                             )
-                            TextButton(
-                                text = if (active) "Đang dùng" else "Dùng giọng này",
-                                onClick = { vm.setVoice(draftVoice.id) },
-                                enabled = !active,
-                                modifier = Modifier.weight(1f),
-                                minWidth = 0.dp,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                            )
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextButton(
+                                    text = "Nghe thử",
+                                    onClick = { vm.previewVoice(draftVoice.id) },
+                                    modifier = Modifier.weight(1f),
+                                    minWidth = 0.dp,
+                                )
+                                TextButton(
+                                    text = if (active) "Đang dùng" else "Dùng giọng này",
+                                    onClick = { vm.setVoice(draftVoice.id) },
+                                    enabled = !active,
+                                    modifier = Modifier.weight(1f),
+                                    minWidth = 0.dp,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
                         }
                     }
                 }

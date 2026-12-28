@@ -67,6 +67,9 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -98,6 +101,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
@@ -947,11 +951,18 @@ internal fun SettingsExtensionsPage(
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
         expandable = true,
+        scrollBehavior = searchHeader.scrollBehavior,
         actions = {
+            ReaderSearchHeaderAction(searchHeader) { open ->
+                ReaderGlassHeaderButton(onClick = open, modifier = Modifier.size(44.dp)) {
+                    Icon(ReaderIcons.Search, "Tìm tiện ích mở rộng", Modifier.size(22.dp))
+                }
+            }
             BadgedBox(
                 badge = {
                     if (updatableItems.isNotEmpty()) {
@@ -998,6 +1009,29 @@ internal fun SettingsExtensionsPage(
                 ),
             )
         },
+        bottomContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = SettingsOuterPadding)
+                    .padding(top = 4.dp, bottom = 8.dp),
+            ) {
+                ReaderFilterTabs(
+                    tabs = categories.map { it.label },
+                    selectedTabIndex = category.ordinal,
+                    onTabSelected = { category = categories[it] },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ReaderSearchHeaderField(searchHeader) {
+                    ReaderSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        label = "Tìm tiện ích mở rộng",
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        headerState = searchHeader,
+                    )
+                }
+            }
+        },
     ) {
         val matchedRepoByExtId = index?.matches.orEmpty()
         val categoryItems = index?.groups?.get(category).orEmpty()
@@ -1020,22 +1054,6 @@ internal fun SettingsExtensionsPage(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item("extension_search") {
-                ReaderSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    label = "Tìm tiện ích mở rộng",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item("extension_category") {
-                ReaderFilterTabs(
-                    tabs = categories.map { it.label },
-                    selectedTabIndex = category.ordinal,
-                    onTabSelected = { category = categories[it] },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             if (index == null && novelbook.installed.isNotEmpty()) {
                 item("extension_list_loading") {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

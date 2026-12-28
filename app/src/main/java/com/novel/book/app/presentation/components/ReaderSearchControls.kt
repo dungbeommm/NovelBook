@@ -1,16 +1,6 @@
 package com.novel.book.app.presentation.components
 
 import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,17 +12,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LayoutModifier
@@ -44,9 +38,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +55,6 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.readerGlassPanel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
@@ -81,111 +72,90 @@ import top.yukonga.miuix.kmp.glass.LocalModalSurfaceBackdrop
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
-@Composable
-internal fun Modifier.collapseHeaderOnScroll(
-    scrollBehavior: ScrollBehavior,
-    controlExpanded: Boolean,
-    smooth: Boolean,
-    onCollapse: () -> Unit,
-    onExpand: () -> Unit,
-): Modifier {
-    val collapse = rememberUpdatedState(onCollapse)
-    val expand = rememberUpdatedState(onExpand)
-    val expanded = rememberUpdatedState(controlExpanded)
-    val animateOpening = rememberUpdatedState(smooth)
-    val scope = rememberCoroutineScope()
-    val connection = remember(scrollBehavior, scope) {
-        val appBar = scrollBehavior.nestedScrollConnection
-        object : NestedScrollConnection {
-            private var opening: Job? = null
+/**
+ * The title is the only vertical scroll owner. The field and its compact action
+ * are two presentations of its native collapsedFraction (Miuix IconPage).
+ * As in Melox's SearchTopBarScrollBehavior, temporarily pin the same state while
+ * entering a query; closing search resumes the previous native title position.
+ */
+internal class ReaderSearchHeaderState(private val behavior: ScrollBehavior) {
+    private var focused by mutableStateOf(false)
+    internal var focusRequested by mutableStateOf(false)
+        private set
+    val isSearching: Boolean get() = focused || focusRequested
+    val fraction: Float get() = if (isSearching) 0f else behavior.state.collapsedFraction.coerceIn(0f, 1f)
 
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y < -maxOf(0.5f, abs(available.x))) {
-                    opening?.cancel()
-                    collapse.value()
-                }
-                if (opening?.isActive == true) return Offset.Zero
-                return appBar.onPreScroll(available, source)
-            }
+    fun open() { focusRequested = true }
 
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (opening?.isActive == true) return Offset(0f, available.y.coerceAtLeast(0f))
-                if (!expanded.value && source == NestedScrollSource.UserInput &&
-                    available.y > maxOf(0.5f, abs(available.x))
-                ) {
-                    expand.value()
-                    if (animateOpening.value) {
-                        appBar.onPostScroll(consumed, Offset.Zero, source)
-                        // Hold the app bar still while the control morphs out of its action slot.
-                        opening = scope.launch {
-                            withFrameNanos { }
-                            delay(ReaderHeaderMorphMillis.toLong())
-                            val state = scrollBehavior.state
-                            if (state.heightOffset < 0f) {
-                                animate(
-                                    initialValue = state.heightOffset,
-                                    targetValue = 0f,
-                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                ) { height, _ -> state.heightOffset = height }
-                            }
-                        }
-                        return Offset(0f, available.y)
-                    }
-                }
-                return appBar.onPostScroll(consumed, available, source)
-            }
+    internal fun onFocusChange(value: Boolean) {
+        focused = value
+        if (value) focusRequested = false
+    }
+
+    internal fun finishFocusRequest() { focusRequested = false }
+
+    val scrollBehavior: ScrollBehavior = object : ScrollBehavior by behavior {
+        override val isPinned: Boolean
+            get() = isSearching || behavior.isPinned
+
+        override val nestedScrollConnection = object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (isSearching) Offset.Zero else behavior.nestedScrollConnection.onPreScroll(available, source)
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (isSearching) Offset.Zero else behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
 
             override suspend fun onPreFling(available: Velocity): Velocity =
-                if (opening?.isActive == true) Velocity.Zero else appBar.onPreFling(available)
+                if (isSearching) Velocity.Zero else behavior.nestedScrollConnection.onPreFling(available)
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                if (opening?.isActive == true) Velocity.Zero else appBar.onPostFling(consumed, available)
+                if (isSearching) Velocity.Zero else behavior.nestedScrollConnection.onPostFling(consumed, available)
         }
     }
-    return nestedScroll(connection)
 }
 
-internal const val ReaderHeaderMorphMillis = 260
-
 @Composable
-internal fun ReaderHeaderMorphSlot(
-    visible: Boolean,
-    expandedSlot: Boolean,
-    smooth: Boolean,
-    content: @Composable () -> Unit,
+internal fun rememberReaderSearchHeader(scrollBehavior: ScrollBehavior): ReaderSearchHeaderState =
+    remember(scrollBehavior) { ReaderSearchHeaderState(scrollBehavior) }
+
+/** Keep the native action slot width stable while the title and field collapse. */
+@Composable
+internal fun ReaderSearchHeaderAction(
+    state: ReaderSearchHeaderState,
+    content: @Composable (onClick: () -> Unit) -> Unit,
 ) {
-    if (!expandedSlot) {
-        // Keep the action width in the app bar so the compact title keeps its horizontal anchor.
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            if (smooth) {
-                AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.8f),
-                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.8f),
-                ) { content() }
-            } else if (visible) {
-                content()
+    val visible by remember(state) { derivedStateOf { state.fraction > 0.01f } }
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        if (visible) {
+            Box(Modifier.graphicsLayer { alpha = state.fraction }) {
+                content(state::open)
             }
         }
-        return
     }
-    if (!smooth) {
-        if (visible) content()
-        return
+}
+
+/** Measure the native search field normally and expose only its current fraction. */
+@Composable
+internal fun ReaderSearchHeaderField(
+    state: ReaderSearchHeaderState,
+    content: @Composable () -> Unit,
+) {
+    val visible by remember(state) { derivedStateOf { state.fraction < 0.999f } }
+    if (visible) {
+        Box(
+            Modifier.fillMaxWidth()
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                    val height = (placeable.height * (1f - state.fraction)).roundToInt()
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    layout(placeable.width, height) { placeable.placeRelative(0, 0) }
+                }
+                .graphicsLayer { alpha = 1f - state.fraction },
+        ) { content() }
     }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(160)) + expandVertically(
-            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
-            expandFrom = Alignment.Top,
-        ),
-        exit = fadeOut(tween(140)) + shrinkVertically(
-            tween(ReaderHeaderMorphMillis, easing = FastOutSlowInEasing),
-            shrinkTowards = Alignment.Top,
-        ),
-    ) { content() }
 }
 
 internal val LocalSearchSheetBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -210,8 +180,24 @@ internal fun ReaderSearchField(
     onSearch: (String) -> Unit = {},
     inputModifier: Modifier = Modifier,
     clearOnCancel: Boolean = true,
+    headerState: ReaderSearchHeaderState? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val requestFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(headerState, headerState?.focusRequested) {
+        if (headerState?.focusRequested == true) {
+            try {
+                requestFocus.requestFocus()
+                keyboard?.show()
+            } finally {
+                headerState.finishFocusRequest()
+            }
+        }
+    }
+    DisposableEffect(headerState) {
+        onDispose { headerState?.onFocusChange(false) }
+    }
     var input by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
     LaunchedEffect(query) {
         // Results only need the string, while the editor owns the selection and IME composition.
@@ -227,6 +213,7 @@ internal fun ReaderSearchField(
     val collapse = {
         expanded = false
         focusManager.clearFocus(force = true)
+        headerState?.onFocusChange(false)
     }
     val iconStart = 12.dp
     val iconSize = 20.dp
@@ -245,7 +232,11 @@ internal fun ReaderSearchField(
                     modifier = Modifier.fillMaxWidth()
                         .then(inputModifier)
                         .semantics { contentDescription = label }
-                        .onFocusChanged { expanded = it.isFocused }
+                        .focusRequester(requestFocus)
+                        .onFocusChanged {
+                            expanded = it.isFocused
+                            headerState?.onFocusChange(it.isFocused)
+                        }
                         .readerSearchBackground(),
                     singleLine = true,
                     cornerRadius = 24.dp,

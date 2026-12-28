@@ -18,7 +18,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,8 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,20 +41,21 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
-import com.novel.book.app.presentation.useGlassCards
-import com.novel.book.app.presentation.components.wallpaperMaterial
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderTabPager
 import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.SpeakerAvatar
 import com.novel.book.app.presentation.motion.Motion
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import java.util.Locale
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
-import com.novel.book.app.presentation.components.ReaderButton as Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -87,6 +85,8 @@ fun VoiceManagerCard(
 fun VoiceManagerPage(
     vm: PlayerViewModel,
     ui: UiState,
+    onBack: (() -> Unit)? = null,
+    navigationEnabled: Boolean = true,
 ) {
     val cs = MiuixTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -171,233 +171,225 @@ fun VoiceManagerPage(
     }
     val visible = visibleBySection[tabs[selectedTab]].orEmpty()
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .padding(top = LocalSettingsHeaderInset.current + 4.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ReaderFilterTabs(
-                tabs = tabs,
-                selectedTabIndex = selectedTab,
-                onTabSelected = {
-                    focusManager.clearFocus()
-                    tabSelection.onSelect(it)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                minWidth = 112.dp,
-                maxWidth = 170.dp,
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    label = "Tìm giọng đọc",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${visible.size} giọng đọc",
-                        Modifier.weight(1f).padding(start = 8.dp),
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onSurfaceVariantSummary,
-                    )
-                    val filterActive = activeFilterCount > 0
-                    val filterGlass = useGlassCards()
-                    val filterShape = RoundedCornerShape(18.dp)
-                    val filterModifier = if (filterGlass) {
-                        val tint = if (filterActive) cs.primary.copy(alpha = 0.24f) else cs.surfaceContainer
-                        Modifier.clip(filterShape).then(
-                            wallpaperMaterial(tint, filterShape, cardTuning = false),
-                        )
-                    } else Modifier
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus()
-                            filtersOpen = true
-                        },
-                        modifier = filterModifier,
-                        colors = when {
-                            filterGlass -> ButtonDefaults.buttonColors(
-                                color = Color.Transparent,
-                                contentColor = if (filterActive) cs.primary else cs.onSurface,
-                            )
-                            filterActive -> ButtonDefaults.buttonColorsPrimary()
-                            else -> ButtonDefaults.buttonColors()
-                        },
-                        cornerRadius = 18.dp,
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(ReaderIcons.Tune, null, Modifier.size(17.dp))
-                        Text(
-                            if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
-                            modifier = Modifier.padding(start = 6.dp),
-                            style = MiuixTheme.textStyles.body2,
-                        )
-                    }
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
+    SettingsPageFrame(
+        title = "Quản lý mô hình",
+        onBack = onBack,
+        navigationEnabled = navigationEnabled,
+        expandable = true,
+        scrollBehavior = searchHeader.scrollBehavior,
+        headerScrollModifier = { Modifier },
+        actions = {
+            ReaderSearchHeaderAction(searchHeader) { onClick ->
+                ReaderGlassHeaderButton(onClick = onClick, enabled = navigationEnabled) {
+                    Icon(ReaderIcons.Search, "Tìm giọng đọc")
                 }
             }
-        }
-        ReaderTabPager(
-            pager = pager,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) { page ->
-            val section = tabs[page]
-            val visible = visibleBySection[section].orEmpty()
-            val firstInstalledKey = if (section == Installed) visible.firstOrNull()?.key else null
-            var expanded by tabExpandedStates[page]
-            ReaderPullToRefresh(
-                busy = catalog.loadingCatalog || catalog.models.any { it.progress != null },
-                onRefresh = { vm.reloadVoiceCatalog(manual = true) },
+            ReaderGlassHeaderButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    filtersOpen = true
+                },
+                enabled = navigationEnabled,
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = tabScrollStates[page],
-                    contentPadding = PaddingValues(
-                        start = SettingsOuterPadding,
-                        top = 8.dp,
-                        end = SettingsOuterPadding,
-                        bottom = 28.dp + LocalBottomBarInset.current,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Icon(
+                    ReaderIcons.Tune,
+                    if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
+                    tint = if (activeFilterCount > 0) cs.primary else cs.onSurface,
+                )
+            }
+        },
+        bottomContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+            ) {
+                ReaderFilterTabs(
+                    tabs = tabs,
+                    selectedTabIndex = selectedTab,
+                    onTabSelected = {
+                        focusManager.clearFocus()
+                        tabSelection.onSelect(it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    minWidth = 112.dp,
+                    maxWidth = 170.dp,
+                )
+                ReaderSearchHeaderField(searchHeader) {
+                    ReaderSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        label = "Tìm giọng đọc",
+                        modifier = Modifier.fillMaxWidth(),
+                        headerState = searchHeader,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        },
+    ) { pageModifier ->
+        Column(
+            modifier = pageModifier.fillMaxSize()
+                .padding(top = LocalSettingsHeaderInset.current + 4.dp),
+        ) {
+            Text(
+                text = if (activeFilterCount > 0) "${visible.size} giọng đọc · Bộ lọc ($activeFilterCount)" else "${visible.size} giọng đọc",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding + 8.dp),
+                style = MiuixTheme.textStyles.body2,
+                color = cs.onSurfaceVariantSummary,
+            )
+            ReaderTabPager(
+                pager = pager,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { page ->
+                val section = tabs[page]
+                val visible = visibleBySection[section].orEmpty()
+                val firstInstalledKey = if (section == Installed) visible.firstOrNull()?.key else null
+                var expanded by tabExpandedStates[page]
+                ReaderPullToRefresh(
+                    busy = catalog.loadingCatalog || catalog.models.any { it.progress != null },
+                    onRefresh = { vm.reloadVoiceCatalog(manual = true) },
+                    enabled = page == selectedTab && !searchHeader.isSearching,
+                    scrollBehavior = searchHeader.scrollBehavior,
                 ) {
-                    val status = ui.voiceActionStatus ?: catalog.message
-                    if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
-                        item("status") {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
-                                if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
-                                if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = tabScrollStates[page],
+                        contentPadding = PaddingValues(
+                            start = SettingsOuterPadding,
+                            top = 8.dp,
+                            end = SettingsOuterPadding,
+                            bottom = 28.dp + LocalBottomBarInset.current,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val status = ui.voiceActionStatus ?: catalog.message
+                        if (!catalog.runtimeReady || !status.isNullOrBlank() || (catalog.loadingCatalog && catalog.models.isEmpty())) {
+                            item("status") {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (!catalog.runtimeReady) Text("Giọng ngoại tuyến cần bản cài ARM64.", color = cs.error, style = MiuixTheme.textStyles.body2)
+                                    if (!status.isNullOrBlank()) Text(status, style = MiuixTheme.textStyles.body2, color = cs.onSurfaceVariantSummary)
+                                    if (catalog.loadingCatalog && catalog.models.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+
+                        if (visible.isNotEmpty()) {
+                            item("section:$section") { VoiceSectionTitle(section, visible.size) }
+                            items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
+                                val defaultOpen = group.key == firstInstalledKey ||
+                                    group.variants.any { it.key == ui.selectedVoice } ||
+                                    search.isNotEmpty()
+                                val open = defaultOpen xor (group.key in expanded)
+                                NamedVoiceCard(
+                                    group = group,
+                                    open = open,
+                                    selectedVoice = ui.selectedVoice,
+                                    runtimeReady = catalog.runtimeReady,
+                                    vm = vm,
+                                    onToggle = {
+                                        expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
+                                    },
+                                    onDelete = { deleteModelId = it },
+                                )
+                            }
+                        }
+
+                        if (visible.isEmpty() && !catalog.loadingCatalog) {
+                            item("empty") {
+                                Text(
+                                    if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
+                                        "Chưa tải mô hình giọng nào."
+                                    } else "Không tìm thấy giọng phù hợp.",
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = cs.onSurfaceVariantSummary,
+                                )
                             }
                         }
                     }
-
-                    if (visible.isNotEmpty()) {
-                        item("section:$section") { VoiceSectionTitle(section, visible.size) }
-                        items(visible, key = { "voice:$section:${it.key}" }, contentType = { "voice_group_card" }) { group ->
-                            val defaultOpen = group.key == firstInstalledKey ||
-                                group.variants.any { it.key == ui.selectedVoice } ||
-                                search.isNotEmpty()
-                            val open = defaultOpen xor (group.key in expanded)
-                            NamedVoiceCard(
-                                group = group,
-                                open = open,
-                                selectedVoice = ui.selectedVoice,
-                                runtimeReady = catalog.runtimeReady,
-                                vm = vm,
-                                onToggle = {
-                                    expanded = if (group.key in expanded) expanded - group.key else expanded + group.key
-                                },
-                                onDelete = { deleteModelId = it },
-                            )
-                        }
-                    }
-
-                    if (visible.isEmpty() && !catalog.loadingCatalog) {
-                        item("empty") {
-                            Text(
-                                if (section == Installed && search.isEmpty() && activeFilterCount == 0) {
-                                    "Chưa tải mô hình giọng nào."
-                                } else "Không tìm thấy giọng phù hợp.",
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                                style = MiuixTheme.textStyles.body2,
-                                color = cs.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
                 }
             }
         }
-    }
 
-    if (filtersOpen) {
-        ReaderBottomSheet(
-            show = true,
-            title = "Bộ lọc giọng đọc",
-            onDismissRequest = { filtersOpen = false },
-            insideMargin = DpSize(16.dp, 8.dp),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
-                    .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (filtersOpen) {
+            ReaderBottomSheet(
+                show = true,
+                title = "Bộ lọc giọng đọc",
+                onDismissRequest = { filtersOpen = false },
+                insideMargin = DpSize(16.dp, 8.dp),
             ) {
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
-                    VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
-                    VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
-                    SwitchPreference(
-                        title = "Chỉ gói tải về có một giọng",
-                        checked = singleVoiceDownloads,
-                        onCheckedChange = { singleVoiceDownloads = it },
-                    )
-                }
-                if (activeFilterCount > 0) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                        VoiceFilterPreference("Ngôn ngữ", language, listOf(AllVoices) + languageOptions) { language = it }
+                        VoiceFilterPreference("Công cụ", tool, listOf(AllVoices) + toolOptions) { tool = it }
+                        VoiceFilterPreference("Giới tính", gender, listOf(AllVoices) + genderOptions) { gender = it }
+                        SwitchPreference(
+                            title = "Chỉ gói tải về có một giọng",
+                            checked = singleVoiceDownloads,
+                            onCheckedChange = { singleVoiceDownloads = it },
+                        )
+                    }
+                    if (activeFilterCount > 0) {
+                        TextButton(
+                            colors = readerModalTextButtonColors(),
+                            text = "Đặt lại bộ lọc",
+                            onClick = {
+                                language = AllVoices
+                                tool = AllVoices
+                                gender = AllVoices
+                                singleVoiceDownloads = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     TextButton(
-                        colors = readerModalTextButtonColors(),
-                        text = "Đặt lại bộ lọc",
-                        onClick = {
-                            language = AllVoices
-                            tool = AllVoices
-                            gender = AllVoices
-                            singleVoiceDownloads = false
-                        },
+                        text = "Xem ${visible.size} giọng đọc",
+                        onClick = { filtersOpen = false },
                         modifier = Modifier.fillMaxWidth(),
+                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
                     )
                 }
-                TextButton(
-                    text = "Xem ${visible.size} giọng đọc",
-                    onClick = { filtersOpen = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                )
             }
         }
-    }
 
-    val pending = catalog.models.firstOrNull { it.model.id == deleteModelId && it.installed }
-    if (pending != null) {
-        val selected = ui.selectedVoice.startsWith("novelbook:${pending.model.id}:")
-        ReaderDialog(
-            show = true,
-            title = if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?",
-            onDismissRequest = { deleteModelId = null },
-        ) {
-            Text(
-                    if (selected) "Chọn giọng khác trước khi xóa gói này."
-                    else "Thao tác này xóa toàn bộ ${pending.voiceCount} giọng trong gói. Bạn có thể tải lại sau.",
-                )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        val pending = catalog.models.firstOrNull { it.model.id == deleteModelId && it.installed }
+        if (pending != null) {
+            val selected = ui.selectedVoice.startsWith("novelbook:${pending.model.id}:")
+            ReaderDialog(
+                show = true,
+                title = if (selected) "Gói giọng đang được chọn" else "Xóa ${pending.model.name}?",
+                onDismissRequest = { deleteModelId = null },
             ) {
-                if (!selected) {
+                Text(
+                        if (selected) "Chọn giọng khác trước khi xóa gói này."
+                        else "Thao tác này xóa toàn bộ ${pending.voiceCount} giọng trong gói. Bạn có thể tải lại sau.",
+                    )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (!selected) {
+                        TextButton(
+                            colors = readerModalTextButtonColors(),
+                            text = "Hủy",
+                            onClick = { deleteModelId = null },
+                        )
+                    }
                     TextButton(
-                        colors = readerModalTextButtonColors(),
-                        text = "Hủy",
-                        onClick = { deleteModelId = null },
-                    )
+                            text = if (selected) "Đóng" else "Xóa gói",
+                            colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else
+                                readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
+                            onClick = {
+                                if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
+                                deleteModelId = null
+                            },
+                        )
                 }
-                TextButton(
-                        text = if (selected) "Đóng" else "Xóa gói",
-                        colors = if (selected) readerModalTextButtonColors(GlassDialogButtonRole.Primary) else
-                            readerModalTextButtonColors(GlassDialogButtonRole.Destructive),
-                        onClick = {
-                            if (!selected) vm.updateVoiceModel(pending.model.id, install = false)
-                            deleteModelId = null
-                        },
-                    )
             }
         }
     }
@@ -664,4 +656,3 @@ private fun genderLabel(gender: String): String = when (gender.uppercase()) {
     "MULTI" -> "Nhiều giọng"
     else -> "Khác"
 }
-

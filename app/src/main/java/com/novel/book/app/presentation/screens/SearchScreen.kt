@@ -25,18 +25,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import com.novel.book.app.presentation.components.ReaderHeaderMorphMillis
 import com.novel.book.app.presentation.theme.LocalUiStyleConfig
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,8 +55,6 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.components.ReaderMenuAction
-import com.novel.book.app.presentation.components.collapseHeaderOnScroll
-import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
 import com.novel.book.app.presentation.components.CoverDefaults
 import com.novel.book.app.model.WebSearchHit
 import com.novel.book.app.presentation.LocalBottomBarInset
@@ -81,6 +73,9 @@ import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
@@ -107,22 +102,10 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val scrollBehavior = MiuixScrollBehavior()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
     val gridState = rememberLazyGridState()
     val wide = useReaderWideLayout()
     val smooth = LocalUiStyleConfig.current.smoothAnimations
-    var searchFieldExpanded by rememberSaveable { mutableStateOf(true) }
-    var focusSearchField by remember { mutableStateOf(false) }
-    val queryFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(searchFieldExpanded, focusSearchField) {
-        if (searchFieldExpanded && focusSearchField) {
-            withFrameNanos { }
-            if (smooth) delay(ReaderHeaderMorphMillis.toLong())
-            queryFocusRequester.requestFocus()
-            keyboard?.show()
-            focusSearchField = false
-        }
-    }
     val openBrowser = {
         keyboard?.hide()
         context.startActivity(
@@ -153,15 +136,13 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     val loadingMore = if (isBrowsing) explore.loadingMore else ui.webSearchLoadingMore
 
     val collapsedSearch: @Composable () -> Unit = {
-        ReaderGlassHeaderButton(
-            onClick = {
-                focusSearchField = true
-                searchFieldExpanded = true
-            },
-            enabled = !searchFieldExpanded,
-            modifier = Modifier.size(SearchActionSize),
-        ) {
-            Icon(ReaderIcons.Search, "Mở ô tìm kiếm", Modifier.size(22.dp))
+        ReaderSearchHeaderAction(searchHeader) { onClick ->
+            ReaderGlassHeaderButton(
+                onClick = onClick,
+                modifier = Modifier.size(SearchActionSize),
+            ) {
+                Icon(ReaderIcons.Search, "Mở ô tìm kiếm", Modifier.size(22.dp))
+            }
         }
     }
 
@@ -175,39 +156,25 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
     ReaderPageBackdrop { backdropModifier ->
         Scaffold(
             containerColor = wallpaperSurfaceColor(MiuixTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxSize()
-                .collapseHeaderOnScroll(
-                    scrollBehavior = scrollBehavior,
-                    controlExpanded = searchFieldExpanded,
-                    smooth = smooth,
-                    onCollapse = {
-                        if (searchFieldExpanded) {
-                            searchFieldExpanded = false
-                            focusSearchField = false
-                            focusManager.clearFocus()
-                            keyboard?.hide()
-                        }
-                    },
-                    onExpand = { searchFieldExpanded = true },
-                ),
+            modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 ReaderTopAppBar(
                     title = "Tìm kiếm",
-                    scrollBehavior = scrollBehavior,
+                    scrollBehavior = searchHeader.scrollBehavior,
                     navigationIcon = {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             ReaderGlassHeaderButton(onClick = onBack, modifier = Modifier.size(SearchActionSize)) {
                                 Icon(ReaderIcons.Back, "Quay lại", Modifier.size(22.dp))
                             }
                             if (wide) {
-                                ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
+                                collapsedSearch()
                             }
                         }
                     },
                     actions = {
                         if (!wide) {
-                            ReaderHeaderMorphSlot(!searchFieldExpanded, expandedSlot = false, smooth = smooth, content = collapsedSearch)
+                            collapsedSearch()
                         }
                         ReaderGlassHeaderButton(onClick = openBrowser, modifier = Modifier.size(SearchActionSize)) {
                             Icon(ReaderIcons.Compass, "Mở trình duyệt", Modifier.size(25.dp))
@@ -217,20 +184,24 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
                         }
                     },
                     bottomContent = {
-                        ReaderHeaderMorphSlot(searchFieldExpanded, expandedSlot = true, smooth = smooth) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = ReaderPageGutter, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)) {
+                            if (!isLink && isBrowsing && ui.webSearchSources.isNotEmpty() &&
+                                explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()) {
+                                ReaderFilterTabs(
+                                    tabs = listOf("Khám phá", "Thể loại"),
+                                    selectedTabIndex = if (explore.showGenres) 1 else 0,
+                                    onTabSelected = { vm.switchSearchExploreSection(it == 1) },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                                )
+                            }
+                            ReaderSearchHeaderField(searchHeader) {
                                 ReaderSearchField(
                                     query = query,
                                     onQueryChange = vm::setSearchQuery,
                                     onSearch = ::submitSearch,
                                     label = "Tên truyện, tác giả hoặc liên kết",
-                                    modifier = Modifier.weight(1f),
-                                    inputModifier = Modifier.focusRequester(queryFocusRequester),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    headerState = searchHeader,
                                 )
                             }
                         }
@@ -240,7 +211,8 @@ fun SearchScreen(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
                 ReaderPullToRefresh(
-                    enabled = !isLink && ui.webSearchSources.isNotEmpty(),
+                    enabled = !searchHeader.isSearching && !isLink && ui.webSearchSources.isNotEmpty(),
+                    scrollBehavior = searchHeader.scrollBehavior,
                     busy = isLoading || loadingMore,
                     headerInset = padding.calculateTopPadding(),
                     onRefresh = { if (isBrowsing) vm.refreshSearchExplore() else submitSearch(query) },
@@ -445,7 +417,6 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
     val sources = ui.webSearchSources.distinct()
     if (sources.isEmpty()) return
     val explore = ui.searchExplore
-    val showGroups = explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
     val tabs = if (explore.showGenres) {
         explore.genreTabs.ifEmpty { explore.homeTabs }
     } else {
@@ -505,14 +476,6 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
                     }
                 }
             }
-        }
-        if (showExplore && showGroups) {
-            ReaderFilterTabs(
-                tabs = listOf("Khám phá", "Thể loại"),
-                selectedTabIndex = if (explore.showGenres) 1 else 0,
-                onTabSelected = { vm.switchSearchExploreSection(it == 1) },
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

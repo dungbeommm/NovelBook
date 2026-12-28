@@ -45,18 +45,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +68,6 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -101,11 +95,11 @@ import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderHeaderPopup
 import com.novel.book.app.presentation.useMiuixGlass
-import com.novel.book.app.presentation.components.ReaderHeaderMorphMillis
-import com.novel.book.app.presentation.components.ReaderHeaderMorphSlot
-import com.novel.book.app.presentation.components.collapseHeaderOnScroll
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderSwitch
 import com.novel.book.app.presentation.components.SectionLabel
 import com.novel.book.app.presentation.components.noGrayClick
@@ -608,12 +602,7 @@ internal fun NovelBookCatalogPage(
         repoData.select(selectedTab, novelbook.catalogFilterQuery, recentFirst)
     }
 
-    val smooth = LocalUiStyleConfig.current.smoothAnimations
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val searchFocus = remember { FocusRequester() }
-    var searchExpanded by rememberSaveable { mutableStateOf(true) }
-    var focusOnOpen by remember { mutableStateOf(false) }
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior())
 
     val catalogListState = rememberLazyListState()
     val catalogContext = LocalContext.current
@@ -640,31 +629,14 @@ internal fun NovelBookCatalogPage(
         onBack = onBack,
         navigationEnabled = navigationEnabled,
         expandable = true,
-        headerScrollModifier = { behavior ->
-            Modifier.collapseHeaderOnScroll(
-                scrollBehavior = behavior,
-                controlExpanded = searchExpanded,
-                smooth = smooth,
-                onCollapse = {
-                    if (searchExpanded && orderedRepos.isNotEmpty()) {
-                        searchExpanded = false
-                        focusOnOpen = false
-                        focusManager.clearFocus()
-                        keyboard?.hide()
-                    }
-                },
-                onExpand = { searchExpanded = true },
-            )
-        },
+        scrollBehavior = searchHeader.scrollBehavior,
+        headerScrollModifier = { Modifier },
         actions = {
             if (orderedRepos.isNotEmpty()) {
-                ReaderHeaderMorphSlot(!searchExpanded, expandedSlot = false, smooth = smooth) {
+                ReaderSearchHeaderAction(searchHeader) { onClick ->
                     ReaderGlassHeaderButton(
-                        onClick = {
-                            focusOnOpen = true
-                            searchExpanded = true
-                        },
-                        enabled = navigationEnabled && !searchExpanded,
+                        onClick = onClick,
+                        enabled = navigationEnabled,
                         modifier = Modifier.size(44.dp),
                     ) {
                         Icon(ReaderIcons.Search, "Tìm tiện ích", Modifier.size(22.dp))
@@ -726,16 +698,7 @@ internal fun NovelBookCatalogPage(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    ReaderHeaderMorphSlot(searchExpanded, expandedSlot = true, smooth = smooth) {
-                        LaunchedEffect(focusOnOpen, searchExpanded) {
-                            if (focusOnOpen && searchExpanded) {
-                                withFrameNanos { }
-                                if (smooth) delay(ReaderHeaderMorphMillis.toLong())
-                                searchFocus.requestFocus()
-                                keyboard?.show()
-                                focusOnOpen = false
-                            }
-                        }
+                    ReaderSearchHeaderField(searchHeader) {
                         ReaderSearchField(
                             query = novelbook.catalogFilterQuery,
                             onQueryChange = { query ->
@@ -744,7 +707,7 @@ internal fun NovelBookCatalogPage(
                             },
                             label = "Tên tiện ích hoặc địa chỉ web",
                             modifier = Modifier.fillMaxWidth().padding(top = if (orderedRepos.size > 1) 12.dp else 0.dp),
-                            inputModifier = Modifier.focusRequester(searchFocus),
+                            headerState = searchHeader,
                         )
                     }
                 }
@@ -791,7 +754,8 @@ internal fun NovelBookCatalogPage(
         // The measured inset includes the catalog tabs and search field as the title collapses.
         ReaderPullToRefresh(
             modifier = pageModifier.fillMaxSize().imePadding(),
-            enabled = activeRepo != null,
+            enabled = activeRepo != null && !searchHeader.isSearching,
+            scrollBehavior = searchHeader.scrollBehavior,
             busy = repoBusy || bulkRunning,
             headerInset = headerInset,
             onRefresh = { activeRepo?.let { vm.refreshNovelBookRepo(it.url) } },
