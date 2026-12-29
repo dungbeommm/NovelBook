@@ -39,23 +39,44 @@ internal fun videoHttpRequest(policy: MediaPolicy, spec: NovelBookHttpSpec): Req
     return builder.post(body.toRequestBody("application/json".toMediaType())).build()
 }
 
-/** Film titles from a video extension mapped to Search result rows. */
-internal suspend fun videoSearchHits(extensionId: String, query: String): List<WebSearchHit> {
+// Translate the type suffix for display only. Extension ids, domains and metadata stay intact.
+internal fun filmSourceLabel(name: String): String {
+    val label = name.trim()
+    if (label.equals("Video", ignoreCase = true)) return "Phim"
+    if (!label.endsWith(" Video", ignoreCase = true)) return label
+    val base = label.dropLast(6).trimEnd()
+    return if (base.endsWith("phim", ignoreCase = true)) base else "$base Phim"
+}
+
+internal fun Title.searchHit(extensionId: String, sourceLabel: String) = WebSearchHit(
+    title = name,
+    url = pageUrl.ifBlank { "video:$extensionId/$id" },
+    author = author.ifBlank { description },
+    coverUrl = coverUrl,
+    source = sourceLabel,
+    extensionId = extensionId,
+    videoFilmId = id,
+)
+
+internal suspend fun videoSearchHits(
+    extensionId: String, query: String, category: String? = null,
+): List<WebSearchHit> {
     val ext = NovelBookExtensionStore.videoExtensions().firstOrNull { it.id == extensionId }
         ?: throw VideoFailure(VideoFailureKind.SOURCE_DISABLED)
-    val sourceLabel = ext.effectiveDomain().ifBlank { ext.metadata.name }
-    return VideoSource(extensionId).browse(query).map { title ->
-        WebSearchHit(
-            title = title.name,
-            url = title.pageUrl.ifBlank { "video:${ext.id}/${title.id}" },
-            author = title.author.ifBlank { title.description },
-            coverUrl = title.coverUrl,
-            source = sourceLabel,
-            extensionId = ext.id,
-            videoFilmId = title.id,
-        )
-    }
+    val label = ext.effectiveDomain().ifBlank { filmSourceLabel(ext.metadata.name) }
+    return VideoSource(extensionId).browse(query, category).map { it.searchHit(extensionId, label) }
 }
+
+// Only public pages may leave the app. Never resolve a stream or copy a synthetic video: key.
+internal suspend fun filmPageForCopy(source: String, id: String, url: String): String =
+    withContext(Dispatchers.IO) {
+        validatedVideoPage(source, url).ifBlank {
+            val film = withTimeoutOrNull(20_000L) { VideoSource(source).detail(id) }
+                ?: throw VideoFailure(VideoFailureKind.REQUEST)
+            val page = film.title.pageUrl.ifBlank { film.episodes.firstOrNull()?.pageUrl.orEmpty() }
+            validatedVideoPage(source, page)
+        }
+    }
 
 /** Resolve the enabled installation again on each operation, including retries. */
 internal class VideoSource(source: String) {

@@ -156,7 +156,7 @@ internal fun VideoStage(
     val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = background) else null
     val edgeToEdge = cinema || portrait
     val mediaContainer = Modifier.fillMaxSize().then(
-        if (edgeToEdge) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
+        if (edgeToEdge) Modifier else Modifier.windowInsetsPadding(landscapeFilmInsets()).padding(ReaderPageGutter),
     )
     // SurfaceView can punch a transparent hole in the window recording. Feed both
     // the sheet and its inner cards from the independent, opaque Compose scene.
@@ -299,6 +299,13 @@ internal fun VideoStage(
     }
     }
 }
+
+// The system bars slide back in *after* fullscreen is turned off. Size the
+// SurfaceView once to its final bounds, independently of that animation.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun landscapeFilmInsets(): WindowInsets =
+    WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).union(WindowInsets.waterfall)
 
 private fun BoxWithConstraintsScope.videoMediaBounds(cinema: Boolean, ratio: Float): Modifier {
     if (cinema) return Modifier.fillMaxSize()

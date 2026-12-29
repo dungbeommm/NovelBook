@@ -65,6 +65,12 @@ internal data class VideoState(
     }
 }
 
+/** Resume the last episode only if the selected source still lists it. */
+internal fun VideoState.quickPlayIndex(film: Film): Int {
+    val episodeId = history(film.title.id)?.episode ?: return 0
+    return film.episodes.indexOfFirst { it.id == episodeId }.coerceAtLeast(0)
+}
+
 /** Keep the list/header rendered under the child while its source or detail loads. */
 internal fun VideoState.browserPage(): VideoState {
     val route = detailRoute ?: return this
@@ -139,7 +145,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                         NovelBookExtensionStore.init(app)
                         val catalog = library.read(app)
                         val mark = catalog.history.firstOrNull { it.key == owner.id } ?: return@withContext null
-                        val sources = NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) }
+                        val sources = NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, filmSourceLabel(it.metadata.name)) }
                         if (sources.none { it.id == mark.source }) return@withContext null
                         val film = library.restoredFilm(app, mark)
                         VideoState(sources = sources, source = mark.source, library = catalog, film = film,
@@ -189,6 +195,16 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             library = browser.library.copy(history = history), film = film, speed = ui.speed, autoNext = ui.autoNext)
         presentation.value = true
         play(index)
+    }
+
+    fun playTitle(source: String, titleId: String) {
+        if (ui.source == source && ui.film?.title?.id == titleId && ui.episode != null) {
+            expand()
+            resumeByUser()
+            return
+        }
+        presentation.value = true
+        open(source, VideoShelf.HISTORY, titleId)
     }
 
     fun openEpisode(source: String, titleId: String, episodeId: String) {
@@ -253,13 +269,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         ui = VideoState(shelf = shelf)
         load({ open(source, shelf, titleId, episodeId) }, {
             NovelBookExtensionStore.init(getApplication<Application>())
-            NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
+            NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, filmSourceLabel(it.metadata.name)) } to
                 library.read(getApplication<Application>())
         }) { (sources, data) ->
             val selected = sources.firstOrNull { it.id == requestedSource } ?: sources.firstOrNull()
             ui = ui.copy(sources = sources, source = selected?.id.orEmpty(), library = data)
-            if (titleId != null && episodeId != null && source != null) {
-                detail(source, titleId, episodeId)
+            if (titleId != null && source != null) {
+                detail(source, titleId, episodeId, quickPlay = episodeId == null)
             } else if (shelf == VideoShelf.HOME && selected != null) browse(selected.id, "")
         }
     }
@@ -272,7 +288,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         shelfRefresh = viewModelScope.launch {
             val result = try { withContext(Dispatchers.IO) {
                 NovelBookExtensionStore.init(getApplication<Application>())
-                NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
+                NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, filmSourceLabel(it.metadata.name)) } to
                     library.read(getApplication<Application>())
             } } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { return@launch }
             val (sources, data) = result
@@ -420,11 +436,11 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun detail(source: String, id: String, resume: String? = null) {
+    fun detail(source: String, id: String, resume: String? = null, quickPlay: Boolean = false) {
         if (source != ui.source) ui = ui.copy(source = source, query = "", titles = emptyList())
-        load({ detail(source, id, resume) }, { VideoSource(source).detail(id) }) { film ->
+        load({ detail(source, id, resume, quickPlay) }, { VideoSource(source).detail(id) }) { film ->
             ui = ui.copy(film = film)
-            val index = film.episodes.indexOfFirst { it.id == resume }
+            val index = if (quickPlay) ui.quickPlayIndex(film) else film.episodes.indexOfFirst { it.id == resume }
             if (index >= 0) play(index)
             else if (resume != null) ui = ui.copy(error = "Không tìm thấy tập đã lưu.")
         }

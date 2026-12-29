@@ -66,6 +66,7 @@ data class NovelBookUiState(
 data class SearchExploreState(
     val sourceKey: String = "",
     val homeTabs: List<NovelBookTab> = emptyList(),
+    val categoryError: Boolean = false,
     val genreTabs: List<NovelBookTab> = emptyList(),
     val showGenres: Boolean = false,
     val selectedTab: NovelBookTab? = null,

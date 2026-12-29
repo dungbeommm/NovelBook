@@ -65,6 +65,16 @@ import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
 import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.LocalReaderMessage
+import com.novel.book.app.video.Title
+import com.novel.book.app.video.VideoCover
+import com.novel.book.app.video.filmPageForCopy
+import com.novel.book.app.video.filmSourceLabel
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import android.content.ClipData
+import android.content.ClipboardManager
+import kotlinx.coroutines.CancellationException
 import com.novel.book.app.presentation.ReaderPageBackdrop
 import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.UiState
@@ -103,6 +113,7 @@ fun SearchScreen(
     vm: PlayerViewModel,
     ui: UiState,
     onBack: () -> Unit,
+    onPlayVideoFilm: (extensionId: String, filmId: String) -> Unit = { _, _ -> },
     onOpenVideoFilm: (extensionId: String, filmId: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -134,7 +145,6 @@ fun SearchScreen(
     }
     val isVideoSource = ui.videoUnlocked &&
         NovelBookExtensionStore.isVideoSearchKey(ui.selectedWebSearchSource)
-    val isPosterSource = isComicSource || isVideoSource
     val explore = ui.searchExplore
     val hasExploreTabs = !isLink && isBrowsing && ui.webSearchSources.isNotEmpty() &&
         explore.homeTabs.isNotEmpty() && explore.genreTabs.isNotEmpty()
@@ -212,7 +222,7 @@ fun SearchScreen(
                                     query = query,
                                     onQueryChange = vm::setSearchQuery,
                                     onSearch = ::submitSearch,
-                                    label = "Tên truyện, tác giả hoặc liên kết",
+                                    label = if (isVideoSource) "Tên phim" else "Tên truyện, tác giả hoặc liên kết",
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                     headerState = searchHeader,
                                 )
@@ -239,8 +249,8 @@ fun SearchScreen(
                         state = gridState,
                         columns = when {
                             isLink -> GridCells.Fixed(1)
-                            isPosterSource && wide -> GridCells.Adaptive(155.dp)
-                            isPosterSource -> GridCells.Fixed(2)
+                            isComicSource && wide -> GridCells.Adaptive(155.dp)
+                            isComicSource -> GridCells.Fixed(2)
                             wide -> GridCells.Adaptive(265.dp)
                             else -> GridCells.Fixed(1)
                         },
@@ -272,8 +282,14 @@ fun SearchScreen(
                                 }
                             }
                         } else {
-                            item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { SearchFilters(vm, ui, showExplore = isBrowsing && !isVideoSource, wide = wide) }
+                            item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { SearchFilters(vm, ui, showExplore = isBrowsing, wide = wide) }
 
+                            if (isBrowsing && isVideoSource && explore.categoryError) {
+                                item("category_error", span = { GridItemSpan(maxLineSpan) }) {
+                                    BasicComponent(title = "Không tải được danh mục", summary = "Chạm để thử lại",
+                                        onClick = vm::refreshSearchExplore)
+                                }
+                            }
                             if (!isBrowsing) {
                                 item(key = "results_status", span = { GridItemSpan(maxLineSpan) }) {
                                     BasicComponent(
@@ -340,25 +356,21 @@ fun SearchScreen(
                             itemsIndexed(
                                 hits,
                                 key = { index, hit -> "${hit.url}:$index" },
-                                contentType = { _, _ -> if (isPosterSource) "poster_hit" else "novel_hit" },
+                                contentType = { _, _ -> if (isComicSource) "poster_hit" else "novel_hit" },
                             ) { _, hit ->
                                 if (isVideoSource) {
-                                    val openFilm = {
-                                        val filmId = hit.videoFilmId
-                                        val extId = hit.extensionId
-                                        if (!filmId.isNullOrBlank() && !extId.isNullOrBlank()) {
-                                            keyboard?.hide()
-                                            onOpenVideoFilm(extId, filmId)
-                                        }
-                                    }
-                                    ComicSearchResultCard(
+                                    FilmResultRow(
                                         hit = hit,
-                                        opening = false,
-                                        onOpen = openFilm,
-                                        onRead = openFilm,
-                                        actionIcon = ReaderIcons.Play,
-                                        actionDescription = "Xem phim",
-                                        subtitle = hit.author.ifBlank { hit.source.removePrefix("www.") },
+                                        onOpen = { source, id ->
+                                            focusManager.clearFocus()
+                                            keyboard?.hide()
+                                            onOpenVideoFilm(source, id)
+                                        },
+                                        onPlay = { source, id ->
+                                            focusManager.clearFocus()
+                                            keyboard?.hide()
+                                            onPlayVideoFilm(source, id)
+                                        },
                                     )
                                 } else if (isComicSource) {
                                     ComicSearchResultCard(
@@ -460,6 +472,31 @@ internal fun SearchScrollToTopFab(
 }
 
 @Composable
+internal fun SearchCategoryRow(
+    labels: List<String>, selectedIndex: Int, loading: Boolean, refreshing: Boolean,
+    onSelect: (Int) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier,
+) {
+    Row(modifier.padding(end = SearchActionEndInset), verticalAlignment = Alignment.CenterVertically) {
+        if (labels.isNotEmpty()) {
+            ReaderDropdownPreference(
+                title = "Danh mục", items = labels, selectedIndex = selectedIndex,
+                modifier = Modifier.weight(1f), enabled = !loading, onSelectedIndexChange = onSelect,
+            )
+        } else {
+            BasicComponent(
+                title = "Danh mục",
+                summary = if (loading) "Đang tải…" else "Nguồn này chỉ hỗ trợ tìm kiếm",
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SearchActionButton(
+            icon = ReaderIcons.Refresh, description = "Tải lại danh mục",
+            onClick = onRefresh, enabled = !loading && !refreshing,
+        )
+    }
+}
+
+@Composable
 private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean, wide: Boolean) {
     val sources = ui.webSearchSources.distinct()
     if (sources.isEmpty()) return
@@ -481,33 +518,12 @@ private fun SearchFilters(vm: PlayerViewModel, ui: UiState, showExplore: Boolean
             )
         }
         val category: @Composable (Modifier) -> Unit = { modifier ->
-            Row(
-                modifier = modifier.padding(end = SearchActionEndInset),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (tabs.isNotEmpty()) {
-                    ReaderDropdownPreference(
-                        title = "Danh mục",
-                        items = tabs.map { it.title },
-                        selectedIndex = tabs.indexOf(explore.selectedTab),
-                        modifier = Modifier.weight(1f),
-                        enabled = !explore.loadingTabs,
-                        onSelectedIndexChange = { index -> tabs.getOrNull(index)?.let(vm::selectSearchExploreTab) },
-                    )
-                } else {
-                    BasicComponent(
-                        title = "Danh mục",
-                        summary = if (explore.loadingTabs) "Đang tải…" else "Nguồn này chỉ hỗ trợ tìm kiếm",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                SearchActionButton(
-                    icon = ReaderIcons.Refresh,
-                    description = "Tải lại danh mục",
-                    onClick = { vm.refreshSearchExplore() },
-                    enabled = !explore.loadingTabs && !explore.loadingItems,
-                )
-            }
+            SearchCategoryRow(
+                labels = tabs.map { it.title }, selectedIndex = tabs.indexOf(explore.selectedTab),
+                loading = explore.loadingTabs, refreshing = explore.loadingItems,
+                onSelect = { index -> tabs.getOrNull(index)?.let(vm::selectSearchExploreTab) },
+                onRefresh = vm::refreshSearchExplore, modifier = modifier,
+            )
         }
         SettingsPreferenceGroup {
             BoxWithConstraints {
@@ -554,7 +570,8 @@ internal fun SearchSourcePreference(
             val metadata = ext?.metadata
             SearchSource(
                 key = key,
-                label = metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
+                label = if (video) filmSourceLabel(metadata?.name.orEmpty()).ifBlank { "Phim" }
+                    else metadata?.name?.takeIf(String::isNotBlank) ?: key.removePrefix("www."),
                 comic = NovelBookExtensionPolicy.isComicType(metadata?.type),
                 video = video,
                 iconRequest = ext?.let { sourceMenuIconRequest(context, it, allRepoItems) },
@@ -606,7 +623,7 @@ internal fun SearchSourcePreference(
         }
     }
     BasicComponent(
-        title = "Nguồn tìm kiếm",
+        title = if (selected?.video == true) "Nguồn phim" else "Nguồn tìm kiếm",
         modifier = modifier,
         onClick = { open = true },
         onClickLabel = "Chọn nguồn tìm kiếm",
@@ -690,12 +707,52 @@ private fun ComicSearchResultCard(
 }
 
 @Composable
+internal fun FilmResultRow(
+    hit: WebSearchHit, onOpen: (String, String) -> Unit, onPlay: (String, String) -> Unit,
+) {
+    val source = hit.extensionId?.takeIf { it.isNotBlank() } ?: return
+    val id = hit.videoFilmId?.takeIf { it.isNotBlank() } ?: return
+    val cover = remember(hit) { Title(id, hit.title, coverUrl = hit.coverUrl, coverSource = source) }
+    val context = LocalContext.current
+    val message = LocalReaderMessage.current
+    val scope = rememberCoroutineScope()
+    var copying by remember(source, id) { mutableStateOf(false) }
+    SearchResultRow(
+        hit = hit, film = cover, copying = copying, opening = false,
+        onOpen = { onOpen(source, id) }, onPlay = { onPlay(source, id) },
+        onOpenLink = {
+            if (!copying) scope.launch {
+                copying = true
+                try {
+                    val page = filmPageForCopy(source, id, hit.url)
+                    if (page.isBlank()) {
+                        message("Nguồn phim chưa cung cấp liên kết trang", true)
+                    } else {
+                        val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                        clipboard.setPrimaryClip(ClipData.newPlainText(hit.title, page))
+                        if (android.os.Build.VERSION.SDK_INT < 33) message("Đã sao chép liên kết phim", false)
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    message("Không sao chép được liên kết phim. Thử lại nhé.", true)
+                } finally {
+                    copying = false
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun SearchResultRow(
     hit: WebSearchHit,
     opening: Boolean,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onOpenLink: () -> Unit,
+    film: Title? = null,
+    copying: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val source = listOfNotNull(
@@ -708,7 +765,8 @@ private fun SearchResultRow(
             insideMargin = PaddingValues(start = 12.dp, end = SearchActionEndInset, top = 9.dp, bottom = 9.dp),
             onClick = onOpen,
             startAction = {
-                CoverArt(
+                if (film != null) VideoCover(film, Modifier.width(48.dp).height(66.dp).clip(RoundedCornerShape(8.dp)))
+                else CoverArt(
                     colorHex = CoverDefaults.colorForKey(hit.url),
                     imageUrl = hit.coverUrl,
                     bookUrl = hit.url,
@@ -721,13 +779,14 @@ private fun SearchResultRow(
             endActions = {
                 SearchActionButton(
                     icon = ReaderIcons.Link,
-                    description = "Xem liên kết",
+                    description = if (film == null) "Xem liên kết" else "Sao chép liên kết phim",
+                    loading = copying,
                     onClick = onOpenLink,
                     tint = colors.onSurfaceVariantActions,
                 )
                 SearchActionButton(
                     icon = ReaderIcons.Play,
-                    description = "Nghe chương 1",
+                    description = if (film == null) "Nghe chương 1" else "Phát phim",
                     onClick = onPlay,
                     loading = opening,
                     tint = colors.primary,

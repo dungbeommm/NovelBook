@@ -1100,6 +1100,7 @@ private fun ReaderTabs(
                                         browserVm = videoBrowser,
                                         headerIntegrated = true,
                                         onPlay = videoPlayback::playFromBrowser,
+                                        onPlayTitle = videoPlayback::playTitle,
                                         onOpenHistory = { mark -> videoPlayback.openEpisode(mark.source, mark.title.id, mark.episode) },
                                         onOpenCatalog = {
                                             vm.selectNovelBookCatalogRepo(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG)
@@ -1136,6 +1137,9 @@ private fun ReaderTabs(
                 pageState.SaveableStateProvider(Tab.SEARCH.name) {
                     SearchScreen(
                         vm, ui, onBack = vm::goBack,
+                        onPlayVideoFilm = { extensionId, filmId ->
+                            if (ui.videoUnlocked) videoPlayback.playTitle(extensionId, filmId)
+                        },
                         onOpenVideoFilm = { extensionId, filmId ->
                             if (ui.videoUnlocked) {
                                 vm.setTab(Tab.VIDEO)

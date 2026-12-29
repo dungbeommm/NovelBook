@@ -50,6 +50,8 @@ import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.screens.DetailLinkRow
+import com.novel.book.app.presentation.screens.FilmResultRow
+import com.novel.book.app.presentation.screens.SearchCategoryRow
 import com.novel.book.app.presentation.motion.readerTabSwipe
 import com.novel.book.app.presentation.screens.DetailChapterRow
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
@@ -154,6 +156,7 @@ internal fun VideoTab(
     browserVm: VideoViewModel? = null,
     headerIntegrated: Boolean = false,
     onPlay: ((VideoState, Int) -> Unit)? = null,
+    onPlayTitle: ((String, String) -> Unit)? = null,
     onOpenHistory: ((Watch) -> Unit)? = null,
     browseGridState: LazyGridState? = null,
     searchHeader: ReaderSearchHeaderState? = null,
@@ -190,6 +193,11 @@ internal fun VideoTab(
             openDetail = { source, id ->
                 if (active && settled) {
                     if (browserVm != null) vm.openBrowserDetail(source, id) else vm.detail(source, id)
+                }
+            },
+            playTitle = { source, id ->
+                if (active && settled) {
+                    if (onPlayTitle != null) onPlayTitle(source, id) else vm.playTitle(source, id)
                 }
             },
             play = { index ->
@@ -337,7 +345,9 @@ private fun VideoTitleRow(
 }
 
 @Composable
-private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit, onCategory: (String?) -> Unit) {
+private fun VideoSourceSelector(
+    state: VideoState, onSource: (String) -> Unit, onCategory: (String?) -> Unit, onRefresh: () -> Unit,
+) {
     val currentSelect by rememberUpdatedState(onSource)
     val options = remember(state.sources, state.source) {
         state.sources.map { source ->
@@ -346,19 +356,16 @@ private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit, o
             }
         }
     }
-    val selectCategory by rememberUpdatedState(onCategory)
-    val categories = remember(state.categories, state.category) {
-        listOf(ReaderMenuAction(title = "Tất cả", selected = state.category == null) { selectCategory(null) }) +
-            state.categories.map { category ->
-                ReaderMenuAction(title = category.name, selected = category.id == state.category) {
-                    selectCategory(category.id)
-                }
-            }
-    }
     SettingsPreferenceGroup {
         ReaderSourceDropdownPreference("Nguồn phim", options, enabled = options.isNotEmpty())
-        if (state.categories.isNotEmpty() && state.query.isBlank()) {
-            ReaderSourceDropdownPreference("Danh mục", categories, enabled = true)
+        if (state.query.isBlank()) {
+            SearchCategoryRow(
+                labels = remember(state.categories) { listOf("Tất cả") + state.categories.map { it.name } },
+                selectedIndex = state.categories.indexOfFirst { it.id == state.category } + 1,
+                loading = false, refreshing = state.waiting,
+                onSelect = { index -> onCategory(state.categories.getOrNull(index - 1)?.id) },
+                onRefresh = onRefresh, modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -402,6 +409,7 @@ private fun VideoContent(
     searchHeader: ReaderSearchHeaderState? = null,
     shelfQuery: String? = null,
     openDetail: (String, String) -> Unit = { source, id -> vm.detail(source, id) },
+    playTitle: (String, String) -> Unit = vm::playTitle,
     play: (Int) -> Unit, openHistory: (Watch) -> Unit,
 ) {
     val routeStates = rememberSaveableStateHolder()
@@ -446,7 +454,7 @@ private fun VideoContent(
             // SearchScreen uses horizontal result rows; wide windows can display two or more columns.
             LazyVerticalGrid(
                 state = gridState,
-                columns = if (wide) GridCells.Adaptive(300.dp) else GridCells.Fixed(1),
+                columns = if (wide) GridCells.Adaptive(if (isHome) 265.dp else 300.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize().then(capture.modifier).consumeWindowInsets(padding).imePadding(),
                 contentPadding = PaddingValues(start = ReaderPageGutter, end = ReaderPageGutter,
                     top = padding.calculateTopPadding() + 8.dp, bottom = 24.dp + inset),
@@ -488,7 +496,7 @@ private fun VideoContent(
                                     gridState.requestScrollToItem(0)
                                     vm.selectCategory(category)
                                 }
-                            })
+                            }, onRefresh = vm::refreshResults)
                         }
                         if (state.categoryError && state.query.isBlank()) {
                             item("category_error", span = { GridItemSpan(maxLineSpan) }) {
@@ -526,9 +534,17 @@ private fun VideoContent(
                             action = "Tải lại", onClick = { vm.refreshResults() })
                     }
                     items(state.titles, key = { "${state.source}/${it.id}" }, contentType = { "film_row" }) { title ->
-                        VideoTitleRow(title, title.author, watchPercent(state.history(title.id))) {
-                            dismissKeyboard(); openDetail(state.source, title.id)
+                        val progress = watchPercent(state.history(title.id))
+                        val hit = remember(title, state.source, state.sources, progress) {
+                            val name = state.sources.firstOrNull { it.id == state.source }?.name.orEmpty()
+                            val label = listOfNotNull(name.takeIf { it.isNotBlank() }, progress?.let { "$it%" })
+                                .joinToString(" · ")
+                            title.searchHit(state.source, label)
                         }
+                        FilmResultRow(hit,
+                            onOpen = { source, id -> dismissKeyboard(); openDetail(source, id) },
+                            onPlay = { source, id -> dismissKeyboard(); playTitle(source, id) },
+                        )
                     }
                 } else {
                     val history = shelf == VideoShelf.HISTORY

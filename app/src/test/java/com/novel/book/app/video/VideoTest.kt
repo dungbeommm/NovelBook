@@ -90,10 +90,38 @@ class VideoTest {
         store.reload()
         val source = VideoSource(installed.id)
         assertEquals(listOf("comedy", "adventure", "collection"), source.categories().map { it.id })
+        val hit = videoSearchHits(installed.id, "", "comedy").single()
+        assertEquals("bunny", hit.videoFilmId)
+        assertEquals(installed.id, hit.extensionId)
+        assertEquals(listOf("sintel"), videoSearchHits(installed.id, "sintel", "comedy")
+            .filter { it.videoFilmId == "sintel" }.map { it.videoFilmId })
+        assertEquals("", filmPageForCopy(installed.id, "bunny", hit.url))
+        val publicPage = "https://download.blender.org/film/bunny"
+        assertEquals(publicPage, filmPageForCopy(installed.id, "bunny", publicPage))
+        assertEquals("", filmPageForCopy(installed.id, "bunny", "$publicPage.mp4"))
         assertEquals(listOf("bunny"), source.browse("", "comedy").map { it.id })
         assertEquals(listOf("sintel"), source.browse("", "adventure").map { it.id })
         assertTrue(source.browse("sintel", "comedy").any { it.id == "sintel" })
         assertEquals(3, source.browse("").size)
+    }
+
+    @Test fun filmLabelsPreserveNamesAndHideTheVideoType() {
+        assertEquals("Phim", filmSourceLabel("Video"))
+        assertEquals("KKPhim", filmSourceLabel("KKPhim Video"))
+        assertEquals("Demo Phim", filmSourceLabel("Demo Video"))
+        assertEquals("VideoLab", filmSourceLabel("VideoLab"))
+        assertEquals("Phim", NovelBookMahoaCodec.builtInCatalogForUrl(NovelBookMahoaCodec.VIDEO_CATALOG)?.label)
+    }
+
+    @Test fun quickPlayResumesOnlyTheSameSourceAndTitle() {
+        val film = Film(Title("series", "Series"), listOf(Episode("one", "Tập 1"), Episode("two", "Tập 2")))
+        val last = Watch("source", film.title, "two", "Tập 2", 9000, 20000, 123)
+        fun index(vararg rows: Watch) = VideoState(source = "source",
+            library = ShelfData(history = rows.toList())).quickPlayIndex(film)
+        assertEquals(0, index())
+        assertEquals(0, index(last.copy(source = "other"), last.copy(title = Title("other", "Series"))))
+        assertEquals(0, index(last.copy(episode = "deleted")))
+        assertEquals(1, index(last.copy(source = "other"), last))
     }
 
     @Test fun rejectDuplicateAndMalformedCategories() {

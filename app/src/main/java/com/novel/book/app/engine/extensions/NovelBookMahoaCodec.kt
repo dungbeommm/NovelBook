@@ -70,7 +70,7 @@ object NovelBookMahoaCodec {
     const val LEGACY_VIDEO_CATALOG = "https://video.novelbook.invalid/plugin.json"
     const val VIDEO_PACKAGE = "https://video.novelbook.invalid/open-movies.zip"
     val ALL_CATALOG_REPOS = BUILTIN_CATALOG_REPOS +
-        BuiltInCatalogRepo(VIDEO_CATALOG, "Video", "Kho tiện ích phim")
+        BuiltInCatalogRepo(VIDEO_CATALOG, "Phim", "Kho tiện ích phim")
 
     fun builtInCatalogForUrl(url: String): BuiltInCatalogRepo? =
         ALL_CATALOG_REPOS.firstOrNull { it.url.equals(url.trim(), ignoreCase = true) }

@@ -154,7 +154,8 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, edgeTo
     val density = LocalDensity.current
     val start = reveal.localDock(density) ?: return
     val title = state.film?.title ?: return
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val stableInsets = landscapeFilmInsets()
+    val insets = stableInsets.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val estimatedTarget = if (edgeToEdge) {
         val (width, height) = fittedVideoSize(viewport.width, viewport.height, state.videoAspect)
@@ -175,7 +176,7 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, edgeTo
         rect.right - viewport.left, rect.bottom - viewport.top)
     var media by remember(viewport) { mutableStateOf<Rect?>(null) }
     Box(Modifier.fillMaxSize()) {
-        if (!edgeToEdge) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(ReaderPageGutter)) {
+        if (!edgeToEdge) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(stableInsets).padding(ReaderPageGutter)) {
             val (width, height) = fittedVideoSize(maxWidth.value, maxHeight.value, state.videoAspect)
             Box(Modifier.align(Alignment.Center).size(width.dp, height.dp)
                 .onGloballyPositioned { media = local(it.readerBounds()) })
