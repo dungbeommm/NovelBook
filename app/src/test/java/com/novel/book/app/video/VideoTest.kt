@@ -138,6 +138,11 @@ class VideoTest {
         assertEquals(VideoFailureKind.ADDRESS, kind { policy.url("https://other.example.org/a") })
         assertEquals(VideoFailureKind.HEADERS, kind { policy.headers(mapOf("Authorization" to "secret-not-for-ui")) })
         assertEquals(VideoFailureKind.REDIRECT, kind { policy.redirect(policy.url("https://cdn.example.org/a"), "https://other.example.org/a", 0) })
+        // Redirect to another declared host is allowed (Invidious companion).
+        val companionPolicy = MediaPolicy(listOf("yt.example.org", "*.example.org"))
+        assertEquals("yt-comp1.example.org",
+            companionPolicy.redirect(companionPolicy.url("https://yt.example.org/videoplayback"),
+                "https://yt-comp1.example.org/videoplayback", 0).host)
         assertEquals(VideoFailureKind.MALFORMED, kind {
             checkedVideoMetadata { VideoContract.media(Json.parseToJsonElement("""{"notStreams":1}"""), policy) }
         })
@@ -174,6 +179,29 @@ class VideoTest {
         }.build()
         val request = okhttp3.Request.Builder().url(origin).build()
         assertTrue(runCatching { client.newCall(request).execute().close() }.exceptionOrNull() is java.net.UnknownHostException)
+    }
+
+    @Test fun wildcardMediaHostsAndAdaptiveAudioUrl() {
+        val ytPolicy = MediaPolicy(listOf("yt.chocolatemoo53.com", "*.chocolatemoo53.com",
+            "*.googlevideo.com", "*.youtube.com"))
+        assertEquals("rr1---sn-x.googlevideo.com",
+            ytPolicy.url("https://rr1---sn-x.googlevideo.com/videoplayback").host)
+        assertEquals("yt-comp3.chocolatemoo53.com",
+            ytPolicy.url("https://yt-comp3.chocolatemoo53.com/videoplayback").host)
+        assertEquals("rr4---sn-x.c.youtube.com",
+            ytPolicy.url("https://rr4---sn-x.c.youtube.com/seg.ts").host)
+        assertTrue(runCatching { ytPolicy.url("https://evilgooglevideo.com/a") }.isFailure)
+        assertTrue(runCatching { ytPolicy.url("https://googlevideo.com.evil.org/a") }.isFailure)
+        listOf("*.com", "*.co.uk", "*.*.example.org", "*.example").forEach {
+            assertTrue(runCatching { MediaPolicy(listOf(it)) }.isFailure)
+        }
+        val media = VideoContract.media(Json.parseToJsonElement(
+            """{"streams":[{"label":"720p","format":"mp4","url":"https://yt.chocolatemoo53.com/videoplayback?v=1","audioUrl":"https://yt.chocolatemoo53.com/videoplayback?a=1"}]}"""),
+            ytPolicy)
+        assertEquals("https://yt.chocolatemoo53.com/videoplayback?a=1", media.streams.single().audioUrl)
+        assertTrue(runCatching { VideoContract.media(Json.parseToJsonElement(
+            """{"streams":[{"label":"720p","format":"mp4","url":"https://yt.chocolatemoo53.com/v","audioUrl":"https://other.example.org/a"}]}"""),
+            ytPolicy) }.isFailure)
     }
 
     @Test fun miniPlayerOnlyAppearsForAnActiveMinimizedUnlockedSessionOnRoot() {

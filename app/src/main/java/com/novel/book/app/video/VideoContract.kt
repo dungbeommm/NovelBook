@@ -27,7 +27,7 @@ internal data class Title(
 internal data class Episode(val id: String, val name: String, val pageUrl: String = "")
 internal data class Film(val title: Title, val episodes: List<Episode>)
 internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
-internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>)
+internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>, val audioUrl: String? = null)
 internal data class Media(val streams: List<Stream>, val captions: List<Caption>, val policy: MediaPolicy)
 internal class UnsupportedVideo : Exception()
 internal class SourceHttp(val code: Int) : IOException()
@@ -116,8 +116,12 @@ internal object VideoContract {
             val headers = row["headers"]?.jsonObject?.mapValues { entry ->
                 entry.value.jsonPrimitive.also { value -> require(value.isString) }.content
             }.orEmpty()
+            // Adaptive video-only formats (YouTube) may carry a separate
+            // audio track URL; the player merges both like NewPipe does.
+            val audioUrl = (row["audioUrl"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
+                ?.let { policy.url(it.content.trim()).toString() }
             Stream(row.string("label", 64), policy.url(row.string("url", 8192)).toString(),
-                format, policy.headers(headers))
+                format, policy.headers(headers), audioUrl)
         }
         if (streams.isEmpty()) throw UnsupportedVideo()
         val captions = data["subtitles"]?.jsonArray.orEmpty().also { require(it.size <= 16) }.map {
@@ -147,11 +151,32 @@ internal class MediaPolicy(private val hosts: List<String>) {
     init {
         checkedVideoPolicy(VideoFailureKind.ADDRESS) {
             require(hosts.size in 1..16)
-            hosts.forEach {
-                require(it.length <= 253 && it.contains('.') && it.matches(Regex("[a-z0-9.-]+")))
-                require(url("https://$it/").host == it)
+            hosts.forEach { host ->
+                if (host.startsWith("*.")) {
+                    // Wildcard suffix for CDN host sprawl (e.g.
+                    // *.googlevideo.com, *.chocolatemoo53.com companion
+                    // hosts). The suffix must be a registrable-looking
+                    // domain, never a bare public suffix like *.com/*.co.uk.
+                    val suffix = host.removePrefix("*.")
+                    val labels = suffix.split('.')
+                    require(suffix.length <= 253 && labels.size >= 2 &&
+                        labels.first().length >= 3 && labels.last().length >= 2 &&
+                        suffix.matches(Regex("[a-z0-9.-]+")) &&
+                        labels.none { it.isEmpty() || it.startsWith("-") || it.endsWith("-") })
+                    require(url("https://probe.$suffix/").host == "probe.$suffix")
+                } else {
+                    require(host.length <= 253 && host.contains('.') && host.matches(Regex("[a-z0-9.-]+")))
+                    require(url("https://$host/").host == host)
+                }
             }
         }
+    }
+
+    private fun hostAllowed(host: String): Boolean = hosts.any { declared ->
+        if (declared.startsWith("*.")) {
+            val suffix = declared.removePrefix("*.")
+            host == suffix || host.endsWith(".$suffix")
+        } else host == declared
     }
 
     fun url(raw: String): HttpUrl = checkedVideoPolicy(VideoFailureKind.ADDRESS) {
@@ -159,7 +184,7 @@ internal class MediaPolicy(private val hosts: List<String>) {
         val uri = URI(raw)
         require(uri.scheme == "https" && uri.userInfo == null && uri.fragment == null)
         val url = raw.toHttpUrl()
-        require(url.port == 443 && url.host in hosts && url.host == uri.host?.lowercase())
+        require(url.port == 443 && hostAllowed(url.host) && url.host == uri.host?.lowercase())
         NovelBookUrlNormalizer.assertSafeExternalUrl(raw)
         url
     }
@@ -201,12 +226,13 @@ internal class MediaPolicy(private val hosts: List<String>) {
         checkedVideoPolicy(VideoFailureKind.REDIRECT) {
             require(!location.isNullOrBlank() && hops < 3)
             val target = requireNotNull(origin.resolve(requireNotNull(location)))
-            require(target.host == origin.host)
+            // Cross-host redirects are fine when the target host is also
+            // declared in mediaHosts (Invidious companion yt-compN hosts,
+            // googlevideo 302s). Undeclared targets still fail via url().
             url(target.toString())
         }
 
     fun client(stream: Stream? = null): OkHttpClient {
-        val host = stream?.url?.toHttpUrl()?.host
         return OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .dns(Dns { name ->
@@ -222,7 +248,7 @@ internal class MediaPolicy(private val hosts: List<String>) {
                 while (true) {
                     val current = url(request.url.toString())
                     val outgoing = request.newBuilder()
-                    if (current.host == host) stream?.headers?.forEach { (k, v) -> outgoing.header(k, v) }
+                    stream?.headers?.forEach { (k, v) -> outgoing.header(k, v) }
                     val response = chain.proceed(outgoing.build())
                     if (!response.isRedirect) return@addInterceptor response
                     val next = response.use { redirect(current, it.header("Location"), hops++) }

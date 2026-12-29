@@ -10,6 +10,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import okhttp3.OkHttpClient
 
@@ -43,13 +45,22 @@ internal object VideoPlayback {
         }
         val http = OkHttpDataSource.Factory(client)
         val factory = DataSource.Factory { VideoDataSource(http.createDataSource(), inline) }
-        val source = DefaultMediaSourceFactory(factory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(factory)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
-            .createMediaSource(
-                MediaItem.Builder().setMediaId(key).setUri(stream.url)
-                    .setMimeType(if (stream.format == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4)
-                    .setSubtitleConfigurations(subtitles).build()
+        val videoSource = mediaSourceFactory.createMediaSource(
+            MediaItem.Builder().setMediaId(key).setUri(stream.url)
+                .setMimeType(if (stream.format == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4)
+                .setSubtitleConfigurations(subtitles).build()
+        )
+        // Adaptive video-only + separate audio (YouTube): merge both
+        // sources so playback has sound, like NewPipe/GreenTube/PureTuber.
+        val source: MediaSource = if (stream.audioUrl != null) {
+            val audioSource = mediaSourceFactory.createMediaSource(
+                MediaItem.Builder().setMediaId("$key/audio").setUri(stream.audioUrl)
+                    .setMimeType(MimeTypes.AUDIO_MP4).build()
             )
+            MergingMediaSource(videoSource, audioSource)
+        } else videoSource
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
         player.setMediaSource(source, startMs.coerceAtLeast(0))
         player.prepare()
