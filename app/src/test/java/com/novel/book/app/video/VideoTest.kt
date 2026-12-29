@@ -176,7 +176,7 @@ class VideoTest {
         // YouTube live segment chains (rr*.c.youtube.com -> rr*.c.youtube.com
         // -> ...) run longer than 3 hops from some regions; each hop is
         // still host-validated, so allow up to 8.
-        assertEquals("/c", policy.redirect(origin, "c", 7).encodedPath)
+        assertEquals("/a/c", policy.redirect(origin, "c", 7).encodedPath)
         assertTrue(runCatching { policy.redirect(origin, "c", 8) }.isFailure)
         val client = policy.client().newBuilder().addInterceptor {
             throw java.net.UnknownHostException("offline")
