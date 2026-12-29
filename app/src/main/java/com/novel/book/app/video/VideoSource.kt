@@ -62,8 +62,19 @@ internal class VideoSource(source: String) {
     private val ext = NovelBookExtensionStore.videoExtensions().firstOrNull { it.id == source }
         ?: throw VideoFailure(VideoFailureKind.SOURCE_DISABLED)
     private val policy = MediaPolicy(ext.metadata.mediaHosts)
-    suspend fun browse(query: String): List<Title> {
-        val raw = if (query.isBlank()) call(ext.scripts.home) else call(ext.scripts.search, query.take(160), 1)
+    suspend fun categories(): List<VideoCategory> {
+        val script = ext.scripts.genre ?: return emptyList()
+        val raw = call(script)
+        return checkedVideoMetadata { VideoContract.categories(raw) }
+    }
+
+    suspend fun browse(query: String, category: String? = null): List<Title> {
+        val raw = when {
+            query.isNotBlank() -> call(ext.scripts.search, query.take(160), 1)
+            category != null && ext.scripts.genre != null ->
+                call(ext.scripts.home, checkedVideoMetadata { videoId(category) }, 1)
+            else -> call(ext.scripts.home)
+        }
         return checkedVideoMetadata { VideoContract.titles(raw, policy, ext.id) }
     }
 

@@ -15,7 +15,11 @@ internal data class Watch(
     val key get() = playbackKey(source, title.id, episode)
 }
 
-internal data class ShelfData(val saved: List<Watch> = emptyList(), val history: List<Watch> = emptyList())
+internal data class ShelfData(val saved: List<Watch> = emptyList(), val history: List<Watch> = emptyList()) {
+    fun latestFor(item: Watch): Watch? = history.firstOrNull {
+        it.source == item.source && it.title.id == item.title.id
+    }
+}
 
 /** Never persist stream URIs, request headers, raw script output or subtitle content.\n * Only a revalidated stable public cover URL (no query) may be kept with a title. */
 internal class VideoLibrary {

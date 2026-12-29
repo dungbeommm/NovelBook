@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.ImageBitmap
@@ -16,15 +15,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.readerBounds
 import com.novel.book.app.presentation.settlePlayer
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.presentation.interpolateBounds
-import com.novel.book.app.presentation.PlayerPanelShape
-import kotlin.math.roundToInt
+import com.novel.book.app.presentation.playerPanelMotion
 
 internal fun videoFrameKey(state: VideoState): String =
     "${state.source}/${state.film?.title?.id}/${state.episode?.id}/${state.stream}"
@@ -108,19 +106,10 @@ internal fun Modifier.videoStageRevealMotion(reveal: VideoRevealState?): Modifie
     return graphicsLayer {
         val dock = reveal.localDock(density)
         val viewport = reveal.viewport
-        if (reveal.morphing && dock != null && viewport != null) {
-            val p = reveal.expandedFraction()
-            val panel = interpolateBounds(dock, Rect(0f, 0f, viewport.width, viewport.height), p)
-            shape = PlayerPanelShape(panel, 26.dp.toPx() * (1f - p))
-            clip = true
-        } else {
-            clip = false
-        }
+        playerPanelMotion(dock, viewport, if (reveal.morphing) reveal.expandedFraction() else 1f,
+            dock?.top ?: viewport?.height ?: 0f)
     }
 }
-
-internal fun VideoRevealState.sceneAlpha(): Float =
-    if (morphing) (expandedFraction() / .30f).coerceIn(0f, 1f) else 1f
 
 internal fun VideoRevealState.controlAlpha(): Float =
     if (morphing) ((expandedFraction() - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
@@ -182,7 +171,6 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, edgeTo
         val cy = (top + bottom) / 2f
         Rect(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
     }
-    val p = reveal.expandedFraction()
     fun local(rect: Rect) = Rect(rect.left - viewport.left, rect.top - viewport.top,
         rect.right - viewport.left, rect.bottom - viewport.top)
     var media by remember(viewport) { mutableStateOf<Rect?>(null) }
@@ -194,11 +182,21 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, edgeTo
         }
         val thumb = reveal.artwork?.let(::local) ?: start
         val target = if (edgeToEdge) estimatedTarget else media ?: estimatedTarget
-        val image = interpolateBounds(thumb, target, p)
-        Box(with(density) {
-            Modifier.absoluteOffset { IntOffset(image.left.roundToInt(), image.top.roundToInt()) }
-                .size(image.width.coerceAtLeast(1f).toDp(), image.height.coerceAtLeast(1f).toDp())
-        }.clip(RoundedCornerShape(6.dp * (1f - p))), contentAlignment = Alignment.Center) {
+        // As in the reading player, measure once at the destination and transform in the draw layer.
+        val w = target.width.coerceAtLeast(1f)
+        val h = target.height.coerceAtLeast(1f)
+        Box(Modifier.size(with(density) { w.toDp() }, with(density) { h.toDp() })
+            .graphicsLayer {
+                val p = reveal.expandedFraction()
+                val image = interpolateBounds(thumb, target, p)
+                transformOrigin = TransformOrigin(0f, 0f)
+                translationX = image.left
+                translationY = image.top
+                scaleX = (image.width / w).coerceAtLeast(.01f)
+                scaleY = (image.height / h).coerceAtLeast(.01f)
+                shape = RoundedCornerShape(6.dp * ((1f - p) / scaleY))
+                clip = true
+            }, contentAlignment = Alignment.Center) {
             val snapshot = reveal.frame
             if (snapshot != null) {
                 Image(snapshot, contentDescription = null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)

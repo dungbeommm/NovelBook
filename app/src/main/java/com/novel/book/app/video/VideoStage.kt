@@ -57,6 +57,7 @@ internal fun VideoStage(
     backdropStyle: PlayerBackdropStyle,
     smooth: Boolean,
     onMinimize: () -> Unit,
+    onDetail: () -> Unit,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val episode = state.episode ?: return
@@ -171,17 +172,13 @@ internal fun VideoStage(
         )) {
         Box(
             Modifier.matchParentSize()
-                .then(if (preview && reveal != null) Modifier.graphicsLayer {
-                    // Reveal the real mini labels and controls behind the moving frame.
-                    alpha = reveal.sceneAlpha()
-                } else Modifier)
                 .then(if (work.render && backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(background),
         ) {
             if (!cinema) {
                 if (artwork != null) {
-                    PlayerBackdrop(artwork = artwork, style = backdropStyle, animate = false,
-                        flowPlaying = false, modifier = Modifier.matchParentSize())
+                    PlayerBackdrop(artwork = artwork, style = backdropStyle, animate = smooth,
+                        flowPlaying = state.playing && reveal?.mode != VideoRevealMode.OPEN, modifier = Modifier.matchParentSize())
                 } else ReaderWallpaperLayer()
             }
             if (!preview && work.render && backdrop != null) {
@@ -251,7 +248,7 @@ internal fun VideoStage(
         controlsTransition.AnimatedVisibility(visible = { it },
             modifier = Modifier.align(Alignment.BottomCenter).filmControlMotion(reveal, FilmControl.FOOTER).then(safe),
             enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
-            MovieFooter(vm, state, portrait, smooth, toggle, onRotate = { touch(); onRotate() }, adjusting = adjust)
+            MovieFooter(vm, state, portrait, smooth, toggle, onRotate = { touch(); onRotate() }, onDetail = onDetail, adjusting = adjust)
         }
         if (!preview && !sheet) lastJump?.let { MovieJumpFeedback(it) }
         (gesture ?: "Không thể tua luồng này".takeIf { seekUnavailable })?.let { label ->

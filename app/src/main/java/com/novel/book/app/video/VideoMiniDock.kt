@@ -3,15 +3,16 @@ package com.novel.book.app.video
 import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
@@ -45,38 +46,34 @@ internal fun Modifier.videoDockSwipe(
             if (reveal?.mode == VideoRevealMode.MINIMIZE) reveal.reset()
         }
     }
-    return pointerInput(enabled, reveal) {
-        if (!enabled) return@pointerInput
-        var distance = 0f
-        val velocity = VelocityTracker()
-        fun finish(cancel: Boolean) {
-            val speed = if (cancel) 0f else velocity.calculateVelocity().y
-            val commit = !cancel && videoMiniSwipe(distance, speed, 42.dp.toPx(), 12.dp.toPx(),
-                600.dp.toPx(), expanded = true) == VideoMiniSwipe.MINIMIZE
+    val density = LocalDensity.current
+    var distance by remember(reveal) { mutableFloatStateOf(0f) }
+    return draggable(
+        state = rememberDraggableState { delta ->
+            distance = (distance + delta).coerceAtLeast(0f)
+            if (distance > 0f || reveal?.mode == VideoRevealMode.MINIMIZE) {
+                reveal?.update(VideoRevealMode.MINIMIZE, distance, frame())
+            }
+        },
+        orientation = Orientation.Vertical,
+        enabled = enabled,
+        onDragStarted = {
+            settlingJob?.cancel()
+            reveal?.reset()
+            distance = 0f
+        },
+        onDragStopped = { speed ->
+            val commit = with(density) {
+                videoMiniSwipe(distance, speed, 42.dp.toPx(), 12.dp.toPx(),
+                    600.dp.toPx(), expanded = true) == VideoMiniSwipe.MINIMIZE
+            }
+            distance = 0f
             settlingJob = scope.launch {
                 if (reveal != null) reveal.finish(commit, speed, minimize)
                 else if (commit) minimize()
             }
-            distance = 0f
-        }
-        detectVerticalDragGestures(
-            onDragStart = {
-                settlingJob?.cancel()
-                reveal?.reset()
-                distance = 0f
-                velocity.resetTracking()
-            },
-            onDragCancel = { finish(cancel = true) },
-            onDragEnd = { finish(cancel = false) },
-        ) { change, delta ->
-            change.consume()
-            velocity.addPosition(change.uptimeMillis, change.position)
-            distance = (distance + delta).coerceAtLeast(0f)
-            if (distance > 0f || reveal?.mode != null) {
-                reveal?.update(VideoRevealMode.MINIMIZE, distance, frame())
-            }
-        }
-    }
+        },
+    )
 }
 
 /** Native mini-player content using the existing reading dock's artwork,
@@ -86,7 +83,7 @@ internal fun Modifier.videoDockSwipe(
 @Composable
 internal fun VideoMiniDock(
     vm: VideoViewModel, state: VideoState, ui: UiState, host: VideoSurfaceHost,
-    wide: Boolean, compact: Boolean, interactive: Boolean, openEpisodes: () -> Unit,
+    wide: Boolean, compact: Boolean, interactive: Boolean, expanded: Boolean, openEpisodes: () -> Unit,
 ) {
     val film = state.film ?: return
     val episode = state.episode ?: return
@@ -109,7 +106,7 @@ internal fun VideoMiniDock(
         }
         Unit
     }
-    val currentView = host.view
+    val currentView = if (expanded) null else host.view
     val morph = reveal?.morphing == true
     // Capture once for the reveal if this episode has no cached frame.
     // Wait for the new target instead of copying an empty surface during attach.
@@ -158,7 +155,7 @@ internal fun VideoMiniDock(
             }.then(modifier).clip(RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
                 // The stage paints the only moving frame while morphing. This
                 // mounted shell records the destination geometry, not another image.
-                if (!morph) {
+                if (!morph && !expanded) {
                     val placeholder: @Composable BoxScope.() -> Unit = {
                         val snapshot = host.frameFor(frameKey)
                         if (snapshot != null) Image(snapshot, null, Modifier.matchParentSize(), contentScale = ContentScale.Fit)

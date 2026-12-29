@@ -777,6 +777,7 @@ object NovelBookExtensionInstaller {
             check(meta.mediaHosts.isNotEmpty()) { "Thiếu mediaHosts" }
             return NovelBookScriptMap(
                 home = requireScript(scripts.home, "Thiếu home.js cho video"),
+                genre = cleanOrNull(scripts.genre),
                 search = requireScript(scripts.search, "Thiếu search.js cho video"),
                 detail = requireScript(scripts.detail, "Thiếu detail.js cho video"),
                 toc = requireScript(scripts.toc, "Thiếu toc.js cho video"),

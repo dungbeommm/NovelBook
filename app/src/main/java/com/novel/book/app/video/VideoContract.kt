@@ -24,6 +24,7 @@ internal data class Title(
     val coverSource: String = "",
     val pageUrl: String = "",
 )
+internal data class VideoCategory(val id: String, val name: String)
 internal data class Episode(val id: String, val name: String, val pageUrl: String = "")
 internal data class Film(val title: Title, val episodes: List<Episode>)
 internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
@@ -45,9 +46,8 @@ internal fun resumeMs(position: Long, duration: Long): Long =
 
 internal fun mayPlay(started: Boolean, resumed: Boolean, pip: Boolean) = started && (resumed || pip)
 
-internal fun videoMiniPlayerVisible(
-    unlocked: Boolean, expanded: Boolean, hasEpisode: Boolean, pip: Boolean, rootVisible: Boolean, preparing: Boolean = false,
-) = unlocked && hasEpisode && (!expanded || preparing) && !pip && rootVisible
+internal fun hasFilmDock(unlocked: Boolean, hasEpisode: Boolean, hidden: Boolean, pip: Boolean) =
+    unlocked && hasEpisode && !hidden && !pip
 
 internal data class VideoBackdropWork(val render: Boolean, val capture: Boolean)
 
@@ -84,6 +84,14 @@ private fun JsonObject.string(key: String, limit: Int = 240): String =
     }
 
 internal object VideoContract {
+    fun categories(raw: JsonElement): List<VideoCategory> =
+        raw.jsonArray.also { require(it.size <= 100) }
+            .map { row ->
+                val obj = row.jsonObject
+                VideoCategory(videoId(obj.string("id")), obj.string("name", 80))
+            }
+            .also { require(it.distinctBy(VideoCategory::id).size == it.size) }
+
     fun title(obj: JsonObject, policy: MediaPolicy? = null, source: String = ""): Title {
         // Bad or missing optional artwork must not prevent browsing/playback.
         val raw = (obj["coverUrl"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()

@@ -984,17 +984,22 @@ internal fun DetailLinkRow(
 private fun detailChapterKey(chapter: ChapterUiModel): String = "detail_ch_${chapter.index}_${chapter.url}"
 
 @Composable
-private fun DetailChapterRow(
+internal fun DetailChapterRow(
     chapter: ChapterUiModel,
     reading: Boolean,
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
     endsGroup: Boolean,
+    video: Boolean = false,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
     val status = when {
+        video && chapter.isCurrent -> "Đang xem"
+        video && chapter.status == ChapterListenStatus.COMPLETED -> "Đã xem"
+        video && chapter.status == ChapterListenStatus.IN_PROGRESS ->
+            "Đã xem ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         chapter.isCurrent && reading -> "Đang đọc"
         chapter.isCurrent -> "Đang nghe"
         chapter.status == ChapterListenStatus.COMPLETED && reading -> "Đã đọc"
@@ -1008,7 +1013,7 @@ private fun DetailChapterRow(
         material.background(cs.primary.copy(alpha = 0.06f))
     } else Modifier
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (video) 0.dp else ReaderPageGutter),
     ) {
         BasicComponent(
             modifier = rowBackground,
@@ -1037,6 +1042,7 @@ private fun DetailChapterRow(
             },
             role = Role.Button,
             onClickLabel = when {
+                video -> "Phát ${chapter.title}"
                 reading -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
                 playing -> "Tạm dừng chương ${chapter.index}"
                 else -> "Nghe chương ${chapter.index}"

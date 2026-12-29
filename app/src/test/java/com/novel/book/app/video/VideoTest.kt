@@ -2,6 +2,10 @@ package com.novel.book.app.video
 
 import com.novel.book.app.engine.extensions.*
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import com.novel.book.app.model.ChapterFilter
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -53,6 +57,7 @@ class VideoTest {
         assertEquals(3, hits.size)
         assertTrue(hits.all { it.videoFilmId != null && it.extensionId == installed.id })
         val source = VideoSource(installed.id)
+        assertTrue(source.categories().isEmpty())
         assertEquals(3, source.browse("").size)
         assertTrue(source.browse("sintel").any { it.id == "sintel" })
         val film = source.detail("blender")
@@ -66,6 +71,53 @@ class VideoTest {
         assertEquals(VideoFailureKind.SCRIPT_REJECTED, declared?.kind)
         store.setEnabled(installed.id, false)
         assertTrue(runCatching { VideoSource(installed.id) }.isFailure)
+    }
+
+    @Test fun optionalGenresLoadFromExampleZipAndDoNotRestrictSearch() = runBlocking {
+        val sample = listOf(File("../examples/open-movies"), File("examples/open-movies"))
+            .first { File(it, "plugin.json").isFile }
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            sample.walkTopDown().filter { it.isFile }.forEach { file ->
+                zip.putNextEntry(ZipEntry(file.relativeTo(sample).invariantSeparatorsPath))
+                zip.write(file.readBytes())
+                zip.closeEntry()
+            }
+        }
+        val store = NovelBookExtensionStore
+        store.initForDir(folder.newFolder("categories"))
+        val installed = NovelBookExtensionInstaller.installZipBytesInternal(bytes.toByteArray())
+        store.reload()
+        val source = VideoSource(installed.id)
+        assertEquals(listOf("comedy", "adventure", "collection"), source.categories().map { it.id })
+        assertEquals(listOf("bunny"), source.browse("", "comedy").map { it.id })
+        assertEquals(listOf("sintel"), source.browse("", "adventure").map { it.id })
+        assertTrue(source.browse("sintel", "comedy").any { it.id == "sintel" })
+        assertEquals(3, source.browse("").size)
+    }
+
+    @Test fun rejectDuplicateAndMalformedCategories() {
+        val item = """{"id":"anime","name":"Hoạt hình"}"""
+        for (raw in listOf("[$item,$item]", """[{"id":"../bad","name":"Mục"}]""",
+            """[{"id":"id","name":" "}]""", List(101) { """{"id":"$it","name":"Tên"}""" }.joinToString(",", "[", "]"))) {
+            assertTrue(runCatching { VideoContract.categories(Json.parseToJsonElement(raw)) }.isFailure)
+        }
+    }
+
+    @Test fun savedFilmResumesWithinItsSourceAndEpisodeFiltersKeepOriginalIndices() {
+        val title = Title("id", "Tên")
+        val film = Film(title, listOf(Episode("a", "Mở đầu"), Episode("b", "Gặp lại"), Episode("c", "Kết")))
+        val saved = Watch("source", title, "a", "Mở đầu", 0L, 0L, 0L)
+        val latest = saved.copy(episode = "b", position = 25L, duration = 100L, updated = 2L)
+        val history = listOf(latest.copy(source = "other", position = 100L), latest,
+            saved.copy(position = 100L, duration = 100L, updated = 1L))
+        assertEquals(latest, ShelfData(history = history).latestFor(saved))
+        val rows = film.episodeRows("source", history, current = 2)
+        assertEquals(.25f, rows[1].progress, .001f)
+        assertEquals(listOf(2, 3), filterEpisodes(rows, ChapterFilter.LISTENING, "").map { it.index })
+        assertEquals(1, filterEpisodes(rows, ChapterFilter.HEARD, "").single().index)
+        assertEquals(3, filterEpisodes(rows, ChapterFilter.ALL, "tập 3").single().index)
+        assertEquals(2, filterEpisodes(rows, ChapterFilter.ALL, "GẶP").single().index)
     }
 
     @Test fun videoCatalogIsRealBucketCatalog() {
@@ -260,16 +312,12 @@ class VideoTest {
         }.isFailure)
     }
 
-    @Test fun miniPlayerOnlyAppearsForAnActiveMinimizedUnlockedSessionOnRoot() {
-        assertTrue(videoMiniPlayerVisible(true, false, true, false, true))
-        assertFalse(videoMiniPlayerVisible(false, false, true, false, true))
-        assertFalse(videoMiniPlayerVisible(true, true, true, false, true))
-        assertTrue(videoMiniPlayerVisible(true, true, true, false, true, preparing = true))
-        assertFalse(videoMiniPlayerVisible(true, true, true, true, true, preparing = true))
-        assertFalse(videoMiniPlayerVisible(true, true, true, false, false, preparing = true))
-        assertFalse(videoMiniPlayerVisible(true, false, false, false, true))
-        assertFalse(videoMiniPlayerVisible(true, false, true, true, true))
-        assertFalse(videoMiniPlayerVisible(true, false, true, false, false))
+    @Test fun dockOwnershipIsIndependentOfPagesSheetsAndExpansion() {
+        assertTrue(hasFilmDock(true, true, false, false))
+        assertFalse(hasFilmDock(false, true, false, false))
+        assertFalse(hasFilmDock(true, false, false, false))
+        assertFalse(hasFilmDock(true, true, true, false))
+        assertFalse(hasFilmDock(true, true, false, true))
     }
 
     @Test fun videoGlassRemainsStableUntilExitCompletes() {

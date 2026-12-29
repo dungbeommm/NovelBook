@@ -21,7 +21,7 @@ Mẫu đầy đủ gồm [manifest](../examples/open-movies/plugin.json), [dữ 
     "mediaHosts": ["test-streams.mux.dev", "download.blender.org"]
   },
   "script": {
-    "home": "home.js", "search": "search.js", "detail": "detail.js",
+    "home": "home.js", "genre": "genre.js", "search": "search.js", "detail": "detail.js",
     "toc": "toc.js", "chap": "chap.js"
   }
 }
@@ -31,11 +31,26 @@ Mẫu đầy đủ gồm [manifest](../examples/open-movies/plugin.json), [dữ 
 
 | Script | Đối số của execute | Dữ liệu thành công |
 | --- | --- | --- |
-| home | Không có | Mảng tối đa 200 phim |
+| home | Không có đối số khi xem tất cả, hoặc categoryId, page khi chọn danh mục | Mảng tối đa 200 phim |
+| genre (tùy chọn) | Không có | Mảng tối đa 100 mục, mỗi mục có id duy nhất và name dài 1–80 ký tự |
 | search | query, page | Mảng tối đa 200 phim. Client hiện yêu cầu trang 1 |
 | detail | filmId | Một phim có id trùng yêu cầu |
 | toc | filmId | Mảng 1–2.000 tập theo thứ tự phát, mỗi tập có id và name |
 | chap | filmId, episodeId | Object có streams và subtitles tùy chọn, chỉ gọi khi phát hoặc cần lấy lại URL |
+
+### Danh mục trong Khám phá
+
+Khai báo thêm `script.genre` và đóng gói [genre.js](../examples/open-movies/src/genre.js) trong `src/`. Script trả về các mục do nguồn tự chia theo thể loại, quốc gia, năm hoặc bộ sưu tập. ID theo quy tắc ID phim bên dưới. Ví dụ:
+
+```js
+function execute() {
+    return Response.success([{ id: "comedy", name: "Hài" }, { id: "adventure", name: "Phiêu lưu" }]);
+}
+```
+
+Khi chọn Hài, ứng dụng gọi `home.js` với `execute("comedy", 1)`. Xem [home.js mẫu](../examples/open-movies/src/home.js). Mục **Tất cả** do ứng dụng thêm và vẫn gọi `execute()`. Tìm kiếm dùng toàn nguồn. Xóa từ khóa để trở lại danh mục đã chọn. Nguồn cũ không khai báo `genre` tiếp tục chạy như trước. Nếu script danh mục lỗi, người dùng vẫn xem được trang chủ và có thể thử lại.
+
+### Dữ liệu phim
 
 Một phim gồm `id`, `name`, tùy chọn `author` và `description`. ID phim và ID tập dùng 1–120 ký tự ASCII, bắt đầu bằng chữ, số, gạch dưới hoặc gạch nối, cho phép dấu chấm từ ký tự thứ hai. ID phải duy nhất trong danh sách và ổn định khi đổi CDN hoặc khi URL ký hết hạn. Duy trì cùng đường dẫn ZIP khi cập nhật tiện ích. App dùng mã tiện ích, mã phim và mã tập làm khóa lưu vị trí. Dữ liệu này nằm trong thư viện video cục bộ, tách khỏi tiến độ đọc/nghe, sao lưu truyện và tải truyện offline.
 

@@ -239,7 +239,6 @@ internal fun ComicChapterLanguagePicker(languages: List<String>, activeLanguage:
 
 @Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
     val isComic = ui.activeStory?.isComic == true
     var searchQuery by remember { mutableStateOf("") }
     val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber, isComic) {
@@ -291,37 +290,59 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 else q.isEmpty() || item.title.lowercase().contains(q) || "chương ${item.index}".contains(q))
         }
     }
+    SessionChapterList(
+        items, searchQuery, { searchQuery = it }, ui.chapterFilter, vm::setChapterFilter,
+        playing = ui.isPlaying, reading = isComic || ui.isTextReader,
+        isComic = isComic, noChapters = allItems.isEmpty(),
+        languagePicker = { ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it } },
+        onSelect = { vm.setChapter(it) },
+    )
+}
+
+/** The reader, narration and film sheets share the same controls, rows and wide layout. */
+@Composable
+internal fun SessionChapterList(
+    items: List<ChapterUiModel>, searchQuery: String, onQuery: (String) -> Unit,
+    filter: ChapterFilter, onFilter: (ChapterFilter) -> Unit,
+    playing: Boolean, reading: Boolean = false, isComic: Boolean = false,
+    noChapters: Boolean = false, video: Boolean = false,
+    languagePicker: @Composable () -> Unit = {},
+    onSelect: (Int) -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    val unitLabel = if (video) "tập" else "chương"
     val listState = rememberLazyListState()
     val currentIdx = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
 
-    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery, activeLanguage) {
+    LaunchedEffect(filter, items.size, searchQuery, currentIdx) {
         if (items.isNotEmpty()) {
             listState.scrollToItem(if (searchQuery.isBlank()) currentIdx else 0)
         }
     }
 
     val wide = useReaderWideLayout()
-    val controls: @Composable (Boolean) -> Unit = { sidePane ->
+    val controls: @Composable () -> Unit = {
         val filters = ChapterFilter.entries
         ReaderSearchField(
             query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            label = "Tên hoặc số chương",
+            onQueryChange = onQuery,
+            label = "Tên hoặc số $unitLabel",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
-        val labels = if (isComic || ui.isTextReader) listOf("Tất cả", "Đang đọc", "Đã đọc")
+        languagePicker()
+        val labels = if (video) listOf("Tất cả", "Đang xem", "Đã xem")
+        else if (reading) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
         ReaderFilterTabs(
             tabs = labels,
-            selectedTabIndex = filters.indexOf(ui.chapterFilter),
-            onTabSelected = { vm.setChapterFilter(filters[it]) },
+            selectedTabIndex = filters.indexOf(filter),
+            onTabSelected = { onFilter(filters[it]) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
     val chapters: @Composable () -> Unit = {
         SmallTitle(
-            text = if (searchQuery.isBlank()) "${items.size} chương" else "Kết quả (${items.size})",
+            text = if (searchQuery.isBlank()) "${items.size} $unitLabel" else "Kết quả (${items.size})",
             textColor = if (LocalModalGlassContent.current && useGlassCards()) cs.onSurfaceVariantActions else cs.onBackgroundVariant,
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
         )
@@ -334,9 +355,9 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (isComic && allItems.isEmpty() && ui.chapterFilter == ChapterFilter.ALL) {
+                    if (isComic && noChapters && filter == ChapterFilter.ALL) {
                         "Chưa có danh sách chương"
-                    } else "Không tìm thấy chương phù hợp",
+                    } else "Không tìm thấy $unitLabel phù hợp",
                     style = MiuixTheme.textStyles.body1,
                     color = cs.onSurfaceVariantSummary,
                 )
@@ -350,7 +371,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                     .heightIn(max = 440.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
+                items(items, key = { "${it.index}/${it.chapterId}" }, contentType = { "chapter" }) { item ->
                     val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
                     val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
                     val glass = useGlassCards()
@@ -366,7 +387,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(rowMaterial)
-                            .readerPressClick { vm.setChapter(item.index) },
+                            .readerPressClick { onSelect(item.index) },
                     ) {
                         Row(
                             modifier = Modifier
@@ -380,8 +401,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        if (isComic || ui.isTextReader) ReaderIcons.Book else ReaderIcons.Play,
-                                        contentDescription = if (isComic || ui.isTextReader) "Đang đọc" else "Đang phát",
+                                        if (reading) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (reading) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -423,7 +444,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 when {
                                     item.isCurrent -> {
                                         Text(
-                                            text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
+                                            text = if (playing) "Đang phát" else "Hiện tại",
                                             style = MiuixTheme.textStyles.footnote2,
                                             fontWeight = FontWeight.Medium,
                                             color = cs.primary,
@@ -441,7 +462,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
                                             ReaderIcons.Ok,
-                                            contentDescription = if (isComic || ui.isTextReader) "Đã đọc" else "Đã nghe",
+                                            contentDescription = if (video) "Đã xem" else if (reading) "Đã đọc" else "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -457,12 +478,12 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
         if (wide && maxWidth >= 500.dp) {
             Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(0.36f).verticalScroll(rememberScrollState())) { controls(true) }
+                Column(Modifier.weight(0.36f).verticalScroll(rememberScrollState())) { controls() }
                 Column(Modifier.weight(0.64f)) { chapters() }
             }
         } else {
             Column(Modifier.fillMaxWidth()) {
-                controls(false)
+                controls()
                 chapters()
             }
         }

@@ -6,7 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,12 +44,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.novel.book.app.R
-import com.novel.book.app.model.ChapterUiModel
+import com.novel.book.app.model.ChapterFilter
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.*
 import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.screens.DetailLinkRow
 import com.novel.book.app.presentation.motion.readerTabSwipe
-import com.novel.book.app.presentation.screens.SettingsGlassDivider
+import com.novel.book.app.presentation.screens.DetailChapterRow
 import com.novel.book.app.presentation.screens.SettingsPreferenceGroup
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -291,23 +296,29 @@ internal fun VideoChildDetailPage(
 @Composable
 private fun VideoTitleRow(
     title: Title, summary: String, progress: Int?, history: Boolean = false,
+    isSelected: Boolean = false, onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    WallpaperCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+    val selection = if (onLongClick != null) Modifier
+        .semantics { selected = isSelected }
+        .noGrayCombinedClick(onClick = onClick, onLongClick = onLongClick)
+        .then(if (isSelected) Modifier.border(2.dp, cs.primary, RoundedCornerShape(20.dp)) else Modifier)
+    else Modifier
+    WallpaperCard(Modifier.fillMaxWidth().then(selection), insideMargin = PaddingValues(0.dp)) {
         ReaderBasicComponent(
             insideMargin = PaddingValues(start = 12.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
             startAction = {
                 VideoCover(title, Modifier.size(width = 56.dp, height = 78.dp).clip(RoundedCornerShape(8.dp)))
             },
             endActions = {
-                Icon(if (history) ReaderIcons.Play else ReaderIcons.ChevronForward,
+                Icon(if (isSelected) ReaderIcons.Ok else if (history) ReaderIcons.Play else ReaderIcons.ChevronForward,
                     null, Modifier.size(20.dp),
-                    tint = if (history) cs.primary else cs.onSurfaceVariantActions)
+                    tint = if (history || isSelected) cs.primary else cs.onSurfaceVariantActions)
             },
             role = Role.Button,
             onClickLabel = if (history) "Xem tiếp ${title.name}" else "Chi tiết ${title.name}",
-            onClick = onClick,
+            onClick = if (onLongClick == null) onClick else null,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title.name, style = MiuixTheme.textStyles.body1,
@@ -326,7 +337,7 @@ private fun VideoTitleRow(
 }
 
 @Composable
-private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit) {
+private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit, onCategory: (String?) -> Unit) {
     val currentSelect by rememberUpdatedState(onSource)
     val options = remember(state.sources, state.source) {
         state.sources.map { source ->
@@ -335,9 +346,20 @@ private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit) {
             }
         }
     }
+    val selectCategory by rememberUpdatedState(onCategory)
+    val categories = remember(state.categories, state.category) {
+        listOf(ReaderMenuAction(title = "Tất cả", selected = state.category == null) { selectCategory(null) }) +
+            state.categories.map { category ->
+                ReaderMenuAction(title = category.name, selected = category.id == state.category) {
+                    selectCategory(category.id)
+                }
+            }
+    }
     SettingsPreferenceGroup {
         ReaderSourceDropdownPreference("Nguồn phim", options, enabled = options.isNotEmpty())
-
+        if (state.categories.isNotEmpty() && state.query.isBlank()) {
+            ReaderSourceDropdownPreference("Danh mục", categories, enabled = true)
+        }
     }
 }
 
@@ -411,13 +433,23 @@ private fun VideoContent(
                         state.sources.firstOrNull { it.id == mark.source }?.name?.contains(q, ignoreCase = true) == true
                 }
             }
+            val selected = if (shelf == VideoShelf.SAVED && state.selectedSavedKey != null)
+                rows.firstOrNull { it.key == state.selectedSavedKey } else null
+            LaunchedEffect(selected, state.selectedSavedKey) {
+                if (selected == null && state.selectedSavedKey != null) vm.selectSaved(null)
+            }
+            val capture = rememberReaderActionBarCapture(enabled = selected != null)
+            var actionBarPx by remember { mutableIntStateOf(0) }
+            val barHeight = with(LocalDensity.current) { actionBarPx.toDp() }
+            val inset = if (selected == null) bottomInset else maxOf(bottomInset, barHeight, 88.dp)
+            Box(Modifier.fillMaxSize()) {
             // SearchScreen uses horizontal result rows; wide windows can display two or more columns.
             LazyVerticalGrid(
                 state = gridState,
                 columns = if (wide) GridCells.Adaptive(300.dp) else GridCells.Fixed(1),
-                modifier = Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
+                modifier = Modifier.fillMaxSize().then(capture.modifier).consumeWindowInsets(padding).imePadding(),
                 contentPadding = PaddingValues(start = ReaderPageGutter, end = ReaderPageGutter,
-                    top = padding.calculateTopPadding() + 8.dp, bottom = 24.dp + bottomInset),
+                    top = padding.calculateTopPadding() + 8.dp, bottom = 24.dp + inset),
                 verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -450,7 +482,19 @@ private fun VideoContent(
                                     gridState.requestScrollToItem(0)
                                     vm.selectSource(source)
                                 }
+                            }, { category ->
+                                dismissKeyboard()
+                                if (category != state.category) {
+                                    gridState.requestScrollToItem(0)
+                                    vm.selectCategory(category)
+                                }
                             })
+                        }
+                        if (state.categoryError && state.query.isBlank()) {
+                            item("category_error", span = { GridItemSpan(maxLineSpan) }) {
+                                ReaderBasicComponent(title = "Không tải được danh mục", summary = "Chạm để thử lại",
+                                    onClick = vm::refreshResults)
+                            }
                         }
                         if (state.titles.isNotEmpty() && state.query.isNotBlank()) {
                             item("status", span = { GridItemSpan(maxLineSpan) }) {
@@ -474,7 +518,11 @@ private fun VideoContent(
                             if (onOpenCatalog != null) "Kho tiện ích" else null, onOpenCatalog)
                         else if (state.sources.none { it.id == state.source }) VideoMessage("Nguồn phim đã chọn không khả dụng",
                             "Chọn nguồn phim khác hoặc bật lại tiện ích.")
-                        else VideoMessage(if (state.query.isBlank()) "Chưa có phim trong nguồn này" else "Không tìm thấy phim",
+                        else VideoMessage(when {
+                            state.query.isNotBlank() -> "Không tìm thấy phim"
+                            state.category != null -> "Chưa có phim trong danh mục này"
+                            else -> "Chưa có phim trong nguồn này"
+                        },
                             action = "Tải lại", onClick = { vm.refreshResults() })
                     }
                     items(state.titles, key = { "${state.source}/${it.id}" }, contentType = { "film_row" }) { title ->
@@ -506,13 +554,63 @@ private fun VideoContent(
                         val label = source?.name ?: "Cần bật lại nguồn"
                         val summary = if (history) "${mark.name} · ${timestamp(mark.position)}" else label
                         VideoTitleRow(mark.title, if (source == null) label else summary,
-                            watchPercent(mark), history = history) {
+                            watchPercent(mark), history = history, isSelected = selected?.key == mark.key,
+                            onLongClick = if (history) null else ({
+                                dismissKeyboard()
+                                vm.selectSaved(mark.key)
+                            })) {
                             dismissKeyboard()
-                            if (source == null && onOpenCatalog != null) onOpenCatalog()
+                            if (selected != null) vm.selectSaved(mark.key.takeUnless { it == selected.key })
+                            else if (source == null && onOpenCatalog != null) onOpenCatalog()
                             else if (history) openHistory(mark) else openDetail(mark.source, mark.title.id)
                         }
                     }
                 }
+            }
+            if (shelf == VideoShelf.SAVED) {
+                var previous by remember { mutableStateOf<Watch?>(null) }
+                SideEffect { if (selected != null) previous = selected }
+                var confirming by remember(selected?.key) { mutableStateOf(false) }
+                (selected ?: previous)?.let { item ->
+                    val latest = remember(state.library.history, item) { state.library.latestFor(item) }
+                    val available = state.sources.any { it.id == item.source }
+                    val horizontal = LocalReaderPageHorizontalInsets.current
+                    ReaderGlassActionBar(
+                        items = listOf(
+                            ReaderGlassAction(ReaderIcons.Info, "Thông tin", enabled = available),
+                            ReaderGlassAction(ReaderIcons.Play, if (latest == null) "Xem phim" else "Xem tiếp", enabled = available),
+                            ReaderGlassAction(ReaderIcons.Delete, "Bỏ lưu"),
+                            ReaderGlassAction(ReaderIcons.Close1, "Hủy"),
+                        ),
+                        visible = selected != null,
+                        explicitBackdrop = capture.backdrop,
+                        enterDelayMillis = if (wide) 0L else 100L,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .then(if (horizontal != null) Modifier.windowInsetsPadding(horizontal) else Modifier)
+                            .onSizeChanged { actionBarPx = it.height },
+                        onAction = { action ->
+                            if (selected != null) {
+                                if (action != 2) vm.selectSaved(null)
+                                when (action) {
+                                    0 -> openDetail(item.source, item.title.id)
+                                    1 -> openHistory(latest ?: item)
+                                    2 -> confirming = true
+                                    else -> Unit
+                                }
+                            }
+                        },
+                    )
+                    if (confirming && selected != null) {
+                        ReaderDialog(show = true, title = "Bỏ lưu phim?", onDismissRequest = { confirming = false },
+                            summary = "Bỏ \"${item.title.name}\" khỏi Đã lưu? Lịch sử xem vẫn được giữ.") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ReaderTextButton("Hủy", { confirming = false }, Modifier.weight(1f))
+                                ReaderTextButton("Bỏ lưu", { vm.removeSaved(item.key) }, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -558,35 +656,6 @@ private fun VideoFilmOverview(film: Film, state: VideoState, headerIntegrated: B
 }
 
 @Composable
-private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, current: Boolean = false, play: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxWidth()) {
-        ReaderBasicComponent(
-            modifier = Modifier.heightIn(min = 60.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            role = Role.Button, onClickLabel = "Phát ${episode.name}", onClick = play,
-            endActions = {
-                Icon(ImageVector.vectorResource(R.drawable.melox_player_play), null, Modifier.size(20.dp),
-                    tint = if (current || (mark != null && mark.position > 0L)) cs.primary else cs.onSurfaceVariantActions)
-            },
-        ) {
-            Text(episode.name, style = MiuixTheme.textStyles.body1, color = if (current) cs.primary else cs.onSurface,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val progress = watchPercent(mark)
-            val status = when {
-                current -> "Đang xem"
-                progress == null -> null
-                progress >= 100 -> "Đã xem"
-                else -> "Đã xem $progress%"
-            }
-            if (status != null) Text(status,
-                style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
-        }
-        if (!last) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
-    }
-}
-
-@Composable
 private fun VideoFilmDetail(
     vm: VideoViewModel, state: VideoState, film: Film, scrollBehavior: ScrollBehavior,
     padding: PaddingValues, bottomInset: Dp, headerIntegrated: Boolean, play: (Int) -> Unit,
@@ -622,10 +691,9 @@ private fun VideoFilmDetail(
         with(LocalDensity.current) { actionBarPx.toDp() }
     } else 70.dp
     Box(Modifier.fillMaxSize()) {
-        val scrollEpisodes = remember(film.episodes, selectedTab) {
-            if (selectedTab == 1) film.episodes.mapIndexed { index, episode ->
-                ChapterUiModel(index = index + 1, title = episode.name, url = "", chapterId = episode.id)
-            } else emptyList()
+        val scrollEpisodes = remember(film, state.source, state.library.history, selectedTab, resume) {
+            if (selectedTab == 1) film.episodeRows(state.source, state.library.history,
+                if (resumeTime > 0L) resume else -1) else emptyList()
         }
         ReaderChapterList(
                 chapters = scrollEpisodes, state = listState, scrollBehavior = scrollBehavior,
@@ -694,8 +762,10 @@ private fun VideoFilmDetail(
                     }
                 } else {
                     if (film.episodes.isEmpty()) item("empty") { VideoMessage("Chưa có tập phim") }
-                    itemsIndexed(film.episodes, key = { _, ep -> "episode/" + ep.id }, contentType = { _, _ -> "episode" }) { i, ep ->
-                        VideoEpisodeRow(ep, state.history(film.title.id, ep.id), i == film.episodes.lastIndex) { play(i) }
+                    itemsIndexed(scrollEpisodes, key = { _, row -> "episode/" + row.chapterId },
+                        contentType = { _, _ -> "episode" }) { i, row ->
+                        DetailChapterRow(row, reading = false, playing = false, buffering = false,
+                            smooth = false, endsGroup = i == scrollEpisodes.lastIndex, video = true) { play(i) }
                     }
                 }
                 if (state.waiting) item("loading") { VideoLoading("Đang tải phim…") }
@@ -719,42 +789,21 @@ private fun VideoFilmDetail(
 internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () -> Unit, select: (Int) -> Unit) {
     val film = state.film ?: return
     if (!show) return
-    var query by remember(film.title.id) { mutableStateOf("") }
-    val rows = remember(film.episodes, query, state.index) {
-        film.episodes.mapIndexedNotNull { index, episode ->
-            if (query.isBlank() || episode.name.contains(query.trim(), ignoreCase = true) ||
-                "Tập ${index + 1}".contains(query.trim(), ignoreCase = true)) {
-                ChapterUiModel(index = index + 1, title = episode.name, url = "", chapterId = episode.id, isCurrent = index == state.index)
-            } else null
-        }
+    var query by remember(state.source, film.title.id) { mutableStateOf("") }
+    var filter by remember(state.source, film.title.id) { mutableStateOf(ChapterFilter.ALL) }
+    val rows = remember(film, state.library.history, state.source, state.index) {
+        film.episodeRows(state.source, state.library.history, state.index)
     }
-    val history = remember(state.library.history, state.source, film.title.id) {
-        state.library.history.filter { it.source == state.source && it.title.id == film.title.id }
-            .associateBy { it.episode }
-    }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0))
-    LaunchedEffect(query, rows.size) {
-        if (rows.isNotEmpty()) listState.scrollToItem(if (query.isBlank()) rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0) else 0)
-    }
-    ReaderBottomSheet(show = true, title = "Danh sách tập", onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth()) {
-            ReaderSearchField(query = query, onQueryChange = { query = it }, label = "Tên hoặc số tập",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            SmallTitle(if (query.isBlank()) "${rows.size} tập" else "Kết quả (${rows.size})",
-                insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp))
-            if (rows.isEmpty()) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Không tìm thấy tập phim")
-            } else ReaderChapterList(chapters = rows, state = listState,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                itemsIndexed(rows, key = { _, row -> row.chapterId }) { i, row ->
-                    val episode = film.episodes[row.index - 1]
-                    VideoEpisodeRow(episode, history[episode.id], i == rows.lastIndex,
-                        current = row.isCurrent) {
-                        dismiss(); select(row.index - 1)
-                    }
-                }
-            }
+    val visible = remember(rows, filter, query) { filterEpisodes(rows, filter, query) }
+    ReaderBottomSheet(
+        show = true, title = "Danh sách tập", onDismissRequest = dismiss,
+        sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
+        insideMargin = DpSize(0.dp, 8.dp), defaultWindowInsetsPadding = false,
+    ) {
+        SessionChapterList(visible, query, { query = it }, filter, { filter = it },
+            playing = state.playing, video = true) { number ->
+            dismiss()
+            select(number - 1)
         }
     }
 }

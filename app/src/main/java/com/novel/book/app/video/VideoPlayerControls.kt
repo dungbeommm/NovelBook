@@ -87,14 +87,14 @@ internal fun movieInk(): Color =
 
 @Composable
 private fun Control(
-    label: String, action: () -> Unit, diameter: Dp = 48.dp,
+    label: String, action: () -> Unit, diameter: Dp = 48.dp, width: Dp = diameter,
     enabled: Boolean = true, glass: Boolean = true, content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 1.09f else 1f, label = "Film button")
     Box(
-        Modifier.size(diameter).graphicsLayer {
+        Modifier.size(width, diameter).graphicsLayer {
             scaleX = scale
             scaleY = scale
             alpha = if (enabled) 1f else 0.42f
@@ -141,9 +141,11 @@ internal class MovieVolumePanel {
 }
 
 @Composable
-private fun MovieCaption(state: VideoState, modifier: Modifier = Modifier) {
+private fun MovieCaption(state: VideoState, onDetail: () -> Unit, modifier: Modifier = Modifier) {
     val film = state.film ?: return
-    Column(modifier, horizontalAlignment = Alignment.Start) {
+    Column(modifier.wrapContentWidth(Alignment.Start).heightIn(min = 40.dp).clickable(
+        role = Role.Button, onClickLabel = "Chi tiết phim", onClick = onDetail,
+    ), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Center) {
         Text(film.title.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 15.sp)
         Text(videoHeaderEpisodeLabel(film.title.name, state.episode?.name.orEmpty(), state.index),
@@ -233,7 +235,7 @@ internal fun MovieHeader(
 
 @Composable
 private fun MoviePlayPause(state: VideoState, smooth: Boolean, toggle: () -> Unit, size: Dp, center: Boolean) {
-    Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size,
+    Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size, width = if (center) size else 36.dp,
         enabled = state.player != null, glass = center) {
         ReaderPlayPauseIcon(playing = state.playing, buffering = state.waiting, smooth = smooth,
             iconSize = if (center) 32.dp else 16.dp, tint = movieInk())
@@ -253,7 +255,7 @@ internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, smooth
 @Composable
 private fun JumpButton(forward: Boolean, enabled: Boolean, jump: (Boolean) -> Unit) {
     val label = if (forward) "Tua tới $VIDEO_JUMP_SECONDS giây" else "Lùi $VIDEO_JUMP_SECONDS giây"
-    Control(label, { jump(forward) }, 46.dp, enabled) {
+    Control(label, { jump(forward) }, 46.dp, enabled = enabled) {
         val icon = remember(forward) {
             (if (forward) MiuixIcons.Symbol.FastForward else MiuixIcons.Symbol.Rewind).toImageVector()
         }
@@ -290,7 +292,7 @@ internal fun BoxScope.MovieJumpFeedback(jump: MovieJump) {
 @Composable
 internal fun MovieFooter(
     vm: VideoViewModel, state: VideoState, portrait: Boolean, smooth: Boolean, toggle: () -> Unit,
-    onRotate: () -> Unit, adjusting: (Boolean) -> Unit,
+    onRotate: () -> Unit, onDetail: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
     val index = state.index
     val count = state.film?.episodes?.size ?: 0
@@ -299,12 +301,12 @@ internal fun MovieFooter(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.movieGlass(size / 2).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
-                    ReaderChapterSkipIcon(previous = true, size = 16.dp, tint = movieInk())
+                Control("Tập trước", { vm.play(index - 1) }, size, width = 36.dp, enabled = index > 0, glass = false) {
+                    ReaderChapterSkipIcon(previous = true, size = 13.dp, tint = movieInk())
                 }
                 MoviePlayPause(state, smooth, toggle, size, center = false)
-                Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
-                    ReaderChapterSkipIcon(previous = false, size = 16.dp, tint = movieInk())
+                Control("Tập sau", { vm.play(index + 1) }, size, width = 36.dp, enabled = index < count - 1, glass = false) {
+                    ReaderChapterSkipIcon(previous = false, size = 13.dp, tint = movieInk())
                 }
             }
             Control("Xoay màn hình", onRotate, size) { Symbol(ReaderIcons.RotateLeft) }
@@ -315,7 +317,7 @@ internal fun MovieFooter(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MovieCaption(state, Modifier.weight(1f))
+                MovieCaption(state, onDetail, Modifier.weight(1f))
                 if (stack) actions()
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -133,41 +132,25 @@ internal data class MiniPlayerVisibility(
 )
 
 @Composable
-internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean, prepare: Boolean = false): MiniPlayerVisibility {
+internal fun rememberSessionVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility {
     val progress = remember { Animatable(if (visible) 1f else 0f) }
-    // A prepared Film shell must stay fully visible across the single frame
-    // where expanded becomes false and the reveal releases its mode.
-    var prepared by remember { mutableStateOf(false) }
-    SideEffect {
-        if (prepare && visible) prepared = true
-        else if (!visible) prepared = false
-    }
-    LaunchedEffect(visible, ui.smoothAnimations, prepare, prepared) {
+    LaunchedEffect(visible, ui.smoothAnimations) {
         val target = if (visible) 1f else 0f
-        if (prepare || (prepared && visible)) progress.snapTo(target)
-        else if (ui.smoothAnimations) {
+        if (ui.smoothAnimations) {
             if (visible) delay(GlassMotion.NAV_SHOW_DELAY_MS)
             progress.animateTo(target, GlassMotion.navShowHide())
-        } else {
-            progress.snapTo(target)
-        }
+        } else progress.snapTo(target)
     }
     val hasVisiblePixels by remember(progress) { derivedStateOf { progress.value > 0.005f } }
-    val interactive = visible && (hasVisiblePixels || prepared) && !prepare
+    val interactive = visible && hasVisiblePixels
     val modifier = Modifier.graphicsLayer {
-        val shown = if ((prepare || prepared) && visible) 1f else progress.value.coerceIn(0f, 1f)
+        val shown = progress.value.coerceIn(0f, 1f)
         alpha = shown
         scaleX = GlassMotion.NAV_HIDE_SCALE + (1f - GlassMotion.NAV_HIDE_SCALE) * shown
         scaleY = scaleX
     }.then(if (interactive) Modifier else Modifier.clearAndSetSemantics {})
     return MiniPlayerVisibility(modifier, rendered = visible || hasVisiblePixels, interactive = interactive)
 }
-
-@Composable
-internal fun rememberSessionVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility =
-    rememberMiniPlayerVisibility(ui, visible, prepare = com.novel.book.app.video.LocalVideoReveal.current?.mode ==
-        com.novel.book.app.video.VideoRevealMode.MINIMIZE)
-
 
 @Composable
 internal fun NbFloatingDock(

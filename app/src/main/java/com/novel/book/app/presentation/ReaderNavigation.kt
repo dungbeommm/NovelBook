@@ -151,7 +151,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import com.novel.book.app.presentation.components.ReaderTextButton
 import com.novel.book.app.video.VideoViewModel
-import com.novel.book.app.video.videoMiniPlayerVisible
+import com.novel.book.app.video.hasFilmDock
 import com.novel.book.app.video.VideoStage
 import com.novel.book.app.video.VideoSurfaceHost
 import com.novel.book.app.video.VideoMiniDock
@@ -250,7 +250,7 @@ internal fun ReaderNavigation(
     val videoReveal = remember { VideoRevealState() }
     SideEffect { videoReveal.style = ui.backPreviewStyle }
     val videoStageVisible = videoExpanded || videoReveal.mode == VideoRevealMode.OPEN
-    val videoArtwork = if (ui.videoUnlocked && videoStageVisible && !videoFull && !videoPip) {
+    val videoArtwork = if (ui.videoUnlocked && playbackState.episode != null && !videoFull && !videoPip) {
         playbackState.film?.title?.let { rememberVideoCoverBitmap(it) }
     } else null
     LaunchedEffect(ui.videoUnlocked, ui.settingsLoaded) {
@@ -463,7 +463,12 @@ private fun ReaderNavigationContent(
     val libraryContextAvailable = ui.currentTab == Tab.LIBRARY && !ui.isPlayerOpen &&
         !ui.storyDetail.isOpen && ui.sheet == null && !ui.pasteOpen &&
         ui.standaloneSettingsRoute == null && ui.novelbook.exploreExt == null
-    val librarySelection = libraryContextAvailable && selectedLibraryStoryId != null
+    val filmSelection = ui.currentTab == Tab.VIDEO && !videoExpanded && !filmDetailOpen &&
+        ui.standaloneSettingsRoute == null && filmPage.shelf == VideoShelf.SAVED && filmPage.selectedSavedKey != null
+    LaunchedEffect(filmSelection, filmPage.selectedSavedKey) {
+        if (!filmSelection && filmPage.selectedSavedKey != null) videoBrowser.selectSaved(null)
+    }
+    val librarySelection = (libraryContextAvailable && selectedLibraryStoryId != null) || filmSelection
     LaunchedEffect(libraryContextAvailable, ui.libraryItems) {
         if (!libraryContextAvailable || ui.libraryItems.none { it.id == selectedLibraryStoryId }) {
             selectedLibraryStoryId = null
@@ -525,17 +530,15 @@ private fun ReaderNavigationContent(
     var rootDrawn by remember(waitForRootDraw) { mutableStateOf(false) }
     val nativeDockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn)
     var videoEpisodesOpen by rememberSaveable(videoState.source, videoState.film?.title?.id) { mutableStateOf(false) }
-    val preparingVideoMini = videoReveal.mode == VideoRevealMode.MINIMIZE && !videoPip
-    val videoMiniVisible = owner?.kind == MiniKind.FILM && !videoHidden && videoMiniPlayerVisible(
-        ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
-        nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
-            !ui.pasteOpen && ui.novelbook.exploreExt == null,
-        preparing = preparingVideoMini,
+    // Keep both kinds of session mounted behind child pages, sheets and the player.
+    // Only the scaffold controls dock visibility. The stage owns Media3 while expanded.
+    val videoMiniVisible = owner?.kind == MiniKind.FILM && hasFilmDock(
+        ui.videoUnlocked, videoState.episode != null, videoHidden, videoPip,
     )
     val miniStory = ui.miniPlayerStory()
     val miniContent: MiniDockContent? = when {
         videoMiniVisible -> { wide, compact, interactive ->
-            VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive,
+            VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive && !videoExpanded, expanded = videoExpanded,
                 openEpisodes = { videoEpisodesOpen = true })
         }
         owner == null || owner?.kind == MiniKind.FILM || videoExpanded || miniStory == null -> null
@@ -566,6 +569,8 @@ private fun ReaderNavigationContent(
         onBack = {
             if (playerSelection) {
                 playerSentenceSelection = null
+            } else if (filmSelection) {
+                videoBrowser.selectSaved(null)
             } else if (librarySelection) {
                 selectedLibraryStoryId = null
             } else if (previewTarget == BackPreviewTarget.VIDEO_DETAIL) {
@@ -866,7 +871,16 @@ private fun ReaderNavigationContent(
                             surfaceHost = videoSurfaceHost,
                             artwork = videoArtwork,
                             backdropStyle = ui.playerBackdropStyle,
-                            onMinimize = videoPlayback::minimize)
+                            onMinimize = videoPlayback::minimize,
+                            onDetail = {
+                                val film = videoState.film
+                                if (film != null && !videoReveal.morphing && !videoPip) {
+                                    videoPlayback.minimize()
+                                    vm.setTab(Tab.VIDEO)
+                                    videoBrowser.openBrowserDetail(videoState.source, film.title.id)
+                                    videoBrowser.refreshShelf()
+                                }
+                            })
                     } else {
                         val background = if (videoFull || videoPip) Color.Black else MiuixTheme.colorScheme.surface
                         val foreground = if (videoFull || videoPip) Color.White else MiuixTheme.colorScheme.onSurface
@@ -1169,6 +1183,22 @@ internal class PlayerPanelShape(private val bounds: Rect, private val radius: Fl
         Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
 }
 
+/** Shared by all four players. Only the content fades, the clipped backdrop stays opaque. */
+internal fun androidx.compose.ui.graphics.GraphicsLayerScope.playerPanelMotion(
+    frame: Rect?, host: Rect?, fraction: Float, travel: Float,
+) {
+    val p = fraction.coerceIn(0f, 1f)
+    if (frame != null && host != null && p < 0.999f) {
+        val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), p)
+        translationY = 0f
+        shape = PlayerPanelShape(bounds, 26.dp.toPx() * (1f - p))
+        clip = true
+    } else {
+        clip = false
+        translationY = (1f - p) * travel
+    }
+}
+
 @Composable
 private fun ReaderPlayerLayer(
     vm: PlayerViewModel,
@@ -1182,7 +1212,6 @@ private fun ReaderPlayerLayer(
 ) {
     val story = ui.activeStory
     val open = ui.isPlayerOpen && story != null
-    val density = LocalDensity.current
     val widePlayer = useReaderWideLayout()
     var viewport by remember { mutableStateOf<Rect?>(null) }
     var fullCover by remember(story?.id) { mutableStateOf<Rect?>(null) }
@@ -1245,18 +1274,8 @@ private fun ReaderPlayerLayer(
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
         if (layerVisible && story != null) {
-            val dockCornerPx = with(density) { 26.dp.toPx() }
             val panelModifier = Modifier.graphicsLayer {
-                val p = readProgress().coerceIn(0f, 1f)
-                if (frame != null && host != null && p < 0.999f) {
-                    val bounds = interpolateBounds(frame, Rect(0f, 0f, host.width, host.height), p)
-                    translationY = 0f
-                    shape = PlayerPanelShape(bounds, dockCornerPx * (1f - p))
-                    clip = true
-                } else {
-                    clip = false
-                    translationY = (1f - p) * travel
-                }
+                playerPanelMotion(frame, host, readProgress(), travel)
             }
 
             val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader

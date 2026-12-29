@@ -53,6 +53,10 @@ internal data class VideoState(
     val autoNext: Boolean = true,
     val videoAspect: Float = 16f / 9f,
     val detailRoute: VideoDetailRoute? = null,
+    val selectedSavedKey: String? = null,
+    val categories: List<VideoCategory> = emptyList(),
+    val category: String? = null,
+    val categoryError: Boolean = false,
 ) {
     val episode get() = film?.episodes?.getOrNull(index)
     val saved get() = library.saved.any { it.source == source && it.title.id == film?.title?.id }
@@ -243,6 +247,8 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     fun open(source: String?, shelf: VideoShelf, titleId: String? = null, episodeId: String? = null) {
         closeEpisode()
         shelfRefresh?.cancel()
+        categoryJob?.cancel()
+        categoryJob = null
         val requestedSource = source ?: ui.browserPage().source
         ui = VideoState(shelf = shelf)
         load({ open(source, shelf, titleId, episodeId) }, {
@@ -277,7 +283,9 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 // Never send an existing query to a fallback extension. A temporary
                 // disappearance must not silently replace a user's explicit selection.
                 if (hadSource) {
-                    ui = ui.copy(film = null, titles = emptyList())
+                    categoryJob?.cancel()
+                    categoryJob = null
+                    ui = ui.copy(film = null, titles = emptyList(), category = null, categories = emptyList(), categoryError = false)
                 } else if (ui.shelf == VideoShelf.HOME) {
                     sources.firstOrNull()?.let { browse(it.id, "") }
                 }
@@ -309,8 +317,41 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         browse(page.source, page.query)
     }
 
+    private var categoryJob: Job? = null
+
+    // Separate from search and detail loading. A broken optional script must never block home.
+    private fun refreshCategories(source: String) {
+        categoryJob?.cancel()
+        categoryJob = viewModelScope.launch {
+            val categories = try {
+                withContext(Dispatchers.IO) { VideoSource(source).categories() }
+            } catch (e: Exception) {
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                ensureActive()
+                if (ui.browserPage().source == source) ui = ui.copy(categoryError = true)
+                return@launch
+            }
+            ensureActive()
+            if (ui.browserPage().source != source) return@launch
+            val old = ui.category
+            val keep = old?.takeIf { id -> categories.any { it.id == id } }
+            ui = ui.copy(categories = categories, category = keep, categoryError = false)
+            if (old != keep && ui.shelf == VideoShelf.HOME && ui.detailRoute == null && ui.query.isBlank()) {
+                browse(source, "")
+            }
+        }
+    }
+
+    fun selectCategory(id: String?) {
+        if (ui.shelf != VideoShelf.HOME || ui.detailRoute != null || ui.query.isNotBlank() ||
+            ui.category == id || (id != null && ui.categories.none { it.id == id })) return
+        ui = ui.copy(category = id)
+        browse(ui.source, "")
+    }
+
     fun refreshResults() {
         if (ui.shelf == VideoShelf.HOME && ui.sources.any { it.id == ui.source } && ui.detailRoute == null) {
+            refreshCategories(ui.source)
             browse(ui.source, ui.query)
         }
     }
@@ -322,15 +363,33 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun browse(source: String, query: String) {
+        val changed = source != ui.source
+        if (changed) ui = ui.copy(categories = emptyList(), category = null, categoryError = false)
         ui = ui.copy(source = source, query = query, shelf = VideoShelf.HOME, titles = emptyList(), film = null, detailRoute = null)
+        if (changed || categoryJob == null) refreshCategories(source)
+        val category = ui.category
         load({ browse(source, query) }, {
             if (query.isNotEmpty()) delay(350)
-            VideoSource(source).browse(query)
+            VideoSource(source).browse(query, category)
         }) { ui = ui.copy(titles = it) }
+    }
+
+    fun selectSaved(key: String?) {
+        if (key != null && (ui.shelf != VideoShelf.SAVED || ui.detailRoute != null ||
+                ui.library.saved.none { it.key == key })) return
+        ui = ui.copy(selectedSavedKey = key)
+    }
+
+    fun removeSaved(key: String) {
+        val item = ui.library.saved.firstOrNull { it.key == key } ?: return
+        shelfRefresh?.cancel()
+        ui = ui.copy(selectedSavedKey = null, library = ui.library.copy(saved = ui.library.saved - item))
+        library.write(getApplication<Application>(), item, false)
     }
 
     fun shelf(value: VideoShelf) {
         if (value == ui.shelf || ui.detailRoute != null) return
+        selectSaved(null)
         if (value == VideoShelf.HOME && ui.sources.isNotEmpty()) {
             val source = ui.sources.firstOrNull { it.id == ui.source }
             if (source != null) return browse(source.id, ui.query)
@@ -344,7 +403,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
      * browser VM uses this route; the separate playback/legacy VMs retain detail(). */
     fun openBrowserDetail(source: String, id: String) {
         val page = ui.browserPage()
-        ui = ui.copy(film = null, error = null, detailRoute = VideoDetailRoute(
+        ui = ui.copy(selectedSavedKey = null, film = null, error = null, detailRoute = VideoDetailRoute(
             source, id, page.source, page.shelf, page.query, page.titles,
         ))
         detail(source, id)
@@ -355,6 +414,9 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         request?.cancel()
         retryAction = null
         ui = ui.browserPage()
+        if (ui.shelf == VideoShelf.HOME && ui.source.isBlank() && ui.sources.isNotEmpty()) {
+            browse(ui.sources.first().id, "")
+        }
         return true
     }
 
@@ -372,6 +434,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         val film = ui.film ?: return
         val first = film.episodes.first()
         val item = Watch(ui.source, film.title, first.id, first.name, 0, 0, System.currentTimeMillis())
+        shelfRefresh?.cancel()
         val save = !ui.saved
         val saved = if (save) listOf(item) + ui.library.saved
             else ui.library.saved.filterNot { it.source == item.source && it.title.id == item.title.id }
