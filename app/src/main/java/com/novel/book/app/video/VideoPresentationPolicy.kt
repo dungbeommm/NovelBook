@@ -1,6 +1,7 @@
 package com.novel.book.app.video
 
 import com.novel.book.app.model.Tab
+import kotlin.math.roundToInt
 
 internal fun revealVideoMiniOnTabEntry(previous: Tab, current: Tab): Boolean =
     previous != Tab.VIDEO && current == Tab.VIDEO
@@ -51,3 +52,25 @@ internal fun videoJumpTarget(position: Long, duration: Long, forward: Boolean): 
 
 internal fun videoDragLevel(initial: Float, travel: Float, height: Int): Float =
     (initial - travel / (height.coerceAtLeast(1) * 0.75f)).coerceIn(0f, 1f)
+
+internal data class MediaLevel(
+    val minimum: Int = 0,
+    val maximum: Int = 0,
+    val index: Int = 0,
+    val muted: Boolean = false,
+    val fixed: Boolean = false,
+) {
+    val adjustable get() = !fixed && maximum > minimum
+    val silent get() = muted || index <= minimum
+    val fraction: Float get() = if (silent || maximum <= minimum) 0f
+        else ((index - minimum).toFloat() / (maximum - minimum)).coerceIn(0f, 1f)
+
+    fun indexFor(value: Float): Int = if (!adjustable || !value.isFinite()) index
+        else minimum + (value.coerceIn(0f, 1f) * (maximum - minimum)).roundToInt()
+}
+
+internal data class VideoGestureOptions(
+    val brightness: Boolean = true,
+    val volume: Boolean = true,
+    val holdSpeed: Boolean = true,
+)

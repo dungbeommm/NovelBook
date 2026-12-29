@@ -1,5 +1,6 @@
 package com.novel.book.app.video
 
+import android.media.AudioManager
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -7,11 +8,11 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import com.novel.book.app.presentation.collectAsStateSafe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -19,11 +20,20 @@ import kotlin.math.roundToInt
 /** A window override needs no system settings permission. Release it on minimize, PiP or close. */
 @Composable
 internal fun MovieGestures(
-    modifier: Modifier, vm: VideoViewModel, state: VideoState, full: Boolean,
-    onMinimize: (() -> Unit)?, frame: () -> ImageBitmap?, onTap: () -> Unit,
+    modifier: Modifier, vm: VideoViewModel, state: VideoState, options: VideoGestureOptions,
+    onTap: () -> Unit,
     onJump: (Boolean) -> Unit, feedback: (String?) -> Unit,
 ) {
-    val window = LocalActivity.current?.window
+    val activity = LocalActivity.current
+    val window = activity?.window
+    val volume by vm.deviceVolume.state.collectAsStateSafe()
+    DisposableEffect(activity) {
+        val previous = activity?.volumeControlStream
+        activity?.volumeControlStream = AudioManager.STREAM_MUSIC
+        onDispose {
+            if (activity != null && previous != null) activity.volumeControlStream = previous
+        }
+    }
     val original = remember(window) { window?.attributes?.screenBrightness ?: -1f }
     var brightness by remember(window) { mutableFloatStateOf(original) }
     LaunchedEffect(window) {
@@ -48,8 +58,11 @@ internal fun MovieGestures(
     val currentJump by rememberUpdatedState(onJump)
     val hint by rememberUpdatedState(feedback)
     val current by rememberUpdatedState(state)
-    val reveal = LocalVideoReveal.current
-    val taps = Modifier.pointerInput(vm, state.player, state.episode?.id) {
+    var changingVolume by remember { mutableStateOf(false) }
+    LaunchedEffect(changingVolume, volume) {
+        if (changingVolume) hint("Âm lượng  ${(volume.fraction * 100).roundToInt()}%")
+    }
+    val taps = Modifier.pointerInput(vm, state.player, state.episode?.id, options.holdSpeed) {
         var holding = false
         fun release() {
             if (holding) {
@@ -62,7 +75,7 @@ internal fun MovieGestures(
             detectTapGestures(
                 onTap = { currentTap() },
                 onDoubleTap = { currentJump(it.x >= size.width / 2f) },
-                onLongPress = {
+                onLongPress = if (!options.holdSpeed) null else { _ ->
                     if (current.playing) {
                         holding = true
                         vm.holdSpeed(true)
@@ -81,13 +94,18 @@ internal fun MovieGestures(
         fun Modifier.levelGesture(left: Boolean) = pointerInput(left, window) {
             var start = 0f
             var travel = 0f
+            fun stop() {
+                if (!left) changingVolume = false
+                hint(null)
+            }
             detectVerticalDragGestures(
                 onDragStart = {
-                    start = if (left) brightness.takeIf { it >= 0f } ?: .5f else current.movieVolume
+                    start = if (left) brightness.takeIf { it >= 0f } ?: .5f else volume.fraction
+                    if (!left) changingVolume = true
                     travel = 0f
                 },
-                onDragEnd = { hint(null) },
-                onDragCancel = { hint(null) },
+                onDragEnd = { stop() },
+                onDragCancel = { stop() },
             ) { change, delta ->
                 change.consume()
                 travel += delta
@@ -100,15 +118,13 @@ internal fun MovieGestures(
                     }
                     hint("Độ sáng  ${(value * 100).roundToInt()}%")
                 } else if (!left) {
-                    vm.movieVolume(level)
-                    hint("Âm lượng  ${(level * 100).roundToInt()}%")
+                    vm.deviceVolume.set(level)
                 }
             }
         }
-        Spacer(Modifier.weight(1f).fillMaxHeight().levelGesture(true))
-        Spacer(Modifier.weight(1f).fillMaxHeight()
-            .videoDockSwipe(enabled = !full && onMinimize != null && reveal?.mode != VideoRevealMode.OPEN,
-                onMinimize = onMinimize, snapshot = frame))
-        Spacer(Modifier.weight(1f).fillMaxHeight().levelGesture(false))
+        val side = Modifier.weight(1f).fillMaxHeight()
+        Spacer(if (options.brightness) side.levelGesture(true) else side)
+        Spacer(side)
+        Spacer(if (options.volume && volume.adjustable) side.levelGesture(false) else side)
     }
 }

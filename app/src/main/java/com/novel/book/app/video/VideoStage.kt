@@ -59,10 +59,12 @@ internal fun VideoStage(
     surfaceHost: VideoSurfaceHost,
     artwork: Bitmap?,
     backdropStyle: PlayerBackdropStyle,
+    smooth: Boolean,
+    onMinimize: () -> Unit,
     modifier: Modifier = Modifier.fillMaxSize(),
-    onMinimize: (() -> Unit)? = null,
 ) {
     val episode = state.episode ?: return
+    val options by vm.gestureSettings.state.collectAsStateSafe()
     val reveal = LocalVideoReveal.current
     val preview = reveal?.morphing == true
     var controls by remember(episode.id) { mutableStateOf(true) }
@@ -112,7 +114,7 @@ internal fun VideoStage(
     // the video is not ready, the UI is hidden, or the app is in PiP.
     val pausedPosition = if (state.playing) null else vm.time.collectAsStateSafe().value.position
     LaunchedEffect(work.capture, preview, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full, state.waiting) {
-        if (preview || (!work.capture && (pip || full || state.waiting || state.player == null || frame != null))) return@LaunchedEffect
+        if (preview || (!work.capture && (pip || state.waiting || state.player == null || frame != null))) return@LaunchedEffect
         val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
         var pausedFailures = 0
         while (true) {
@@ -135,7 +137,12 @@ internal fun VideoStage(
         if (cinema) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
     )
     CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
-        Box(modifier.videoStageRevealMotion(reveal).background(background)) {
+        // Child sliders and side gestures consume their drags first. A downward drag
+        // over the center (including the play button) can minimize in either layout.
+        Box(modifier.videoStageRevealMotion(reveal).background(background).videoDockSwipe(
+            enabled = !pip && !sheet && state.error == null && reveal?.mode != VideoRevealMode.OPEN,
+            onMinimize = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) },
+        )) {
         Box(
             Modifier.matchParentSize()
                 .then(if (work.render && backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
@@ -157,7 +164,7 @@ internal fun VideoStage(
             }
         }
         if (preview && reveal != null) {
-            VideoRevealHero(reveal, state)
+            VideoRevealHero(reveal, state, full)
         } else BoxWithConstraints(mediaContainer) {
             VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect)) {
                 if (frame != null) Image(frame, contentDescription = null, modifier = Modifier.matchParentSize(),
@@ -167,8 +174,7 @@ internal fun VideoStage(
         }
         if (pip) return@Box
         MovieGestures(
-            Modifier.matchParentSize(), vm, state, full, onMinimize,
-            frame = { surfaceHost.frameFor(frameKey) },
+            Modifier.matchParentSize(), vm, state, options,
             onTap = { controls = !controls; touch() }, onJump = jump,
             feedback = { gesture = it },
         )
@@ -191,21 +197,19 @@ internal fun VideoStage(
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).then(chrome).then(safe)) {
-            MovieHeader(vm, state, full, onBack, onMinimize?.let { minimize ->
-                {
-                    if (reveal == null || full) minimize()
-                    else if (reveal.mode == null) {
-                        reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
-                        scope.launch { reveal.finish(true, 0f, minimize) }
-                    }
-                    Unit
+            MovieHeader(vm, full, onMinimize = {
+                if (reveal == null) onMinimize()
+                else if (reveal.mode == null) {
+                    reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
+                    scope.launch { reveal.finish(true, 0f, onMinimize) }
                 }
-            }, onPip.takeIf { supportsPip && state.player != null }, onFullscreen, touch, adjust)
+            }, onPip = onPip.takeIf { supportsPip && state.player != null },
+                onFullscreen = onFullscreen, onInteraction = touch, adjusting = adjust)
         }
         if (!state.waiting && state.error == null) {
             controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center).then(chrome)) {
-                MovieTransport(state, jump) { touch(); vm.toggle() }
+                MovieTransport(state, jump, smooth) { touch(); vm.toggle() }
             }
         } else if (state.waiting && !preview) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
@@ -256,8 +260,14 @@ internal fun VideoStage(
                     ReaderDropdownPreference("Tốc độ", speeds.map { "$it×" },
                         speeds.indexOf(state.speed).coerceAtLeast(0), { vm.speed(speeds[it]) })
                     SwitchPreference(title = "Tự phát tập tiếp", checked = state.autoNext, onCheckedChange = vm::toggleNext)
-                    if (supportsPip && state.player != null) ReaderArrowPreference(title = "Cửa sổ nổi (PiP)",
-                        onClick = { settings = false; onPip() })
+                }
+                PlayerSheetCard {
+                    SwitchPreference(title = "Vuốt bên trái để chỉnh độ sáng", checked = options.brightness,
+                        onCheckedChange = vm.gestureSettings::brightness)
+                    SwitchPreference(title = "Vuốt bên phải để chỉnh âm lượng", checked = options.volume,
+                        onCheckedChange = vm.gestureSettings::volume)
+                    SwitchPreference(title = "Nhấn giữ để phát 2×", checked = options.holdSpeed,
+                        onCheckedChange = vm.gestureSettings::holdSpeed)
                 }
             }
         }

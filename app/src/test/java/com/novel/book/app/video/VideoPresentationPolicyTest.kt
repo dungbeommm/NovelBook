@@ -5,6 +5,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPresentationPolicyTest {
+    @Test fun mediaLevelsUseTheDeviceRangeAndRoundToTheNearestStep() {
+        val level = MediaLevel(minimum = 2, maximum = 17, index = 7)
+        assertEquals(1f / 3f, level.fraction, 0.001f)
+        assertEquals(7, level.indexFor(level.fraction))
+        assertEquals(10, level.indexFor(.5f))
+        assertEquals(2, level.indexFor(-1f))
+        assertEquals(17, level.indexFor(2f))
+        assertEquals(7, level.indexFor(Float.NaN))
+        assertTrue(level.copy(index = 2).silent)
+        assertEquals(0f, level.copy(muted = true).fraction, 0f)
+    }
+
+    @Test fun unavailableAndFixedRoutesIgnoreWrites() {
+        assertFalse(MediaLevel().adjustable)
+        assertEquals(0f, MediaLevel().fraction, 0f)
+        val fixed = MediaLevel(maximum = 15, index = 9, fixed = true)
+        assertFalse(fixed.adjustable)
+        assertEquals(9, fixed.indexFor(.2f))
+        assertEquals(.6f, fixed.fraction, 0.001f)
+    }
+
+    @Test fun gesturesDefaultToEnabledAndCanBeDisabledIndependently() {
+        val options = VideoGestureOptions()
+        assertTrue(options.brightness && options.volume && options.holdSpeed)
+        val noVolume = options.copy(volume = false)
+        assertTrue(noVolume.brightness && !noVolume.volume && noVolume.holdSpeed)
+    }
+
     @Test fun jumpsClampAtEdgesAndRejectUnknownDuration() {
         assertEquals(0L, videoJumpTarget(900L, 80_000L, false))
         assertEquals(35_000L, videoJumpTarget(25_000L, 80_000L, true))

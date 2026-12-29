@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.collectAsStateSafe
+import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -43,6 +45,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
+import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -86,21 +89,18 @@ private fun Symbol(icon: ImageVector) = Icon(icon, null, Modifier.size(22.dp), t
 
 @Composable
 internal fun MovieHeader(
-    vm: VideoViewModel, state: VideoState, full: Boolean, onClose: () -> Unit, onMinimize: (() -> Unit)?,
+    vm: VideoViewModel, full: Boolean, onMinimize: () -> Unit,
     onPip: (() -> Unit)?, onFullscreen: () -> Unit, onInteraction: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
-    var previous by remember { mutableFloatStateOf(1f) }
+    val volume by vm.deviceVolume.state.collectAsStateSafe()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = maxWidth
         val compact = available < 360.dp
         val size = if (compact) 40.dp else 48.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Control("Đóng hẳn phim", onClose, size) { Symbol(ReaderIcons.Close1) }
+            Control("Thu gọn trình phát", onMinimize, size) { Symbol(ReaderIcons.Close1) }
             Row(Modifier.movieGlass(size / 2)) {
-                if (onMinimize != null) Control("Thu gọn trình phát", onMinimize, size, glass = false) {
-                    Symbol(ReaderIcons.ArrowDown)
-                }
                 if (onPip != null) Control("Cửa sổ nổi", onPip, size, glass = false) {
                     Symbol(remember { MiuixIcons.Symbol.SmallWindow.toImageVector() })
                 }
@@ -112,21 +112,19 @@ internal fun MovieHeader(
             }
             Spacer(Modifier.weight(1f))
             Row(Modifier.movieGlass(size / 2), verticalAlignment = Alignment.CenterVertically) {
-                if (available >= 340.dp) {
+                if (volume.adjustable && available >= 280.dp) {
                     Spacer(Modifier.width(14.dp))
-                    MovieTrack("Âm lượng phim", state.movieVolume, Modifier.width(if (available >= 500.dp) 126.dp else 64.dp),
-                        onValue = vm::movieVolume, onFinish = {}, adjusting = adjusting)
+                    MovieTrack("Âm lượng thiết bị", volume.fraction,
+                        Modifier.width(if (available >= 500.dp) 126.dp else 64.dp),
+                        onValue = vm.deviceVolume::set, onFinish = { it?.let(vm.deviceVolume::set) },
+                        adjusting = adjusting)
                 }
-                val muted = state.movieVolume == 0f
-                Control(if (muted) "Bật âm thanh" else "Tắt âm thanh", {
+                Control(if (volume.silent) "Bật âm thanh" else "Tắt âm thanh", {
                     onInteraction()
-                    if (!muted) previous = state.movieVolume
-                    vm.movieVolume(if (muted) previous else 0f)
-                }, size, glass = false) {
-                    Symbol(if (muted) ReaderIcons.Speaker else ReaderIcons.VolumeUp)
-                    if (muted) Canvas(Modifier.size(24.dp)) {
-                        drawLine(Color.White, Offset(2f, 2f), Offset(this.size.width, this.size.height), 2.dp.toPx())
-                    }
+                    vm.deviceVolume.toggleMute()
+                }, size, enabled = volume.adjustable, glass = false) {
+                    Symbol(if (volume.silent) remember { MiuixIcons.Symbol.VolumeOff.toImageVector() }
+                        else ReaderIcons.VolumeUp)
                 }
             }
         }
@@ -134,27 +132,13 @@ internal fun MovieHeader(
 }
 
 @Composable
-internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, toggle: () -> Unit) {
+internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, smooth: Boolean, toggle: () -> Unit) {
     val canSeek = state.player?.isCurrentMediaItemSeekable == true
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         JumpButton(false, canSeek, onJump)
         Control(if (state.playing) "Tạm dừng" else "Phát", toggle, 76.dp, enabled = state.player != null) {
-            Canvas(Modifier.size(32.dp)) {
-                val w = size.width
-                val h = size.height
-                if (state.playing) {
-                    for (x in listOf(.17f, .59f)) drawRoundRect(Color.White, Offset(w * x, h * .06f),
-                        Size(w * .24f, h * .88f), CornerRadius(w * .065f))
-                } else {
-                    val play = Path().apply {
-                        moveTo(w * .2f, h * .06f)
-                        lineTo(w * .92f, h * .5f)
-                        lineTo(w * .2f, h * .94f)
-                        close()
-                    }
-                    drawPath(play, Color.White)
-                }
-            }
+            ReaderPlayPauseIcon(playing = state.playing, buffering = false, smooth = smooth,
+                iconSize = 36.dp, tint = Color.White)
         }
         JumpButton(true, canSeek, onJump)
     }
@@ -200,11 +184,11 @@ internal fun MovieFooter(
             if (film != null && film.episodes.size > 1) {
                 Row(Modifier.movieGlass()) {
                     Control("Tập trước", { vm.play(index - 1) }, enabled = index > 0, glass = false) {
-                        Symbol(ReaderIcons.PreviousPlayback)
+                        ReaderChapterSkipIcon(previous = true, size = 24.dp, tint = Color.White)
                     }
                     Control("Danh sách tập", onEpisodes, glass = false) { Symbol(ReaderIcons.Playlist) }
                     Control("Tập sau", { vm.play(index + 1) }, enabled = index < film.episodes.lastIndex, glass = false) {
-                        Symbol(ReaderIcons.NextPlayback)
+                        ReaderChapterSkipIcon(previous = false, size = 24.dp, tint = Color.White)
                     }
                 }
             }

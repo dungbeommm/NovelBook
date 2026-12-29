@@ -513,7 +513,7 @@ private fun ReaderNavigationContent(
     var rootDrawn by remember(waitForRootDraw) { mutableStateOf(false) }
     val nativeDockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn)
     var videoEpisodesOpen by rememberSaveable(videoState.source, videoState.film?.title?.id) { mutableStateOf(false) }
-    val preparingVideoMini = videoReveal.mode == VideoRevealMode.MINIMIZE && !videoFull && !videoPip
+    val preparingVideoMini = videoReveal.mode == VideoRevealMode.MINIMIZE && !videoPip
     val videoMiniVisible = !videoHidden && videoMiniPlayerVisible(
         ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
         nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
@@ -832,6 +832,7 @@ private fun ReaderNavigationContent(
                     if (videoState.episode != null) {
                         VideoStage(videoPlayback, videoState, videoPip, videoFull,
                             supportsPip = supportsVideoPip,
+                            smooth = ui.smoothAnimations,
                             onBack = videoPlayback::closePlayback,
                             onFullscreen = onVideoFullscreen,
                             onRotate = onVideoRotate,

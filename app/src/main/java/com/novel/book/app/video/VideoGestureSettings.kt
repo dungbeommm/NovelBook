@@ -1,0 +1,46 @@
+package com.novel.book.app.video
+
+import android.app.Application
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Playback preferences survive episode, route and Activity changes. Only the playback
+ * ViewModel initializes this store. No disk or preference reads on the Compose thread. */
+internal class VideoGestureSettings(app: Application, scope: CoroutineScope) {
+    private val options = MutableStateFlow(VideoGestureOptions())
+    val state = options.asStateFlow()
+    private val changes = Channel<(VideoGestureOptions) -> VideoGestureOptions>(Channel.UNLIMITED)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            val prefs = runCatching { app.getSharedPreferences("video_gestures", Context.MODE_PRIVATE) }.getOrNull()
+            if (prefs != null) {
+                options.value = runCatching {
+                    VideoGestureOptions(
+                        prefs.getBoolean("brightness", true),
+                        prefs.getBoolean("volume", true),
+                        prefs.getBoolean("hold_speed", true),
+                    )
+                }.getOrDefault(VideoGestureOptions())
+            }
+            for (change in changes) {
+                val updated = change(options.value)
+                options.value = updated
+                runCatching {
+                    prefs?.edit()?.putBoolean("brightness", updated.brightness)
+                        ?.putBoolean("volume", updated.volume)
+                        ?.putBoolean("hold_speed", updated.holdSpeed)?.apply()
+                }
+            }
+        }
+    }
+
+    fun brightness(enabled: Boolean) { changes.trySend { it.copy(brightness = enabled) } }
+    fun volume(enabled: Boolean) { changes.trySend { it.copy(volume = enabled) } }
+    fun holdSpeed(enabled: Boolean) { changes.trySend { it.copy(holdSpeed = enabled) } }
+}
