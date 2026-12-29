@@ -1,6 +1,8 @@
 package com.novel.book.app.video
 
-import com.novel.book.app.model.Tab
+import com.novel.book.app.presentation.MiniSession
+import com.novel.book.app.presentation.MiniKind
+import com.novel.book.app.presentation.canRestoreFilm
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -162,11 +164,42 @@ class VideoPresentationPolicyTest {
         assertEquals(1f, videoDragLevel(0.7f, -800f, 400), 0.001f)
     }
 
-    @Test fun hiddenMiniOnlyReappearsOnFilmTabEntry() {
-        assertTrue(revealVideoMiniOnTabEntry(Tab.HOME, Tab.VIDEO))
-        assertTrue(revealVideoMiniOnTabEntry(Tab.SETTINGS, Tab.VIDEO))
-        assertFalse(revealVideoMiniOnTabEntry(Tab.VIDEO, Tab.VIDEO))
-        assertFalse(revealVideoMiniOnTabEntry(Tab.VIDEO, Tab.HOME))
+    @Test fun clockReservesHoursOnlyWhenTheFilmNeedsThem() {
+        assertEquals("10:51", movieClockLabel(651_000, 3_599_999))
+        assertEquals("0:10:51", movieClockLabel(651_000, 7_988_000))
+        assertEquals("2:02:17", movieClockLabel(7_337_000, 7_988_000))
+        assertEquals("0:59:59", movieClockLabel(3_599_999, 7_988_000))
+        assertEquals("1:00:00", movieClockLabel(3_600_000, 7_988_000))
+        assertEquals("00:00:00", movieClockLabel(0, 36_000_000))
+        assertEquals("00:00", movieClockLabel(-1, -1))
+    }
+
+    @Test fun aLateFilmReadCannotStealTheDockFromANewerSession() {
+        val film = MiniSession(MiniKind.FILM, "old")
+        val audio = MiniSession.reading("story", comic = false, text = false)
+        val text = MiniSession.reading("story", comic = false, text = true)
+        val comic = MiniSession.reading("comic", comic = true, text = true)
+        assertEquals(MiniKind.AUDIO, audio.kind)
+        assertEquals(MiniKind.TEXT, text.kind)
+        assertEquals(MiniKind.COMIC, comic.kind)
+        for (replacement in listOf(audio, text, comic, film.copy(id = "new"), MiniSession.Empty)) {
+            assertFalse(film.canRestoreFilm(replacement, true, false, false))
+        }
+        assertTrue(film.canRestoreFilm(film, true, false, false))
+        assertFalse(film.canRestoreFilm(film, false, false, false))
+        assertFalse(film.canRestoreFilm(film, true, true, false))
+        assertFalse(film.canRestoreFilm(film, true, false, true))
+    }
+
+    @Test fun restoredFilmKeepsTheRightEpisodeEvenIfTheListIsMissingOrStale() {
+        val mark = Watch("source", Title("id", "Phim"), "two", "Tập 2", 5000, 10000, 1)
+        val first = Episode("one", "Tập 1")
+        val second = Episode("two", "Tập 2")
+        val both = listOf(first, second)
+        assertEquals(both, restoreDockFilm(mark, both).episodes)
+        for (bad in listOf(emptyList(), listOf(first), listOf(second, second))) {
+            assertEquals(listOf(second), restoreDockFilm(mark, bad).episodes)
+        }
     }
 
     @Test fun normalPlayerFitsLandscapeAndPortraitWithoutStretching() {

@@ -236,7 +236,7 @@ private fun MoviePlayPause(state: VideoState, smooth: Boolean, toggle: () -> Uni
     Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size,
         enabled = state.player != null, glass = center) {
         ReaderPlayPauseIcon(playing = state.playing, buffering = state.waiting, smooth = smooth,
-            iconSize = if (center) 32.dp else 19.dp, tint = movieInk())
+            iconSize = if (center) 32.dp else 16.dp, tint = movieInk())
     }
 }
 
@@ -296,15 +296,18 @@ internal fun MovieFooter(
     val count = state.film?.episodes?.size ?: 0
     val actions: @Composable () -> Unit = {
         val size = 40.dp
-        Row(Modifier.movieGlass(20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
-                ReaderChapterSkipIcon(previous = true, size = 17.dp, tint = movieInk())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.movieGlass(size / 2).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
+                    ReaderChapterSkipIcon(previous = true, size = 16.dp, tint = movieInk())
+                }
+                MoviePlayPause(state, smooth, toggle, size, center = false)
+                Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
+                    ReaderChapterSkipIcon(previous = false, size = 16.dp, tint = movieInk())
+                }
             }
-            MoviePlayPause(state, smooth, toggle, size, center = false)
-            Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
-                ReaderChapterSkipIcon(previous = false, size = 17.dp, tint = movieInk())
-            }
-            Control("Xoay màn hình", onRotate, size, glass = false) { Symbol(ReaderIcons.RotateLeft) }
+            Control("Xoay màn hình", onRotate, size) { Symbol(ReaderIcons.RotateLeft) }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {

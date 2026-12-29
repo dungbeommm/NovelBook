@@ -16,6 +16,12 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import com.novel.book.app.presentation.MiniKind
+import com.novel.book.app.presentation.MiniSession
+import com.novel.book.app.presentation.readerSession
+import com.novel.book.app.presentation.canRestoreFilm
 
 internal data class SourceOption(val id: String, val name: String)
 
@@ -103,6 +109,65 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     private var retryAction: (() -> Unit)? = null
     private val allowed get() = mayPlay(started, resumed, pip)
 
+    private val reader get() = getApplication<NovelBookApplication>().getPlayerViewModel()
+    private var dockJob: Job? = null
+    private var restoredPaused = false
+
+    /** Only the playback VM participates. The catalog VM never owns the dock. */
+    fun connectMiniPlayer() {
+        if (dockJob != null) return
+        dockJob = viewModelScope.launch {
+            reader.miniSessions.session.collectLatest { owner ->
+                if (owner == null) return@collectLatest
+                if (owner.kind != MiniKind.FILM) {
+                    if (ui.episode != null || presentation.value) closePlayback()
+                    return@collectLatest
+                }
+                if (ui.episode != null || presentation.value) return@collectLatest
+                val settings = reader.ui.first { it.settingsLoaded }
+                if (!settings.videoUnlocked || settings.isPlayerOpen || settings.isPlaying) {
+                    releaseFilmDock(owner)
+                    return@collectLatest
+                }
+                val app = getApplication<Application>()
+                val restored = try {
+                    withContext(Dispatchers.IO) {
+                        NovelBookExtensionStore.init(app)
+                        val catalog = library.read(app)
+                        val mark = catalog.history.firstOrNull { it.key == owner.id } ?: return@withContext null
+                        val sources = NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) }
+                        if (sources.none { it.id == mark.source }) return@withContext null
+                        val film = library.restoredFilm(app, mark)
+                        VideoState(sources = sources, source = mark.source, library = catalog, film = film,
+                            index = film.episodes.indexOfFirst { it.id == mark.episode }) to mark
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
+                // A late read cannot override an explicit open or switch to a reader.
+                if (!owner.canRestoreFilm(reader.miniSessions.session.value, reader.currentUi().videoUnlocked,
+                        presentation.value, ui.episode != null)) return@collectLatest
+                if (restored == null) {
+                    releaseFilmDock(owner)
+                    return@collectLatest
+                }
+                val (state, mark) = restored
+                playWanted = false
+                restoredPaused = true
+                progress.value = Clock(resumeMs(mark.position, mark.duration), mark.duration)
+                ui = state
+            }
+        }
+    }
+
+    private fun releaseFilmDock(owner: MiniSession? = reader.miniSessions.session.value) {
+        if (owner?.kind == MiniKind.FILM && owner == reader.miniSessions.session.value) {
+            reader.miniSessions.select(reader.currentUi().readerSession())
+        }
+    }
+
     /** Browser state is separate from this playback owner. Start with the
      * already-resolved film instead of reloading its detail and episode list. */
     fun playFromBrowser(browser: VideoState, index: Int) {
@@ -129,6 +194,9 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         presentation.value = true
+        if (dockJob != null) {
+            reader.miniSessions.select(MiniSession(MiniKind.FILM, playbackKey(source, titleId, episodeId)))
+        }
         open(source, VideoShelf.HISTORY, titleId, episodeId)
     }
 
@@ -136,10 +204,15 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         if (ui.episode != null) {
             minimizedHidden.value = false
             presentation.value = true
+            if (restoredPaused) {
+                restoredPaused = false
+                resolve()
+            }
         }
     }
 
     fun minimize() {
+        checkpoint()
         if (ui.episode == null) closePlayback()
         else {
             minimizedHidden.value = false
@@ -158,17 +231,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         presentation.value = false
     }
 
-    /** Entering the Film tab restores controls, never playback. */
-    fun revealMiniPlayer() {
-        if (ui.episode != null) minimizedHidden.value = false
-    }
-
     fun closePlayback() {
         closeEpisode()
         retryAction = null
         presentation.value = false
         minimizedHidden.value = false
         ui = ui.copy(film = null)
+        releaseFilmDock()
     }
 
     fun open(source: String?, shelf: VideoShelf, titleId: String? = null, episodeId: String? = null) {
@@ -320,6 +389,10 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         progress.value = if (mark == null) Clock() else Clock(resumeMs(mark.position, mark.duration), mark.duration)
         minimizedHidden.value = false
         ui = ui.copy(index = index, stream = 0, videoAspect = 16f / 9f)
+        if (dockJob != null) {
+            reader.miniSessions.select(MiniSession(MiniKind.FILM, playbackKey(ui.source, film.title.id, episode.id)))
+            library.rememberEpisodes(getApplication<Application>(), ui.source, film)
+        }
         resolve()
     }
 
@@ -373,7 +446,6 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startPlayback(engine: Player) {
-        val reader = getApplication<NovelBookApplication>().getPlayerViewModel()
         if (reader.currentUi().isPlaying) reader.pauseFromMedia()
         engine.play()
     }
@@ -403,7 +475,10 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== this@VideoViewModel.player || player.playerError != null) return
-            if (player.playbackState == Player.STATE_READY) ready = true
+            if (!ready && player.playbackState == Player.STATE_READY) {
+                ready = true
+                checkpoint()
+            }
             if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_TRACK_SELECTION_PARAMETERS_CHANGED)) {
                 ui = ui.copy(
                     video = VideoPlayback.tracks(player, C.TRACK_TYPE_VIDEO),
@@ -493,7 +568,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 release()
                 media = null
             }
-        } else if (ui.error == null && (!minimizedHidden.value || playWanted)) {
+        } else if (!restoredPaused && ui.error == null && (!minimizedHidden.value || playWanted)) {
             when {
                 engine != null && playWanted -> startPlayback(engine)
                 engine == null && media != null -> prepare()
@@ -504,6 +579,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun resumeByUser() {
         if (ui.episode == null) return
+        restoredPaused = false
         playWanted = true
         if (!allowed) return
         val engine = player
@@ -632,6 +708,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun closeEpisode() {
+        restoredPaused = false
         request?.cancel()
         release()
         media = null

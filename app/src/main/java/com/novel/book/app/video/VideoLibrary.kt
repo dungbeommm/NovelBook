@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class Watch(
@@ -40,6 +41,35 @@ internal class VideoLibrary {
         ShelfData(rows("saved/"), rows("watch/"))
     }
 
+    // Keep only the last film's navigation metadata. Stream URLs, headers, page URLs
+    // and subtitles are never cached here. Playback always resolves through the installed source.
+    fun rememberEpisodes(context: Context, source: String, film: Film) {
+        CoroutineScope(writes).launch {
+            runCatching {
+                val rows = JSONArray()
+                for (episode in film.episodes) {
+                    rows.put(JSONArray().put(episode.id).put(episode.name.take(256)))
+                }
+                context.getSharedPreferences("video_mini_v1", Context.MODE_PRIVATE).edit()
+                    .putString("source", source).putString("film", film.title.id)
+                    .putString("episodes", rows.toString()).apply()
+            }
+        }
+    }
+
+    suspend fun restoredFilm(context: Context, mark: Watch): Film = withContext(writes) {
+        val episodes = runCatching {
+            val prefs = context.getSharedPreferences("video_mini_v1", Context.MODE_PRIVATE)
+            require(prefs.getString("source", null) == mark.source && prefs.getString("film", null) == mark.title.id)
+            val rows = JSONArray(prefs.getString("episodes", null) ?: "[]")
+            List(rows.length()) { index ->
+                val row = rows.getJSONArray(index)
+                Episode(videoId(row.getString(0)), row.getString(1))
+            }
+        }.getOrNull().orEmpty()
+        restoreDockFilm(mark, episodes)
+    }
+
     fun write(context: Context, watch: Watch, favorite: Boolean? = null) {
         // A final checkpoint must survive ViewModel clearance on Back.
         CoroutineScope(writes).launch {
@@ -62,4 +92,9 @@ internal class VideoLibrary {
             }
         }
     }
+}
+
+internal fun restoreDockFilm(mark: Watch, episodes: List<Episode>): Film {
+    val usable = episodes.any { it.id == mark.episode } && episodes.distinctBy { it.id }.size == episodes.size
+    return Film(mark.title, if (usable) episodes else listOf(Episode(mark.episode, mark.name)))
 }

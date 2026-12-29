@@ -14,7 +14,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.readerBounds
@@ -22,82 +21,62 @@ import com.novel.book.app.presentation.components.ReaderIconButton
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.components.ReaderSessionMiniPlayer
+import com.novel.book.app.presentation.components.miniPlayerSwipeUp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Same one-way audio gestures: mini swipe up opens; expanded swipe down minimizes. */
+/** The full stage yields to brightness/volume and timeline drags consumed by children. */
 @Composable
 internal fun Modifier.videoDockSwipe(
-    enabled: Boolean, onOpen: (() -> Unit)? = null, onMinimize: (() -> Unit)? = null,
-    snapshot: (() -> androidx.compose.ui.graphics.ImageBitmap?)? = null,
+    enabled: Boolean, onMinimize: () -> Unit,
+    snapshot: () -> androidx.compose.ui.graphics.ImageBitmap?,
 ): Modifier {
     val reveal = LocalVideoReveal.current
     val scope = rememberCoroutineScope()
-    val open by rememberUpdatedState(onOpen)
     val minimize by rememberUpdatedState(onMinimize)
     val frame by rememberUpdatedState(snapshot)
-    val stage = onOpen == null
-    val density = LocalDensity.current
-    val threshold = with(density) { (if (stage) 42.dp else 32.dp).toPx() }
-    val flickDistance = with(density) { (if (stage) 12.dp else 10.dp).toPx() }
-    val flickSpeed = with(density) { 600.dp.toPx() }
     var settlingJob by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(reveal) {
         onDispose {
             settlingJob?.cancel()
-            reveal?.reset()
+            if (reveal?.mode == VideoRevealMode.MINIMIZE) reveal.reset()
         }
     }
-    return (if (stage) this else onGloballyPositioned { if (reveal?.mode != VideoRevealMode.OPEN) reveal?.dock = it.readerBounds() })
-        .pointerInput(enabled, stage, reveal, threshold, flickDistance, flickSpeed) {
-            if (!enabled) return@pointerInput
-            var distance = 0f
-            var direction = 0
-            val velocity = VelocityTracker()
-            fun finish(cancel: Boolean) {
-                val speed = if (cancel) 0f else velocity.calculateVelocity().y
-                val action = if (cancel) VideoMiniSwipe.NONE
-                    else videoMiniSwipe(distance, speed, threshold, flickDistance, flickSpeed, expanded = stage)
-                val commit = when (action) {
-                    VideoMiniSwipe.OPEN -> !stage && open != null
-                    VideoMiniSwipe.MINIMIZE -> stage && minimize != null
-                    VideoMiniSwipe.NONE -> false
-                }
-                val callback = when (action) {
-                    VideoMiniSwipe.OPEN -> open
-                    VideoMiniSwipe.MINIMIZE -> minimize
-                    VideoMiniSwipe.NONE -> null
-                }
-                val towardEnd = if (!stage) -speed else speed
-                settlingJob = scope.launch {
-                    if (reveal != null) reveal.finish(commit, towardEnd) { callback?.invoke() }
-                    else if (commit) callback?.invoke()
-                }
-                distance = 0f
+    return pointerInput(enabled, reveal) {
+        if (!enabled) return@pointerInput
+        var distance = 0f
+        val velocity = VelocityTracker()
+        fun finish(cancel: Boolean) {
+            val speed = if (cancel) 0f else velocity.calculateVelocity().y
+            val commit = !cancel && videoMiniSwipe(distance, speed, 42.dp.toPx(), 12.dp.toPx(),
+                600.dp.toPx(), expanded = true) == VideoMiniSwipe.MINIMIZE
+            settlingJob = scope.launch {
+                if (reveal != null) reveal.finish(commit, speed, minimize)
+                else if (commit) minimize()
             }
-            detectVerticalDragGestures(
-                onDragStart = {
-                    settlingJob?.cancel()
-                    reveal?.reset()
-                    distance = 0f
-                    direction = if (stage) 1 else -1
-                    velocity.resetTracking()
-                },
-                onDragCancel = { finish(cancel = true) },
-                onDragEnd = { finish(cancel = false) },
-                onVerticalDrag = { change, delta ->
-                    change.consume()
-                    velocity.addPosition(change.uptimeMillis, change.position)
-                    distance = if (direction < 0) (distance + delta).coerceAtMost(0f) else (distance + delta).coerceAtLeast(0f)
-                    if (distance == 0f && reveal?.mode == null) return@detectVerticalDragGestures
-                    val mode = if (stage) VideoRevealMode.MINIMIZE else VideoRevealMode.OPEN
-                    reveal?.update(mode, kotlin.math.abs(distance), frame?.invoke())
-                },
-            )
+            distance = 0f
         }
+        detectVerticalDragGestures(
+            onDragStart = {
+                settlingJob?.cancel()
+                reveal?.reset()
+                distance = 0f
+                velocity.resetTracking()
+            },
+            onDragCancel = { finish(cancel = true) },
+            onDragEnd = { finish(cancel = false) },
+        ) { change, delta ->
+            change.consume()
+            velocity.addPosition(change.uptimeMillis, change.position)
+            distance = (distance + delta).coerceAtLeast(0f)
+            if (distance > 0f || reveal?.mode != null) {
+                reveal?.update(VideoRevealMode.MINIMIZE, distance, frame())
+            }
+        }
+    }
 }
 
 /** Native mini-player content using the existing reading dock's artwork,
@@ -115,11 +94,18 @@ internal fun VideoMiniDock(
     val reveal = LocalVideoReveal.current
     val scope = rememberCoroutineScope()
     val frameKey = videoFrameKey(state)
+    var settle by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(reveal) {
+        onDispose {
+            settle?.cancel()
+            if (reveal?.mode == VideoRevealMode.OPEN) reveal.reset()
+        }
+    }
     val openAnimated = {
         if (reveal == null) vm.expand()
         else if (reveal.mode == null) {
             reveal.update(VideoRevealMode.OPEN, 0f, host.frameFor(frameKey))
-            scope.launch { reveal.finish(true, 0f, vm::expand) }
+            settle = scope.launch { reveal.finish(true, 0f, vm::expand) }
         }
         Unit
     }
@@ -146,7 +132,22 @@ internal fun VideoMiniDock(
         listLabel = "Danh sách tập", previousLabel = "Tập trước", nextLabel = "Tập sau", openList = openEpisodes, listEnabled = film.episodes.isNotEmpty(),
         // Keep the gesture receiver enabled throughout an opening drag, even
         // though the other mini controls are inactive while the hero owns it.
-        revealModifier = Modifier.videoDockSwipe(interactive, onOpen = vm::expand, snapshot = { host.frameFor(frameKey) }),
+        revealModifier = Modifier.onGloballyPositioned {
+            if (reveal?.mode != VideoRevealMode.OPEN) reveal?.dock = it.readerBounds()
+        }.miniPlayerSwipeUp(
+            enabled = interactive,
+            onStart = { settle?.cancel(); reveal?.reset() },
+            onDistance = { distance ->
+                if (distance > 0f || reveal?.mode == VideoRevealMode.OPEN) {
+                    reveal?.update(VideoRevealMode.OPEN, distance, host.frameFor(frameKey))
+                }
+            },
+            onRelease = { open, velocity ->
+                if (reveal == null) {
+                    if (open) vm.expand()
+                } else settle = scope.launch { reveal.finish(open, -velocity, vm::expand) }
+            },
+        ),
         artwork = { modifier, height, corner ->
             // Compact native audio has four controls. Fit the wide video frame
             // inside the same first slot rather than widening the dock.

@@ -125,6 +125,7 @@ class ReaderActivity : ComponentActivity() {
         }
 
         videoPip = isInPictureInPictureMode
+        videoPlayback.connectMiniPlayer()
         observeFilmPlayback()
         setContent {
             val ui by vm.contentUi.collectAsStateSafe()

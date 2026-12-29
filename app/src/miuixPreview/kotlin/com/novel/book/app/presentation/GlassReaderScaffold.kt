@@ -29,16 +29,13 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
-import com.novel.book.app.presentation.components.MiniPlayerVisibility
-import com.novel.book.app.presentation.components.VideoMiniDockContent
-import com.novel.book.app.presentation.components.videoMiniDockInset
+import com.novel.book.app.presentation.components.MiniDockContent
+import com.novel.book.app.presentation.components.sessionDockInset
 import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
-import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
-import com.novel.book.app.presentation.components.rememberVideoMiniPlayerVisibility
+import com.novel.book.app.presentation.components.rememberSessionVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerMiniPlayerCorner
-import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -87,10 +84,8 @@ internal fun GlassReaderScaffold(
     navigationVisible: Boolean,
     dockVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
-    videoActive: Boolean = false,
-    videoMiniVisible: Boolean = false,
     dockSearch: ReaderDockSearchAction,
-    videoMiniContent: VideoMiniDockContent? = null,
+    miniContent: MiniDockContent? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
@@ -139,13 +134,7 @@ internal fun GlassReaderScaffold(
             shadow = GlassShadows.Float,
         )
     } else Modifier
-    val audioVisibility = rememberMiniPlayerVisibility(ui, dockVisible && !videoActive)
-    val videoVisibility = rememberVideoMiniPlayerVisibility(ui, videoMiniVisible)
-    val miniPlayerVisibility = when {
-        videoMiniVisible -> videoVisibility
-        videoActive -> MiniPlayerVisibility(rendered = false, interactive = false)
-        else -> audioVisibility
-    }
+    val miniPlayerVisibility = rememberSessionVisibility(ui, dockVisible && miniContent != null)
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -155,7 +144,7 @@ internal fun GlassReaderScaffold(
                 if (wide) {
                     Box(Modifier.fillMaxWidth().padding(railPadding)) {
                         NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, miniPlayerVisibility = miniPlayerVisibility,
-                            maxWidth = 720.dp, videoMiniContent = videoMiniContent)
+                            maxWidth = 720.dp, miniContent = miniContent)
                     }
                 } else {
                     NbFloatingDock(
@@ -163,7 +152,7 @@ internal fun GlassReaderScaffold(
                         navigationHandlesSwipe = true,
                         navigationVisible = dockVisible,
                         miniPlayerVisibility = miniPlayerVisibility,
-                        videoMiniContent = videoMiniContent,
+                        miniContent = miniContent,
                     ) {
                         ReaderGlassBottomNavigation(
                             selectedPage, onSelectPage, searchOpen, dockSearch.onClick, backdrop, dockMaterial, dockVisible,
@@ -177,7 +166,7 @@ internal fun GlassReaderScaffold(
             snackbarHost = snackbarHost,
         ) { padding ->
             val bottomInset = padding.calculateBottomPadding()
-            val sessionInset = if (videoMiniVisible) ui.videoMiniDockInset(wide) else if (videoActive) 0.dp else ui.miniPlayerInset(wide)
+            val sessionInset = if (miniContent != null) ui.sessionDockInset(wide) else 0.dp
             Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.fillMaxSize()
@@ -206,8 +195,8 @@ internal fun GlassReaderScaffold(
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, miniPlayerGlass, playerColor, miniPlayerVisibility,
-                        videoMiniContent = videoMiniContent)
+                    ReaderFloatingMiniPlayer(ui, bottomInset, miniPlayerGlass, playerColor, miniPlayerVisibility,
+                        miniContent = miniContent)
                 }
             }
         }

@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -56,14 +55,18 @@ internal fun MovieTimeline(
     val ink = movieInk()
     val displayDensity = LocalDensity.current
     val style = MiuixTheme.textStyles.footnote1.copy(
-        fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum", fontSize = 12.sp,
+        fontFeatureSettings = "tnum", fontSize = 12.sp,
     )
     val measurer = rememberTextMeasurer()
-    // Reserve the longest possible timestamp, including the minus sign, on both sides.
-    val template = remember(duration) { "−" + timestamp(duration) }
-    val slot = remember(template, style, measurer, displayDensity) {
-        val pixels = measurer.measure(template, style = style, maxLines = 1).size.width
-        with(displayDensity) { pixels.toDp() + 2.dp }
+    // Keep the duration's hour field throughout the drag. Only the trailing clock needs a sign.
+    val elapsed = movieClockLabel(current, duration)
+    val remaining = if (duration > 0L) "−" + movieClockLabel(duration - current, duration) else "–:––"
+    val (elapsedWidth, remainingWidth) = remember(duration, style, measurer, displayDensity) {
+        val template = movieClockLabel(duration, duration)
+        fun width(label: String) = with(displayDensity) {
+            measurer.measure(label, style = style, maxLines = 1).size.width.toDp()
+        }
+        width(template) to width("−" + template)
     }
     val latestDuration by rememberUpdatedState(duration)
     val latestAdjust by rememberUpdatedState(adjusting)
@@ -73,13 +76,13 @@ internal fun MovieTimeline(
     var bubbleSize by remember { mutableStateOf(IntSize.Zero) }
 
     BoxWithConstraints(modifier.height(40.dp)) {
-        val showRemaining = maxWidth >= slot * 2 + 112.dp
-        val showElapsed = maxWidth >= slot + 96.dp
+        val showRemaining = maxWidth >= elapsedWidth + remainingWidth + 112.dp
+        val showElapsed = maxWidth >= elapsedWidth + 96.dp
         Box(Modifier.matchParentSize().movieGlass(20.dp))
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showElapsed) Text(timestamp(current), Modifier.width(slot), style = style, color = ink,
-                textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+            if (showElapsed) Text(elapsed, Modifier.width(elapsedWidth), style = style, color = ink,
+                textAlign = TextAlign.Start, maxLines = 1, softWrap = false)
             Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned {
                 trackSize = it.size
                 windowTop = it.positionInWindow().y
@@ -135,7 +138,7 @@ internal fun MovieTimeline(
                 }
                 if (drag != null) {
                     val suffix = if (drag.divisor == 1) "" else "  ·  1/${drag.divisor}×"
-                    Text(timestamp(current) + suffix,
+                    Text(elapsed + suffix,
                         Modifier.align(Alignment.TopStart).onSizeChanged { bubbleSize = it }
                             .absoluteOffset {
                                 val x = (drag.finger.x - bubbleSize.width / 2f).roundToInt()
@@ -147,8 +150,8 @@ internal fun MovieTimeline(
                         style = style, color = ink, maxLines = 1, softWrap = false)
                 }
             }
-            if (showRemaining) Text(if (duration > 0) "−" + timestamp(duration - current) else "–:––",
-                Modifier.width(slot), style = style, color = ink, textAlign = TextAlign.Start, maxLines = 1, softWrap = false)
+            if (showRemaining) Text(remaining,
+                Modifier.width(remainingWidth), style = style, color = ink, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         }
     }
 }

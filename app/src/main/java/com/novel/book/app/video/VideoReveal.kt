@@ -20,11 +20,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.readerBounds
-import com.novel.book.app.presentation.playerSettleSpring
+import com.novel.book.app.presentation.settlePlayer
+import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.presentation.interpolateBounds
 import com.novel.book.app.presentation.PlayerPanelShape
-import com.novel.book.app.presentation.ReaderGestureDurationScale
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 internal fun videoFrameKey(state: VideoState): String =
@@ -35,6 +34,7 @@ internal val LocalVideoReveal = staticCompositionLocalOf<VideoRevealState?> { nu
 internal enum class VideoRevealMode { OPEN, MINIMIZE }
 
 internal class VideoRevealState {
+    var style = BackPreviewStyle.MIUIX
     var viewport by mutableStateOf<Rect?>(null)
     var dock by mutableStateOf<Rect?>(null)
     var artwork by mutableStateOf<Rect?>(null)
@@ -69,10 +69,8 @@ internal class VideoRevealState {
             springPosition.snapTo(drag)
             settling = true
             val initialVelocity = videoRevealVelocity(velocity, travel())
-            // Identical responsive settle to ReaderPlayerLayer.
-            withContext(ReaderGestureDurationScale) {
-                springPosition.animateTo(if (commit) 1f else 0f, playerSettleSpring, initialVelocity = initialVelocity)
-            }
+            springPosition.settlePlayer(if (commit) 1f else 0f, initialVelocity, style,
+                opening = (mode == VideoRevealMode.OPEN) == commit)
             if (commit && generation == token) action()
         } finally {
             if (generation == token) reset()

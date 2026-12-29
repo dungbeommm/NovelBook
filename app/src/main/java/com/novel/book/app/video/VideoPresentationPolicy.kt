@@ -1,10 +1,7 @@
 package com.novel.book.app.video
 
-import com.novel.book.app.model.Tab
+import com.novel.book.app.presentation.opensMiniPlayer
 import kotlin.math.roundToInt
-
-internal fun revealVideoMiniOnTabEntry(previous: Tab, current: Tab): Boolean =
-    previous != Tab.VIDEO && current == Tab.VIDEO
 
 internal fun validVideoAspect(ratio: Float): Float =
     if (ratio.isFinite() && ratio > 0f) ratio else 16f / 9f
@@ -23,7 +20,7 @@ internal enum class VideoMiniSwipe { NONE, OPEN, MINIMIZE }
 internal fun videoMiniSwipe(
     distance: Float, velocity: Float, threshold: Float, flickDistance: Float, flickSpeed: Float, expanded: Boolean,
 ): VideoMiniSwipe = when {
-    !expanded && (distance <= -threshold || (distance <= -flickDistance && velocity <= -flickSpeed)) -> VideoMiniSwipe.OPEN
+    !expanded && opensMiniPlayer(-distance, velocity, threshold, flickDistance, flickSpeed) -> VideoMiniSwipe.OPEN
     expanded && (distance >= threshold || (distance >= flickDistance && velocity >= flickSpeed)) -> VideoMiniSwipe.MINIMIZE
     else -> VideoMiniSwipe.NONE
 }
@@ -146,3 +143,11 @@ internal fun scrubFraction(previous: Float, deltaX: Float, width: Float, divisor
 
 internal fun scrubPosition(duration: Long, fraction: Float): Long =
     (duration.coerceAtLeast(0L) * fraction.coerceIn(0f, 1f).toDouble()).toLong()
+
+internal fun movieClockLabel(ms: Long, duration: Long): String {
+    val time = timestamp(ms.coerceIn(0L, duration.coerceAtLeast(0L)))
+    if (duration < 3_600_000L) return time
+    val digits = (duration / 3_600_000L).toString().length
+    val hours = (ms.coerceIn(0L, duration) / 3_600_000L).toString().padStart(digits, '0')
+    return "$hours:" + time.takeLast(5)
+}

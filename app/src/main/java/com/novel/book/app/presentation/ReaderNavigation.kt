@@ -18,6 +18,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -159,7 +160,9 @@ import com.novel.book.app.video.LocalVideoReveal
 import com.novel.book.app.video.VideoRevealState
 import com.novel.book.app.video.VideoRevealMode
 import com.novel.book.app.video.rememberVideoCoverBitmap
-import com.novel.book.app.video.revealVideoMiniOnTabEntry
+import com.novel.book.app.presentation.components.MiniDockContent
+import com.novel.book.app.presentation.components.ReaderMiniPlayer
+import com.novel.book.app.presentation.components.miniPlayerStory
 import com.novel.book.app.presentation.components.rememberReaderSearchHeader
 import com.novel.book.app.presentation.components.ReaderSearchHeaderState
 import com.novel.book.app.presentation.components.searchHeaderPosition
@@ -201,6 +204,20 @@ internal object ReaderGestureDurationScale : MotionDurationScale {
     override val scaleFactor: Float = 1f
 }
 
+internal suspend fun Animatable<Float, AnimationVector1D>.settlePlayer(
+    target: Float, velocity: Float, style: BackPreviewStyle, opening: Boolean,
+) {
+    when (style) {
+        BackPreviewStyle.OFF -> snapTo(target)
+        BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
+            animateTo(target, playerSettleSpring, initialVelocity = velocity)
+        }
+        BackPreviewStyle.AOSP -> withContext(ReaderGestureDurationScale) {
+            animateTo(target, tween(if (opening) 300 else 220))
+        }
+    }
+}
+
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
@@ -231,6 +248,7 @@ internal fun ReaderNavigation(
     val videoExpanded = expandedByUser || videoPip
     val playbackState by videoPlayback.state.collectAsStateSafe()
     val videoReveal = remember { VideoRevealState() }
+    SideEffect { videoReveal.style = ui.backPreviewStyle }
     val videoStageVisible = videoExpanded || videoReveal.mode == VideoRevealMode.OPEN
     val videoArtwork = if (ui.videoUnlocked && videoStageVisible && !videoFull && !videoPip) {
         playbackState.film?.title?.let { rememberVideoCoverBitmap(it) }
@@ -242,11 +260,8 @@ internal fun ReaderNavigation(
         if (ui.playback.isPlaying) videoPlayback.pauseForReaderAudio()
     }
     val settingsNavigator = rememberNavController(SettingsPageKey(null))
-    var previousVideoTab by rememberSaveable { mutableStateOf(ui.currentTab) }
     LaunchedEffect(ui.currentTab) {
         if (ui.currentTab != Tab.SETTINGS) settingsNavigator.popUntil { it == SettingsPageKey(null) }
-        if (revealVideoMiniOnTabEntry(previousVideoTab, ui.currentTab)) videoPlayback.revealMiniPlayer()
-        previousVideoTab = ui.currentTab
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -440,6 +455,7 @@ private fun ReaderNavigationContent(
     LaunchedEffect(ui.currentTab, ui.videoUnlocked) {
         if (!ui.videoUnlocked || ui.currentTab != Tab.VIDEO) videoBrowser.closeBrowserDetail()
     }
+    val owner by vm.miniSessions.session.collectAsStateSafe()
     val videoHidden by videoPlayback.miniHidden.collectAsStateSafe()
     val videoSurfaceHost = remember { VideoSurfaceHost() }
     val videoActive = ui.videoUnlocked && (videoExpanded || videoState.episode != null)
@@ -462,7 +478,6 @@ private fun ReaderNavigationContent(
             if (tab != Tab.VIDEO) closeFilmSearch()
             if (vm.currentUi().currentTab != tab) navigationTarget.intValue = page
             selectedLibraryStoryId = null
-            if (tab == Tab.VIDEO) videoPlayback.revealMiniPlayer()
             vm.setTab(tab)
         }
     }
@@ -511,12 +526,23 @@ private fun ReaderNavigationContent(
     val nativeDockVisible = wantsDock && !librarySelection && (!waitForRootDraw || rootDrawn)
     var videoEpisodesOpen by rememberSaveable(videoState.source, videoState.film?.title?.id) { mutableStateOf(false) }
     val preparingVideoMini = videoReveal.mode == VideoRevealMode.MINIMIZE && !videoPip
-    val videoMiniVisible = !videoHidden && videoMiniPlayerVisible(
+    val videoMiniVisible = owner?.kind == MiniKind.FILM && !videoHidden && videoMiniPlayerVisible(
         ui.videoUnlocked, videoExpanded, videoState.episode != null, videoPip,
         nativeDockVisible && !ui.isPlayerOpen && !ui.storyDetail.isOpen && !filmDetailOpen && ui.sheet == null &&
             !ui.pasteOpen && ui.novelbook.exploreExt == null,
         preparing = preparingVideoMini,
     )
+    val miniStory = ui.miniPlayerStory()
+    val miniContent: MiniDockContent? = when {
+        videoMiniVisible -> { wide, compact, interactive ->
+            VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive,
+                openEpisodes = { videoEpisodesOpen = true })
+        }
+        owner == null || owner?.kind == MiniKind.FILM || videoExpanded || miniStory == null -> null
+        else -> { wide, compact, interactive ->
+            ReaderMiniPlayer(vm, ui, miniStory, wide, interactive, compact)
+        }
+    }
     LaunchedEffect(videoActive, videoPip, videoFull, videoState.source, videoState.film?.title?.id, videoState.episode?.id) {
         videoReveal.reset()
     }
@@ -685,13 +711,8 @@ private fun ReaderNavigationContent(
                 navigationVisible = ui.standaloneSettingsRoute == null,
                 dockVisible = nativeDockVisible,
                 snackbarHost = {},
-                videoActive = videoExpanded || videoMiniVisible,
-                videoMiniVisible = videoMiniVisible,
                 dockSearch = dockSearch,
-                videoMiniContent = if (videoMiniVisible) { wide, compact, interactive ->
-                    VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive,
-                        openEpisodes = { videoEpisodesOpen = true })
-                } else null,
+                miniContent = miniContent,
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     SettingsScreen(
@@ -823,7 +844,15 @@ private fun ReaderNavigationContent(
             // dock above and expanded stage attach only a visual surface.
             if (videoActive && (videoExpanded || videoReveal.mode == VideoRevealMode.OPEN)) {
                 BackHandler(enabled = !videoPip) {
-                    if (videoReveal.mode != null) videoReveal.reset() else videoPlayback.minimize()
+                    when {
+                        videoReveal.mode != null -> videoReveal.reset()
+                        videoState.episode == null -> videoPlayback.minimize()
+                        else -> {
+                            videoReveal.update(VideoRevealMode.MINIMIZE, 0f,
+                                videoSurfaceHost.frameFor(com.novel.book.app.video.videoFrameKey(videoState)))
+                            backScope.launch { videoReveal.finish(true, 0f, videoPlayback::minimize) }
+                        }
+                    }
                 }
                 PlayerFlowTheme(ui.colorMode, videoDark) {
                     if (videoState.episode != null) {
@@ -1187,15 +1216,7 @@ private fun ReaderPlayerLayer(
                 }
             }
             val destination = if (open) 1f else 0f
-            when (ui.backPreviewStyle) {
-                BackPreviewStyle.OFF -> fraction.snapTo(destination)
-                BackPreviewStyle.MIUIX -> withContext(ReaderGestureDurationScale) {
-                    fraction.animateTo(destination, playerSettleSpring, initialVelocity = initialVelocity)
-                }
-                BackPreviewStyle.AOSP -> withContext(ReaderGestureDurationScale) {
-                    fraction.animateTo(destination, tween(if (open) 300 else 220))
-                }
-            }
+            fraction.settlePlayer(destination, initialVelocity, ui.backPreviewStyle, opening = open)
         }
     }
     val currentBackProgress by rememberUpdatedState(backProgress)

@@ -33,12 +33,9 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
-import com.novel.book.app.presentation.components.MiniPlayerVisibility
-import com.novel.book.app.presentation.components.VideoMiniDockContent
-import com.novel.book.app.presentation.components.videoMiniDockInset
-import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
-import com.novel.book.app.presentation.components.rememberVideoMiniPlayerVisibility
-import com.novel.book.app.presentation.components.miniPlayerInset
+import com.novel.book.app.presentation.components.MiniDockContent
+import com.novel.book.app.presentation.components.sessionDockInset
+import com.novel.book.app.presentation.components.rememberSessionVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerNavigationItems
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
@@ -62,15 +59,13 @@ internal fun ReaderScaffold(
     navigationVisible: Boolean,
     dockVisible: Boolean = navigationVisible,
     snackbarHost: @Composable () -> Unit,
-    videoActive: Boolean = false,
-    videoMiniVisible: Boolean = false,
     dockSearch: ReaderDockSearchAction,
-    videoMiniContent: VideoMiniDockContent? = null,
+    miniContent: MiniDockContent? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     if (useMiuixGlass()) {
         GlassReaderScaffold(vm, ui, selectedPage, onSelectPage, navigationVisible, dockVisible, snackbarHost,
-            videoActive, videoMiniVisible, dockSearch, videoMiniContent, content)
+            dockSearch, miniContent, content)
         return
     }
     val navigationItems = readerNavigationItems(ui.videoUnlocked)
@@ -78,13 +73,7 @@ internal fun ReaderScaffold(
     val surface = MiuixTheme.colorScheme.surface
     val pageSurface = if (wide) wallpaperSurfaceColor(surface) else surface
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val audioVisibility = rememberMiniPlayerVisibility(ui, dockVisible && !videoActive)
-    val videoVisibility = rememberVideoMiniPlayerVisibility(ui, videoMiniVisible)
-    val miniPlayerVisibility = when {
-        videoMiniVisible -> videoVisibility
-        videoActive -> MiniPlayerVisibility(rendered = false, interactive = false)
-        else -> audioVisibility
-    }
+    val miniPlayerVisibility = rememberSessionVisibility(ui, dockVisible && miniContent != null)
     val dockHeight = 54.dp
     val dockColor = standardChromeColor(MiuixTheme.colorScheme.surfaceContainer)
     val searchOpen = ui.currentTab == Tab.SEARCH
@@ -124,14 +113,14 @@ internal fun ReaderScaffold(
                 bottomBar = {
                     if (wide) {
                         NbFloatingDock(vm, ui, fixedPlayerColor = dockColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp,
-                            videoMiniContent = videoMiniContent)
+                            miniContent = miniContent)
                     } else {
                         NbFloatingDock(
                             vm, ui,
                             fixedPlayerColor = dockColor,
                             navigationVisible = dockVisible,
                             miniPlayerVisibility = miniPlayerVisibility,
-                            videoMiniContent = videoMiniContent,
+                            miniContent = miniContent,
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -192,15 +181,15 @@ internal fun ReaderScaffold(
                 val direction = LocalLayoutDirection.current
                 Box(Modifier.fillMaxSize()) {
                     val bottomInset = padding.calculateBottomPadding()
-                    val sessionInset = if (videoMiniVisible) ui.videoMiniDockInset(wide) else if (videoActive) 0.dp else ui.miniPlayerInset(wide)
+                    val sessionInset = if (miniContent != null) ui.sessionDockInset(wide) else 0.dp
                     CompositionLocalProvider(LocalBottomBarInset provides (bottomInset + sessionInset)) {
                         content(PaddingValues(
                             start = if (wide) 0.dp else padding.calculateStartPadding(direction),
                             end = padding.calculateEndPadding(direction),
                         ))
                     }
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, color = dockColor, visibilityModifier = miniPlayerVisibility,
-                        videoMiniContent = videoMiniContent)
+                    ReaderFloatingMiniPlayer(ui, bottomInset, color = dockColor, visibilityModifier = miniPlayerVisibility,
+                        miniContent = miniContent)
                 }
             }
         }

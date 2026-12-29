@@ -147,6 +147,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(contentProjectionDispatcher)
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
+    internal val miniSessions = MiniSessionStore(app, viewModelScope)
     private val store = SettingsStore(app)
     internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
@@ -334,6 +335,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var listeningSwitch: Job? = null
 
     init {
+        viewModelScope.launch {
+            ui.map { state ->
+                if (state.isPlayerOpen || state.isPlaying) state.readerSession() else null
+            }.distinctUntilChanged().collect { selection ->
+                if (selection != null && selection != MiniSession.Empty) miniSessions.select(selection)
+            }
+        }
         textStore.start(appCtx(), viewModelScope, { data ->
             _ui.update { it.copy(textSettings = data.settings, readerBookmarks = data.marks) }
         }, { postReaderNotice("Không thể lưu hoặc đọc tùy chỉnh đọc truyện", true) })
@@ -687,19 +695,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun restoreLastSession() {
-        val last = s.historyItems.firstOrNull() ?: return
+    private suspend fun restoreLastSession() {
+        val owner = miniSessions.session.first { it != null } ?: return
+        if (s.isPlayerOpen || s.isPlaying) return
+        val selected = if (owner.kind == MiniKind.FILM) null else s.historyItems.firstOrNull { it.id == owner.id }
+        val last = selected ?: s.historyItems.firstOrNull() ?: return
         if (last.id == placeholderStory.id) return
         val prog = Store.getProgress(last.id)
         fun pstr(key: String): String =
             (prog?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: ""
-        val readText = !last.isComic && (pstr("readText").toBooleanStrictOrNull() ?: last.readText)
+        val readText = !last.isComic && when {
+            selected != null && owner.kind == MiniKind.TEXT -> true
+            selected != null && owner.kind == MiniKind.AUDIO -> false
+            else -> pstr("readText").toBooleanStrictOrNull() ?: last.readText
+        }
         val sentenceIdx = pstr("sentenceIndex").toIntOrNull() ?: last.sentenceIndex
         val chapterUrl = pstr("chapterUrl").ifBlank { last.chapterUrl }
         val chapterTitle = pstr("chapterTitle").ifBlank { last.chapterTitle }
         val chapterIndex = pstr("chapterIndex").toIntOrNull() ?: last.currentChapter
         val progress = pstr("progress").toFloatOrNull() ?: last.progress
         _ui.update {
+            if (it.isPlayerOpen || it.isPlaying) return@update it
             it.copy(
                 isTextReader = readText,
                 activeStory = last.copy(

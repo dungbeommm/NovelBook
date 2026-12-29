@@ -81,6 +81,7 @@ import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.LocalPlayerReveal
 import com.novel.book.app.presentation.PlayerViewModel
+import com.novel.book.app.presentation.opensMiniPlayer
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.comicChapterLabel
 import com.novel.book.app.presentation.readerBounds
@@ -109,9 +110,9 @@ internal fun readerMiniPlayerCorner(wide: Boolean): Dp =
 internal fun miniPlayerHeight(wide: Boolean): Dp = if (wide) 64.dp else 52.dp
 
 /** Film and reading share the same fixed/floating dock shell and sizing. */
-internal typealias VideoMiniDockContent = @Composable (Boolean, Boolean, Boolean) -> Unit
+internal typealias MiniDockContent = @Composable (Boolean, Boolean, Boolean) -> Unit
 
-internal fun UiState.videoMiniDockInset(wide: Boolean): Dp =
+internal fun UiState.sessionDockInset(wide: Boolean): Dp =
     if (taskbarStyle == TaskbarStyle.FIXED) 0.dp
     else miniPlayerHeight(wide) + 12.dp
 
@@ -163,7 +164,7 @@ internal fun rememberMiniPlayerVisibility(ui: UiState, visible: Boolean, prepare
 }
 
 @Composable
-internal fun rememberVideoMiniPlayerVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility =
+internal fun rememberSessionVisibility(ui: UiState, visible: Boolean): MiniPlayerVisibility =
     rememberMiniPlayerVisibility(ui, visible, prepare = com.novel.book.app.video.LocalVideoReveal.current?.mode ==
         com.novel.book.app.video.VideoRevealMode.MINIMIZE)
 
@@ -178,7 +179,7 @@ internal fun NbFloatingDock(
     navigationVisible: Boolean = true,
     miniPlayerVisibility: MiniPlayerVisibility = MiniPlayerVisibility(),
     maxWidth: Dp = 440.dp,
-    videoMiniContent: VideoMiniDockContent? = null,
+    miniContent: MiniDockContent? = null,
     navigation: (@Composable () -> Unit)? = null,
 ) {
     val wide = useReaderWideLayout()
@@ -194,35 +195,28 @@ internal fun NbFloatingDock(
             modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) dock@{
-            if (ui.taskbarStyle == TaskbarStyle.FIXED && miniPlayerVisibility.rendered) {
-                val story = if (videoMiniContent == null) ui.miniPlayerStory() else null
-                if (videoMiniContent != null || story != null) {
-                    val openPlayer = story?.let { rememberOpenMiniPlayer(vm, it) }
-                    val modifier = Modifier.fillMaxWidth()
-                        .padding(bottom = if (navigation != null) 8.dp else 0.dp)
-                        .then(miniPlayerVisibility.modifier)
-                    val cornerRadius = readerMiniPlayerCorner(wide)
-                    val player: @Composable () -> Unit = {
-                        if (videoMiniContent != null) videoMiniContent(wide, false, miniPlayerVisibility.interactive)
-                        else if (story != null && openPlayer != null) {
-                            ReaderMiniPlayer(vm, ui, story, openPlayer, wide, miniPlayerVisibility.interactive)
-                        }
-                    }
-                    if (useMiuixGlass()) {
-                        Card(
-                            modifier = modifier.then(fixedPlayerModifier),
-                            cornerRadius = cornerRadius,
-                            colors = CardDefaults.defaultColors(color = fixedPlayerColor),
-                        ) { player() }
-                    } else {
-                        FloatingToolbar(
-                            modifier = modifier,
-                            color = fixedPlayerColor,
-                            cornerRadius = cornerRadius,
-                            outSidePadding = PaddingValues(0.dp),
-                            content = player,
-                        )
-                    }
+            if (ui.taskbarStyle == TaskbarStyle.FIXED && miniPlayerVisibility.rendered && miniContent != null) {
+                val modifier = Modifier.fillMaxWidth()
+                    .padding(bottom = if (navigation != null) 8.dp else 0.dp)
+                    .then(miniPlayerVisibility.modifier)
+                val cornerRadius = readerMiniPlayerCorner(wide)
+                val player: @Composable () -> Unit = {
+                    miniContent(wide, false, miniPlayerVisibility.interactive)
+                }
+                if (useMiuixGlass()) {
+                    Card(
+                        modifier = modifier.then(fixedPlayerModifier),
+                        cornerRadius = cornerRadius,
+                        colors = CardDefaults.defaultColors(color = fixedPlayerColor),
+                    ) { player() }
+                } else {
+                    FloatingToolbar(
+                        modifier = modifier,
+                        color = fixedPlayerColor,
+                        cornerRadius = cornerRadius,
+                        outSidePadding = PaddingValues(0.dp),
+                        content = player,
+                    )
                 }
             }
             if (navigation == null) return@dock
@@ -290,21 +284,19 @@ private fun rememberOpenMiniPlayer(vm: PlayerViewModel, story: Story): () -> Uni
 
 @Composable
 internal fun ReaderFloatingMiniPlayer(
-    vm: PlayerViewModel,
     ui: UiState,
     bottomInset: Dp,
     surfaceModifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surfaceContainer,
     visibilityModifier: MiniPlayerVisibility = MiniPlayerVisibility(),
-    videoMiniContent: VideoMiniDockContent? = null,
+    miniContent: MiniDockContent? = null,
 ) {
     // Fractions keep the toolbar within the safe area after rotation or inset changes.
     var xFraction by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var yFraction by rememberSaveable { mutableFloatStateOf(1f) }
     if (ui.taskbarStyle == TaskbarStyle.FIXED || !visibilityModifier.rendered) return
     val interactive = visibilityModifier.interactive
-    val story = if (videoMiniContent == null) ui.miniPlayerStory() else null
-    if (story == null && videoMiniContent == null) return
+    if (miniContent == null) return
     val compact = ui.taskbarStyle == TaskbarStyle.PILL_CD
     val wide = useReaderWideLayout()
     val height = miniPlayerHeight(wide)
@@ -312,7 +304,6 @@ internal fun ReaderFloatingMiniPlayer(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val hapticEnabled by rememberUpdatedState(ui.hapticEnabled)
-    val openPlayer = story?.let { rememberOpenMiniPlayer(vm, it) }
     val safeInsets = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -376,11 +367,7 @@ internal fun ReaderFloatingMiniPlayer(
             outSidePadding = PaddingValues(0.dp),
             shadowElevation = if (color == Color.Transparent) 0.dp else 4.dp,
         ) {
-            if (videoMiniContent != null) {
-                videoMiniContent(wide, compact, interactive)
-            } else if (story != null && openPlayer != null) {
-                ReaderMiniPlayer(vm, ui, story, openPlayer, wide, interactive, compact = compact)
-            }
+            miniContent(wide, compact, interactive)
         }
     }
 }
@@ -454,11 +441,12 @@ private fun Modifier.chapterSwipe(
 }
 
 @Composable
-private fun ReaderMiniPlayer(
-    vm: PlayerViewModel, ui: UiState, story: Story, openPlayer: () -> Unit,
+internal fun ReaderMiniPlayer(
+    vm: PlayerViewModel, ui: UiState, story: Story,
     wide: Boolean, interactive: Boolean, compact: Boolean = false,
 ) {
     val reveal = LocalPlayerReveal.current
+    val openPlayer = rememberOpenMiniPlayer(vm, story)
     val label = if (story.isComic || ui.isTextReader) "Mở trình đọc" else "Mở trình phát"
     ReaderSessionMiniPlayer(
         sessionKey = story.id, title = story.title,
@@ -596,25 +584,49 @@ private fun MiniPlayerMainAction(
     }
 }
 
+/** The entire dock, including the artwork, is one vertical drag target for all four modes. */
 @Composable
-private fun Modifier.swipeUpToOpen(ui: UiState, interactive: Boolean, onOpen: () -> Unit): Modifier {
-    val reveal = LocalPlayerReveal.current
+internal fun Modifier.miniPlayerSwipeUp(
+    enabled: Boolean,
+    onStart: () -> Unit,
+    onDistance: (Float) -> Unit,
+    onRelease: (Boolean, Float) -> Unit,
+): Modifier {
     val threshold = with(LocalDensity.current) { 32.dp.toPx() }
     val flickDistance = with(LocalDensity.current) { 10.dp.toPx() }
     val flickSpeed = with(LocalDensity.current) { 600.dp.toPx() }
-    val canPreview = ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null
     var distance by remember { mutableFloatStateOf(0f) }
-    return onGloballyPositioned { coordinates ->
-        reveal?.dockBounds = coordinates.readerBounds()
-    }.draggable(
+    val start by rememberUpdatedState(onStart)
+    val move by rememberUpdatedState(onDistance)
+    val release by rememberUpdatedState(onRelease)
+    return draggable(
         state = rememberDraggableState { delta ->
             distance = (distance - delta).coerceAtLeast(0f)
-            if (canPreview && reveal != null) reveal.dragDistance = distance
+            move(distance)
         },
         orientation = Orientation.Vertical,
-        enabled = interactive && !ui.isPlayerOpen,
+        enabled = enabled,
         onDragStarted = {
             distance = 0f
+            start()
+        },
+        onDragStopped = { velocity ->
+            val open = opensMiniPlayer(distance, velocity, threshold, flickDistance, flickSpeed)
+            release(open, velocity)
+            distance = 0f
+        },
+    )
+}
+
+@Composable
+private fun Modifier.swipeUpToOpen(ui: UiState, interactive: Boolean, onOpen: () -> Unit): Modifier {
+    val reveal = LocalPlayerReveal.current
+    val canPreview = ui.activeStory?.chapterUrl != null || ui.activeStory?.storyUrl != null
+    return onGloballyPositioned { coordinates ->
+        reveal?.dockBounds = coordinates.readerBounds()
+    }.miniPlayerSwipeUp(
+        enabled = interactive && !ui.isPlayerOpen,
+        onStart = {
             if (canPreview && reveal != null) {
                 reveal.fromDock = true
                 reveal.dragDistance = 0f
@@ -624,16 +636,14 @@ private fun Modifier.swipeUpToOpen(ui: UiState, interactive: Boolean, onOpen: ()
                 reveal.dragging = true
             }
         },
-        onDragStopped = { velocity ->
-            if (interactive && (distance >= threshold || (distance >= flickDistance && velocity <= -flickSpeed))) {
-                onOpen()
-            }
+        onDistance = { if (canPreview) reveal?.dragDistance = it },
+        onRelease = { open, velocity ->
+            if (open && interactive) onOpen()
             if (reveal?.dragging == true) {
                 reveal.releaseVelocityPx = velocity
                 reveal.released = true
                 reveal.dragging = false
             }
-            distance = 0f
         },
     )
 }
