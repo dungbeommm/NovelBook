@@ -208,19 +208,28 @@ internal class MediaPolicy(private val hosts: List<String>) {
         page
     }
 
-    fun headers(values: Map<String, String>): Map<String, String> = checkedVideoPolicy(VideoFailureKind.HEADERS) {
-        val names = setOf("accept", "accept-language", "user-agent", "referer", "origin")
-        require(values.keys.map { it.lowercase() }.distinct().size == values.size)
-        values.forEach { (key, value) ->
-            require(key.lowercase() in names && value.length in 1..1024 && value.all { it.code in 32..126 })
-            if (key.lowercase() in setOf("origin", "referer")) {
-                val ref = url(value)
-                require(ref.query == null)
-                if (key.equals("origin", true)) require(ref.encodedPath == "/")
+    fun headers(values: Map<String, String>, post: Boolean = false): Map<String, String> =
+        checkedVideoPolicy(VideoFailureKind.HEADERS) {
+            // POST (e.g. YouTube Innertube player) additionally needs a JSON
+            // content type and the fixed client-format headers; credentials
+            // (Authorization/Cookie) stay blocked for every method.
+            val names = setOf("accept", "accept-language", "user-agent", "referer", "origin") +
+                if (post) setOf("content-type", "x-goog-api-format-version",
+                    "x-youtube-client-name", "x-youtube-client-version") else emptySet()
+            require(values.keys.map { it.lowercase() }.distinct().size == values.size)
+            values.forEach { (key, value) ->
+                require(key.lowercase() in names && value.length in 1..1024 && value.all { it.code in 32..126 })
+                if (key.lowercase() in setOf("origin", "referer")) {
+                    val ref = url(value)
+                    require(ref.query == null)
+                    if (key.equals("origin", true)) require(ref.encodedPath == "/")
+                }
+                if (key.equals("content-type", true)) {
+                    require(value.lowercase().substringBefore(';').trim() == "application/json")
+                }
             }
+            values
         }
-        values
-    }
 
     fun redirect(origin: HttpUrl, location: String?, hops: Int): HttpUrl =
         checkedVideoPolicy(VideoFailureKind.REDIRECT) {
@@ -256,6 +265,12 @@ internal class MediaPolicy(private val hosts: List<String>) {
                     stream?.headers?.forEach { (k, v) -> outgoing.header(k, v) }
                     val response = chain.proceed(outgoing.build())
                     if (!response.isRedirect) return@addInterceptor response
+                    // A POST body may only be replayed on 307/308; other
+                    // redirect codes would silently change the request.
+                    if (request.method == "POST" && response.code !in listOf(307, 308)) {
+                        response.close()
+                        throw VideoFailure(VideoFailureKind.REDIRECT)
+                    }
                     val next = response.use { redirect(current, it.header("Location"), hops++) }
                     request = request.newBuilder().url(next).build()
                 }

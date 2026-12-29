@@ -208,6 +208,53 @@ class VideoTest {
             ytPolicy) }.isFailure)
     }
 
+    @Test fun videoExtensionPostJsonToDeclaredHostOnly() {
+        val ytPolicy = MediaPolicy(listOf("*.youtube.com", "*.googlevideo.com"))
+        fun spec(
+            url: String = "https://www.youtube.com/youtubei/v1/player",
+            method: String = "POST",
+            headers: Map<String, String> = mapOf(
+                "Content-Type" to "application/json",
+                "User-Agent" to "com.google.android.apps.youtube.vr.oculus/1.65.10",
+                "X-Goog-Api-Format-Version" to "2",
+            ),
+            body: String? = """{"videoId":"dQw4w9WgXcQ"}""",
+            bodyType: String = "string",
+            params: Map<String, String>? = null,
+        ) = NovelBookHttpSpec(url, method, headers, emptyMap(), params, bodyType, body, null, 0)
+        val post = videoHttpRequest(ytPolicy, spec())
+        assertEquals("POST", post.method)
+        assertEquals("www.youtube.com", post.url.host)
+        assertEquals("application/json", post.body?.contentType()?.toString())
+        assertEquals("2", post.header("X-Goog-Api-Format-Version"))
+        assertNull(post.header("Content-Type")) // carried by the request body
+        // Undeclared host, credential headers, non-JSON and oversized
+        // bodies, form params and other methods all stay blocked.
+        listOf(
+            spec(url = "https://other.example.org/youtubei/v1/player"),
+            spec(headers = mapOf("Content-Type" to "application/json", "Authorization" to "x")),
+            spec(headers = mapOf("Content-Type" to "application/json", "Cookie" to "x")),
+            spec(headers = mapOf("Content-Type" to "text/plain")),
+            spec(headers = emptyMap()),
+            spec(body = "x".repeat(65_537)),
+            spec(body = null),
+            spec(bodyType = "blob"),
+            spec(params = mapOf("a" to "b")),
+            spec(method = "PUT"),
+            spec(method = "DELETE"),
+        ).forEach { assertTrue(runCatching { videoHttpRequest(ytPolicy, it) }.isFailure) }
+        // GET is unchanged: no body, POST-only headers still rejected.
+        val get = videoHttpRequest(ytPolicy, spec(
+            method = "GET", body = null, bodyType = "none",
+            headers = mapOf("User-Agent" to "ua", "Accept" to "application/json")))
+        assertEquals("GET", get.method)
+        assertNull(get.body)
+        assertTrue(runCatching {
+            videoHttpRequest(ytPolicy, spec(method = "GET", body = null, bodyType = "none",
+                headers = mapOf("X-Goog-Api-Format-Version" to "2")))
+        }.isFailure)
+    }
+
     @Test fun miniPlayerOnlyAppearsForAnActiveMinimizedUnlockedSessionOnRoot() {
         assertTrue(videoMiniPlayerVisible(true, false, true, false, true))
         assertFalse(videoMiniPlayerVisible(false, false, true, false, true))

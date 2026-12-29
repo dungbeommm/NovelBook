@@ -7,7 +7,37 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonElement
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** Build one validated extension request. GET is unchanged; POST is JSON
+ * only, to a declared mediaHost, with a bounded body (YouTube Innertube
+ * player requests run from the phone so stream URLs bind to its IP). */
+internal fun videoHttpRequest(policy: MediaPolicy, spec: NovelBookHttpSpec): Request {
+    val method = spec.method.uppercase()
+    if (method !in listOf("GET", "POST")) throw VideoFailure(VideoFailureKind.REQUEST)
+    val url = policy.url(spec.url).newBuilder().apply {
+        spec.queries.forEach { (key, value) -> addQueryParameter(key, value) }
+    }.build()
+    val builder = Request.Builder().url(url)
+    if (method == "GET") {
+        policy.headers(spec.headers).forEach { (key, value) -> builder.header(key, value) }
+        return builder.build()
+    }
+    val body = spec.body
+    val contentType = spec.headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value
+        ?: spec.contentType
+    if (spec.params != null || spec.bodyType !in listOf("string", "json") || body.isNullOrEmpty() ||
+        body.toByteArray(Charsets.UTF_8).size > 65_536 ||
+        contentType?.lowercase()?.substringBefore(';')?.trim() != "application/json") {
+        throw VideoFailure(VideoFailureKind.REQUEST)
+    }
+    policy.headers(spec.headers, post = true)
+        .filterKeys { !it.equals("content-type", true) }
+        .forEach { (key, value) -> builder.header(key, value) }
+    return builder.post(body.toRequestBody("application/json".toMediaType())).build()
+}
 
 /** Film titles from a video extension mapped to Search result rows. */
 internal suspend fun videoSearchHits(extensionId: String, query: String): List<WebSearchHit> {
@@ -73,15 +103,10 @@ internal class VideoSource(source: String) {
                 NovelBookJsEngine.executeRaw(ext, entry, args.toList(), httpExecutor = { spec ->
                     job.ensureActive()
                     try {
-                        if (requests.incrementAndGet() > 12 || spec.method != "GET") {
+                        if (requests.incrementAndGet() > 12) {
                             throw VideoFailure(VideoFailureKind.REQUEST)
                         }
-                        val url = policy.url(spec.url).newBuilder().apply {
-                            spec.queries.forEach { (key, value) -> addQueryParameter(key, value) }
-                        }.build()
-                        val request = Request.Builder().url(url).apply {
-                            policy.headers(spec.headers).forEach { (key, value) -> header(key, value) }
-                        }.build()
+                        val request = videoHttpRequest(policy, spec)
                         client.value.newCall(request).execute().use { response ->
                             if (!response.isSuccessful) throw SourceHttp(response.code)
                             val body = response.body
