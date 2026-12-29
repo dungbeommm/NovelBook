@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,6 +28,7 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Default values for [GlassFloatingToolbar]. */
@@ -92,13 +92,14 @@ fun GlassFloatingToolbar(
     shading: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val surfaceShape = rememberSquircleShape(shape)
     val opacity = surfaceAlpha.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .padding(outSidePadding)
             .glassPanel(
                 backdrop = backdrop,
-                shape = shape,
+                shape = surfaceShape,
                 style = style,
                 alpha = opacity,
                 material = material,
@@ -106,9 +107,7 @@ fun GlassFloatingToolbar(
                 shadow = shadow,
                 shading = shading && LocalGlassRenderer.current == GlassRenderer.Miuix,
                 fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
-                    Modifier
-                        .clip(shape)
-                        .background(fill)
+                    Modifier.background(fill)
                 } else {
                     null
                 },

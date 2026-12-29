@@ -1,4 +1,4 @@
-// Original source: compose-miuix-ui/miuix v0.9.5-rc06 (Apache-2.0).
+// Original source: compose-miuix-ui/miuix v0.9.5-rc07 (Apache-2.0).
 // Android-only local replacement for miuix-glass; all other modules use release binaries.
 plugins {
     id "com.android.library"
@@ -18,7 +18,7 @@ android {
     }
 }
 
-def miuixVersion = "0.9.5-rc06"
+def miuixVersion = providers.gradleProperty("miuixVersion").get()
 dependencies {
     api "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
     api "top.yukonga.miuix.kmp:miuix-material:${miuixVersion}"

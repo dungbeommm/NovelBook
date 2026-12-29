@@ -32,8 +32,6 @@ import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
-import top.yukonga.miuix.kmp.material.ShaderBrushCache
-import top.yukonga.miuix.kmp.material.drawGlassMask
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The app selects a renderer without replacing the widgets that use it. */
@@ -100,7 +98,6 @@ internal fun Modifier.kyantGlass(
     val source = remember(backdrop) { MiuixSourceAdapter(backdrop) }
     val activeStroke = rememberUpdatedState(stroke)
     val dynamicStroke = rememberUpdatedState(strokeProvider)
-    val maskCache = remember { ShaderBrushCache() }
     val inModal = LocalModalGlassContent.current
     val baseTuning = LocalGlassTuning.current
     val tuning = if (inModal) baseTuning.modalInnerTuning() else baseTuning
@@ -120,9 +117,8 @@ internal fun Modifier.kyantGlass(
     val effects: KyantEffectScope.() -> Unit = remember(recipe, alpha, tuning) {
         { applyLiquidOptics(recipe, tuning, alpha) }
     }
-    val front: DrawScope.() -> Unit = remember(shape) {
+    val front: DrawScope.() -> Unit = remember {
         {
-            if (shape.requiresContinuousMask(size, this)) drawGlassMask(shape, brushCache = maskCache)
             GlassRendererDiagnostics.onFrame?.invoke(GlassRenderer.Kyant)
         }
     }

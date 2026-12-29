@@ -1,16 +1,17 @@
 # Miuix glass renderer bridge
-This Android library includes unmodified Miuix glass component source from tag
-v0.9.5-rc06, commit 5c732e1181e5d7d1d19b36fcd1c93fdc6cc5014e, Apache-2.0:
-https://github.com/compose-miuix-ui/miuix/tree/v0.9.5-rc06/miuix-glass
 
-The only renderer integration points are Glass.kt's common glassImpl,
-KyantGlassRenderer.kt, and ScrimBackdrop.kt's padding support. The Miuix renderer
-remains the default, while a composition-scoped renderer selection can use
-upstream Kyant0/AndroidLiquidGlass (Backdrop) 2.0.2, Apache-2.0. The source
-adapter reuses Miuix captures rather than recording a second full-screen layer.
-Miuix component layouts, gestures, animation, theme, popup routing, and their
-original fallbacks remain unchanged. Kyant uses full-resolution rendering and
-a different refraction/blur recipe, so device validation is required.
+Android adaptation of [Miuix v0.9.5-rc07](https://github.com/compose-miuix-ui/miuix/tree/fd21be92e00c385788c02f24e6f3eb75209f5a6f/miuix-glass)
+(Apache-2.0). The glass and blur sources match upstream main at
+`bc8c16f174967aaa6d9824d8aaac34cbfb12c944`. The app excludes the published glass
+module and shares the other Miuix modules with this library via `miuixVersion`.
+
+Keep the Android navigation inset implementation in GlassNavigationBar.kt.
+The common shader pipeline uses the rc07 blur and material APIs. NovelBook
+selects Miuix, Frosted or Kyant in glassImpl and retains per-renderer tuning,
+the modal backdrop capture, custom action bar and native Liquid dock. The
+Kyant adapter reuses the Miuix recording at full resolution. The rc07 shape
+provides the continuous outline to the renderer, replacing the extra mask.
+Popup input handling now comes from miuix-ui.
 
 ## Native Liquid dock
 The Liquid-only portrait dock ports the actual AndroidLiquidGlass 2.0.2 catalog

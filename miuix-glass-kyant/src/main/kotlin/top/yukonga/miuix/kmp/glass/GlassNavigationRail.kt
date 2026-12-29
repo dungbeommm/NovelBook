@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -119,6 +118,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.SidebarExpand
 import top.yukonga.miuix.kmp.icon.symbol.TopNavigation
 import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.GlassCapsule
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -128,9 +128,21 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.ceil
+
+@Composable
+internal fun glassBarWindowInsets(): WindowInsets {
+    val systemBars = WindowInsets.systemBars
+    val captionBar = WindowInsets.captionBar
+    val displayCutout = WindowInsets.displayCutout
+    return remember(systemBars, captionBar, displayCutout) {
+        systemBars.union(captionBar).union(displayCutout)
+            .union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset))
+    }
+}
 
 /** Default values for [GlassNavigationRail]. */
 object GlassNavigationRailDefaults {
@@ -138,7 +150,7 @@ object GlassNavigationRailDefaults {
     /** Panel width while expanded. */
     val ExpandedWidth: Dp = 250.dp
 
-    /** Distance between the expanded panel and the window edges. */
+    /** Expanded panel start margin and minimum bottom spacing. */
     val Margin: Dp = 12.dp
 
     /** Height of the collapsed capsule. */
@@ -146,6 +158,9 @@ object GlassNavigationRailDefaults {
 
     /** Top offset of the collapsed capsule, centered on the collapsed top bar. */
     val CollapsedTop: Dp = (TopAppBarDefaults.CollapsedHeight - CollapsedHeight) / 2
+
+    /** Minimum top inset before the built-in [CollapsedTop] offset. */
+    val MinTopInset: Dp = Margin - CollapsedTop
 
     /** The default content description of the built-in toggle while the rail is collapsed. */
     val ExpandContentDescription: String = "Expand navigation rail"
@@ -242,7 +257,9 @@ fun rememberGlassNavigationRailState(initialExpanded: Boolean = true): GlassNavi
  * @param showToggle Whether to show the built-in expand/collapse toggle. Without it, the caller
  *   drives [GlassNavigationRailState.expanded].
  * @param defaultWindowInsetsPadding Whether to keep the surface inside the system bars, the caption
- *   bar and the display cutout. Disable when the caller insets the rail itself.
+ *   bar and the display cutout, with at least [GlassNavigationRailDefaults.MinTopInset] above
+ *   the built-in offset and at least [GlassNavigationRailDefaults.Margin] below the expanded panel.
+ *   Disable to handle insets yourself and keep a fixed bottom margin.
  * @param collapsedTop Top of the collapsed capsule, relative to the safe area.
  * @param expandedWidth Panel width while expanded.
  * @param style The glass material style.
@@ -325,13 +342,10 @@ fun GlassNavigationRail(
     }
 
     val windowInsetsModifier = if (defaultWindowInsetsPadding) {
-        val systemBars = WindowInsets.systemBars
-        val captionBar = WindowInsets.captionBar
-        val displayCutout = WindowInsets.displayCutout
-        val combinedInsets = remember(systemBars, captionBar, displayCutout) {
-            systemBars.union(captionBar).union(displayCutout)
-        }
-        Modifier.windowInsetsPadding(combinedInsets)
+        val insets = glassBarWindowInsets()
+        Modifier.windowInsetsPadding(
+            remember(insets) { insets.union(WindowInsets(bottom = GlassNavigationRailDefaults.Margin)) },
+        )
     } else {
         Modifier
     }
@@ -369,7 +383,8 @@ fun GlassNavigationRail(
         }
         val expandedStart = GlassNavigationRailDefaults.Margin
         val expandedTop = GlassNavigationRailDefaults.CollapsedTop
-        val expandedHeight = (viewportHeight - expandedTop - GlassNavigationRailDefaults.Margin)
+        val expandedBottom = if (defaultWindowInsetsPadding) 0.dp else GlassNavigationRailDefaults.Margin
+        val expandedHeight = (viewportHeight - expandedTop - expandedBottom)
             .coerceAtLeast(collapsedHeight)
 
         val panelHeight = rememberRailMotion(
@@ -459,10 +474,12 @@ private fun GlassNavigationRailPanel(
     val expanded = state.expanded
     // The corner eases from the capsule's half-height to the panel's radius on the morph's clock,
     // read when the outline is built rather than in composition.
-    val shape = remember(state) {
-        val corner = RailMorphCorner { state.progress }
-        GlassShape(corner, corner, corner, corner)
-    }
+    val shape = rememberSquircleShape(
+        remember(state) {
+            val corner = RailMorphCorner { state.progress }
+            GlassShape(corner, corner, corner, corner)
+        },
+    )
     val itemWidth = expandedWidth - RailItemHorizontalMargin * 2
     val secondaryTop = RailExpandedRowTop + RailRowPitch * items.size + RailDividerSectionHeight
     val contentHeight = if (secondaryItems.isEmpty()) {
@@ -546,9 +563,7 @@ private fun GlassNavigationRailPanel(
                 // stays blur-only; Kyant keeps its independent optics.
                 shading = LocalGlassRenderer.current == GlassRenderer.Miuix,
                 fallback = if (backdrop == null || !isRuntimeShaderSupported()) {
-                    Modifier
-                        .clip(shape)
-                        .background(MiuixTheme.colorScheme.surfaceContainer)
+                    Modifier.background(MiuixTheme.colorScheme.surfaceContainer)
                 } else {
                     null
                 },
@@ -923,7 +938,7 @@ private fun NavigationRailRow(
                 val placeable = measurable.measure(Constraints.fixed(width, height))
                 layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(x, y) }
             }
-            .clip(CircleShape)
+            .clip(rememberSquircleShape(GlassCapsule))
             .indication(interactionSource, LocalIndication.current)
             .hoverable(interactionSource, enabled = expanded)
             .semantics(mergeDescendants = true) {
@@ -1100,7 +1115,7 @@ private fun SecondaryNavigationRailRow(
                 val fraction = rowProgress().coerceIn(0f, 1f)
                 this.alpha = ((fraction - 0.35f) / 0.65f).coerceIn(0f, 1f)
             }
-            .clip(CircleShape)
+            .clip(rememberSquircleShape(GlassCapsule))
             .clickable(
                 enabled = expanded,
                 role = Role.Tab,

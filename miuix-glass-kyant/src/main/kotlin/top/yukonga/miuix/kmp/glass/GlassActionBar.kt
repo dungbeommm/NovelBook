@@ -40,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
@@ -51,8 +50,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -62,7 +59,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -132,7 +128,7 @@ fun GlassActionBar(
         if (visible && presented.isIdle && !presented.currentState) delay(enterDelayMillis)
         presented.targetState = visible
     }
-    val pressGuard = rememberActionBarVisibilityPressGuard(visible)
+    val pressGuard = rememberVisibilityPressGuard(visible)
     val horizontalInsets = if (defaultWindowInsetsPadding) {
         val cutout = WindowInsets.displayCutout
         val bars = WindowInsets.navigationBars
@@ -156,7 +152,7 @@ fun GlassActionBar(
             label = "actionBarOffset",
         ) { if (it == EnterExitState.Visible) 0f else 15f }
         val density = LocalDensity.current
-        val shadowOutsets = remember(density, shadow) { with(density) { actionBarTransitionOutsets(shadow) } }
+        val shadowOutsets = remember(density, shadow) { with(density) { barTransitionOutsets(shadow) } }
         if (!visible && opacity <= 0f) return@AnimatedVisibility
         val iconGeneration = rememberGraphicsResourceGeneration()
         val labelSize = with(density) {
@@ -301,37 +297,4 @@ private fun GlassActionBarItemContent(
             )
         }
     }
-}
-
-
-// From upstream GlassPressGuard.kt: hidden/old presses must never trigger actions.
-@Composable
-private fun rememberActionBarVisibilityPressGuard(visible: Boolean): Modifier {
-    val visibleSession by rememberUpdatedState(remember(visible) { if (visible) Any() else null })
-    return remember {
-        Modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                var pressSession: Any? = null
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.none { it.previousPressed }) pressSession = visibleSession
-                    if (pressSession == null || pressSession !== visibleSession) {
-                        event.changes.forEach { it.consume() }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// From upstream GlassPopupSurface.kt, reusing the pinned shadow bounds helper.
-private fun Density.actionBarTransitionOutsets(shadow: GlassShadow?): LayerOutsets {
-    val bounds = popupShadowOutsets(shadow)
-    val blur = GlassMotion.NAV_HIDE_BLUR_DP.dp
-    return LayerOutsets(
-        left = bounds.left + blur,
-        top = bounds.top + blur,
-        right = bounds.right + blur,
-        bottom = bounds.bottom + blur,
-    )
 }

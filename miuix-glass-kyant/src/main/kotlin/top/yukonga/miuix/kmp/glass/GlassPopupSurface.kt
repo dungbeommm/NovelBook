@@ -60,9 +60,10 @@ import androidx.compose.ui.util.fastRoundToInt
 import top.yukonga.miuix.kmp.basic.verticalScrollBar
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
-import top.yukonga.miuix.kmp.glass.internal.InternalPopupApi
-import top.yukonga.miuix.kmp.glass.internal.ProvidePopupContentInteractive
-import top.yukonga.miuix.kmp.glass.internal.rememberInertPopupModifier
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
+import top.yukonga.miuix.kmp.internal.InternalPopupApi
+import top.yukonga.miuix.kmp.internal.ProvidePopupContentInteractive
+import top.yukonga.miuix.kmp.internal.rememberInertPopupModifier
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassMaterial
@@ -263,10 +264,12 @@ internal fun GlassPopupSurface(
     // animated bounds that re-measure the panel each frame.
     val intrinsics = remember { PopupIntrinsicCache() }
     val contentToken = remember(content) { Any() }
-    val shape = remember(measured) {
-        val corner = MeasuredCorner(measured)
-        GlassShape(corner, corner, corner, corner)
-    }
+    val shape = rememberSquircleShape(
+        remember(measured) {
+            val corner = MeasuredCorner(measured)
+            GlassShape(corner, corner, corner, corner)
+        },
+    )
 
     val rowsInteractive = interactive && dismissible
 
@@ -438,6 +441,19 @@ internal fun BoxScope.GlassPopupBackground(
                 )
             },
         ),
+    )
+}
+
+/** Match drawGlassShadow's bounds, including its density conversion and offset. */
+/** Reserve space for self-blur even when the surface has no shadow. */
+internal fun Density.barTransitionOutsets(shadow: GlassShadow?): LayerOutsets {
+    val bounds = popupShadowOutsets(shadow)
+    val blur = GlassMotion.NAV_HIDE_BLUR_DP.dp
+    return LayerOutsets(
+        left = bounds.left + blur,
+        top = bounds.top + blur,
+        right = bounds.right + blur,
+        bottom = bounds.bottom + blur,
     )
 }
 

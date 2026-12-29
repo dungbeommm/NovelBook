@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -85,21 +84,23 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlurBand
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.material.EdgeStroke
+import top.yukonga.miuix.kmp.material.GlassCapsule
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassMaterial
 import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.internal.InternalGraphicsResourceApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.TAU
@@ -129,14 +130,11 @@ private val SearchModeEasing: Easing = run {
 }
 
 /** Default values for [GlassSearchOverlay]. */
-private val SearchOverlayProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.5f)
-
-/** Default values for [GlassSearchOverlay]. */
 object GlassSearchOverlayDefaults {
-    val BarHeight = 44.dp
-    val HorizontalPadding = GlassTopAppBarDefaults.HorizontalPadding
-    val VerticalPadding = 4.dp
-    val ProgressiveBlurOverhang = 24.dp
+    val BarHeight: Dp = 44.dp
+    val HorizontalPadding: Dp = GlassTopAppBarDefaults.HorizontalPadding
+    val VerticalPadding: Dp = 4.dp
+    val ProgressiveBlurOverhang: Dp = GlassTopAppBarDefaults.ProgressiveBlurOverhang
 
     @Composable
     fun material(): GlassMaterial = GlassNavigationRailDefaults.material()
@@ -151,6 +149,9 @@ object GlassSearchOverlayDefaults {
 /**
  * A full-screen glass search overlay with a progressive blur header band and
  * glassmorphic search bar + cancel button.
+ *
+ * @param queryState The search input's text state. Hoist it to read or set the query, for example to
+ *   fill in a recent search. The overlay clears it whenever [expanded] changes.
  */
 @Composable
 @NonRestartableComposable
@@ -170,6 +171,7 @@ fun GlassSearchOverlay(
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
     searchIcon: ImageVector = DefaultGlassSearchIcon,
     closeIcon: ImageVector = DefaultGlassCloseIcon,
+    queryState: TextFieldState = rememberTextFieldState(),
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) = GlassSearchOverlay(
     expanded = expanded,
@@ -188,6 +190,7 @@ fun GlassSearchOverlay(
     shadow = shadow,
     searchIcon = searchIcon,
     closeIcon = closeIcon,
+    queryState = queryState,
     content = content,
 )
 
@@ -198,6 +201,8 @@ fun GlassSearchOverlay(
  * @param scrollMaterialThreshold The result-list scroll distance before the input and cancel button gain glass.
  *   [Dp.Unspecified] keeps both glass at all scroll positions.
  * @param scrollOffset The result-list scroll offset in pixels, or zero when there are no results.
+ * @param queryState The search input's text state. Hoist it to read or set the query, for example to
+ *   fill in a recent search. The overlay clears it whenever [expanded] changes.
  */
 @Composable
 fun GlassSearchOverlay(
@@ -217,6 +222,7 @@ fun GlassSearchOverlay(
     shadow: GlassShadow? = GlassSearchOverlayDefaults.shadow(),
     searchIcon: ImageVector = DefaultGlassSearchIcon,
     closeIcon: ImageVector = DefaultGlassCloseIcon,
+    queryState: TextFieldState = rememberTextFieldState(),
     content: @Composable ColumnScope.(String) -> Unit = {},
 ) {
     val transition = updateTransition(expanded, label = "glassSearch")
@@ -228,7 +234,6 @@ fun GlassSearchOverlay(
         transitionSpec = { tween(150, delayMillis = if (targetState) 100 else 0, easing = LinearEasing) },
         label = "glassSearchCancelMaterial",
     ) { if (it) 1f else 0f }
-    val queryState = rememberTextFieldState()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -328,10 +333,10 @@ fun GlassSearchOverlay(
                                 listOf(BlendColorEntry(colors.surface.copy(alpha = 0.3f)))
                             }
                             val bandActive by remember { computedStateOf { bandProgress.value > 0.001f } }
-                            Modifier.progressiveTextureBlur(
+                            @OptIn(InternalGraphicsResourceApi::class)
+                            Modifier.progressiveTextureBlurBand(
                                 backdrop = contentBackdrop,
                                 shape = RectangleShape,
-                                gradient = SearchOverlayProgressiveGradient,
                                 blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                 colors = BlurDefaults.blurColors(blendColors = blendColors),
                                 enabled = bandActive,
@@ -350,8 +355,10 @@ fun GlassSearchOverlay(
                         },
                     ),
             )
-            val pillShape = remember { GlassShape(GlassSearchOverlayDefaults.BarHeight / 2) }
-            val glassPillModifier = if (contentBackdrop != null) {
+            val pillShape = rememberSquircleShape(GlassCapsule)
+            val pillModifier = if (pillMaterialProgress != null) {
+                Modifier
+            } else if (contentBackdrop != null) {
                 Modifier
                     .glassShadow(pillShape, shadow, 1f)
                     .glass(
@@ -363,7 +370,7 @@ fun GlassSearchOverlay(
                         shading = false,
                     )
             } else {
-                Modifier.background(colors.surfaceContainerHigh, CircleShape)
+                Modifier.background(colors.surfaceContainerHigh, pillShape)
             }
             Box(
                 modifier = Modifier
@@ -407,7 +414,7 @@ fun GlassSearchOverlay(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (pillMaterialProgress == null) glassPillModifier else Modifier),
+                                .then(pillModifier),
                         ) {
                             if (pillMaterialProgress != null && contentBackdrop != null) {
                                 ScrollSearchPillBackground(
@@ -483,7 +490,7 @@ fun GlassSearchOverlay(
                         enabled = expanded,
                         modifier = Modifier
                             .size(GlassSearchOverlayDefaults.BarHeight)
-                            .then(if (pillMaterialProgress == null) glassPillModifier else Modifier),
+                            .then(pillModifier),
                     ) {
                         Icon(
                             closeIcon,

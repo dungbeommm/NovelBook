@@ -30,6 +30,7 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Default values for [GlassBottomSheet] and [glassBottomSheetSurface]. */
@@ -40,10 +41,10 @@ object GlassBottomSheetDefaults {
     val InsideMargin: DpSize = DpSize(12.dp, 0.dp)
 
     /** Maximum blur radius of the progressive header band. */
-    val ProgressiveBlurRadius: Dp = 32.dp
+    val ProgressiveBlurRadius: Dp = 20.dp
 
     /** Extension of the progressive header band below the title row. */
-    val ProgressiveBlurOverhang: Dp = 24.dp
+    val ProgressiveBlurOverhang: Dp = 18.dp
 
     /** Diameter of the glass pill behind a bottom-sheet header button. */
     val ButtonSize: Dp = 44.dp
@@ -126,9 +127,7 @@ internal fun glassBottomSheetPanelSurface(
     } else {
         null
     }
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
+    val shape = rememberBottomSheetShape(cornerRadius)
     val renderer = LocalGlassRenderer.current
     val panelStroke = if (renderer == GlassRenderer.Frosted || isOverscroll || effectiveBackdrop == null) null else stroke
     val panel = Modifier.glassPanel(
@@ -149,11 +148,16 @@ internal fun glassBottomSheetPanelSurface(
 
 @Composable
 internal fun glassBottomSheetForegroundSurface(): @Composable BottomSheetSurfaceScope.() -> Modifier = {
-    val shape = remember(cornerRadius) {
-        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-    }
+    val shape = rememberBottomSheetShape(cornerRadius)
     Modifier.clip(shape)
 }
+
+@Composable
+private fun rememberBottomSheetShape(cornerRadius: Dp): GlassShape = rememberSquircleShape(
+    remember(cornerRadius) {
+        GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
+    },
+)
 
 private fun Modifier.glassBottomSheetEdgeStroke(
     shape: GlassShape,
