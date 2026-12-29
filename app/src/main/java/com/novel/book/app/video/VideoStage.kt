@@ -12,8 +12,11 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,37 +27,26 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
-import com.novel.book.app.presentation.ReaderGlassHeaderButton
-import com.novel.book.app.presentation.ReaderTopAppBar
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.*
-import com.novel.book.app.presentation.screens.ReaderDockButton
-import com.novel.book.app.presentation.screens.ReaderHudDock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.FullScreen
-import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -75,15 +67,32 @@ internal fun VideoStage(
     val preview = reveal?.morphing == true
     var controls by remember(episode.id) { mutableStateOf(true) }
     var settings by remember { mutableStateOf(false) }
-    var pending by remember(episode.id) { mutableStateOf<Float?>(null) }
-    val clock by vm.time.collectAsStateSafe()
-    LaunchedEffect(controls, state.playing, settings, pending != null, state.waiting, pip) {
-        if (controls && !settings && pending == null && state.playing && !state.waiting && !pip) {
+    var episodes by remember { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf(false) }
+    var interaction by remember { mutableIntStateOf(0) }
+    var gesture by remember(episode.id, pip) { mutableStateOf<String?>(null) }
+    var jumpLabel by remember(episode.id, pip) { mutableStateOf<String?>(null) }
+    val touch = { interaction += 1 }
+    val jump: (Boolean) -> Unit = { forward ->
+        touch()
+        jumpLabel = if (!vm.jump(forward)) "Không thể tua luồng này"
+            else if (forward) "+10 giây" else "−10 giây"
+    }
+    LaunchedEffect(interaction, jumpLabel) {
+        if (jumpLabel != null) {
+            delay(750)
+            jumpLabel = null
+        }
+    }
+    val sheet = settings || episodes
+    val busy = adjusting || gesture != null || sheet || pip || preview || state.waiting
+    LaunchedEffect(controls, state.playing, busy, interaction, episode.id) {
+        if (controls && !busy && state.playing) {
             delay(3500)
             controls = false
         }
     }
-    val visible = !pip && !settings && (controls || !state.playing || state.error != null)
+    val visible = !pip && !sheet && (controls || !state.playing || state.error != null)
     // One transition owns both controls. A late/failed copy or a hide request
     // must not switch their glass material to a differently tinted fallback
     // while the header/dock are still animating out.
@@ -91,7 +100,7 @@ internal fun VideoStage(
     val glass = useMiuixGlass() && LocalReaderBlurEnabled.current && isRuntimeShaderSupported()
     val work = videoBackdropWork(
         glass, pip, controlsTransition.currentState, controlsTransition.targetState,
-        settings, state.error != null, state.player != null && !state.waiting,
+        sheet, state.error != null, state.player != null && !state.waiting,
     )
     val view = surfaceHost.view
     val frameKey = videoFrameKey(state)
@@ -101,7 +110,7 @@ internal fun VideoStage(
     // A paused seek (or layout change) needs one fresh frame. Playing captures
     // update periodically, but no capture is started during an exit or while
     // the video is not ready, the UI is hidden, or the app is in PiP.
-    val pausedPosition = if (state.playing) null else clock.position
+    val pausedPosition = if (state.playing) null else vm.time.collectAsStateSafe().value.position
     LaunchedEffect(work.capture, preview, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full, state.waiting) {
         if (preview || (!work.capture && (pip || full || state.waiting || state.player == null || frame != null))) return@LaunchedEffect
         val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
@@ -157,10 +166,12 @@ internal fun VideoStage(
             }
         }
         if (pip) return@Box
-        Box(Modifier.matchParentSize()
-            .videoDockSwipe(enabled = !full && !pip && onMinimize != null && reveal?.mode != VideoRevealMode.OPEN, onMinimize = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) })
-            .clickable(onClickLabel = "Ẩn hoặc hiện điều khiển") { controls = !controls })
-        if (!preview && state.waiting) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
+        MovieGestures(
+            Modifier.matchParentSize(), vm, state, full, onMinimize,
+            frame = { surfaceHost.frameFor(frameKey) },
+            onTap = { controls = !controls; touch() }, onJump = jump,
+            feedback = { gesture = it },
+        )
         if (!preview) state.error?.let { error ->
             ReaderDialog(show = true, title = "Không phát được video", summary = error, onDismissRequest = onBack) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -169,65 +180,61 @@ internal fun VideoStage(
                 }
             }
         }
+        val chrome = Modifier.graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f }
+        val adjust: (Boolean) -> Unit = { adjusting = it; touch() }
+        val safe = Modifier.safeDrawingPadding().padding(horizontal = ReaderPageGutter, vertical = 10.dp)
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f }) {
-            ReaderTopAppBar(
-                title = state.film?.title?.name?.takeIf { it.isNotBlank() } ?: "Phim",
-                expandable = false,
-                navigationIcon = {
-                    ReaderGlassHeaderButton(onClick = onBack) { Icon(ReaderIcons.Close1, "Đóng hẳn phim") }
-                },
-                bottomContent = {
-                    Text(videoHeaderEpisodeLabel(state.film?.title?.name.orEmpty(), episode.name, state.index),
-                        modifier = Modifier.fillMaxWidth().padding(start = ReaderPageGutter, end = ReaderPageGutter, bottom = 8.dp),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                actions = {
-                    onMinimize?.let { minimize ->
-                        ReaderGlassHeaderButton(onClick = {
-                            if (reveal == null || full || pip) minimize()
-                            else if (reveal.mode == null) {
-                                reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
-                                scope.launch { reveal.finish(true, 0f, minimize) }
-                            }
-                        }) { Icon(ReaderIcons.ArrowDown, "Thu gọn trình phát") }
-                    }
-                    ReaderGlassHeaderButton(onClick = onFullscreen) {
-                        Icon(remember(full) {
-                            (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()
-                        }, if (full) "Thu nhỏ" else "Toàn màn hình")
-                    }
-                },
-            )
+            modifier = Modifier.matchParentSize().then(chrome)) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+                Color.Black.copy(alpha = .34f), Color.Black.copy(alpha = .14f), Color.Black.copy(alpha = .48f),
+            ))))
         }
-        controlsTransition.AnimatedVisibility(visible = { it }, modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f },
-            enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-            ReaderHudDock {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    val canSeek = clock.duration > 0 && state.player?.isCurrentMediaItemSeekable == true
-                    val fraction = pending ?: if (canSeek) (clock.position.toFloat() / clock.duration).coerceIn(0f, 1f) else 0f
-                    Text(timestamp(pending?.let { (it * clock.duration).toLong() } ?: clock.position) +
-                        " / " + timestamp(clock.duration), modifier = Modifier.align(Alignment.CenterHorizontally),
-                        style = MiuixTheme.textStyles.footnote1)
-                    if (canSeek) Slider(
-                        value = fraction, onValueChange = { pending = it },
-                        onValueChangeFinished = {
-                            pending?.let { vm.seek((it * clock.duration).toLong()) }
-                            pending = null
-                        }, height = 22.dp, modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(Modifier.fillMaxWidth()) {
-                        ReaderDockButton(ReaderIcons.ChevronBackward, "Tập trước", { vm.play(state.index - 1) },
-                            Modifier.weight(1f), enabled = state.index > 0)
-                        ReaderDockButton(if (state.playing) ReaderIcons.Pause else ReaderIcons.Play,
-                            if (state.playing) "Tạm dừng" else "Phát", vm::toggle, Modifier.weight(1f),
-                            enabled = state.player != null)
-                        ReaderDockButton(ReaderIcons.ChevronForward, "Tập sau", { vm.play(state.index + 1) },
-                            Modifier.weight(1f), enabled = state.index < (state.film?.episodes?.lastIndex ?: 0))
-                        ReaderDockButton(ReaderIcons.RotateLeft, "Xoay màn hình", onRotate, Modifier.weight(1f))
-                        ReaderDockButton(ReaderIcons.Tune, "Tùy chọn phát", { settings = true }, Modifier.weight(1f))
+        controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter).then(chrome).then(safe)) {
+            MovieHeader(vm, state, full, onBack, onMinimize?.let { minimize ->
+                {
+                    if (reveal == null || full) minimize()
+                    else if (reveal.mode == null) {
+                        reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
+                        scope.launch { reveal.finish(true, 0f, minimize) }
+                    }
+                    Unit
+                }
+            }, onPip.takeIf { supportsPip && state.player != null }, onFullscreen, touch, adjust)
+        }
+        if (!state.waiting && state.error == null) {
+            controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
+                modifier = Modifier.align(Alignment.Center).then(chrome)) {
+                MovieTransport(state, jump) { touch(); vm.toggle() }
+            }
+        } else if (state.waiting && !preview) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
+        }
+        controlsTransition.AnimatedVisibility(visible = { it },
+            modifier = Modifier.align(Alignment.BottomCenter).then(chrome).then(safe),
+            enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
+            MovieFooter(vm, state, full, onRotate, onSettings = { settings = true },
+                onEpisodes = { episodes = true }, onInteraction = touch, adjusting = adjust)
+        }
+        (gesture ?: jumpLabel)?.let { label ->
+            Text(label, Modifier.align(Alignment.Center).offset(y = (-64).dp)
+                .movieGlass(18.dp).padding(horizontal = 16.dp, vertical = 7.dp),
+                color = Color.White, style = MiuixTheme.textStyles.footnote1)
+        }
+        if (!preview && episodes && state.error == null) {
+            val items = state.film?.episodes.orEmpty()
+            ReaderBottomSheet(show = true, onDismissRequest = { episodes = false }, title = "Danh sách tập") {
+                val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.index - 1).coerceAtLeast(0))
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), state = listState,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+                        PlayerSheetCard(selected = index == state.index) {
+                            ReaderArrowPreference(title = item.name, summary = if (index == state.index) "Đang phát" else null,
+                                onClick = {
+                                    episodes = false
+                                    if (index != state.index) vm.play(index)
+                                })
+                        }
                     }
                 }
             }

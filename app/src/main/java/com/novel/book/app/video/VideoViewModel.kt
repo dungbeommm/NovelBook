@@ -44,6 +44,7 @@ internal data class VideoState(
     val subtitles: List<TrackOption> = emptyList(),
     val manualVideo: Boolean = false,
     val speed: Float = 1f,
+    val movieVolume: Float = 1f,
     val autoNext: Boolean = true,
     val videoAspect: Float = 16f / 9f,
     val detailRoute: VideoDetailRoute? = null,
@@ -106,7 +107,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         val history = (ui.library.history + browser.library.history)
             .sortedByDescending { it.updated }.distinctBy { it.key }
         ui = VideoState(sources = browser.sources, source = browser.source, shelf = browser.shelf,
-            library = browser.library.copy(history = history), film = film, speed = ui.speed, autoNext = ui.autoNext)
+            library = browser.library.copy(history = history), film = film, speed = ui.speed, movieVolume = ui.movieVolume, autoNext = ui.autoNext)
         presentation.value = true
         play(index)
     }
@@ -311,6 +312,7 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 video = emptyList(), audio = emptyList(), subtitles = emptyList())
             engine.removeListener(listener)
             engine.addListener(listener)
+            engine.volume = ui.movieVolume
             engine.setPlaybackSpeed(ui.speed)
             transport?.dispatcher?.cancelAll()
             val client = selected.policy.client(selected.streams[ui.stream])
@@ -489,6 +491,27 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         playWanted = false
         player?.pause()
         checkpoint()
+    }
+
+    fun jump(forward: Boolean): Boolean {
+        val engine = player ?: return false
+        if (!engine.isCurrentMediaItemSeekable) return false
+        val target = videoJumpTarget(engine.currentPosition, engine.duration, forward) ?: return false
+        engine.seekTo(target)
+        updateClock()
+        return true
+    }
+
+    fun movieVolume(level: Float) {
+        val volume = level.coerceIn(0f, 1f)
+        if (volume == ui.movieVolume) return
+        player?.volume = volume
+        ui = ui.copy(movieVolume = volume)
+    }
+
+    // Leave the chosen speed intact so release, cancellation and a new engine all restore it.
+    fun holdSpeed(active: Boolean) {
+        player?.setPlaybackSpeed(if (active) 2f else ui.speed)
     }
 
     fun seek(ms: Long) {

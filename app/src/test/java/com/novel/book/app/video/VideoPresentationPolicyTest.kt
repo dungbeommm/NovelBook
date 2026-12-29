@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPresentationPolicyTest {
+    @Test fun jumpsClampAtEdgesAndRejectUnknownDuration() {
+        assertEquals(0L, videoJumpTarget(900L, 80_000L, false))
+        assertEquals(35_000L, videoJumpTarget(25_000L, 80_000L, true))
+        assertEquals(15_000L, videoJumpTarget(25_000L, 80_000L, false))
+        assertEquals(80_000L, videoJumpTarget(78_000L, 80_000L, true))
+        assertNull(videoJumpTarget(3000L, -1L, true))
+        assertNull(videoJumpTarget(3000L, 0L, false))
+    }
+
+    @Test fun verticalAdjustmentsRespectDirectionAndLimits() {
+        assertEquals(0.75f, videoDragLevel(0.5f, -75f, 400), 0.001f)
+        assertEquals(0.25f, videoDragLevel(0.5f, 75f, 400), 0.001f)
+        assertEquals(0f, videoDragLevel(0.1f, 800f, 400), 0.001f)
+        assertEquals(1f, videoDragLevel(0.7f, -800f, 400), 0.001f)
+    }
+
     @Test fun hiddenMiniOnlyReappearsOnFilmTabEntry() {
         assertTrue(revealVideoMiniOnTabEntry(Tab.HOME, Tab.VIDEO))
         assertTrue(revealVideoMiniOnTabEntry(Tab.SETTINGS, Tab.VIDEO))

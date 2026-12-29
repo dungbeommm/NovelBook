@@ -28,6 +28,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.LocalOverlayBackdrop
+import com.novel.book.app.presentation.LocalPageMenus
+import com.novel.book.app.presentation.LocalRootPageMenus
+import com.novel.book.app.presentation.useMiuixGlass
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -920,7 +934,7 @@ internal fun SettingsExtensionsPage(
         if (category !in categories) category = InstalledExtensionCategory.TEXT
     }
     var showImportSheet by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
+    val showMoreMenu = remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
     val indexInput = InstalledExtensionIndexInput(novelbook.installed, novelbook.repoItems, ui.videoUnlocked)
@@ -952,7 +966,7 @@ internal fun SettingsExtensionsPage(
     }
     val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
     LaunchedEffect(navigationEnabled) {
-        if (!navigationEnabled) showMoreMenu = false
+        if (!navigationEnabled) showMoreMenu.value = false
     }
     val overflowActions = listOf(
         ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
@@ -1014,12 +1028,7 @@ internal fun SettingsExtensionsPage(
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            ReaderOverflowMenu(
-                description = "Tuỳ chọn tiện ích",
-                show = showMoreMenu,
-                onShowChange = { showMoreMenu = it },
-                actions = overflowActions,
-            )
+            InstalledExtensionMenu(showMoreMenu, navigationEnabled, overflowActions)
         },
         bottomContent = {
             Column(
@@ -1061,7 +1070,7 @@ internal fun SettingsExtensionsPage(
             modifier = Modifier.fillMaxSize().readerTabSwipe(
                 selectedIndex = categories.indexOf(activeCategory),
                 tabCount = categories.size,
-                enabled = navigationEnabled && !searchHeader.isSearching && !showMoreMenu && !showImportSheet,
+                enabled = navigationEnabled && !searchHeader.isSearching && !showMoreMenu.value && !showImportSheet,
                 onSelect = selectInstalledTab,
             ),
             contentPadding = PaddingValues(
@@ -1101,5 +1110,52 @@ internal fun SettingsExtensionsPage(
         )
 
 
+    }
+}
+
+/** Keep one anchor for this header. The overlay observes the tap directly, even
+ * while extension indexing replaces the actions and their update counter. */
+@Composable
+private fun InstalledExtensionMenu(
+    opened: MutableState<Boolean>,
+    enabled: Boolean,
+    actions: List<ReaderMenuAction>,
+) {
+    val label = "Tuỳ chọn tiện ích"
+    if (!useMiuixGlass()) {
+        ReaderOverflowMenu(label, opened.value, { opened.value = enabled && it }, actions)
+        return
+    }
+    val anchor = rememberGlassPopupAnchor()
+    val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
+    val backdrop by rememberUpdatedState(LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current)
+    val latestActions by rememberUpdatedState(actions)
+    val active by rememberUpdatedState(enabled)
+    ReaderGlassHeaderButton(
+        onClick = { opened.value = true },
+        enabled = enabled,
+        modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
+    ) {
+        Box(Modifier.glassPopupAnchorContent(anchor)) { Icon(ReaderIcons.More, label) }
+    }
+    DisposableEffect(menus, anchor, opened) {
+        menus[anchor] = {
+            GlassTransformPopup(
+                show = opened.value && active,
+                onDismissRequest = { opened.value = false },
+                anchor = anchor,
+                anchorContent = { Icon(ReaderIcons.More, label) },
+                backdrop = backdrop,
+                sizing = GlassPopupSizing(maxHeight = 240.dp),
+            ) {
+                latestActions.forEach { action ->
+                    GlassPopupItem(text = action.title, icon = action.icon, onClick = {
+                        opened.value = false
+                        action.onClick()
+                    })
+                }
+            }
+        }
+        onDispose { menus.remove(anchor) }
     }
 }
