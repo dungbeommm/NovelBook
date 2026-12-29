@@ -27,7 +27,7 @@ internal data class Title(
 internal data class Episode(val id: String, val name: String, val pageUrl: String = "")
 internal data class Film(val title: Title, val episodes: List<Episode>)
 internal data class Caption(val label: String, val language: String, val url: String?, val vtt: String?)
-internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>, val audioUrl: String? = null)
+internal data class Stream(val label: String, val url: String, val format: String, val headers: Map<String, String>, val audioUrl: String? = null, val live: Boolean = false)
 internal data class Media(val streams: List<Stream>, val captions: List<Caption>, val policy: MediaPolicy)
 internal class UnsupportedVideo : Exception()
 internal class SourceHttp(val code: Int) : IOException()
@@ -62,7 +62,20 @@ internal fun videoBackdropWork(
     )
 }
 internal fun refreshAllowed(status: Int?, retries: Int) =
-    retries == 0 && (status == 401 || status == 403 || status == 410)
+    retries == 0 && (status == 401 || status == 403 || status == 404 || status == 410)
+
+/**
+ * Extensions order streams primary-first with labelled fallbacks (e.g.
+ * YouTube direct, then proxy). On a source/network failure (HTTP
+ * 401/403/404/410 or Media3 source errors 2000..3999) advance to the
+ * next stream instead of dead-ending; null when exhausted or the error
+ * is not source-related (decoder/DRM/policy).
+ */
+internal fun nextFallbackStream(status: Int?, errorCode: Int, current: Int, count: Int): Int? {
+    if (current + 1 !in 0 until count) return null
+    val sourceFailure = status in listOf(401, 403, 404, 410) || errorCode in 2000..3999
+    return if (sourceFailure) current + 1 else null
+}
 
 private fun JsonObject.string(key: String, limit: Int = 240): String =
     getValue(key).jsonPrimitive.let {
@@ -120,8 +133,9 @@ internal object VideoContract {
             // audio track URL; the player merges both like NewPipe does.
             val audioUrl = (row["audioUrl"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
                 ?.let { policy.url(it.content.trim()).toString() }
+            val live = (row["live"] as? JsonPrimitive)?.booleanOrNull ?: false
             Stream(row.string("label", 64), policy.url(row.string("url", 8192)).toString(),
-                format, policy.headers(headers), audioUrl)
+                format, policy.headers(headers), audioUrl, live)
         }
         if (streams.isEmpty()) throw UnsupportedVideo()
         val captions = data["subtitles"]?.jsonArray.orEmpty().also { require(it.size <= 16) }.map {

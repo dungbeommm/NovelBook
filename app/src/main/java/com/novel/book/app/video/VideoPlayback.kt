@@ -47,22 +47,34 @@ internal object VideoPlayback {
         val factory = DataSource.Factory { VideoDataSource(http.createDataSource(), inline) }
         val mediaSourceFactory = DefaultMediaSourceFactory(factory)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1))
-        val videoSource = mediaSourceFactory.createMediaSource(
-            MediaItem.Builder().setMediaId(key).setUri(stream.url)
-                .setMimeType(if (stream.format == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4)
-                .setSubtitleConfigurations(subtitles).build()
-        )
+        val item = MediaItem.Builder().setMediaId(key).setUri(stream.url)
+            .setMimeType(if (stream.format == "hls") MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4)
+            .setSubtitleConfigurations(subtitles)
+        if (stream.live) {
+            // Stay near the live edge with a small safety margin instead
+            // of drifting to the start of the DVR window.
+            item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(12_000).setMinOffsetMs(6_000).setMaxOffsetMs(30_000)
+                .build())
+        }
+        val videoSource = mediaSourceFactory.createMediaSource(item.build())
         // Adaptive video-only + separate audio (YouTube): merge both
         // sources so playback has sound, like NewPipe/GreenTube/PureTuber.
+        // Live audio may itself be an HLS playlist (demuxed variant).
         val source: MediaSource = if (stream.audioUrl != null) {
+            val audioHls = stream.audioUrl.substringBefore('?').endsWith(".m3u8") ||
+                "/hls_playlist/" in stream.audioUrl || "/hls_variant/" in stream.audioUrl
             val audioSource = mediaSourceFactory.createMediaSource(
                 MediaItem.Builder().setMediaId("$key/audio").setUri(stream.audioUrl)
-                    .setMimeType(MimeTypes.AUDIO_MP4).build()
+                    .setMimeType(if (audioHls) MimeTypes.APPLICATION_M3U8 else MimeTypes.AUDIO_MP4).build()
             )
             MergingMediaSource(videoSource, audioSource)
         } else videoSource
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
-        player.setMediaSource(source, startMs.coerceAtLeast(0))
+        // Live starts at the default (live-edge) position; a stored
+        // resume position would seek into the DVR window.
+        if (stream.live) player.setMediaSource(source)
+        else player.setMediaSource(source, startMs.coerceAtLeast(0))
         player.prepare()
     }
 

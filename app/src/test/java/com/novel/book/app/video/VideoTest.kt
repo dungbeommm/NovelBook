@@ -203,6 +203,11 @@ class VideoTest {
             """{"streams":[{"label":"720p","format":"mp4","url":"https://yt.chocolatemoo53.com/videoplayback?v=1","audioUrl":"https://yt.chocolatemoo53.com/videoplayback?a=1"}]}"""),
             ytPolicy)
         assertEquals("https://yt.chocolatemoo53.com/videoplayback?a=1", media.streams.single().audioUrl)
+        assertFalse(media.streams.single().live)
+        val liveMedia = VideoContract.media(Json.parseToJsonElement(
+            """{"streams":[{"label":"Trực tiếp 480p","format":"hls","live":true,"url":"https://www.youtube.com/api/manifest/hls_playlist/x","audioUrl":"https://www.youtube.com/api/manifest/hls_playlist/a"}]}"""),
+            ytPolicy)
+        assertTrue(liveMedia.streams.single().live)
         assertTrue(runCatching { VideoContract.media(Json.parseToJsonElement(
             """{"streams":[{"label":"720p","format":"mp4","url":"https://yt.chocolatemoo53.com/v","audioUrl":"https://other.example.org/a"}]}"""),
             ytPolicy) }.isFailure)
@@ -339,6 +344,13 @@ class VideoTest {
         }
         assertFalse(refreshAllowed(500, 0))
         assertFalse(refreshAllowed(null, 0))
+        // 403 on the primary stream advances to the labelled fallback,
+        // exhausting the list returns null (then one refresh, then popup).
+        assertEquals(1, nextFallbackStream(403, 2004, 0, 3))
+        assertEquals(2, nextFallbackStream(404, 2004, 1, 3))
+        assertEquals(1, nextFallbackStream(null, 3001, 0, 2))
+        assertNull(nextFallbackStream(403, 2004, 2, 3))
+        assertNull(nextFallbackStream(null, 4001, 0, 3))
         assertNotEquals(playbackKey("a", "movie", "1"), playbackKey("b", "movie", "1"))
         assertNotEquals(playbackKey("a", "movie", "1"), playbackKey("a", "movie", "2"))
         assertEquals(0L, resumeMs(42, 42))

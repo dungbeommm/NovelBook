@@ -432,10 +432,24 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 yield()
                 if (failed !== player || failed.playerError !== error) return@launch
+                // Ordered fallback streams (direct -> proxy): a 403/404
+                // on one route advances to the next instead of a dead
+                // popup. Re-resolving would return the same route.
+                val next = if (policyFailure == null && allowed)
+                    nextFallbackStream(status, error.errorCode, ui.stream, media?.streams?.size ?: 0)
+                else null
+                if (next != null) {
+                    AppLogger.d("Video", "Luồng ${ui.stream} lỗi (HTTP $status), chuyển dự phòng $next")
+                    if (ready) updateClock()
+                    ui = ui.copy(stream = next, error = null)
+                    prepare()
+                    return@launch
+                }
                 release()
                 media = null
                 if (policyFailure == null && refreshAllowed(status, retries) && allowed) {
                     retries++
+                    ui = ui.copy(stream = 0)
                     resolve()
                 } else {
                     val message = when {
