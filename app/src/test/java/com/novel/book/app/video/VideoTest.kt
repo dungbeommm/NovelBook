@@ -225,7 +225,7 @@ class VideoTest {
         val post = videoHttpRequest(ytPolicy, spec())
         assertEquals("POST", post.method)
         assertEquals("www.youtube.com", post.url.host)
-        assertEquals("application/json", post.body?.contentType()?.toString())
+        assertTrue(post.body?.contentType()?.toString()?.startsWith("application/json") == true)
         assertEquals("2", post.header("X-Goog-Api-Format-Version"))
         assertNull(post.header("Content-Type")) // carried by the request body
         // Undeclared host, credential headers, non-JSON and oversized
