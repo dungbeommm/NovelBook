@@ -136,13 +136,18 @@ internal fun ReaderScaffold(
                                         color = dockColor,
                                         horizontalOutSidePadding = 0.dp,
                                     ) {
-                                        navigationItems.forEachIndexed { index, (_, item) ->
-                                            FloatingNavigationBarItem(
-                                                selected = !searchOpen && selectedPage == index,
-                                                icon = item.icon,
-                                                label = item.label,
-                                                onClick = { onSelectPage(index) },
-                                            )
+                                        // Miuix spaces direct children at a fixed interval. Share the
+                                        // actual inner width as the search toolbar enters or leaves.
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            navigationItems.forEachIndexed { index, (_, item) ->
+                                                FloatingNavigationBarItem(
+                                                    modifier = Modifier.weight(1f),
+                                                    selected = !searchOpen && selectedPage == index,
+                                                    icon = item.icon,
+                                                    label = item.label,
+                                                    onClick = { onSelectPage(index) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
