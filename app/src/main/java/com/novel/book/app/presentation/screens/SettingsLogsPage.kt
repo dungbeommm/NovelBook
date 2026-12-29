@@ -35,11 +35,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -141,7 +140,7 @@ internal fun SettingsLogsPage() {
                             }
                         },
                     )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(horizontal = 16.dp))
                     ReaderDropdownPreference(
                         title = "Khoảng thời gian",
                         selectedIndex = rangeIndex,
@@ -166,7 +165,7 @@ internal fun SettingsLogsPage() {
                 SettingsSubHeader("Quản lý nhật ký")
                 Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
                     ArrowPreference(title = "Đo lại dung lượng", onClick = { refresh++ })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(horizontal = 16.dp))
                     ArrowPreference(
                         title = "Xoá nhật ký trong khoảng đã chọn",
                         enabled = hours != null && !busy,

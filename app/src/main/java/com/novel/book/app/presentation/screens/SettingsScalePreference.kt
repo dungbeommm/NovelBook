@@ -31,15 +31,13 @@ import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
-import com.novel.book.app.presentation.useMiuixGlass
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassTextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -128,19 +126,11 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
                 magnetThreshold = 0.01f,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (useMiuixGlass()) {
-                GlassTextField(
-                    state = input, label = fieldLabel, inputTransformation = filter,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                TextField(
-                    state = input, label = fieldLabel, inputTransformation = filter,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            TextField(
+                state = input, label = fieldLabel, inputTransformation = filter,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                lineLimits = TextFieldLineLimits.SingleLine, modifier = Modifier.fillMaxWidth(),
+            )
             TextButton(
                 text = "Lưu", enabled = entered != null, modifier = Modifier.fillMaxWidth(),
                 colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),

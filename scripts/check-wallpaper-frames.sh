@@ -1,6 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Reuse this existing emulator verification job for renderer-specific commits.
+if git log -1 --format=%B | grep -Fq '[modal-layers-check]'; then
+    out="${1:-wallpaper-frames}"
+    python3 -m pip install --only-binary=:all: pillow
+    result=0
+    bash scripts/check-modal-layers.sh "$out/layers" || result=1
+    bash scripts/check-search-fab.sh "$out/search" || result=1
+    find "$out" -mindepth 2 -name summary.md -exec cat {} + > "$out/summary.md"
+    exit "$result"
+fi
+if git log -1 --format=%B | grep -Fq '[search-fab-check]'; then
+    out="${1:-wallpaper-frames}"
+    python3 -m pip install --only-binary=:all: pillow
+    # Separate exit statuses so an emulator screenshot failure in an earlier
+    # fixture does not skip independent interaction coverage.
+    result=0
+    bash scripts/check-search-fab.sh "$out/search" || result=1
+    bash scripts/check-interface-materials.sh "$out/materials" || result=1
+    bash scripts/check-dock-modals.sh "$out/dock-modals" || result=1
+    find "$out" -mindepth 2 -name summary.md -exec cat {} + > "$out/summary.md"
+    exit "$result"
+fi
+if git log -1 --format=%B | grep -Fq '[dock-modal-check]'; then
+    python3 -m pip install --only-binary=:all: pillow
+    exec bash scripts/check-dock-modals.sh "${1:-wallpaper-frames}"
+fi
+if git log -1 --format=%B | grep -Fq '[interface-material-check]'; then
+    python3 -m pip install --only-binary=:all: pillow
+    exec bash scripts/check-interface-materials.sh "${1:-wallpaper-frames}"
+fi
+if git log -1 --format=%B | grep -Fq '[glass-render-check]'; then
+    python3 -m pip install --only-binary=:all: pillow
+    exec bash scripts/check-glass-renderers.sh "${1:-wallpaper-frames}"
+fi
+
 package=com.novel.book.app.debug
 activity="$package/com.novel.book.app.ReaderActivity"
 reports=${1:-wallpaper-frames}

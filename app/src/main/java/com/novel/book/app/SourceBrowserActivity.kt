@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager.LayoutParams
@@ -58,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +108,8 @@ import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.readerSearchBackground
 import com.novel.book.app.presentation.motion.rememberHaptics
@@ -129,6 +133,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -141,9 +146,12 @@ import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
@@ -276,10 +284,14 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                     LaunchedEffect(surface) {
                         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surface.toArgb()))
                     }
-                    // WebView renders directly to the window, outside Compose backdrop recording.
-                    ReaderOverlayHost(blurEnabled = false) {
+                    // WebView renders outside Compose; capture once before opening the
+                    // menu, then keep the sample frozen throughout related modals.
+                    val overlayBackdrop = if (useMiuixGlass() && appBlur > 0) {
+                        remember(surface) { BrowserWindowBackdrop(surface) }
+                    } else null
+                    ReaderOverlayHost(blurEnabled = false, externalBackdrop = overlayBackdrop) {
                         ReaderMessageHost {
-                            BrowserScreen(isDarkTheme)
+                            BrowserScreen(isDarkTheme, overlayBackdrop)
                         }
                     }
                 }
@@ -298,7 +310,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
     }
 
     @Composable
-    private fun BrowserScreen(dark: Boolean) {
+    private fun BrowserScreen(dark: Boolean, overlayBackdrop: BrowserWindowBackdrop?) {
         val cs = MiuixTheme.colorScheme
         val browserInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val webPalette = mapOf(
@@ -333,6 +345,40 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val blurDock = useMiuixGlass() && appBlur > 0
         val overlayOpen = menuOpen || historyOpen || findOpen
+        val menuScope = rememberCoroutineScope()
+        var menuOpening by remember { mutableStateOf(false) }
+        var lastOverlayClosed by remember { mutableStateOf(-1L) }
+        var hadOverlay by remember { mutableStateOf(false) }
+        LaunchedEffect(overlayOpen) {
+            if (overlayOpen) hadOverlay = true
+            else if (hadOverlay) lastOverlayClosed = SystemClock.uptimeMillis()
+        }
+        val openMenu: () -> Unit = {
+            if (!overlayOpen && !menuOpening) {
+                menuOpening = true
+                menuScope.launch {
+                    try {
+                        // Keep the UI responsive if a WebView/window frame is not ready.
+                        // No PixelCopy requests are made while the menu is visible.
+                        if (lastOverlayClosed < 0L || SystemClock.uptimeMillis() - lastOverlayClosed > 550L) {
+                            try {
+                                withTimeoutOrNull(250L) { overlayBackdrop?.captureBeforeOverlay(window) }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // Capture is optional; use the renderer's theme fallback.
+                            }
+                        }
+                        // A quick reopen during the exit transition keeps the prior
+                        // clean page sample instead of reading the outgoing sheet.
+                        menuOpen = true
+                    } finally {
+                        menuOpening = false
+                    }
+                }
+            }
+            Unit
+        }
         val requestFocus = remember { FocusRequester() }
         LaunchedEffect(editPopupAddress, keyboardVisible) {
             if (!editPopupAddress) {
@@ -411,7 +457,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                                             keyboardVisible = false,
                                             modifier = Modifier,
                                             captureBackdrop = true,
-                                            onMenu = { menuOpen = true },
+                                            onMenu = openMenu,
                                             address = { addressModifier ->
                                                 BrowserAddressPreview(addressModifier) { editPopupAddress = true }
                                             },
@@ -426,7 +472,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                             keyboardVisible = keyboardVisible || editPopupAddress,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .windowInsetsPadding(browserInsets.only(WindowInsetsSides.Bottom)),
-                            onMenu = { menuOpen = true },
+                            onMenu = openMenu,
                             address = { addressModifier ->
                                 BrowserAddressField(
                                     modifier = addressModifier,
@@ -520,7 +566,7 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
             }
         }
         if (loading && visible) {
-            Surface(
+            ReaderMaterialSurface(
                 modifier = modifier.size(52.dp).semantics { contentDescription = "Đang tải trang" },
                 color = MiuixTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(20.dp),
@@ -555,13 +601,15 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
         // Keep the glass popup measured while hidden so Android keeps its window at the dock anchor.
         if (!captureBackdrop && !visible && progress.value == 0f) return
 
-        val corner = 28.dp
+        val baseCorner = 28.dp
+        val corner = baseCorner * (appearance.tuning().corner / 100f)
         val circle = 44.dp
         // Drive both the outline and opacity from the same reversible fraction.
         fun morphFraction() = FastOutSlowInEasing.transform(progress.value)
 
-        val translucent = useMiuixGlass() && appBlur > 0
-        val backdrop = if (captureBackdrop) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
+        val renderGlass = useMiuixGlass() && isRuntimeShaderSupported()
+        val shadeMiuix = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix
+        val backdrop = if (captureBackdrop && renderGlass) remember(cs.surface) { BrowserWindowBackdrop(cs.surface) } else null
         val shellLayout = Modifier.layout { measurable, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
@@ -579,23 +627,28 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                 .graphicsLayer { alpha = morphFraction() },
         ) {
             val shell = Modifier.matchParentSize().then(shellLayout)
-            if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                backdrop.SampleWindow(window, visible)
+            if (renderGlass) {
+                // The separate dock window samples the web page. Inline/keyboard
+                // chrome must use an independent solid source to avoid self-capture,
+                // but still use exactly the same dock material and active renderer.
+                if (backdrop != null) backdrop.SampleWindow(window, visible)
+                val materialBackdrop = backdrop ?: rememberSolidMaterialBackdrop(cs.surface)
+                val shellSource = if (backdrop != null) shell.browserBackdropBounds(backdrop) else shell
                 Box(
-                    shell.browserBackdropBounds(backdrop).glassPanel(
-                        backdrop = backdrop,
+                    shellSource.glassPanel(
+                        backdrop = materialBackdrop,
                         shape = GlassShape(corner),
                         material = GlassNavigationBarDefaults.material(),
                         stroke = GlassNavigationBarDefaults.stroke(),
                         shadow = GlassShadows.Float,
-                        shading = false,
+                        shading = shadeMiuix,
                     ),
                 )
             } else {
-                Surface(
+                ReaderMaterialSurface(
                     modifier = shell,
-                    shape = RoundedCornerShape(corner),
-                    color = cs.surfaceContainer.copy(alpha = if (translucent) 0.94f else 1f),
+                    shape = RoundedCornerShape(baseCorner),
+                    color = cs.surfaceContainer,
                     shadowElevation = 4.dp,
                 ) {}
             }
@@ -934,15 +987,17 @@ open class SourceBrowserActivity : ComponentActivity(), BrowserSession.Observer 
                         BasicComponent(
                             modifier = Modifier.fillMaxWidth(),
                             startAction = {
-                                Surface(
+                                val glass = useMiuixGlass()
+                                ReaderMaterialSurface(
+                                    modifier = Modifier.size(40.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                    color = cs.secondaryContainer,
+                                    color = if (glass) cs.surfaceContainerHigh else cs.secondaryContainer,
                                 ) {
-                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Icon(
                                             ReaderIcons.Recent,
                                             null,
-                                            tint = cs.onSecondaryContainer,
+                                            tint = if (glass) cs.onSurface else cs.onSecondaryContainer,
                                         )
                                     }
                                 }

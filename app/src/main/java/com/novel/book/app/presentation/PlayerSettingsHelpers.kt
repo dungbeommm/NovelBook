@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import com.novel.book.app.presentation.screens.SettingsRoute
+import com.novel.book.app.UpdateCacheCleanup
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import java.io.File
@@ -639,17 +640,27 @@ fun PlayerViewModel.selectDnsPreset(preset: AppDns.Provider) {
     refreshExtensionStatus()
 }
 
-fun PlayerViewModel.refreshExtensionStatus() {
+fun PlayerViewModel.refreshExtensionStatus() = refreshExtensionStatus(refreshVoices = true)
+
+internal fun PlayerViewModel.refreshExtensionStatus(refreshVoices: Boolean) {
     launchIo {
         val ctx = appCtx()
         com.novel.book.app.engine.extensions.NovelBookExtensionStore.init(ctx)
-        launchIo {
-            com.novel.book.app.engine.speech.TtsManager.refreshExtensionVoices()
-            refreshVoiceCatalog()
-        }
-        val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
         val adblock = AdBlockExtensionInstaller.installedInfo(ctx)
+        val observed = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
+        val previous = ui.value.novelbook
+        if (refreshVoices || !previous.installedLoaded ||
+            previous.installed != observed.installed || previous.configValues != observed.configValues
+        ) {
+            launchIo {
+                com.novel.book.app.engine.speech.TtsManager.refreshExtensionVoices()
+                refreshVoiceCatalog()
+            }
+        }
         updateUiState {
+            // Read the latest registry during the state update rather than publishing
+            // a snapshot captured before concurrent installs/config updates.
+            val novelbookSnap = com.novel.book.app.engine.extensions.NovelBookExtensionStore.snapshot()
             it.copy(
                 extensionStatus = ExtensionStatusSummary(
                     adBlockInstalled = adblock != null,
@@ -687,6 +698,9 @@ fun PlayerViewModel.installAdBlockExtensionBundle() {
 
 fun PlayerViewModel.refreshStatsAndStorage() {
     launchIo {
+        // The startup cleanup removes the staged old-version cache and obsolete
+        // OTA APKs in the background. Measure only after that job has settled.
+        UpdateCacheCleanup.awaitCompletion()
         val ctx = appCtx()
         val st = ui.value
         val library = st.libraryItems

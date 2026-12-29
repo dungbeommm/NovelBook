@@ -48,10 +48,11 @@ import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicC
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.components.readerModalButtonColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -184,11 +185,16 @@ internal fun QuickStartReadingControls(vm: PlayerViewModel, ui: UiState, comic: 
                     )
                 }
             }
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Tốc độ đọc",
-                valueText = String.format(Locale.US, "%.1f×", ui.speed),
-                value = ((ui.speed - 0.5f) / 2.5f).coerceIn(0f, 1f),
-                onValueChange = { value -> vm.setSpeed((value * 25f).roundToInt() / 10f + 0.5f) },
+                valueText = { String.format(Locale.US, "%.1f×", it) },
+                value = ui.speed.coerceIn(0.5f, 3f),
+                valueRange = 0.5f..3f,
+                defaultValue = 1f,
+                decimalPlaces = 1,
+                inputUnit = "×",
+                steps = 24,
+                onValueChange = { value -> vm.setSpeed((value * 10f).roundToInt() / 10f) },
             )
             BasicComponent(
                 title = "Nghe thử",
@@ -203,7 +209,7 @@ internal fun QuickStartReadingControls(vm: PlayerViewModel, ui: UiState, comic: 
 
 @Composable
 private fun QuickStartSamplePage(page: Int) {
-    Surface(
+    ReaderMaterialSurface(
         modifier = Modifier.fillMaxWidth().height(132.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         color = MiuixTheme.colorScheme.surfaceContainerHigh,
     ) {

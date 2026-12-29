@@ -6,7 +6,6 @@ import java.text.DateFormat
 import java.util.Date
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,34 +22,48 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.LocalOverlayBackdrop
+import com.novel.book.app.presentation.LocalPageMenus
+import com.novel.book.app.presentation.LocalRootPageMenus
+import com.novel.book.app.presentation.useMiuixGlass
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.SourceBrowserActivity
-import com.novel.book.app.engine.extensions.NovelBookExtension
-import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookMahoaCodec
 import com.novel.book.app.engine.extensions.NovelBookExtensionPolicy
 import com.novel.book.app.engine.network.AppDns
 import com.novel.book.app.engine.sources.AdBlockManager
@@ -62,11 +75,15 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.clearAudioAndCoverCache
 import com.novel.book.app.presentation.clearBrowserPrivacyData
-import com.novel.book.app.presentation.clearNovelBookBanner
+import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
 import com.novel.book.app.presentation.components.noGrayClick
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.exportSelectiveBackupJson
@@ -89,6 +106,7 @@ import com.novel.book.app.presentation.setDriveAutoSync
 import com.novel.book.app.presentation.toggleBrowserAdFilter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Badge
@@ -98,8 +116,9 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -251,9 +270,11 @@ internal fun SettingsStoragePage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Cột trụ đầy khi dung lượng ứng dụng chạm ngưỡng này.", color = colors.onSurfaceVariantSummary)
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Nhắc khi sử dụng",
-                valueText = formatByteSize(draft.roundToInt() * bytesPerMiB),
+                valueText = { formatByteSize(it.roundToInt() * bytesPerMiB) },
+                defaultValue = 512f,
+                inputUnit = "MiB",
                 value = draft,
                 onValueChange = { draft = it },
                 valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -745,9 +766,11 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
                         var zoomDraft by remember(ui.browserTextZoom) {
                             mutableFloatStateOf(ui.browserTextZoom.coerceIn(70, 150).toFloat())
                         }
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Tỉ lệ hiển thị",
-                            valueText = "${zoomDraft.roundToInt()}%",
+                            valueText = { "${it.roundToInt()}%" },
+                            defaultValue = 100f,
+                            inputUnit = "%",
                             insideMargin = PaddingValues(vertical = 8.dp),
                             value = zoomDraft,
                             onValueChange = { zoomDraft = it },
@@ -877,73 +900,123 @@ internal fun SettingsBrowserPage(vm: PlayerViewModel, ui: UiState) {
 // 5. Extensions Page (`extensions`, 17_tien_ich_mo_rong.png)
 // =============================================================================
 
-private data class InstalledExtensionIndex(
-    val installed: List<NovelBookExtension>,
-    val repos: Map<String, List<NovelBookRepoItem>>,
-    val matches: Map<String, NovelBookRepoItem>,
-    val updates: List<NovelBookRepoItem>,
-    val groups: Map<InstalledExtensionCategory, List<NovelBookExtension>>,
-)
-
-private fun indexInstalledExtensions(
-    installed: List<NovelBookExtension>,
-    repos: Map<String, List<NovelBookRepoItem>>,
-): InstalledExtensionIndex {
-    val items = repos.values.flatten()
-    val matches = mutableMapOf<String, NovelBookRepoItem>()
-    val updates = buildList {
-        for (extension in installed) {
-            for (item in items) {
-                if (!NovelBookExtensionPolicy.matchesRepoItem(extension, item)) continue
-                matches.putIfAbsent(extension.id, item)
-                if (item.version > extension.metadata.version) {
-                    add(item)
-                    break
-                }
-            }
-        }
-    }
-    val groups = installed.sortedWith(
-        compareByDescending<NovelBookExtension> { extension ->
-            matches[extension.id]?.version?.let { it > extension.metadata.version } == true
-        }.thenBy { it.metadata.name.lowercase() },
-    ).groupBy { InstalledExtensionCategory.classify(it, matches[it.id]) }
-    return InstalledExtensionIndex(installed, repos, matches, updates, groups)
-}
-
 @Composable
-internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: () -> Unit) {
-    val cs = MiuixTheme.colorScheme
+internal fun SettingsExtensionsPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onBack: () -> Unit,
+    onOpenCatalog: () -> Unit,
+    navigationEnabled: Boolean = true,
+) {
+    val showMessage by rememberUpdatedState(LocalReaderMessage.current)
 
-    LaunchedEffect(Unit) {
-        vm.refreshExtensionStatus()
+    LaunchedEffect(vm) {
+        // Store snapshots are retained by the ViewModel. Do not rescan TTS voices
+        // on a simple reopen unless installed extensions/config really changed.
+        vm.refreshExtensionStatus(refreshVoices = false)
         vm.autoRefreshNovelBookRepos()
     }
     val novelbook = ui.novelbook
-    val floatingError = novelbook.errorMessage
+    val shownInstalled = remember(novelbook.installed, ui.videoUnlocked) {
+        novelbook.installed.filter { ui.videoUnlocked || !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+    }
+    val shownRepos = remember(novelbook.repos, ui.videoUnlocked) {
+        novelbook.repos.filter { ui.videoUnlocked || !it.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true) }
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(InstalledExtensionCategory.TEXT) }
-    val categories = InstalledExtensionCategory.entries
-    var showCatalogSheet by remember { mutableStateOf(false) }
+    val categories = remember(ui.videoUnlocked) {
+        InstalledExtensionCategory.entries.filter { ui.videoUnlocked || it != InstalledExtensionCategory.VIDEO }
+    }
+    val activeCategory = category.takeIf { it in categories } ?: InstalledExtensionCategory.TEXT
+    LaunchedEffect(categories) {
+        if (category !in categories) category = InstalledExtensionCategory.TEXT
+    }
     var showImportSheet by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
+    val showMoreMenu = remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    val index by produceState<InstalledExtensionIndex?>(null, novelbook.installed, novelbook.repoItems) {
-        value = withContext(Dispatchers.Default) {
-            indexInstalledExtensions(novelbook.installed, novelbook.repoItems)
+    val indexInput = InstalledExtensionIndexInput(novelbook.installed, novelbook.repoItems, ui.videoUnlocked)
+    // Exact snapshot reuse on re-entry; a changed input abandons the prior result.
+    // The cancelled old coroutine cannot publish over a newer input.
+    var index by remember(vm, indexInput) {
+        mutableStateOf(vm.installedExtensionIndexCache.get(indexInput))
+    }
+    LaunchedEffect(vm, indexInput) {
+        if (index == null) {
+            val result = withContext(Dispatchers.Default) { indexInstalledExtensions(indexInput) }
+            vm.installedExtensionIndexCache.put(indexInput, result)
+            index = result
         }
     }
-    val currentIndex = index?.takeIf { it.installed == novelbook.installed && it.repos == novelbook.repoItems }
+    val currentIndex = index
     val updatableItems = currentIndex?.updates.orEmpty()
 
     SettingsStatusToastEffect(message = actionFeedback, onShown = { actionFeedback = null })
+    LaunchedEffect(vm, navigationEnabled) {
+        if (!navigationEnabled) return@LaunchedEffect
+        vm.novelBookOperationNotices.collect { notice ->
+            if (!notice.catalog) showMessage(notice.message, notice.isError)
+        }
+    }
+    val installedListState = rememberLazyListState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        installedListState.searchHeaderPosition(activeCategory)
+    }
+    val selectInstalledTab: (Int) -> Unit = { category = categories[it] }
+    LaunchedEffect(navigationEnabled) {
+        if (!navigationEnabled) showMoreMenu.value = false
+    }
+    val overflowActions = listOf(
+        ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
+            showImportSheet = true
+        },
+        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
+            vm.refreshExtensionStatus()
+            shownRepos.forEach { repo ->
+                vm.refreshNovelBookRepo(repo.url) { message, isError ->
+                    if (isError) vm.postInstalledExtensionNotice(message, true)
+                }
+            }
+            actionFeedback = when {
+                shownRepos.isEmpty() ->
+                    "Đã kiểm tra ${shownInstalled.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
+                updatableItems.isNotEmpty() ->
+                    "Đang làm mới ${shownRepos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
+                else -> "Đang kiểm tra ${shownInstalled.size} tiện ích từ ${shownRepos.size} kho…"
+            }
+        },
+        ReaderMenuAction(
+            if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
+            ReaderIcons.Download,
+        ) {
+            if (currentIndex == null) {
+                actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
+            } else if (updatableItems.isEmpty()) {
+                actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
+            } else {
+                updatableItems.forEach { item ->
+                    vm.installNovelBookRepoItem(item) { message, isError ->
+                        if (isError) vm.postInstalledExtensionNotice(message, true)
+                    }
+                }
+                actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
+            }
+        },
+    )
     SettingsPageFrame(
         title = "Tiện ích mở rộng",
         onBack = onBack,
+        navigationEnabled = navigationEnabled,
         expandable = true,
+        scrollBehavior = searchHeader.scrollBehavior,
         actions = {
+            ReaderSearchHeaderAction(searchHeader) { open ->
+                ReaderGlassHeaderButton(onClick = open, modifier = Modifier.size(44.dp)) {
+                    Icon(ReaderIcons.Search, "Tìm tiện ích mở rộng", Modifier.size(22.dp))
+                }
+            }
             BadgedBox(
                 badge = {
                     if (updatableItems.isNotEmpty()) {
@@ -951,48 +1024,38 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     }
                 },
             ) {
-                ReaderGlassHeaderButton(onClick = { showCatalogSheet = true }) {
+                ReaderGlassHeaderButton(onClick = onOpenCatalog) {
                     Icon(ReaderIcons.Download, "Kho tiện ích mở rộng")
                 }
             }
-            ReaderOverflowMenu(
-                description = "Tuỳ chọn tiện ích",
-                show = showMoreMenu,
-                onShowChange = { showMoreMenu = it },
-                actions = listOf(
-                    ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
-                        showImportSheet = true
-                    },
-                    ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
-                        vm.refreshExtensionStatus()
-                        novelbook.repos.forEach { repo -> vm.refreshNovelBookRepo(repo.url) }
-                        actionFeedback = when {
-                            novelbook.repos.isEmpty() ->
-                                "Đã kiểm tra ${novelbook.installed.size} tiện ích cục bộ (chưa thêm kho để kiểm tra cập nhật)."
-                            updatableItems.isNotEmpty() ->
-                                "Đang làm mới ${novelbook.repos.size} kho · phát hiện ${updatableItems.size} bản cập nhật mới."
-                            else -> "Đang kiểm tra ${novelbook.installed.size} tiện ích từ ${novelbook.repos.size} kho…"
-                        }
-                    },
-                    ReaderMenuAction(
-                        if (updatableItems.isEmpty()) "Cập nhật tất cả" else "Cập nhật tất cả (${updatableItems.size})",
-                        ReaderIcons.Download,
-                    ) {
-                        if (currentIndex == null) {
-                            actionFeedback = "Đang đối chiếu phiên bản tiện ích…"
-                        } else if (updatableItems.isEmpty()) {
-                            actionFeedback = "Tất cả tiện ích đều đang ở phiên bản mới nhất."
-                        } else {
-                            updatableItems.forEach { item -> vm.installNovelBookRepoItem(item) }
-                            actionFeedback = "Đang cập nhật ${updatableItems.size} tiện ích…"
-                        }
-                    },
-                ),
-            )
+            InstalledExtensionMenu(showMoreMenu, navigationEnabled, overflowActions)
+        },
+        bottomContent = {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = SettingsOuterPadding)
+                    .padding(top = 4.dp, bottom = 8.dp),
+            ) {
+                ReaderFilterTabs(
+                    tabs = categories.map { it.label },
+                    selectedTabIndex = categories.indexOf(activeCategory),
+                    onTabSelected = selectInstalledTab,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ReaderSearchHeaderField(searchHeader) {
+                    ReaderSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        label = "Tìm tiện ích mở rộng",
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        headerState = searchHeader,
+                    )
+                }
+            }
         },
     ) {
         val matchedRepoByExtId = index?.matches.orEmpty()
-        val categoryItems = index?.groups?.get(category).orEmpty()
+        val categoryItems = index?.groups?.get(activeCategory).orEmpty()
         val visibleItems = remember(categoryItems, searchQuery) {
             val q = searchQuery.trim()
             if (q.isEmpty()) categoryItems else categoryItems.filter { ext ->
@@ -1003,32 +1066,22 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             }
         }
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = installedListState,
+            modifier = Modifier.fillMaxSize().readerTabSwipe(
+                selectedIndex = categories.indexOf(activeCategory),
+                tabCount = categories.size,
+                enabled = navigationEnabled && !searchHeader.isSearching && !showMoreMenu.value && !showImportSheet,
+                onSelect = selectInstalledTab,
+            ),
             contentPadding = PaddingValues(
                 start = SettingsOuterPadding,
                 top = LocalSettingsHeaderInset.current + 4.dp,
                 end = SettingsOuterPadding,
-                bottom = (if (floatingError != null) 96.dp else 28.dp) + LocalBottomBarInset.current,
+                bottom = 28.dp + LocalBottomBarInset.current,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item("extension_search") {
-                ReaderSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    label = "Tìm tiện ích mở rộng",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item("extension_category") {
-                ReaderFilterTabs(
-                    tabs = categories.map { it.label },
-                    selectedTabIndex = category.ordinal,
-                    onTabSelected = { category = categories[it] },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (index == null && novelbook.installed.isNotEmpty()) {
+            if (index == null && shownInstalled.isNotEmpty()) {
                 item("extension_list_loading") {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(size = 20.dp)
@@ -1039,7 +1092,7 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
                     vm = vm,
                     ui = ui,
                     searchQuery = searchQuery,
-                    onOpenStore = { showCatalogSheet = true },
+                    onOpenStore = onOpenCatalog,
                     onOpenImport = { showImportSheet = true },
                     categoryCount = categoryItems.size,
                     installed = visibleItems,
@@ -1053,65 +1106,56 @@ internal fun SettingsExtensionsPage(vm: PlayerViewModel, ui: UiState, onBack: ()
             ui = ui,
             show = showImportSheet,
             onDismiss = { showImportSheet = false },
+            feedback = vm::postInstalledExtensionNotice,
         )
 
-        if (showCatalogSheet) {
-            NovelBookCatalogDownloadSheet(
-                vm = vm,
-                ui = ui,
-                onOpenImport = { showImportSheet = true },
-                onDismiss = { showCatalogSheet = false },
-            )
-        }
 
-        if (!floatingError.isNullOrBlank()) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(
-                        start = SettingsOuterPadding,
-                        end = SettingsOuterPadding,
-                        bottom = 12.dp + LocalBottomBarInset.current,
-                    ),
-                shape = RoundedCornerShape(18.dp),
-                color = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.35f)),
+    }
+}
+
+/** Keep one anchor for this header. The overlay observes the tap directly, even
+ * while extension indexing replaces the actions and their update counter. */
+@Composable
+private fun InstalledExtensionMenu(
+    opened: MutableState<Boolean>,
+    enabled: Boolean,
+    actions: List<ReaderMenuAction>,
+) {
+    val label = "Tuỳ chọn tiện ích"
+    if (!useMiuixGlass()) {
+        ReaderOverflowMenu(label, opened.value, { opened.value = enabled && it }, actions)
+        return
+    }
+    val anchor = rememberGlassPopupAnchor()
+    val menus = LocalRootPageMenus.current ?: LocalPageMenus.current
+    val backdrop by rememberUpdatedState(LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current)
+    val latestActions by rememberUpdatedState(actions)
+    val active by rememberUpdatedState(enabled)
+    ReaderGlassHeaderButton(
+        onClick = { opened.value = true },
+        enabled = enabled,
+        modifier = Modifier.glassPopupAnchor(anchor, cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
+    ) {
+        Box(Modifier.glassPopupAnchorContent(anchor)) { Icon(ReaderIcons.More, label) }
+    }
+    DisposableEffect(menus, anchor, opened) {
+        menus[anchor] = {
+            GlassTransformPopup(
+                show = opened.value && active,
+                onDismissRequest = { opened.value = false },
+                anchor = anchor,
+                anchorContent = { Icon(ReaderIcons.More, label) },
+                backdrop = backdrop,
+                sizing = GlassPopupSizing(maxHeight = 240.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        ReaderIcons.Error1,
-                        contentDescription = null,
-                        tint = cs.onErrorContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = floatingError,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body2,
-                        color = cs.onErrorContainer,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(
-                        onClick = { vm.clearNovelBookBanner() },
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            ReaderIcons.Close1,
-                            contentDescription = "Đóng",
-                            tint = cs.onErrorContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                latestActions.forEach { action ->
+                    GlassPopupItem(text = action.title, icon = action.icon, onClick = {
+                        opened.value = false
+                        action.onClick()
+                    })
                 }
             }
         }
+        onDispose { menus.remove(anchor) }
     }
 }

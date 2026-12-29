@@ -26,6 +26,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "NovelBook"
 include ":app"
+include ":miuix-glass-kyant"
 
 include ":tts:core"
 include ":tts:Piper"

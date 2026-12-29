@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -78,6 +80,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -92,6 +97,8 @@ import com.novel.book.app.engine.BrowserOpenPolicy
 import com.novel.book.app.engine.ReadingEngine
 import com.novel.book.app.model.Story
 import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -108,13 +115,14 @@ import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
@@ -125,7 +133,12 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.glass.GlassFloatingToolbar
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
@@ -133,10 +146,31 @@ import kotlin.math.roundToInt
 private const val COMIC_MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Composable
+internal fun ReaderOrientation(activity: Activity?, orientation: ComicScreenOrientation) {
+    // Apply screen orientation preference and restore original orientation once on exit.
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        onDispose {
+            if (activity != null) {
+                activity.requestedOrientation = previousOrientation
+            }
+        }
+    }
+    LaunchedEffect(activity, orientation) {
+        activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (orientation) {
+            ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
 }
 
 private fun comicChapterReferer(chapterUrl: String?, storyUrl: String?): String? =
@@ -261,23 +295,7 @@ fun ComicReaderScreen(
         window.attributes = lp
     }
 
-    // Apply screen orientation preference and restore original orientation once on exit.
-    DisposableEffect(activity) {
-        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        onDispose {
-            if (activity != null) {
-                activity.requestedOrientation = previousOrientation
-            }
-        }
-    }
-    LaunchedEffect(activity, ui.comicOrientation) {
-        activity ?: return@LaunchedEffect
-        activity.requestedOrientation = when (ui.comicOrientation) {
-            ComicScreenOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            ComicScreenOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            ComicScreenOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
-    }
+    ReaderOrientation(activity, ui.comicOrientation)
 
     // Stop auto-scroll if user switches out of Webtoon mode.
     LaunchedEffect(ui.comicReadingMode) {
@@ -342,34 +360,6 @@ fun ComicReaderScreen(
             }
     }
 
-    // Smooth auto-scroll loop for Webtoon mode.
-    LaunchedEffect(
-        autoScrollActive,
-        autoScrollPaused,
-        ui.comicAutoScrollSpeed,
-        ui.comicReadingMode,
-        hudVisible,
-        showSettings,
-        totalPages,
-    ) {
-        if (!autoScrollActive || autoScrollPaused || ui.comicReadingMode != ComicReadingMode.WEBTOON ||
-            hudVisible || showSettings || totalPages <= 0
-        ) {
-            return@LaunchedEffect
-        }
-        while (isActive && autoScrollActive && !autoScrollPaused) {
-            if (!listState.isScrollInProgress) {
-                val deltaPx = (ui.comicAutoScrollSpeed.coerceIn(0.4f, 3.0f) * 2.6f)
-                val consumed = listState.scrollBy(deltaPx)
-                if (consumed < 0.1f && !listState.canScrollForward) {
-                    autoScrollActive = false
-                    break
-                }
-            }
-            delay(16L)
-        }
-    }
-
     val jumpToPage: (Int) -> Unit = { targetIndex ->
         if (totalPages > 0) {
             val clamped = targetIndex.coerceIn(0, totalPages - 1)
@@ -425,6 +415,10 @@ fun ComicReaderScreen(
                         WebtoonViewport(
                             images = images,
                             listState = listState,
+                            autoScroll = autoScrollActive && !autoScrollPaused && !hudVisible && !showSettings &&
+                                ui.isPlayerOpen && ui.sheet == null && ui.standaloneSettingsRoute == null &&
+                                !ui.isBuffering && ui.chapterLoadError == null,
+                            onAutoScrollEnd = { autoScrollActive = false },
                             footerGap = footerGap,
                             story = story,
                             ui = ui,
@@ -624,6 +618,8 @@ private const val ChapterEndItemKey = "chapter_end_footer"
 private fun WebtoonViewport(
     images: List<ComicPageImage>,
     listState: LazyListState,
+    autoScroll: Boolean,
+    onAutoScrollEnd: () -> Unit,
     footerGap: Dp,
     story: Story,
     ui: UiState,
@@ -640,10 +636,58 @@ private fun WebtoonViewport(
     var panOffset by remember(story.chapterUrl) { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
+    // A touch suspends motion without changing the user's explicit pause setting.
+    var touching by remember(listState) { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onEnd by rememberUpdatedState(onAutoScrollEnd)
+    LaunchedEffect(listState, autoScroll, ui.comicAutoScrollSpeed, lifecycle) {
+        if (!autoScroll) return@LaunchedEffect
+        // Preserve the old rate of 2.6 px per 16 ms at 1x, independent of display refresh rate.
+        val pixelsPerSecond = ui.comicAutoScrollSpeed.coerceIn(0.4f, 3f) * (2.6f / 0.016f)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                snapshotFlow { !touching && !listState.isScrollInProgress }.first { it }
+                // Let the drag hand off to its fling, including when released at a list boundary.
+                withFrameNanos { }
+                if (touching || listState.isScrollInProgress) continue
+                if (!listState.canScrollForward) {
+                    onEnd()
+                    break
+                }
+                // A higher-priority drag may cancel the scroll mutation. Keep the session
+                // alive, and release the list between frames so tap and double-tap still work.
+                val motion = launch {
+                    var previous = withFrameNanos { it }
+                    while (isActive) {
+                        val now = withFrameNanos { it }
+                        if (touching || listState.isScrollInProgress || !listState.canScrollForward) break
+                        val elapsed = (now - previous).coerceIn(0L, 50_000_000L)
+                        previous = now
+                        listState.scrollBy(pixelsPerSecond * (elapsed / 1_000_000_000f))
+                    }
+                }
+                motion.join()
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { viewportSize = it }
+            .pointerInput(listState) {
+                // Observe all pointers without consuming events used by the list or zoom gestures.
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            touching = event.changes.any { it.pressed }
+                        }
+                    }
+                } finally {
+                    touching = false
+                }
+            }
             .pointerInput(ui.comicDoubleTapZoom) {
                 detectTapGestures(
                     onTap = { onToggleHud() },
@@ -1215,28 +1259,20 @@ private fun ComicBottomHudDock(
     onToggleAutoScroll: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val backdrop = LocalHeaderBackdrop.current
-    val modifier = Modifier.onSizeChanged { onHeightChanged(it.height) }
-        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(
-            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-        ))
-        .padding(horizontal = ReaderPageGutter, vertical = 6.dp)
-        .widthIn(max = 420.dp).fillMaxWidth()
-    val noPadding = PaddingValues(0.dp)
-    val controls: @Composable () -> Unit = {
+    ReaderHudDock(onHeightChanged) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             ComicPageScrubber(ui.comicChapterLabel, currentPage, totalPages, onSeekPage)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                ComicDockButton(
+                ReaderDockButton(
                     ReaderIcons.ChevronBackward, "Chương trước", onPrevChapter, Modifier.weight(1f),
                     enabled = ui.canNavigateComicChapter(-1),
                 )
-                ComicDockButton(ReaderIcons.ListView, "Mục lục", onOpenChapters, Modifier.weight(1f))
+                ReaderDockButton(ReaderIcons.ListView, "Mục lục", onOpenChapters, Modifier.weight(1f))
                 if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
-                    ComicDockButton(
+                    ReaderDockButton(
                         icon = if (autoScrollActive) ReaderIcons.Pause else ReaderIcons.Play,
                         label = if (autoScrollActive) "Dừng cuộn tự động" else "Cuộn tự động",
                         onClick = onToggleAutoScroll,
@@ -1244,20 +1280,42 @@ private fun ComicBottomHudDock(
                         active = autoScrollActive,
                     )
                 }
-                ComicDockButton(ReaderIcons.Tune, "Cài đặt đọc", onOpenSettings, Modifier.weight(1f))
-                ComicDockButton(
+                ReaderDockButton(ReaderIcons.Tune, "Cài đặt đọc", onOpenSettings, Modifier.weight(1f))
+                ReaderDockButton(
                     ReaderIcons.ChevronForward, "Chương sau", onNextChapter, Modifier.weight(1f),
                     enabled = ui.canNavigateComicChapter(1),
                 )
             }
         }
     }
+}
+
+@Composable
+internal fun ReaderHudDock(
+    onHeightChanged: (Int) -> Unit = {},
+    controls: @Composable () -> Unit,
+) {
+    val renderGlass = useMiuixGlass() && isRuntimeShaderSupported()
+    val liveBackdrop = LocalHeaderBackdrop.current
+    val backdrop = if (renderGlass) liveBackdrop ?: rememberSolidMaterialBackdrop(MiuixTheme.colorScheme.surface) else null
+    val shadeMiuix = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix
+    val modifier = Modifier.onSizeChanged { onHeightChanged(it.height) }
+        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(
+            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+        ))
+        .padding(horizontal = ReaderPageGutter, vertical = 6.dp)
+        .widthIn(max = 420.dp).fillMaxWidth()
+    val noPadding = PaddingValues(0.dp)
     if (backdrop != null) {
         GlassFloatingToolbar(
             modifier = modifier,
             backdrop = backdrop,
             cornerRadius = 24.dp,
             outSidePadding = noPadding,
+            material = GlassNavigationBarDefaults.material(),
+            stroke = GlassNavigationBarDefaults.stroke(),
+            shadow = GlassShadows.Float,
+            shading = shadeMiuix,
             content = controls,
         )
     } else {
@@ -1266,7 +1324,7 @@ private fun ComicBottomHudDock(
 }
 
 @Composable
-private fun ComicDockButton(
+internal fun ReaderDockButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
@@ -1389,17 +1447,24 @@ private fun ComicReaderSettingsSheet(
             if (ui.comicReadingMode == ComicReadingMode.WEBTOON) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Khoảng cách giữa các trang",
-                            valueText = "${ui.comicImageSpacingDp} dp",
-                            value = ui.comicImageSpacingDp / 24f,
-                            onValueChange = { vm.setComicImageSpacingDp((it * 24f).roundToInt()) },
+                            valueText = { "${it.roundToInt()} dp" },
+                            value = ui.comicImageSpacingDp.toFloat(),
+                            valueRange = 0f..24f,
+                            defaultValue = 0f,
+                            inputUnit = "dp",
+                            onValueChange = { vm.setComicImageSpacingDp(it.roundToInt()) },
                         )
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Tốc độ cuộn tự động",
-                            valueText = String.format(Locale.US, "%.1fx", ui.comicAutoScrollSpeed),
-                            value = ((ui.comicAutoScrollSpeed - 0.4f) / 2.6f).coerceIn(0f, 1f),
-                            onValueChange = { vm.setComicAutoScrollSpeed(0.4f + it * 2.6f) },
+                            valueText = { String.format(Locale.US, "%.1fx", it) },
+                            value = ui.comicAutoScrollSpeed.coerceIn(0.4f, 3f),
+                            valueRange = 0.4f..3f,
+                            defaultValue = 1f,
+                            decimalPlaces = 2,
+                            inputUnit = "×",
+                            onValueChange = vm::setComicAutoScrollSpeed,
                         )
                     }
                 }
@@ -1422,12 +1487,16 @@ private fun ComicReaderSettingsSheet(
                         },
                     )
                     if (!autoBrightness) {
-                        val manualFrac = ((ui.comicBrightness - 0.05f) / 0.95f).coerceIn(0f, 1f)
-                        SliderPreference(
+                        PreciseSliderPreference(
                             title = "Độ sáng trình đọc",
-                            valueText = "${(ui.comicBrightness * 100f).roundToInt()}%",
-                            value = manualFrac,
-                            onValueChange = { vm.setComicBrightness(0.05f + it * 0.95f) },
+                            valueText = { "${it.roundToInt()}%" },
+                            value = (ui.comicBrightness * 100f).coerceIn(5f, 100f),
+                            valueRange = 5f..100f,
+                            defaultValue = 70f,
+                            inputUnit = "%",
+                            defaultText = "Theo hệ thống",
+                            onReset = { vm.setComicBrightness(-1f) },
+                            onValueChange = { vm.setComicBrightness(it / 100f) },
                         )
                     }
                     SwitchPreference(

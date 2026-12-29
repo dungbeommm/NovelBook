@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -33,12 +36,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -54,11 +59,12 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
@@ -71,19 +77,27 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.PopupLayout
 import com.novel.book.app.presentation.theme.LocalMiuixAppearance
-import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.motion.LocalHapticConfig
 
 internal val LocalPageMenus =
     staticCompositionLocalOf<MutableMap<Any, @Composable BoxScope.() -> Unit>> { error("A page menu requires ReaderPageBackdrop") }
 
-internal val LocalHeaderBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal val LocalHeaderBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 @Composable
 @RequiresApi(33)
 internal fun GlassReaderPageBackdrop(
     captureHeader: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) = GlassReaderPageBackdrop(captureHeader, trackPagerMotion = true, content = content)
+
+@Composable
+@RequiresApi(33)
+internal fun GlassReaderPageBackdrop(
+    captureHeader: Boolean,
+    trackPagerMotion: Boolean,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
@@ -117,7 +131,7 @@ internal fun GlassReaderPageBackdrop(
         val pageInsets = LocalReaderPageHorizontalInsets.current
         val pageModifier = if (pageInsets == null) scene else scene.windowInsetsPadding(pageInsets)
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop))
+            ReaderWallpaperLayer(if (wallpaperBackdrop == null) Modifier else Modifier.layerBackdrop(wallpaperBackdrop), trackPagerMotion)
             content((if (scrollFeedback) pageModifier.scrollEndHaptic() else pageModifier).clipToBounds())
             menus.forEach { (anchor, menu) -> key(anchor) { menu(this) } }
         }
@@ -134,6 +148,9 @@ internal fun GlassReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
+    titleAlpha: () -> Float = { 1f },
+    backgroundAlpha: () -> Float = { 1f },
+    contentScrolled: Boolean? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     val spacedActions: @Composable RowScope.() -> Unit = {
@@ -155,8 +172,14 @@ internal fun GlassReaderTopAppBar(
         Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
     }
     val backdrop = LocalHeaderBackdrop.current
-    if (backdrop != null) {
-        val blurMode = LocalMiuixAppearance.current.backdropBlur
+    val blurMode = if (LocalReaderBlurEnabled.current) LocalMiuixAppearance.current.backdropBlur else MiuixBackdropBlur.OFF
+    val blurOff = blurMode == MiuixBackdropBlur.OFF
+    val scrolled by remember(scrollBehavior, contentScrolled) {
+        derivedStateOf {
+            contentScrolled ?: (scrollBehavior?.state?.let { it.contentOffset < -1f || it.overscrollOffset < -1f } ?: true)
+        }
+    }
+    if (backdrop != null || blurOff) {
         val gaussian = blurMode == MiuixBackdropBlur.GAUSSIAN
         val bandColor = if (wide) MiuixTheme.colorScheme.surface else color
         val bandBrush = remember(bandColor, gaussian) {
@@ -168,14 +191,14 @@ internal fun GlassReaderTopAppBar(
             Dp.Unspecified
         }
         Box {
-            if (gaussian) {
+            if (gaussian && backdrop != null) {
                 val surface = MiuixTheme.colorScheme.surface
-                val alpha = if (LocalUiStyleConfig.current.isDark) 0.8f else 0.88f
+                // Keep the Gaussian sample visible with a half-opacity surface tint.
                 val blurColors = BlurDefaults.blurColors(
-                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = alpha))),
+                    blendColors = listOf(BlendColorEntry(surface.copy(alpha = 0.50f))),
                 )
                 Box(
-                    Modifier.matchParentSize().textureBlur(
+                    Modifier.matchParentSize().graphicsLayer { this.alpha = backgroundAlpha().coerceIn(0f, 1f) }.textureBlur(
                         backdrop = backdrop,
                         shape = RectangleShape,
                         blurRadius = 10f,
@@ -186,12 +209,14 @@ internal fun GlassReaderTopAppBar(
             GlassTopAppBar(
                 contentModifier = contentModifier,
                 title = title,
+                isContentScrolled = scrolled,
                 expandable = expandable && !wide,
                 progressiveBlur = blurMode == MiuixBackdropBlur.PROGRESSIVE,
                 backdrop = backdrop,
                 bandBrush = bandBrush,
                 scrollBehavior = scrollBehavior,
-                titleAlpha = { if (sharesNavigationRow) rail?.progress ?: 1f else 1f },
+                titleAlpha = { titleAlpha() * (if (sharesNavigationRow) rail?.progress ?: 1f else 1f) },
+                backgroundAlpha = backgroundAlpha,
                 centerObstructionStart = centerObstructionStart,
                 defaultWindowInsetsPadding = false,
                 navigationIcon = navigationIcon,
@@ -200,10 +225,12 @@ internal fun GlassReaderTopAppBar(
             )
         }
     } else {
+        val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
         TopAppBar(
-            modifier = Modifier.background(color).then(contentModifier),
+            modifier = Modifier.background(barColor).then(contentModifier),
             title = if (sharesNavigationRow && rail?.expanded == false) "" else title,
-            color = color,
+            color = barColor,
+            titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha().coerceIn(0f, 1f)),
             expandable = expandable && !wide,
             defaultWindowInsetsPadding = false,
             scrollBehavior = scrollBehavior,
@@ -229,7 +256,9 @@ internal fun GlassReaderOverflowMenu(
     val anchor = rememberGlassPopupAnchor()
     val rootMenus = LocalRootPageMenus.current
     val menus = rootMenus ?: LocalPageMenus.current
-    val backdrop = if (inlineTrigger) LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
+    val modalInline = inlineTrigger && LocalModalGlassContent.current && actions.any { it.children.isNotEmpty() }
+    val backdrop = if (modalInline) rememberDropdownBackdrop()
+        else if (inlineTrigger) LocalPageWallpaperBackdrop.current ?: LocalOverlayBackdrop.current
         else LocalHeaderBackdrop.current ?: LocalOverlayBackdrop.current
     val icon: @Composable () -> Unit = {
         if (inlineTrigger) {
@@ -251,14 +280,14 @@ internal fun GlassReaderOverflowMenu(
         Box(modifier = buttonModifier) { buttonIcon() }
     } else {
         GlassIconButton(
-            onClick = { onShowChange(!show) },
+            onClick = { onShowChange(true) },
             modifier = buttonModifier,
             size = buttonSize,
             content = buttonIcon,
         )
     }
     val hasGroupedMenu = remember(actions) { actions.any { it.children.isNotEmpty() } }
-    val popup by rememberUpdatedState<@Composable BoxScope.() -> Unit> {
+    val popup: @Composable BoxScope.() -> Unit = {
         if (hasGroupedMenu && actions.any { group -> group.children.any { it.customIcon != null } }) {
             GlassSourcePopup(
                 show = show,
@@ -302,8 +331,29 @@ internal fun GlassReaderOverflowMenu(
             }
         }
     }
-    DisposableEffect(menus, anchor) {
-        menus[anchor] = { popup() }
-        onDispose { menus.remove(anchor) }
+    if (modalInline) {
+        // Match GlassReaderDropdownPreference's native modal host; a root-page
+        // menu would sit under the sheet instead of above it.
+        val visible = remember { mutableStateOf(show) }
+        LaunchedEffect(show) { visible.value = show }
+        PopupLayout(
+            visible = visible,
+            enableWindowDim = false,
+            enableBackHandler = false,
+            enterTransition = EnterTransition.None,
+            exitTransition = fadeOut(),
+        ) {
+            Box(Modifier.fillMaxSize()) { popup() }
+        }
+    } else {
+        // Publish the lifted popup after successful composition, like the pinned
+        // Miuix example's TopLayerState / TopLayerEntry. The host keeps its anchor
+        // identity and exit animation while receiving the current show/content.
+        val entry = remember { mutableStateOf<@Composable BoxScope.() -> Unit>({}) }
+        SideEffect { entry.value = popup }
+        DisposableEffect(menus, anchor) {
+            menus[anchor] = { entry.value(this) }
+            onDispose { menus.remove(anchor) }
+        }
     }
 }

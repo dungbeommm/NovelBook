@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +112,8 @@ import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderGlassAction
+import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.components.TransportButton
@@ -128,14 +131,12 @@ import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
-import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.novel.book.app.presentation.ReaderAnchoredPopup
 
 private fun fmtMs(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
@@ -167,10 +168,18 @@ internal fun PlayerScreen(
     dockLabels: Modifier,
     dockPlatter: Modifier,
     animateVinyl: Boolean,
+    selectedSentenceIndex: Int?,
+    onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     val story = ui.activeStory ?: return
     val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
     val wide = useReaderWideLayout()
+    LaunchedEffect(lyrics, ui.isPlayerOpen, ui.sheet, ui.standaloneSettingsRoute) {
+        if (!lyrics || !ui.isPlayerOpen || ui.sheet != null || ui.standaloneSettingsRoute != null) {
+            onSelectSentence(null)
+        }
+    }
 
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -204,6 +213,9 @@ internal fun PlayerScreen(
                                     vm, ui, Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                                     onActiveLineClick = vm::togglePlay,
+                                    selectedSentenceIndex = selectedSentenceIndex,
+                                    onSelectSentence = onSelectSentence,
+                                    actionBarBackdrop = actionBarBackdrop,
                                 )
                             } else {
                                 PlayerModeContent(
@@ -243,6 +255,7 @@ internal fun PlayerScreen(
                 PlayerModeTransition(
                     vm, ui, story, lyrics, Modifier.weight(1f).fillMaxWidth(),
                     dockArtwork, dockLabels, dockPlatter, animateVinyl,
+                    selectedSentenceIndex, onSelectSentence, actionBarBackdrop,
                 )
                 ImmersivePlayerControls(vm, ui, lyrics, compact = compactControls)
             }
@@ -347,9 +360,14 @@ private fun PlayerModeTransition(
     dockLabels: Modifier,
     dockPlatter: Modifier,
     animateVinyl: Boolean,
+    selectedSentenceIndex: Int?,
+    onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     if (!ui.smoothAnimations) {
-        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl)
+        PlayerModeContent(vm, ui, story, lyrics, modifier, dockArtwork, dockLabels, dockPlatter, animateVinyl,
+            selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
+            actionBarBackdrop = actionBarBackdrop)
         return
     }
 
@@ -373,7 +391,9 @@ private fun PlayerModeTransition(
                     animatedVisibilityScope = visibility,
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 )
-                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl)
+                PlayerModeContent(vm, ui, story, showLyrics, Modifier.fillMaxSize(), artwork.then(dockArtwork), title.then(dockLabels), dockPlatter, animateVinyl,
+                    selectedSentenceIndex = selectedSentenceIndex, onSelectSentence = onSelectSentence,
+                    actionBarBackdrop = actionBarBackdrop)
             }
         }
     }
@@ -391,6 +411,9 @@ private fun PlayerModeContent(
     platterModifier: Modifier,
     animateVinyl: Boolean,
     showTitle: Boolean = true,
+    selectedSentenceIndex: Int? = null,
+    onSelectSentence: (Int?) -> Unit = {},
+    actionBarBackdrop: Backdrop? = null,
 ) {
     Column(modifier) {
         if (lyrics) {
@@ -414,6 +437,9 @@ private fun PlayerModeContent(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 onActiveLineClick = vm::togglePlay,
+                selectedSentenceIndex = selectedSentenceIndex,
+                onSelectSentence = onSelectSentence,
+                actionBarBackdrop = actionBarBackdrop,
             )
         } else {
             val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
@@ -523,6 +549,7 @@ private fun ImmersivePlayerControls(
         PlayerAction(ReaderIcons.Audio, "Âm thanh", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }
+        PlayerAction(ReaderIcons.Book, "Chuyển sang đọc chữ", onClick = vm::openTextReader)
         PlayerAction(ReaderIcons.Playlist, "Danh sách chương") { vm.openSheet("chapters") }
         PlayerAction(ReaderIcons.More, "Tuỳ chọn trình phát") { vm.openSheet("player_options") }
     }
@@ -576,9 +603,12 @@ private fun KaraokeLyricsList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
     onActiveLineClick: () -> Unit,
+    selectedSentenceIndex: Int?,
+    onSelectSentence: (Int?) -> Unit,
+    actionBarBackdrop: Backdrop?,
 ) {
     val cs = MiuixTheme.colorScheme
-    val styleConfig = LocalUiStyleConfig.current
+    val selectedIndex = selectedSentenceIndex?.takeIf { it in ui.sentences.indices }
     val lines = ui.sentences.ifEmpty {
         when {
             ui.isBuffering -> listOf("Đang tải lời truyện…")
@@ -591,8 +621,8 @@ private fun KaraokeLyricsList(
         } else 0,
     )
 
-    LaunchedEffect(ui.activeSentenceIndex, ui.isPlaying, ui.karaokeAutoScroll) {
-        if (!ui.karaokeAutoScroll || !ui.isPlaying) return@LaunchedEffect
+    LaunchedEffect(ui.activeSentenceIndex, ui.isPlaying, ui.karaokeAutoScroll, selectedIndex) {
+        if (selectedIndex != null || !ui.karaokeAutoScroll || !ui.isPlaying) return@LaunchedEffect
         val target = ui.activeSentenceIndex
         if (target !in lines.indices) return@LaunchedEffect
         if (listState.isScrollInProgress) return@LaunchedEffect
@@ -610,91 +640,92 @@ private fun KaraokeLyricsList(
     val context = LocalContext.current
     val showMessage = LocalReaderMessage.current
     val haptics = rememberHaptics()
-    var menuSentenceIndex by remember { mutableStateOf<Int?>(null) }
-    val smooth = styleConfig.smoothAnimations
     val lineShape = nbControlShape(16.dp)
     val activeBgColor = remember(cs.onSurface) { cs.onSurface.copy(alpha = 0.055f) }
     val fontSizeSp = ui.karaokeFontSize.sp
     val lineHeightSp = (ui.karaokeFontSize * 1.44f).sp
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier,
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, _ -> "archive_lyric" }) { i, line ->
-            val distance = abs(i - ui.activeSentenceIndex)
-            val active = distance == 0
-            val targetAlpha = when (distance) {
-                0 -> 1f
-                1 -> 0.75f
-                2 -> 0.64f
-                else -> 0.56f
-            }
-            val lineAlpha = targetAlpha
-
-            Box(Modifier.fillMaxWidth()) {
-                ReaderAnchoredPopup(
-                    show = menuSentenceIndex == i,
-                    onDismissRequest = { menuSentenceIndex = null },
-                    maxHeight = 200.dp,
-                    anchor = {
-                        Text(
-                            text = line,
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(lineShape)
-                                .background(if (active) activeBgColor else Color.Transparent)
-                                .noGrayCombinedClick(
-                                    onClick = {
-                                        if (active) onActiveLineClick() else vm.seekToSentence(i)
-                                    },
-                                    onLongClick = {
-                                        haptics.tick()
-                                        menuSentenceIndex = i
-                                    },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                                .graphicsLayer { alpha = lineAlpha },
-                            fontSize = fontSizeSp,
-                            lineHeight = lineHeightSp,
-                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                            color = cs.onSurface,
-                        )
-                    },
-                ) {
-                    BasicComponent(
-                        title = "Đọc từ câu này",
-                        onClick = {
-                            menuSentenceIndex = null
-                            vm.seekToSentence(i)
-                        },
-                        startAction = { Icon(ReaderIcons.Play, null, Modifier.size(18.dp)) },
-                    )
-                    BasicComponent(
-                        title = "Sao chép câu",
-                        onClick = {
-                            menuSentenceIndex = null
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
-                            showMessage("Đã sao chép câu", false)
-                        },
-                        startAction = { Icon(ReaderIcons.Copy, null, Modifier.size(18.dp)) },
-                    )
-                    BasicComponent(
-                        title = "Sửa phát âm",
-                        onClick = {
-                            menuSentenceIndex = null
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
-                            showMessage("Đã sao chép câu. Hãy thêm câu vào Quy tắc phát âm.", false)
-                            vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
-                        },
-                        startAction = { Icon(ReaderIcons.Microphone, null, Modifier.size(18.dp)) },
-                    )
+    // The action bar takes space inside the lyric pane, so it never covers
+    // the transport buttons or scrubber below it (or beside it in landscape).
+    Column(modifier) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            itemsIndexed(lines, key = { i, _ -> i }, contentType = { _, _ -> "archive_lyric" }) { i, line ->
+                val distance = abs(i - ui.activeSentenceIndex)
+                val active = distance == 0
+                val isSelected = selectedIndex == i
+                val lineAlpha = when {
+                    isSelected || distance == 0 -> 1f
+                    distance == 1 -> 0.75f
+                    distance == 2 -> 0.64f
+                    else -> 0.56f
                 }
+                Text(
+                    text = line,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(lineShape)
+                        .background(if (isSelected) cs.primary.copy(alpha = 0.12f)
+                            else if (active) activeBgColor else Color.Transparent)
+                        .semantics { selected = isSelected }
+                        .noGrayCombinedClick(
+                            onClick = {
+                                if (selectedIndex != null) onSelectSentence(null)
+                                else if (active) onActiveLineClick() else vm.seekToSentence(i)
+                            },
+                            onLongClick = {
+                                if (i in ui.sentences.indices) {
+                                    haptics.tick()
+                                    onSelectSentence(i)
+                                }
+                            },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .graphicsLayer { alpha = lineAlpha },
+                    fontSize = fontSizeSp,
+                    lineHeight = lineHeightSp,
+                    fontWeight = if (active || isSelected) FontWeight.Medium else FontWeight.Normal,
+                    color = cs.onSurface,
+                )
             }
         }
+        ReaderGlassActionBar(
+            items = listOf(
+                ReaderGlassAction(ReaderIcons.Play, "Đọc từ đây", contentDescription = "Đọc từ câu này"),
+                ReaderGlassAction(ReaderIcons.Copy, "Sao chép", contentDescription = "Sao chép câu"),
+                ReaderGlassAction(ReaderIcons.Microphone, "Sửa phát âm"),
+                ReaderGlassAction(ReaderIcons.Close1, "Hủy", contentDescription = "Hủy chọn câu"),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            visible = selectedIndex != null && ui.isPlayerOpen && ui.sheet == null && ui.standaloneSettingsRoute == null,
+            defaultWindowInsetsPadding = false,
+            explicitBackdrop = actionBarBackdrop,
+            onAction = { action ->
+                selectedIndex?.let { i ->
+                    val line = ui.sentences.getOrNull(i)
+                    onSelectSentence(null)
+                    if (line != null) {
+                        when (action) {
+                            0 -> vm.seekToSentence(i)
+                            1 -> {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Câu truyện", line))
+                                showMessage("Đã sao chép câu", false)
+                            }
+                            2 -> {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Câu cần sửa phát âm", line))
+                                showMessage("Đã sao chép câu. Hãy thêm câu vào Quy tắc phát âm.", false)
+                                vm.openSettingsRoute(SettingsRoute.PRONUNCIATION)
+                            }
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 

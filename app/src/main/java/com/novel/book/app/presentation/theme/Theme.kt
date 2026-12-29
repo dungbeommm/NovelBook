@@ -26,6 +26,12 @@ import com.novel.book.app.model.CoverRadiusStyle
 import com.novel.book.app.model.UiStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
+import com.novel.book.app.presentation.ReaderInterfaceMode
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassTuning
+import top.yukonga.miuix.kmp.glass.LocalFrostedMaterialTuning
+import top.yukonga.miuix.kmp.glass.FrostedMaterialTuning
+import top.yukonga.miuix.kmp.glass.GlassRenderer
 import com.novel.book.app.presentation.MiuixDarkStyle
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -120,6 +126,13 @@ fun ReaderTheme(
     CompositionLocalProvider(
         LocalUiStyleConfig provides styleConfig,
         LocalMiuixAppearance provides appearance,
+        LocalGlassTuning provides appearance.tuning(),
+        LocalFrostedMaterialTuning provides FrostedMaterialTuning(appearance.frostedCardBlur, appearance.frostedCardOpacity),
+        LocalGlassRenderer provides when (appearance.effectiveInterfaceMode) {
+            ReaderInterfaceMode.KYANT_GLASS -> GlassRenderer.Kyant
+            ReaderInterfaceMode.FROSTED_GLASS -> GlassRenderer.Frosted
+            else -> GlassRenderer.Miuix
+        },
         LocalReaderThemeSeed provides themeSeed,
         LocalSquircleEnabled provides appearance.squircle,
         LocalDensity provides scaledDensity,

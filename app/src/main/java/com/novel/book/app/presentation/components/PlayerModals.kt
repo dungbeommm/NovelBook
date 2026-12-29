@@ -2,18 +2,19 @@
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
 )
 package com.novel.book.app.presentation.components
+import top.yukonga.miuix.kmp.glass.LocalModalGlassContent
 import com.novel.book.app.presentation.components.readerPressClick
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,12 +32,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -95,7 +94,6 @@ import com.novel.book.app.presentation.setPlayerBackdropStyle
 import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.theme.nbControlShape
 import com.novel.book.app.presentation.theme.nbPillButtonSurface
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -103,21 +101,20 @@ import kotlinx.coroutines.withContext
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import com.novel.book.app.presentation.components.ReaderButton as Button
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.glass.GlassCard
-import top.yukonga.miuix.kmp.glass.GlassCardDefaults
-import com.novel.book.app.presentation.useMiuixGlass
+import com.novel.book.app.presentation.useGlassCards
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.NumberPicker
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
+
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.novel.book.app.presentation.ReaderDropdownPreference
@@ -131,29 +128,29 @@ import com.novel.book.app.presentation.components.readerModalButtonColors
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
 
-private val LocalPlayerGlassCards = staticCompositionLocalOf { false }
-
 @Composable
-private fun PlayerSheetCard(
+internal fun PlayerSheetCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
     insideMargin: PaddingValues = PaddingValues(0.dp),
     selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    if (LocalPlayerGlassCards.current) {
-        val cardColors = if (selected) GlassCardDefaults.colors(
-            color = colors.primaryContainer.copy(alpha = 0.75f),
-            contentColor = colors.onPrimaryContainer,
-        ) else GlassCardDefaults.colors()
-        GlassCard(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
-    } else {
-        val cardColors = if (selected) CardDefaults.defaultColors(
-            color = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
-        ) else CardDefaults.defaultColors()
-        Card(modifier, insideMargin = insideMargin, colors = cardColors, content = content)
-    }
+    val glass = useGlassCards()
+    // Selection remains semantic (primary outline/check); do not paint a
+    // separate solid primary container over the active inner glass material.
+    val cardColors = if (selected && !glass) CardDefaults.defaultColors(
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
+    ) else CardDefaults.defaultColors()
+    val resolvedModifier = if (selected && glass) {
+        modifier.border(
+            1.dp,
+            colors.primary.copy(alpha = 0.38f),
+            tunedMaterialShape(RoundedCornerShape(CardDefaults.CornerRadius)),
+        )
+    } else modifier
+    Card(resolvedModifier, insideMargin = insideMargin, colors = cardColors, content = content)
 }
 
 /**
@@ -166,6 +163,9 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
     if (!ui.isPlayerOpen && sheet != "chapters") return
     val title = when (sheet) {
         "chapters" -> "Danh sách chương"
+        TEXT_READER_MARKS -> "Dấu trang"
+        TEXT_READER_TYPE -> "Cài đặt đọc"
+        TEXT_READER_THEME -> "Nền và màn hình"
         "speed", "audio" -> "Âm thanh"
         "voice" -> "Giọng đọc"
         "sleep" -> "Hẹn giờ tắt"
@@ -182,17 +182,15 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         insideMargin = DpSize(0.dp, 8.dp),
         defaultWindowInsetsPadding = false,
     ) {
-        val glassCards = ui.isPlayerOpen && ui.activeStory?.isComic != true &&
-            ui.comicImages.isEmpty() && useMiuixGlass()
-        CompositionLocalProvider(LocalPlayerGlassCards provides glassCards) {
-            when (sheet) {
-                "chapters" -> ChapterListSheetContent(vm, ui)
-                "speed", "audio" -> AudioSheetContent(vm, ui)
-                "voice" -> VoicePickerSheetContent(vm, ui)
-                "sleep" -> SleepTimerCardContent(vm, ui)
-                "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
-                else -> Unit
-            }
+        when (sheet) {
+            "chapters" -> ChapterListSheetContent(vm, ui)
+            TEXT_READER_MARKS -> TextBookmarks(vm, ui)
+            TEXT_READER_TYPE, TEXT_READER_THEME -> TextReaderOptions(vm, ui.textSettings, sheet == TEXT_READER_THEME)
+            "speed", "audio" -> AudioSheetContent(vm, ui)
+            "voice" -> VoicePickerSheetContent(vm, ui)
+            "sleep" -> SleepTimerCardContent(vm, ui)
+            "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
+            else -> Unit
         }
     }
 }
@@ -207,7 +205,7 @@ private fun PlayerOptionsSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun PlayerSheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .navigationBarsPadding()
@@ -241,7 +239,6 @@ internal fun ComicChapterLanguagePicker(languages: List<String>, activeLanguage:
 
 @Composable
 private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
     val isComic = ui.activeStory?.isComic == true
     var searchQuery by remember { mutableStateOf("") }
     val allItems = remember(ui.chapterItems, ui.chapterFilter, ui.tocTitles, ui.chapterNumber, isComic) {
@@ -293,49 +290,60 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 else q.isEmpty() || item.title.lowercase().contains(q) || "chương ${item.index}".contains(q))
         }
     }
+    SessionChapterList(
+        items, searchQuery, { searchQuery = it }, ui.chapterFilter, vm::setChapterFilter,
+        playing = ui.isPlaying, reading = isComic || ui.isTextReader,
+        isComic = isComic, noChapters = allItems.isEmpty(),
+        languagePicker = { ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it } },
+        onSelect = { vm.setChapter(it) },
+    )
+}
+
+/** The reader, narration and film sheets share the same controls, rows and wide layout. */
+@Composable
+internal fun SessionChapterList(
+    items: List<ChapterUiModel>, searchQuery: String, onQuery: (String) -> Unit,
+    filter: ChapterFilter, onFilter: (ChapterFilter) -> Unit,
+    playing: Boolean, reading: Boolean = false, isComic: Boolean = false,
+    noChapters: Boolean = false, video: Boolean = false,
+    languagePicker: @Composable () -> Unit = {},
+    onSelect: (Int) -> Unit,
+) {
+    val cs = MiuixTheme.colorScheme
+    val unitLabel = if (video) "tập" else "chương"
     val listState = rememberLazyListState()
     val currentIdx = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
 
-    LaunchedEffect(ui.chapterFilter, allItems.size, searchQuery, activeLanguage) {
+    LaunchedEffect(filter, items.size, searchQuery, currentIdx) {
         if (items.isNotEmpty()) {
             listState.scrollToItem(if (searchQuery.isBlank()) currentIdx else 0)
         }
     }
 
     val wide = useReaderWideLayout()
-    val controls: @Composable (Boolean) -> Unit = { sidePane ->
+    val controls: @Composable () -> Unit = {
         val filters = ChapterFilter.entries
         ReaderSearchField(
             query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            label = "Tên hoặc số chương",
+            onQueryChange = onQuery,
+            label = "Tên hoặc số $unitLabel",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        ComicChapterLanguagePicker(languages, activeLanguage) { selectedLanguage = it }
-        val labels = if (isComic) listOf("Tất cả", "Đang đọc", "Đã đọc")
+        languagePicker()
+        val labels = if (video) listOf("Tất cả", "Đang xem", "Đã xem")
+        else if (reading) listOf("Tất cả", "Đang đọc", "Đã đọc")
         else listOf("Tất cả", "Đang nghe", "Đã nghe")
-        if (sidePane) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                filters.forEachIndexed { index, filter ->
-                    SelectableChipPill(labels[index], ui.chapterFilter == filter) { vm.setChapterFilter(filter) }
-                }
-            }
-        } else {
-            ReaderFilterTabs(
-                tabs = labels,
-                selectedTabIndex = filters.indexOf(ui.chapterFilter),
-                onTabSelected = { vm.setChapterFilter(filters[it]) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
+        ReaderFilterTabs(
+            tabs = labels,
+            selectedTabIndex = filters.indexOf(filter),
+            onTabSelected = { onFilter(filters[it]) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
     val chapters: @Composable () -> Unit = {
         SmallTitle(
-            text = if (searchQuery.isBlank()) "${items.size} chương" else "Kết quả (${items.size})",
+            text = if (searchQuery.isBlank()) "${items.size} $unitLabel" else "Kết quả (${items.size})",
+            textColor = if (LocalModalGlassContent.current && useGlassCards()) cs.onSurfaceVariantActions else cs.onBackgroundVariant,
             insideMargin = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
         )
 
@@ -347,31 +355,39 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (isComic && allItems.isEmpty() && ui.chapterFilter == ChapterFilter.ALL) {
+                    if (isComic && noChapters && filter == ChapterFilter.ALL) {
                         "Chưa có danh sách chương"
-                    } else "Không tìm thấy chương phù hợp",
+                    } else "Không tìm thấy $unitLabel phù hợp",
                     style = MiuixTheme.textStyles.body1,
                     color = cs.onSurfaceVariantSummary,
                 )
             }
         } else {
-            LazyColumn(
+            ReaderChapterList(
+                chapters = items,
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 440.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                items(items, key = { it.chapterId + it.index }, contentType = { "chapter" }) { item ->
+                items(items, key = { "${it.index}/${it.chapterId}" }, contentType = { "chapter" }) { item ->
                     val displayTitle = item.title.trim().ifBlank { chapTitle(item.index) }
                     val isHeard = item.status == ChapterListenStatus.COMPLETED && !item.isCurrent
-                    val rowBg = if (item.isCurrent) cs.surfaceContainer else Color.Transparent
+                    val glass = useGlassCards()
+                    val shape = tunedMaterialShape(nbControlShape(12.dp))
+                    // Only the active chapter is a panel. Unselected rows stay
+                    // flat so the list remains clean and inexpensive to draw.
+                    val rowMaterial = if (item.isCurrent) {
+                        Modifier.readerCardMaterial(cs.surfaceContainer, 12.dp).then(
+                            if (glass) Modifier.border(1.dp, cs.primary.copy(alpha = 0.55f), shape) else Modifier,
+                        )
+                    } else Modifier.clip(shape)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(nbControlShape(12.dp))
-                            .background(rowBg)
-                            .readerPressClick { vm.setChapter(item.index) },
+                            .then(rowMaterial)
+                            .readerPressClick { onSelect(item.index) },
                     ) {
                         Row(
                             modifier = Modifier
@@ -385,8 +401,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                             ) {
                                 if (item.isCurrent) {
                                     Icon(
-                                        if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                        contentDescription = if (isComic) "Đang đọc" else "Đang phát",
+                                        if (reading) ReaderIcons.Book else ReaderIcons.Play,
+                                        contentDescription = if (reading) "Đang đọc" else "Đang phát",
                                         tint = cs.primary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -394,7 +410,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     Text(
                                         text = item.index.toString(),
                                         style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
+                                        color = if (glass && LocalModalGlassContent.current) cs.onSurfaceVariantActions else cs.onSurfaceVariantSummary.copy(alpha = 0.72f),
                                         maxLines = 1,
                                     )
                                 }
@@ -404,8 +420,8 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 style = MiuixTheme.textStyles.body1,
                                 fontWeight = if (item.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                 color = when {
-                                    item.isCurrent -> cs.onSurfaceContainer
-                                    isHeard -> cs.onSurfaceVariantSummary
+                                    item.isCurrent -> if (glass) cs.onSurface else cs.onSurfaceContainer
+                                    isHeard -> if (glass && LocalModalGlassContent.current) cs.onSurfaceVariantActions else cs.onSurfaceVariantSummary
                                     else -> cs.onSurface
                                 },
                                 maxLines = 1,
@@ -428,7 +444,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                 when {
                                     item.isCurrent -> {
                                         Text(
-                                            text = if (ui.isPlaying) "Đang phát" else "Hiện tại",
+                                            text = if (playing) "Đang phát" else "Hiện tại",
                                             style = MiuixTheme.textStyles.footnote2,
                                             fontWeight = FontWeight.Medium,
                                             color = cs.primary,
@@ -446,7 +462,7 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
                                     item.status == ChapterListenStatus.COMPLETED -> {
                                         Icon(
                                             ReaderIcons.Ok,
-                                            contentDescription = if (isComic) "Đã đọc" else "Đã nghe",
+                                            contentDescription = if (video) "Đã xem" else if (reading) "Đã đọc" else "Đã nghe",
                                             tint = cs.primary.copy(alpha = 0.65f),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -462,12 +478,12 @@ private fun ChapterListSheetContent(vm: PlayerViewModel, ui: UiState) {
     BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 12.dp)) {
         if (wide && maxWidth >= 500.dp) {
             Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(0.36f).verticalScroll(rememberScrollState())) { controls(true) }
+                Column(Modifier.weight(0.36f).verticalScroll(rememberScrollState())) { controls() }
                 Column(Modifier.weight(0.64f)) { chapters() }
             }
         } else {
             Column(Modifier.fillMaxWidth()) {
-                controls(false)
+                controls()
                 chapters()
             }
         }
@@ -518,11 +534,14 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     }
     PlayerSheetColumn {
         PlayerSheetCard {
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Âm lượng",
-                valueText = "${(ui.playerVolume * 100).roundToInt()}%",
-                value = ui.playerVolume,
-                onValueChange = vm::setPlayerVolume,
+                valueText = { "${it.roundToInt()}%" },
+                value = ui.playerVolume * 100f,
+                defaultValue = 100f,
+                inputUnit = "%",
+                valueRange = 0f..100f,
+                onValueChange = { vm.setPlayerVolume(it / 100f) },
                 sliderHeight = if (wide) 20.dp else 24.dp,
                 startAction = { Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp)) },
             )
@@ -556,39 +575,27 @@ private fun VoiceAdjustment(
 ) {
     val min = 0.5f
     val sliderHeight = 24.dp
-    // SliderPreference adds this gap above its track even when the title is absent.
-    val sliderTopGap = 8.dp
     val locale = LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
     val formatter = remember(locale) {
         java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     }
     val controlName = title.lowercase(locale)
-    val colors = MiuixTheme.colorScheme
     val changeStep: (Float) -> Unit = { next -> onValueChange(snapIncrement(next, 0.05f, min, max)) }
-    BasicComponent(
+    PreciseSliderPreference(
         title = title,
+        value = value,
+        onValueChange = changeStep,
+        valueRange = min..max,
+        defaultValue = 1f,
+        decimalPlaces = 2,
+        inputUnit = valueSuffix.trim(),
+        valueText = { formatter.format(it.toDouble()) + valueSuffix },
+        sliderHeight = sliderHeight,
         startAction = { Icon(icon, null, Modifier.size(20.dp)) },
-        endActions = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    formatter.format(value.toDouble()) + valueSuffix,
-                    color = colors.onSurfaceVariantActions,
-                    style = MiuixTheme.textStyles.body2,
-                )
-                if (abs(value - 1f) >= 0.01f) {
-                    IconButton(onClick = { onValueChange(1f) }, modifier = Modifier.size(32.dp)) {
-                        Icon(ReaderIcons.Reset, "Đặt lại $controlName", Modifier.size(16.dp))
-                    }
-                }
-            }
-        },
         bottomAction = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AudioStepButton(
@@ -597,17 +604,6 @@ private fun VoiceAdjustment(
                     diameter = sliderHeight,
                     onClick = { changeStep(value - increment) },
                     enabled = value > min,
-                )
-                SliderPreference(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(sliderHeight + sliderTopGap)
-                        .offset(y = -(sliderTopGap / 2)),
-                    value = value,
-                    onValueChange = changeStep,
-                    valueRange = min..max,
-                    sliderHeight = sliderHeight,
-                    insideMargin = PaddingValues(0.dp),
                 )
                 AudioStepButton(
                     icon = ReaderIcons.Add,
@@ -630,20 +626,24 @@ private fun AudioStepButton(
     enabled: Boolean,
 ) {
     val colors = MiuixTheme.colorScheme
+    val glass = useGlassCards()
     IconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.size(40.dp),
     ) {
         Box(
-            modifier = Modifier.size(diameter).background(colors.secondaryContainer, CircleShape),
+            modifier = Modifier.size(diameter).then(
+                if (glass) Modifier.readerCardMaterial(colors.surfaceContainerHigh, CircleShape)
+                else Modifier.background(colors.secondaryContainer, CircleShape),
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = description,
                 modifier = Modifier.size(16.dp),
-                tint = if (enabled) colors.onSecondaryContainer else colors.disabledOnSecondaryVariant,
+                tint = if (!enabled) colors.disabledOnSecondaryVariant else if (glass) colors.onSurface else colors.onSecondaryContainer,
             )
         }
     }
@@ -777,9 +777,11 @@ private fun ReadingDisplayPreferences(vm: PlayerViewModel, ui: UiState) {
     Column {
         SettingsSubHeader("Lời truyện")
         PlayerSheetCard {
-            SliderPreference(
+            PreciseSliderPreference(
                 title = "Cỡ chữ",
-                valueText = "${ui.karaokeFontSize} sp",
+                valueText = { "${it.roundToInt()} sp" },
+                defaultValue = 24f,
+                inputUnit = "sp",
                 value = ui.karaokeFontSize.toFloat().coerceIn(14f, 34f),
                 onValueChange = { vm.setKaraokeFont(it.roundToInt().coerceIn(14, 34)) },
                 valueRange = 14f..34f,
@@ -947,29 +949,41 @@ private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
         SheetSectionCard("Thời lượng tuỳ chỉnh") {
             val hours = customMinutes / 60
             val minutes = customMinutes % 60
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NumberPicker(
-                    value = hours,
-                    onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
-                    modifier = Modifier.weight(1f),
-                    range = 0..3,
-                    visibleItemCount = pickerRows,
-                    label = { it.toString().padStart(2, '0') },
-                )
-                Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                NumberPicker(
-                    value = minutes,
-                    onValueChange = { customMinutes = hours * 60 + it },
-                    modifier = Modifier.weight(1f),
-                    range = 0..59,
-                    enabled = hours < 3,
-                    visibleItemCount = pickerRows,
-                    label = { it.toString().padStart(2, '0') },
-                    wrapAround = true,
-                )
+            val cs = MiuixTheme.colorScheme
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Native number-picker gestures remain unchanged. The selected
+                // band itself is an inner material, not a white rectangle.
+                if (useGlassCards()) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(NumberPickerDefaults.ItemHeight)
+                            .readerCardMaterial(cs.surfaceContainerHigh, 12.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NumberPicker(
+                        value = hours,
+                        onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
+                        modifier = Modifier.weight(1f),
+                        range = 0..3,
+                        visibleItemCount = pickerRows,
+                        label = { it.toString().padStart(2, '0') },
+                    )
+                    Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    NumberPicker(
+                        value = minutes,
+                        onValueChange = { customMinutes = hours * 60 + it },
+                        modifier = Modifier.weight(1f),
+                        range = 0..59,
+                        enabled = hours < 3,
+                        visibleItemCount = pickerRows,
+                        label = { it.toString().padStart(2, '0') },
+                        wrapAround = true,
+                    )
+                }
             }
             if (customMinutes < 5) {
                 Text("Tối thiểu 5 phút", style = MiuixTheme.textStyles.body2)
@@ -1081,12 +1095,20 @@ fun PasteLinkDialog(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                     }
-                    TextButton(
-                        text = if (result.story.isComic) "Đọc ngay" else "Nghe ngay",
-                        onClick = vm::openPastedStory,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            text = "Đọc ngay",
+                            onClick = { vm.openPastedStory(readText = !result.story.isComic) },
+                            modifier = Modifier.weight(1f),
+                            colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                        )
+                        if (!result.story.isComic) TextButton(
+                            text = "Nghe ngay",
+                            onClick = { vm.openPastedStory() },
+                            modifier = Modifier.weight(1f),
+                            colors = readerModalTextButtonColors(),
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             colors = readerModalTextButtonColors(),
@@ -1250,12 +1272,16 @@ fun EpubImportModal(vm: PlayerViewModel, ui: UiState) {
                             }
                         }
                     }
-                    TextButton(
-                        text = "Nghe ngay",
-                        onClick = vm::listenImportedEpub,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            text = "Đọc ngay", onClick = { vm.openImportedEpub(readText = true) },
+                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+                        )
+                        TextButton(
+                            text = "Nghe ngay", onClick = { vm.openImportedEpub(readText = false) },
+                            modifier = Modifier.weight(1f), colors = readerModalTextButtonColors(),
+                        )
+                    }
                     TextButton(
                         colors = readerModalTextButtonColors(),
                         text = "Lưu vào thư viện",

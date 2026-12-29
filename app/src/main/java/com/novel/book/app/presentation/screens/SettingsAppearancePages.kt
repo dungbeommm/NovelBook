@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,21 +63,25 @@ import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
+import com.novel.book.app.presentation.MiuixAppearance
 import com.novel.book.app.presentation.setBackPreviewStyle
 import com.novel.book.app.presentation.useReaderWideLayout
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.MiuixBackdropBlur
 import com.novel.book.app.presentation.MiuixDarkStyle
 import com.novel.book.app.presentation.MiuixPagerGesture
-import com.novel.book.app.presentation.supportsMiuixGlass
 import com.novel.book.app.presentation.updateMiuixAppearance
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderChapterSkipIcon
 import com.novel.book.app.presentation.motion.LocalThemeRevealState
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.setMiuixBackdropBlur
+import com.novel.book.app.presentation.setMiuixGlobalBlurEnabled
 import com.novel.book.app.presentation.setMiuixDarkStyle
 import com.novel.book.app.presentation.setKeepScreenAwake
 import com.novel.book.app.presentation.setPlayerBackdropStyle
@@ -94,10 +101,11 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -112,6 +120,7 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 internal fun SettingsAppearancePage(
     vm: PlayerViewModel,
     ui: UiState,
+    onOpenStyle: () -> Unit,
     onOpenLayout: () -> Unit,
     onOpenFont: () -> Unit,
     onOpenIcon: () -> Unit,
@@ -123,328 +132,408 @@ internal fun SettingsAppearancePage(
     val wide = useReaderWideLayout()
     val scope = rememberCoroutineScope()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    val tabs = listOf("Màu sắc", "Kiểu & nền", "Bố cục", "Tương tác")
+    val pager = rememberPagerState(pageCount = { tabs.size })
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
+    var rememberedSource by rememberSaveable { mutableStateOf(ColorMode.SYSTEM_WALLPAPER) }
+    // Each group keeps its own scroll position when switching tabs.
+    val colorScroll = rememberLazyListState()
+    val styleScroll = rememberLazyListState()
+    val layoutScroll = rememberLazyListState()
+    val interactionScroll = rememberLazyListState()
+    val scrollStates = listOf(colorScroll, styleScroll, layoutScroll, interactionScroll)
+
+    // Keep the native rounded TabRow outside the scrolling content so it remains
+    // accessible just below the app bar, including on wider settings pages.
+    Column(
+        Modifier.fillMaxSize().padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
-        item("appearance_theme") {
-            var origin by remember { mutableStateOf(Offset.Zero) }
-            val changeTheme: (UiTheme) -> Unit = { theme ->
-                if (ui.uiTheme != theme) {
-                    if (themeReveal == null) vm.setUiTheme(theme)
-                    else scope.launch {
-                        themeReveal.reveal(origin, cs.surface, smooth = ui.smoothAnimations) {
-                            vm.setUiTheme(theme)
+        ReaderFilterTabs(
+            tabs = tabs,
+            selectedTabIndex = tabSelection.selectedIndex,
+            onTabSelected = tabSelection.onSelect,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+            minWidth = 76.dp,
+            maxWidth = 112.dp,
+        )
+        Spacer(Modifier.height(12.dp))
+        ReaderTabPager(
+            pager = pager,
+            selection = tabSelection,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { selectedTab ->
+            LazyColumn(
+                state = scrollStates[selectedTab],
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        item("appearance_theme") {
+                            var origin by remember { mutableStateOf(Offset.Zero) }
+                            val changeTheme: (UiTheme) -> Unit = { theme ->
+                                if (ui.uiTheme != theme) {
+                                    if (themeReveal == null) vm.setUiTheme(theme)
+                                    else scope.launch {
+                                        themeReveal.reveal(origin, cs.surface, smooth = ui.smoothAnimations) {
+                                            vm.setUiTheme(theme)
+                                        }
+                                    }
+                                }
+                            }
+                            val dark = LocalUiStyleConfig.current.isDark
+                            val useMonet = ui.colorMode != ColorMode.MIUIX_DEFAULT
+                            val darkStyle = ui.miuixAppearance.darkStyle
+                            val lightPreview = if (useMonet) readerThemePreviewColors(dark = false, colorMode = ui.colorMode) else null
+                            val darkPreview = if (useMonet || ui.amoledDark) {
+                                readerThemePreviewColors(dark = true, colorMode = ui.colorMode)
+                            } else null
+                            val previews: @Composable () -> Unit = {
+                                Row(
+                                    Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow().center },
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    ThemeModePreview(
+                                        "Chế độ sáng", false, wide, darkStyle, lightPreview, !dark,
+                                        onClick = { changeTheme(UiTheme.LIGHT) }, modifier = Modifier.weight(1f),
+                                    )
+                                    ThemeModePreview(
+                                        "Chế độ tối", true, wide, darkStyle, darkPreview, dark,
+                                        onClick = { changeTheme(UiTheme.DARK) }, modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            val systemOptions: @Composable () -> Unit = {
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = "Theo hệ thống",
+                                        checked = ui.uiTheme == UiTheme.SYSTEM,
+                                        onCheckedChange = { follow ->
+                                            changeTheme(if (follow) UiTheme.SYSTEM else if (dark) UiTheme.DARK else UiTheme.LIGHT)
+                                        },
+                                    )
+                                    ReaderDropdownPreference(
+                                        title = "Kiểu nền tối",
+                                        summary = "Áp dụng khi giao diện dùng chế độ tối",
+                                        items = MiuixDarkStyle.entries.map { it.label } + "Đen tuyền AMOLED",
+                                        selectedIndex = if (ui.amoledDark) MiuixDarkStyle.entries.size else ui.miuixAppearance.darkStyle.ordinal,
+                                        onSelectedIndexChange = { vm.setMiuixDarkStyle(MiuixDarkStyle.entries.getOrNull(it)) },
+                                    )
+                                }
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (wide && maxWidth >= 560.dp) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        Column(Modifier.weight(0.58f)) { previews() }
+                                        Column(Modifier.weight(0.42f)) { systemOptions() }
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        previews()
+                                        systemOptions()
+                                    }
+                                }
+                            }
+                        }
+
+                        item("appearance_monet") {
+                            val sources = listOf(
+                                ColorMode.SYSTEM_WALLPAPER to "Hình nền hệ thống",
+                                ColorMode.CUSTOM_SEED to "Màu tự chọn",
+                                ColorMode.COVER_ART to "Ảnh bìa đang nghe",
+                            )
+                            val monetEnabled = ui.colorMode != ColorMode.MIUIX_DEFAULT
+                            Column {
+                                SettingsSubHeader("Màu động")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = "Màu động Monet",
+                                        checked = monetEnabled,
+                                        onCheckedChange = { enabled ->
+                                            if (!enabled) rememberedSource = ui.colorMode
+                                            vm.setColorMode(if (enabled) rememberedSource else ColorMode.MIUIX_DEFAULT)
+                                        },
+                                    )
+                                    if (monetEnabled) {
+                                        ReaderDropdownPreference(
+                                            title = "Nguồn màu",
+                                            items = sources.map { it.second },
+                                            selectedIndex = sources.indexOfFirst { it.first == ui.colorMode }.coerceAtLeast(0),
+                                            onSelectedIndexChange = { vm.setColorMode(sources[it].first) },
+                                        )
+                                        if (ui.colorMode != ColorMode.COVER_ART) {
+                                            val seeds = MIUIX_MONET.keys.toList()
+                                            ReaderDropdownPreference(
+                                                title = "Màu gốc",
+                                                items = listOf("Mặc định", "Xanh dương", "Xanh lá", "Tím", "Vàng", "Cam", "Hồng", "Xanh ngọc"),
+                                                selectedIndex = if (ui.colorMode == ColorMode.SYSTEM_WALLPAPER) 0
+                                                    else (seeds.indexOf(ui.monetSeed) + 1).coerceAtLeast(0),
+                                                onSelectedIndexChange = { index ->
+                                                    if (index == 0) vm.setColorMode(ColorMode.SYSTEM_WALLPAPER)
+                                                    else vm.setSeed(seeds[index - 1])
+                                                },
+                                            )
+                                        }
+                                        if (ui.colorMode != ColorMode.SYSTEM_WALLPAPER) {
+                                            ReaderDropdownPreference(
+                                                title = "Kiểu bảng màu",
+                                                items = ThemePaletteStyle.entries.map { it.name },
+                                                selectedIndex = ui.miuixAppearance.paletteStyle.ordinal,
+                                                onSelectedIndexChange = { index ->
+                                                    vm.updateMiuixAppearance { it.copy(paletteStyle = ThemePaletteStyle.entries[index]) }
+                                                },
+                                            )
+                                            ReaderDropdownPreference(
+                                                title = "Chuẩn màu",
+                                                items = ThemeColorSpec.entries.map { it.name },
+                                                selectedIndex = ui.miuixAppearance.colorSpec.ordinal,
+                                                onSelectedIndexChange = { index ->
+                                                    vm.updateMiuixAppearance { it.copy(colorSpec = ThemeColorSpec.entries[index]) }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        item("appearance_style") {
+                            val appearance = ui.miuixAppearance
+                            Column {
+                                SettingsSubHeader("Kiểu & nền")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    ArrowPreference(
+                                        title = "Kiểu giao diện",
+                                        summary = appearance.effectiveInterfaceMode.label,
+                                        onClick = onOpenStyle,
+                                    )
+                                    SwitchPreference(
+                                        title = "Góc bo Squircle",
+                                        checked = appearance.squircle,
+                                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
+                                    )
+                                    SwitchPreference(
+                                        title = "Bật hiệu ứng làm mờ",
+                                        summary = "Bật hoặc tắt hiệu ứng làm mờ toàn ứng dụng, giữ nguyên kiểu thanh đầu đã chọn.",
+                                        checked = ui.appBlur > 0,
+                                        onCheckedChange = vm::setMiuixGlobalBlurEnabled,
+                                    )
+                                    ReaderDropdownPreference(
+                                        title = "Làm mờ thanh đầu",
+                                        summary = "Chỉ chọn kiểu làm mờ thanh đầu của giao diện kính; không đổi hiệu ứng ở các thành phần khác.",
+                                        items = MiuixBackdropBlur.entries.map { it.label },
+                                        selectedIndex = appearance.backdropBlur.ordinal,
+                                        onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },
+                                    )
+                                    if (onOpenWallpaper != null) {
+                                        ArrowPreference(
+                                            title = "Hình nền ứng dụng",
+                                            summary = "Chọn ảnh và chỉnh nền thẻ",
+                                            onClick = onOpenWallpaper,
+                                        )
+                                    }
+                                    ArrowPreference(
+                                        title = "Biểu tượng ứng dụng",
+                                        summary = "Đổi icon trên màn hình chính",
+                                        onClick = onOpenIcon,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    2 -> {
+                        item("appearance_layout_nav") {
+                            val appearance = ui.miuixAppearance
+                            Column {
+                                SettingsSubHeader("Bố cục & hiển thị")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SettingsScalePreference(appearance.scalePercent) { value ->
+                                        vm.updateMiuixAppearance { it.copy(scalePercent = value) }
+                                    }
+                                    ArrowPreference(
+                                        title = "Phông chữ",
+                                        summary = "Chọn hoặc nhập phông cho ứng dụng",
+                                        onClick = onOpenFont,
+                                    )
+                                    ArrowPreference(
+                                        title = "Tuỳ chỉnh bố cục & hiển thị",
+                                        summary = "Mini Player, trình phát và tiến độ trên bìa",
+                                        onClick = onOpenLayout,
+                                    )
+                                }
+                            }
+                        }
+
+                        item("appearance_effects") {
+                            val frameRates = listOf(
+                                FrameRateMode.AUTO to "Tự động",
+                                FrameRateMode.FPS_60 to "60 Hz",
+                                FrameRateMode.FPS_90 to "90 Hz",
+                                FrameRateMode.FPS_120 to "120 Hz",
+                            )
+                            Column {
+                                SettingsSubHeader("Trình phát & màn hình")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = "Giữ màn hình luôn sáng",
+                                        summary = "Giữ màn hình sáng khi đang mở lời truyện",
+                                        checked = ui.keepScreenAwake,
+                                        onCheckedChange = vm::setKeepScreenAwake,
+                                    )
+                                    ReaderDropdownPreference(
+                                        title = "Tần số quét màn hình",
+                                        items = frameRates.map { it.second },
+                                        selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
+                                        onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    3 -> {
+                        item("appearance_swipe") {
+                            val appearance = ui.miuixAppearance
+                            Column {
+                                SettingsSubHeader("Cử chỉ đổi trang")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = "Vuốt để đổi trang",
+                                        checked = appearance.swipePages,
+                                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipePages = value) } },
+                                    )
+                                    if (appearance.swipePages) {
+                                        ReaderDropdownPreference(
+                                            title = "Kiểu cử chỉ đổi trang",
+                                            items = MiuixPagerGesture.entries.map { it.label },
+                                            selectedIndex = appearance.pagerGesture.ordinal,
+                                            onSelectedIndexChange = { index ->
+                                                vm.updateMiuixAppearance { it.copy(pagerGesture = MiuixPagerGesture.entries[index]) }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item("appearance_navigation") {
+                            val appearance = ui.miuixAppearance
+                            var followDraft by remember(appearance.backFollowPercent) {
+                                mutableFloatStateOf(appearance.backFollowPercent.toFloat())
+                            }
+                            Column {
+                                SettingsSubHeader("Điều hướng")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    ReaderDropdownPreference(
+                                        title = "Chuyển trang và xem trước khi quay lại",
+                                        summary = "Dùng chung trong Cài đặt và các màn hình khác",
+                                        items = BackPreviewStyle.entries.map { it.label },
+                                        selectedIndex = ui.backPreviewStyle.ordinal,
+                                        onSelectedIndexChange = { index -> vm.setBackPreviewStyle(BackPreviewStyle.entries[index]) },
+                                    )
+                                    if (ui.backPreviewStyle == BackPreviewStyle.MIUIX) {
+                                        val range = MiuixAppearance.backFollowRange
+                                        PreciseSliderPreference(
+                                            title = "Tỷ lệ bám tay",
+                                            valueText = { if (it.roundToInt() == 100) "100% (1:1)" else "${it.roundToInt()}%" },
+                                            defaultValue = 100f,
+                                            inputUnit = "%",
+                                            value = followDraft,
+                                            onValueChange = { followDraft = it },
+                                            onValueChangeFinished = {
+                                                vm.updateMiuixAppearance {
+                                                    it.copy(backFollowPercent = followDraft.roundToInt().coerceIn(range))
+                                                }
+                                            },
+                                            valueRange = range.first.toFloat()..range.last.toFloat(),
+                                            steps = 5,
+                                            showKeyPoints = true,
+                                        )
+                                    }
+                                    if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
+                                        SwitchPreference(
+                                            title = "Bo góc khi chuyển trang",
+                                            checked = appearance.cornerClip,
+                                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(cornerClip = value) } },
+                                        )
+                                        SwitchPreference(
+                                            title = "Làm tối trang phía sau",
+                                            checked = appearance.dim,
+                                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(dim = value) } },
+                                        )
+                                        SwitchPreference(
+                                            title = "Chặn chạm khi chuyển trang",
+                                            checked = appearance.blockInput,
+                                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(blockInput = value) } },
+                                        )
+                                    }
+                                    SwitchPreference(
+                                        title = "Vuốt để quay lại",
+                                        summary = "Vuốt ngang trên trang con theo hướng quay lại",
+                                        checked = appearance.swipeBack,
+                                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipeBack = value) } },
+                                    )
+                                }
+                            }
+                        }
+
+                        item("appearance_feedback") {
+                            val appearance = ui.miuixAppearance
+                            var intensityDraft by remember(ui.hapticIntensity) {
+                                mutableFloatStateOf(ui.hapticIntensity.toFloat())
+                            }
+                            Column {
+                                SettingsSubHeader("Chuyển động & phản hồi")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    SwitchPreference(
+                                        title = "Chuyển động giao diện",
+                                        summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
+                                        checked = ui.smoothAnimations,
+                                        onCheckedChange = vm::setSmoothAnimations,
+                                    )
+                                    SwitchPreference(
+                                        title = "Phản hồi rung",
+                                        checked = ui.hapticEnabled,
+                                        onCheckedChange = { enabled ->
+                                            vm.setHapticEnabled(enabled)
+                                            if (enabled) haptics.preview(ui.hapticIntensity, force = true)
+                                        },
+                                    )
+                                    if (ui.hapticEnabled) {
+                                        SwitchPreference(
+                                            title = "Rung khi cuộn đến cuối",
+                                            checked = appearance.scrollEndHaptic,
+                                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
+                                        )
+                                        PreciseSliderPreference(
+                                            title = "Cường độ rung",
+                                            valueText = { "${it.roundToInt()}%" },
+                                            defaultValue = 55f,
+                                            inputUnit = "%",
+                                            value = intensityDraft,
+                                            onValueChange = { intensityDraft = it },
+                                            onValueChangeFinished = {
+                                                val level = intensityDraft.roundToInt().coerceIn(1, 100)
+                                                vm.setHapticIntensity(level)
+                                                haptics.preview(level)
+                                            },
+                                            valueRange = 1f..100f,
+                                            steps = 9,
+                                            showKeyPoints = true,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-            val dark = LocalUiStyleConfig.current.isDark
-            val useMonet = ui.colorMode != ColorMode.MIUIX_DEFAULT
-            val darkStyle = ui.miuixAppearance.darkStyle
-            val lightPreview = if (useMonet) readerThemePreviewColors(dark = false, colorMode = ui.colorMode) else null
-            val darkPreview = if (useMonet || ui.amoledDark) {
-                readerThemePreviewColors(dark = true, colorMode = ui.colorMode)
-            } else null
-            val previews: @Composable () -> Unit = {
-                Row(
-                    Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow().center },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ThemeModePreview(
-                        "Chế độ sáng", false, wide, darkStyle, lightPreview, !dark,
-                        onClick = { changeTheme(UiTheme.LIGHT) }, modifier = Modifier.weight(1f),
-                    )
-                    ThemeModePreview(
-                        "Chế độ tối", true, wide, darkStyle, darkPreview, dark,
-                        onClick = { changeTheme(UiTheme.DARK) }, modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            val systemOptions: @Composable () -> Unit = {
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SwitchPreference(
-                        title = "Theo hệ thống",
-                        checked = ui.uiTheme == UiTheme.SYSTEM,
-                        onCheckedChange = { follow ->
-                            changeTheme(if (follow) UiTheme.SYSTEM else if (dark) UiTheme.DARK else UiTheme.LIGHT)
-                        },
-                    )
-                    ReaderDropdownPreference(
-                        title = "Kiểu nền tối",
-                        summary = "Áp dụng khi giao diện dùng chế độ tối",
-                        items = MiuixDarkStyle.entries.map { it.label } + "Đen tuyền AMOLED",
-                        selectedIndex = if (ui.amoledDark) MiuixDarkStyle.entries.size else ui.miuixAppearance.darkStyle.ordinal,
-                        onSelectedIndexChange = { vm.setMiuixDarkStyle(MiuixDarkStyle.entries.getOrNull(it)) },
-                    )
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (wide && maxWidth >= 560.dp) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Column(Modifier.weight(0.58f)) { previews() }
-                        Column(Modifier.weight(0.42f)) { systemOptions() }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        previews()
-                        systemOptions()
-                    }
-                }
-            }
         }
-
-        item("appearance_monet") {
-            val sources = listOf(
-                ColorMode.SYSTEM_WALLPAPER to "Hình nền hệ thống",
-                ColorMode.CUSTOM_SEED to "Màu tự chọn",
-                ColorMode.COVER_ART to "Ảnh bìa đang nghe",
-            )
-            val monetEnabled = ui.colorMode != ColorMode.MIUIX_DEFAULT
-            var rememberedSource by remember { mutableStateOf(ColorMode.SYSTEM_WALLPAPER) }
-            Column {
-                SettingsSubHeader("Màu động")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SwitchPreference(
-                        title = "Màu động Monet",
-                        checked = monetEnabled,
-                        onCheckedChange = { enabled ->
-                            if (!enabled) rememberedSource = ui.colorMode
-                            vm.setColorMode(if (enabled) rememberedSource else ColorMode.MIUIX_DEFAULT)
-                        },
-                    )
-                    if (monetEnabled) {
-                        ReaderDropdownPreference(
-                            title = "Nguồn màu",
-                            items = sources.map { it.second },
-                            selectedIndex = sources.indexOfFirst { it.first == ui.colorMode }.coerceAtLeast(0),
-                            onSelectedIndexChange = { vm.setColorMode(sources[it].first) },
-                        )
-                        if (ui.colorMode != ColorMode.COVER_ART) {
-                            val seeds = MIUIX_MONET.keys.toList()
-                            ReaderDropdownPreference(
-                                title = "Màu gốc",
-                                items = listOf("Mặc định", "Xanh dương", "Xanh lá", "Tím", "Vàng", "Cam", "Hồng", "Xanh ngọc"),
-                                selectedIndex = if (ui.colorMode == ColorMode.SYSTEM_WALLPAPER) 0
-                                    else (seeds.indexOf(ui.monetSeed) + 1).coerceAtLeast(0),
-                                onSelectedIndexChange = { index ->
-                                    if (index == 0) vm.setColorMode(ColorMode.SYSTEM_WALLPAPER)
-                                    else vm.setSeed(seeds[index - 1])
-                                },
-                            )
-                        }
-                        if (ui.colorMode != ColorMode.SYSTEM_WALLPAPER) {
-                            ReaderDropdownPreference(
-                                title = "Kiểu bảng màu",
-                                items = ThemePaletteStyle.entries.map { it.name },
-                                selectedIndex = ui.miuixAppearance.paletteStyle.ordinal,
-                                onSelectedIndexChange = { index ->
-                                    vm.updateMiuixAppearance { it.copy(paletteStyle = ThemePaletteStyle.entries[index]) }
-                                },
-                            )
-                            ReaderDropdownPreference(
-                                title = "Chuẩn màu",
-                                items = ThemeColorSpec.entries.map { it.name },
-                                selectedIndex = ui.miuixAppearance.colorSpec.ordinal,
-                                onSelectedIndexChange = { index ->
-                                    vm.updateMiuixAppearance { it.copy(colorSpec = ThemeColorSpec.entries[index]) }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item("appearance_interaction") {
-            val appearance = ui.miuixAppearance
-            var intensityDraft by remember(ui.hapticIntensity) {
-                mutableFloatStateOf(ui.hapticIntensity.toFloat())
-            }
-            Column {
-                SettingsSubHeader("Giao diện & tương tác")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    if (supportsMiuixGlass()) {
-                        ReaderDropdownPreference(
-                            title = "Kiểu giao diện",
-                            items = listOf("Miuix thường", "Miuix Glass"),
-                            selectedIndex = if (appearance.glass) 1 else 0,
-                            onSelectedIndexChange = { index ->
-                                vm.updateMiuixAppearance { it.copy(glass = index == 1) }
-                            },
-                        )
-                    }
-                    SwitchPreference(
-                        title = "Góc bo Squircle",
-                        checked = appearance.squircle,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(squircle = value) } },
-                    )
-                    ReaderDropdownPreference(
-                        title = "Làm mờ và kính trong ứng dụng",
-                        summary = "Chọn kiểu làm mờ của thanh đầu Miuix Glass. Tắt sẽ dùng nền đặc.",
-                        items = MiuixBackdropBlur.entries.map { it.label },
-                        selectedIndex = if (ui.appBlur <= 0) MiuixBackdropBlur.OFF.ordinal else appearance.backdropBlur.ordinal,
-                        onSelectedIndexChange = { vm.setMiuixBackdropBlur(MiuixBackdropBlur.entries[it]) },
-                    )
-                    SwitchPreference(
-                        title = "Vuốt để đổi trang",
-                        checked = appearance.swipePages,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipePages = value) } },
-                    )
-                    if (appearance.swipePages) {
-                        ReaderDropdownPreference(
-                            title = "Kiểu cử chỉ đổi trang",
-                            items = MiuixPagerGesture.entries.map { it.label },
-                            selectedIndex = appearance.pagerGesture.ordinal,
-                            onSelectedIndexChange = { index ->
-                                vm.updateMiuixAppearance { it.copy(pagerGesture = MiuixPagerGesture.entries[index]) }
-                            },
-                        )
-                    }
-                    SettingsScalePreference(appearance.scalePercent) { value ->
-                        vm.updateMiuixAppearance { it.copy(scalePercent = value) }
-                    }
-                    SwitchPreference(
-                        title = "Chuyển động giao diện",
-                        summary = "Hiệu ứng trong nội dung, ảnh bìa và điều khiển phát",
-                        checked = ui.smoothAnimations,
-                        onCheckedChange = vm::setSmoothAnimations,
-                    )
-                    SwitchPreference(
-                        title = "Phản hồi rung",
-                        checked = ui.hapticEnabled,
-                        onCheckedChange = { enabled ->
-                            vm.setHapticEnabled(enabled)
-                            if (enabled) haptics.preview(ui.hapticIntensity, force = true)
-                        },
-                    )
-                    if (ui.hapticEnabled) {
-                        SwitchPreference(
-                            title = "Rung khi cuộn đến cuối",
-                            checked = appearance.scrollEndHaptic,
-                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(scrollEndHaptic = value) } },
-                        )
-                        SliderPreference(
-                            title = "Cường độ rung",
-                            valueText = "${intensityDraft.roundToInt()}%",
-                            value = intensityDraft,
-                            onValueChange = { intensityDraft = it },
-                            onValueChangeFinished = {
-                                val level = intensityDraft.roundToInt().coerceIn(1, 100)
-                                vm.setHapticIntensity(level)
-                                haptics.preview(level)
-                            },
-                            valueRange = 1f..100f,
-                            steps = 9,
-                            showKeyPoints = true,
-                        )
-                    }
-                }
-            }
-        }
-
-        item("appearance_navigation") {
-            val appearance = ui.miuixAppearance
-            Column {
-                SettingsSubHeader("Điều hướng")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    ReaderDropdownPreference(
-                        title = "Chuyển trang và xem trước khi quay lại",
-                        summary = "Dùng chung trong Cài đặt và các màn hình khác",
-                        items = BackPreviewStyle.entries.map { it.label },
-                        selectedIndex = ui.backPreviewStyle.ordinal,
-                        onSelectedIndexChange = { index -> vm.setBackPreviewStyle(BackPreviewStyle.entries[index]) },
-                    )
-                    if (ui.backPreviewStyle != BackPreviewStyle.OFF) {
-                        SwitchPreference(
-                            title = "Bo góc khi chuyển trang",
-                            checked = appearance.cornerClip,
-                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(cornerClip = value) } },
-                        )
-                        SwitchPreference(
-                            title = "Làm tối trang phía sau",
-                            checked = appearance.dim,
-                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(dim = value) } },
-                        )
-                        SwitchPreference(
-                            title = "Chặn chạm khi chuyển trang",
-                            checked = appearance.blockInput,
-                            onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(blockInput = value) } },
-                        )
-                    }
-                    SwitchPreference(
-                        title = "Vuốt để quay lại",
-                        summary = "Vuốt ngang trên trang con theo hướng quay lại",
-                        checked = appearance.swipeBack,
-                        onCheckedChange = { value -> vm.updateMiuixAppearance { it.copy(swipeBack = value) } },
-                    )
-                }
-            }
-        }
-
-        item("appearance_layout_nav") {
-            Column {
-                SettingsSubHeader("Bố cục & hiển thị")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    ArrowPreference(
-                        title = "Tuỳ chỉnh bố cục & hiển thị",
-                        summary = "Mini Player, trình phát và tiến độ trên bìa",
-                        onClick = onOpenLayout,
-                    )
-                    if (onOpenWallpaper != null) {
-                        ArrowPreference(
-                            title = "Hình nền ứng dụng",
-                            summary = "Chọn ảnh và chỉnh nền thẻ",
-                            onClick = onOpenWallpaper,
-                        )
-                    }
-                    ArrowPreference(
-                        title = "Biểu tượng ứng dụng",
-                        summary = "Đổi icon trên màn hình chính",
-                        onClick = onOpenIcon,
-                    )
-                    ArrowPreference(
-                        title = "Phông chữ",
-                        summary = "Chọn hoặc nhập phông cho ứng dụng",
-                        onClick = onOpenFont,
-                    )
-                }
-            }
-        }
-
-        item("appearance_effects") {
-            val frameRates = listOf(
-                FrameRateMode.AUTO to "Tự động",
-                FrameRateMode.FPS_60 to "60 Hz",
-                FrameRateMode.FPS_90 to "90 Hz",
-                FrameRateMode.FPS_120 to "120 Hz",
-            )
-            Column {
-                SettingsSubHeader("Trình phát & màn hình")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SwitchPreference(
-                        title = "Giữ màn hình luôn sáng",
-                        summary = "Giữ màn hình sáng khi đang mở lời truyện",
-                        checked = ui.keepScreenAwake,
-                        onCheckedChange = vm::setKeepScreenAwake,
-                    )
-                    ReaderDropdownPreference(
-                        title = "Tần số quét màn hình",
-                        items = frameRates.map { it.second },
-                        selectedIndex = frameRates.indexOfFirst { it.first == ui.frameRateMode },
-                        onSelectedIndexChange = { vm.setFrameRateMode(frameRates[it].first) },
-                    )
-                }
-            }
-        }
-
-
     }
 }
 
@@ -557,7 +646,7 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
             ) {
                 Box(
                     modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp)).background(colors.surface)
+                        .readerCardMaterial(colors.surface, 16.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = if (style == TaskbarStyle.PILL_CD) Alignment.CenterEnd else Alignment.Center,
                 ) {

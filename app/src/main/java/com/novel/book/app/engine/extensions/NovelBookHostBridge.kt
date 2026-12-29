@@ -712,6 +712,11 @@ internal class NovelBookHostBridge(
         return try {
             val args = if (payloadJson.isBlank()) JsonObject(emptyMap())
             else jsonParser.parseToJsonElement(payloadJson).jsonObject
+            if (NovelBookExtensionPolicy.isVideoType(extension.metadata.type)) {
+                require(op == "ua.get" || op.startsWith("html.") || op.startsWith("http.")) {
+                    "Video chỉ hỗ trợ đọc dữ liệu HTTP và HTML."
+                }
+            }
             val resultElement: JsonElement = when (op) {
                 "ua.get" -> JsonPrimitive(handleUserAgent(args.optStr("kind")))
                 "log.write" -> {

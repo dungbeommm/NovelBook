@@ -73,6 +73,7 @@ private val RE_CHAPTER_DIGITS = Regex("(\\d{1,6})(?!.*\\d)")
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ui = MutableStateFlow(UiState())
+    internal val installedExtensionIndexCache = com.novel.book.app.presentation.screens.InstalledExtensionIndexCache()
     private val notices = MutableSharedFlow<Pair<String, Boolean>>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -81,6 +82,34 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun postReaderNotice(message: String, isError: Boolean = false) {
         notices.tryEmit(message to isError)
+    }
+
+    // Operation results are transient, not replayed from the persistent NovelBook state.
+    // Explicit origin prevents catalog results from surfacing in another route.
+    private val novelBookNotices = MutableSharedFlow<NovelBookOperationNotice>(
+        replay = 0,
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val novelBookOperationNotices = novelBookNotices.asSharedFlow()
+
+    internal fun postCatalogNotice(message: String, isError: Boolean) {
+        novelBookNotices.tryEmit(NovelBookOperationNotice(message, isError, catalog = true))
+    }
+
+    internal fun postInstalledExtensionNotice(message: String, isError: Boolean) {
+        novelBookNotices.tryEmit(NovelBookOperationNotice(message, isError, catalog = false))
+    }
+
+    private val voiceModelNotices = MutableSharedFlow<Pair<String, Boolean>>(
+        replay = 0,
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    internal val voiceModelOperationNotices = voiceModelNotices.asSharedFlow()
+
+    internal fun postVoiceModelNotice(message: String, isError: Boolean) {
+        voiceModelNotices.tryEmit(message to isError)
     }
 
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -106,7 +135,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 positionMs = 0L,
                 durationMs = 0L,
-                progress = 0f,
+                progress = if (it.isTextReader) it.progress else 0f,
                 // Keep stable controls/metadata for mini-player and player buttons;
                 // strip only the hot clock values that change during playback.
                 playback = it.playback.copy(positionMs = 0L, durationMs = 0L),
@@ -118,6 +147,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .flowOn(contentProjectionDispatcher)
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
+    internal val miniSessions = MiniSessionStore(app, viewModelScope)
     private val store = SettingsStore(app)
     internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
@@ -162,11 +192,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         override fun pause() = pauseFromMedia()
         override fun stop() = stopFromMedia()
         override fun next() {
-            if (s.activeStory?.isComic != true) nextChapter()
+            if (!s.isTextReader && s.activeStory?.isComic != true) nextChapter()
         }
 
         override fun prev() {
-            if (s.activeStory?.isComic != true) prevChapter()
+            if (!s.isTextReader && s.activeStory?.isComic != true) prevChapter()
         }
         override fun seekTo(positionMs: Long) = seekToMediaPosition(positionMs)
     }
@@ -287,7 +317,34 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Preserve the order of a final read save followed immediately by a listen/chapter save.
+    private val progressWrites = Dispatchers.IO.limitedParallelism(1)
+    private val textStore = TextReaderStore()
+    // Only the reader's progress label and open scrubber observe this hot path.
+    private val _readingOffset = MutableStateFlow(0)
+    internal val readingOffset = _readingOffset.asStateFlow()
+    internal fun readingAnchor(): Int = _readingOffset.value
+
+    private fun currentUnit(): Int = when {
+        s.activeStory?.isComic == true -> s.comicPageIndex
+        s.isTextReader -> s.textChapter?.chunkAt(readingAnchor()) ?: 0
+        else -> s.activeSentenceIndex
+    }
+
+    private var readingSave: Job? = null
+    private var listeningSwitch: Job? = null
+
     init {
+        viewModelScope.launch {
+            ui.map { state ->
+                if (state.isPlayerOpen || state.isPlaying) state.readerSession() else null
+            }.distinctUntilChanged().collect { selection ->
+                if (selection != null && selection != MiniSession.Empty) miniSessions.select(selection)
+            }
+        }
+        textStore.start(appCtx(), viewModelScope, { data ->
+            _ui.update { it.copy(textSettings = data.settings, readerBookmarks = data.marks) }
+        }, { postReaderNotice("Không thể lưu hoặc đọc tùy chỉnh đọc truyện", true) })
         // Dang ky SOM de MediaSession cua ReadingPlaybackService goi thang vao day,
         // khong can mo Activity (bi Android chan khi app o nen).
         ReadingMediaBridge.register(mediaCommands)
@@ -309,6 +366,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 settingsLoaded = true,
+                videoUnlocked = it.videoUnlocked || p.videoUnlocked,
                 uiTheme = p.uiTheme,
                 colorMode = p.colorMode,
                 monetTheme = p.colorMode != ColorMode.MIUIX_DEFAULT,
@@ -391,6 +449,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         loadVoices()
         refreshStatsAndStorage()
         refreshExtensionStatus()
+    }
+
+    private var videoUnlockJob: Job? = null
+
+    fun unlockVideo() {
+        if (s.videoUnlocked || videoUnlockJob?.isActive == true) return
+        videoUnlockJob = viewModelScope.launch {
+            try {
+                store.unlockVideo()
+                _ui.update { it.copy(videoUnlocked = true) }
+                postReaderNotice("Đã mở khóa mục Phim")
+            } catch (error: IOException) {
+                AppLogger.w("Settings", "Không lưu được trạng thái mở khóa Phim", error)
+                postReaderNotice("Không thể mở khóa Phim. Hãy thử lại.", true)
+            }
+        }
     }
 
     internal fun persist() {
@@ -535,6 +609,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshVoiceCatalog() = loadVoices()
 
+    private var catalogJob: Job? = null
+
+    fun reloadVoiceCatalog(manual: Boolean = false) = reloadVoiceCatalog(manual, null)
+
+    internal fun reloadVoiceCatalog(manual: Boolean, feedback: ((String, Boolean) -> Unit)?) {
+        if (catalogJob?.isActive == true || NovelBookTtsRuntime.state.value.models.any { it.progress != null }) return
+        catalogJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val updated = NovelBookTtsRuntime.loadCatalog(appCtx())
+                loadVoices()
+                if (manual && !updated) {
+                    val message = "Không tải được danh mục mới. Đang dùng danh sách đã lưu."
+                    if (feedback != null) feedback(message, true) else postReaderNotice(message, true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val message = error.message ?: "Không làm mới được danh mục giọng đọc."
+                if (feedback != null) feedback(message, true) else postReaderNotice(message, true)
+            }
+        }
+    }
+
     private fun availableSavedVoice(key: String): String {
         val voice = TtsVoicePolicy.migrate(key)
         val modelId = TtsVoicePolicy.NANO_V4_MODEL
@@ -550,21 +647,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         refreshVoiceCatalog()
     }
 
-    fun updateVoiceModel(modelId: String, install: Boolean) {
+    fun updateVoiceModel(modelId: String, install: Boolean) = updateVoiceModel(modelId, install, null)
+
+    internal fun updateVoiceModel(modelId: String, install: Boolean, feedback: ((String, Boolean) -> Unit)?) {
         if (!install && s.selectedVoice.startsWith("novelbook:$modelId:")) {
-            _ui.update { it.copy(voiceActionStatus = "Chọn giọng khác trước khi xóa gói đang dùng.") }
+            val message = "Chọn giọng khác trước khi xóa gói đang dùng."
+            _ui.update { it.copy(voiceActionStatus = message) }
+            feedback?.invoke(message, true)
             return
         }
         if (!voiceModelOperations.add(modelId)) return
+        val modelName = NovelBookTtsRuntime.state.value.models.firstOrNull { it.model.id == modelId }?.model?.name
         _ui.update { it.copy(voiceActionStatus = null) }
         viewModelScope.launch {
             try {
                 if (install) NovelBookTtsRuntime.installModel(modelId) else NovelBookTtsRuntime.removeModel(modelId)
                 refreshVoiceCatalog()
+                // Report the result of this model operation, not the shared runtime
+                // message slot (another simultaneous model operation may overwrite it).
+                val installed = NovelBookTtsRuntime.state.value.models
+                    .firstOrNull { it.model.id == modelId }?.installed
+                if (installed == install) {
+                    feedback?.invoke(if (install) "Đã cài ${modelName ?: modelId}" else "Đã xóa model", false)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _ui.update { it.copy(voiceActionStatus = error.message ?: "Không thể cập nhật gói giọng") }
+                val message = error.message ?: "Không thể cập nhật gói giọng"
+                _ui.update { it.copy(voiceActionStatus = message) }
+                feedback?.invoke(message, true)
             } finally {
                 voiceModelOperations.remove(modelId)
             }
@@ -584,20 +695,32 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun restoreLastSession() {
-        val last = s.historyItems.firstOrNull() ?: return
+    private suspend fun restoreLastSession() {
+        val owner = miniSessions.session.first { it != null } ?: return
+        if (s.isPlayerOpen || s.isPlaying) return
+        val selected = if (owner.kind == MiniKind.FILM) null else s.historyItems.firstOrNull { it.id == owner.id }
+        val last = selected ?: s.historyItems.firstOrNull() ?: return
         if (last.id == placeholderStory.id) return
         val prog = Store.getProgress(last.id)
         fun pstr(key: String): String =
             (prog?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull ?: ""
+        val readText = !last.isComic && when {
+            selected != null && owner.kind == MiniKind.TEXT -> true
+            selected != null && owner.kind == MiniKind.AUDIO -> false
+            else -> pstr("readText").toBooleanStrictOrNull() ?: last.readText
+        }
         val sentenceIdx = pstr("sentenceIndex").toIntOrNull() ?: last.sentenceIndex
         val chapterUrl = pstr("chapterUrl").ifBlank { last.chapterUrl }
         val chapterTitle = pstr("chapterTitle").ifBlank { last.chapterTitle }
         val chapterIndex = pstr("chapterIndex").toIntOrNull() ?: last.currentChapter
         val progress = pstr("progress").toFloatOrNull() ?: last.progress
         _ui.update {
+            if (it.isPlayerOpen || it.isPlaying) return@update it
             it.copy(
+                isTextReader = readText,
                 activeStory = last.copy(
+                    readText = readText,
+                    textOffset = pstr("textOffset").toIntOrNull() ?: if (last.chapterUrl == chapterUrl) last.textOffset else -1,
                     chapterUrl = chapterUrl,
                     sentenceIndex = sentenceIdx,
                     chapterTitle = chapterTitle,
@@ -641,11 +764,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             mirrorUrls=(o.optJSONArray("mirrorUrls")?:org.json.JSONArray()).let{a->(0 until a.length()).map{a.optString(it)}.filter(String::isNotBlank)},
             extensionId=str("extensionId","extension_id").ifBlank{null},
             isComic = isComic,
+            readText = !isComic && o.optBoolean("readText", false),
+            textOffset = o.optInt("textOffset", -1),
             lastListenedAt = if (isComic) 0L else o.optLong("lastListenedAt", o.optLong("updatedAt", 0))
         )
     }
     private fun storyToJson(st:Story):String=JSONObject().apply{
-        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)};if(st.isComic)put("isComic",true)
+        put("id",st.id);put("title",st.title);put("author",st.author);put("coverUrl",st.coverUrl);put("color",st.color);put("totalChapters",st.totalChapters);put("currentChapter",st.currentChapter);put("chapterIndex",st.currentChapter);put("chapterTitle",st.chapterTitle);put("textOffset",st.textOffset);put("readText",st.readText);put("sentenceIndex",st.sentenceIndex);put("sentenceCount",st.sentenceCount);put("progress",st.progress.toDouble());put("positionMs",st.positionMs);put("updatedAt",st.updatedAt);put("lastListenedAt",st.lastListenedAt);put("sourceType",st.sourceType.name);put("fileSizeBytes",st.fileSizeBytes);put("aliases",org.json.JSONArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source)));st.source?.let{put("source",it)};st.localBookId?.let{put("localBookId",it)};st.localFileName?.let{put("localFileName",it)};st.storyUrl?.let{put("storyUrl",it)};put("mirrorUrls",org.json.JSONArray(st.mirrorUrls));st.chapterUrl?.let{put("chapterUrl",it)};st.nextUrl?.let{put("nextUrl",it)};st.prevUrl?.let{put("prevUrl",it)};st.extensionId?.let{put("extensionId",it)};if(st.isComic)put("isComic",true)
     }.toString()
     private fun storyIdentity(st:Story)=buildJsonObject{put("id",JsonPrimitive(st.id));st.storyUrl?.let{put("storyUrl",JsonPrimitive(it))};st.chapterUrl?.let{put("chapterUrl",JsonPrimitive(it))};st.localBookId?.let{put("localBookId",JsonPrimitive(it))};put("title",JsonPrimitive(st.title));put("source",JsonPrimitive(st.source.orEmpty()));put("aliases",JsonArray(StoryIds.aliases(st.id,st.storyUrl,st.chapterUrl,st.localBookId,st.title,st.source).map{JsonPrimitive(it)}))}
     private fun sameStory(first: Story, second: Story): Boolean {
@@ -725,6 +850,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- navigation ----------
     fun setTab(tab: Tab) = _ui.update {
         when {
+            tab == Tab.VIDEO && !it.videoUnlocked -> it
             tab == it.currentTab && tab == Tab.SETTINGS -> it.copy(pendingSettingsRoute = SETTINGS_HOME_ROUTE)
             tab == it.currentTab -> it
             else -> it.copy(currentTab = tab, tabHistory = (it.tabHistory + tab).takeLast(10))
@@ -790,7 +916,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Chon truyen KHAC -> doc luon truyen vua chon.
         loadChapter(
             url,
-            autoPlay = !story.isComic,
+            autoPlay = !story.isComic && !story.readText,
             baseStory = story,
             resumeSentence = resumeIdx,
             chapterNumberHint = story.currentChapter.takeIf { exactChapter },
@@ -801,7 +927,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         chapterUrl = s.activeStory?.chapterUrl, storyUrl = s.activeStory?.storyUrl,
     )
 
-    fun closePlayer(){persistProgress();_ui.update{it.copy(isPlayerOpen=false,hiddenMiniPlayerStoryId=null)}}
+    fun closePlayer() {
+        readingSave?.cancel()
+        listeningSwitch?.cancel()
+        persistProgress()
+        _ui.update { it.copy(isPlayerOpen = false, hiddenMiniPlayerStoryId = null) }
+    }
     fun hideMiniPlayer() = _ui.update { it.copy(hiddenMiniPlayerStoryId = it.activeStory?.id) }
 
     /** Hold-drag down on the mini-player: stop audio playback and dismiss the card. */
@@ -902,7 +1033,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         preserveTocWhenBaseProvided: Boolean = false,
         fromAutoAdvance: Boolean = false,
         retryAttempt: Int = 0,
+        readText: Boolean = !autoPlay && (baseStory?.readText ?: s.isTextReader),
+        bookmarkOffset: Int? = null,
     ) {
+        listeningSwitch?.cancel()
+        readingSave?.cancel()
         chapterLoadJob?.cancel()
         retryChapterLoad = null
         val previous = s
@@ -935,7 +1070,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Truoc day releasePlayer() chi chay SAU khi tai xong noi dung, nen
         // AudioTrack van con buffer + toi pcmQueueDepth doan da submit: nguoi nghe
         // tiep tuc nghe chuong cu vai giay trong khi giao dien da sang chuong moi.
-        if (previous.comicImages.isNotEmpty()) persistProgress()
+        if (previous.comicImages.isNotEmpty() || (previous.isTextReader && baseStory == null)) persistProgress()
+        if (readText) {
+            cancelNextChapterAudioWarm()
+            abandonAudioFocus()
+            setSleepTimer(null)
+        }
         playToken++
         val loadToken = playToken
         restartOnResume = false
@@ -955,6 +1095,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 chapterNumber = requestedNumber,
                 chapterTitle = knownTitle,
                 sentences = emptyList(),
+                isTextReader = readText && !isRequestedComic,
+                textChapter = null,
                 comicImages = emptyList(),
                 comicPageIndex = 0,
                 activeSentenceIndex = 0,
@@ -1026,7 +1168,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val sid=if(isEpub)(base?.id?:epubRef?.first?:"epub")else StoryIds.storyId(base?.id,stableStoryUrl,chapterUrl,title=storyTitle.ifBlank{base?.title},source=base?.source)
                 val preProfile = if (s.voiceProfileEnabled) smartStore.profile(sid) else null
                 val preEffectiveVoice = preProfile?.first?.let { availableSavedVoice(it) } ?: s.selectedVoice
-                val chunks = if (isComicChapter) emptyList() else splitIntoChunks(content, voiceId = preEffectiveVoice)
+                val reading = readText && !isComicChapter
+                val savedOffset = bookmarkOffset ?: baseStory?.takeIf {
+                    StoryIds.chapterKey(it.chapterUrl) == chapterUrlKey && chapterDelta == 0
+                }?.textOffset ?: -1
+                val resumeOffset = if (!isComicChapter && !reading && savedOffset >= 0) TextChapter.wordAt(content, savedOffset) else savedOffset
+                val prepared = if (isComicChapter) null else TextChapter.prepare(
+                    content, preEffectiveVoice, if (reading) 0 else resumeOffset.coerceAtLeast(0),
+                )
+                val text = prepared?.first
+                val chunks = prepared?.second.orEmpty()
                 val chapterParagraphEnds = if (isComicChapter) emptySet() else SpeechAudioPolicy.paragraphEndIndices(content, chunks)
                 if (!isComicChapter && chunks.isEmpty() && externalUrl.isBlank()) {
                     throw ApiError(422, "Chương không có nội dung để đọc")
@@ -1049,9 +1200,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val lastCount = base?.sentenceCount ?: 0
                 val totalUnits = if (isComicChapter) comicImages.size else chunks.size
-                val startIdx = if (totalUnits <= 0) 0 else if (!isComicChapter && resumeSentence > 0 && lastCount > 0 && lastCount != totalUnits) {
+                val startIdx = if (text != null && resumeOffset >= 0) text.chunkAt(text.clamp(resumeOffset))
+                else if (totalUnits <= 0) 0 else if (!isComicChapter && resumeSentence > 0 && lastCount > 0 && lastCount != totalUnits) {
                     ((resumeSentence.toLong() * totalUnits) / lastCount).toInt().coerceIn(0, totalUnits - 1)
                 } else resumeSentence.coerceIn(0, totalUnits - 1)
+                val offset = text?.let { if (resumeOffset >= 0) it.clamp(resumeOffset) else it.startOf(startIdx) } ?: 0
                 val story = (base ?: Story(
                     id = sid, title = storyTitle.ifBlank { "Truyện" }, author = author,
                     coverUrl = coverUrl, totalChapters = 0, tags = emptyList(), color = DEFAULT_ACCENT
@@ -1068,6 +1221,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     sentenceIndex = startIdx,
                     sentenceCount = totalUnits,
                     isComic = isComicChapter,
+                    readText = reading,
+                    textOffset = if (isComicChapter) -1 else offset,
                 )
 
                 val profile = if (s.voiceProfileEnabled) smartStore.profile(story.id) else null
@@ -1125,16 +1280,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
                 val initialProgress = when {
                     isComicChapter -> if (comicImages.size <= 1) 1f else startIdx.toFloat() / (comicImages.size - 1).coerceAtLeast(1)
+                    reading && text != null -> text.fraction(offset)
                     chunks.isEmpty() -> 0f
                     else -> startIdx.toFloat() / chunks.size
                 }
-                val willAutoPlay = !isComicChapter && autoPlay && chunks.isNotEmpty()
+                if (reading) _readingOffset.value = offset
+                val willAutoPlay = !isComicChapter && !reading && autoPlay && chunks.isNotEmpty()
                 _ui.update {
                     it.copy(
                         activeStory = story.copy(progress = initialProgress),
                         chapterNumber = resolvedChapterNo,
                         chapterTitle = chTitle,
                         sentences = chunks,
+                        textChapter = text,
+                        isTextReader = reading,
                         activeSentenceIndex = startIdx,
                         comicImages = if (isComicChapter) comicImages else emptyList(),
                         chapterExternalUrl = externalUrl.takeIf { it.isNotBlank() },
@@ -1162,7 +1321,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     // tren nhanh autoPlay, tuc dung luc chuyen chuong.
                     // Tiện ích TTS prefetch song song theo chính sách PlaybackPrefetchPolicy;
                     // stagger ngắn để câu đầu chương giành lane trước, hết delay hàng đợi.
-                    prefetchWindow(
+                    if (!reading) prefetchWindow(
                         startIdx, loadToken,
                         count = PlaybackPrefetchPolicy.parallelPrefetchCount(effectiveVoice),
                         staggerMs = PlaybackPrefetchPolicy.PREFETCH_STAGGER_MS,
@@ -1208,6 +1367,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                                 preserveTocWhenBaseProvided = preserveTocWhenBaseProvided,
                                 fromAutoAdvance = true,
                                 retryAttempt = retryAttempt + 1,
+                                readText = readText, bookmarkOffset = bookmarkOffset,
                             )
                         }
                     }
@@ -1242,6 +1402,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                             chapterNumberHint = targetChapter,
                             allowSourceFallback = allowSourceFallback,
                             allowTocRefresh = false,
+                            readText = readText, bookmarkOffset = bookmarkOffset,
                             preserveTocWhenBaseProvided = preserveTocWhenBaseProvided,
                             fromAutoAdvance = fromAutoAdvance,
                         )
@@ -1265,14 +1426,16 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         chapterLoadJob = null
                         loadChapter(mirrorChapterUrl, autoPlay=autoPlay, baseStory=switched,
                             resumeSentence=resumeSentence, chapterNumberHint=targetChapter,
-                            allowSourceFallback=false, fromAutoAdvance=fromAutoAdvance)
+                            allowSourceFallback=false, fromAutoAdvance=fromAutoAdvance,
+                            readText=readText, bookmarkOffset=bookmarkOffset)
                     }
                     return@launch
                 }
                 withContext(Dispatchers.Main) {
                     if (loadToken != playToken) return@withContext
                     retryChapterLoad = {
-                        loadChapter(url, autoPlay, baseStory, resumeSentence, chapterDelta, chapterNumberHint, allowSourceFallback, browserChapter)
+                        loadChapter(url, autoPlay, baseStory, resumeSentence, chapterDelta, chapterNumberHint, allowSourceFallback, browserChapter,
+                            readText = readText, bookmarkOffset = bookmarkOffset)
                     }
                     val detail = e.message?.takeIf(String::isNotBlank) ?: "Không tải được chương"
                     _ui.update {
@@ -1816,6 +1979,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             ?: s.chapterItems.firstOrNull { it.index == story.currentChapter + direction }?.url
     }
 
+    fun advanceTextChapter(): Boolean {
+        if (!s.isTextReader || s.isBuffering || chapterLoadJob?.isActive == true) return false
+        if (adjacentChapterUrl(1).isNullOrBlank()) {
+            val story = s.activeStory ?: return false
+            if (story.sourceType == StorySourceType.EPUB ||
+                (story.totalChapters > 0 && s.chapterNumber >= story.totalChapters)
+            ) {
+                postReaderNotice("Đã đến chương cuối")
+            } else {
+                // A pending TOC resolution may successfully load the next chapter.
+                resolveAdjacentChapterFromTocAndLoad(1)
+                return s.isBuffering
+            }
+            return false
+        }
+        nextChapter()
+        return true
+    }
+
     fun nextChapter() {
         if (chapterLoadJob?.isActive == true) return
         val n = adjacentChapterUrl(1)
@@ -1943,6 +2125,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun setChapter(n: Int) {
         if (chapterLoadJob?.isActive == true) return
         _ui.update { it.copy(sheet = null) }
+        if (s.isTextReader && s.textChapter != null && n == s.chapterNumber) return
         // Fix G: danh sach chuong online la danh sach THUA (chi gom cac chuong da
         // mo), nen tra cuu bang tocUrls[n - 1] se nhay sai chuong. Tim dung so chuong.
         // Khong fallback theo vi tri tocUrls[n - 1]: danh sach online THUA
@@ -1955,9 +2138,162 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun currentTextOffset(index: Int): Int {
+        val chapter = s.textChapter ?: return -1
+        if (s.isTextReader) return readingAnchor()
+        val duration = chunkDurations[index] ?: return chapter.startOf(index)
+        val elapsed = if (pcmActive && duration > 0) pcmEngine.withinChunkMs() else 0L
+        return chapter.spokenOffset(index, elapsed, duration)
+    }
+
+    fun openTextReader() {
+        val chapter = s.textChapter ?: return
+        if (s.isTextReader) return
+        val offset = currentTextOffset(s.activeSentenceIndex)
+        stopPlayback()
+        setSleepTimer(null)
+        _readingOffset.value = offset
+        _ui.update {
+            it.copy(isTextReader = true, isKaraoke = false, sheet = null, progress = chapter.fraction(offset))
+        }
+        publishPlayback()
+        persistProgress()
+    }
+
+    fun listenFromReader() {
+        val chapter = s.textChapter ?: return
+        if (!s.isTextReader || listeningSwitch?.isActive == true) return
+        val offset = TextChapter.wordAt(chapter.text, readingAnchor())
+        val voice = s.selectedVoice
+        listeningSwitch = viewModelScope.launch {
+            try {
+                val (mapped, parts, ends) = withContext(Dispatchers.Default) {
+                    val (mapped, parts) = TextChapter.prepare(chapter.text, voice, offset)
+                    Triple(mapped, parts, SpeechAudioPolicy.paragraphEndIndices(chapter.text, parts))
+                }
+                if (s.textChapter !== chapter || !s.isTextReader || !s.isPlayerOpen || parts.isEmpty()) return@launch
+                readingSave?.cancel()
+                val index = mapped.chunkAt(offset)
+                paragraphEndIndices = ends
+                chunkDurations.clear()
+                offsetsDirty = true
+                _ui.update {
+                    it.copy(isTextReader = false, sheet = null, sentences = parts, textChapter = mapped,
+                        activeSentenceIndex = index, positionMs = 0L, progress = index.toFloat() / parts.size)
+                }
+                resetProgressClock(index)
+                _ui.update { it.copy(positionMs = positionMsFor(index), durationMs = durationMsTotal()) }
+                persistProgress()
+                speakFrom(index)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                postReaderNotice("Không thể chuyển sang nghe truyện", true)
+            }
+        }
+    }
+
+    fun updateReadingPosition(chapter: TextChapter, target: Int, jump: Boolean = false) {
+        if (!s.isTextReader || s.textChapter !== chapter) return
+        val offset = chapter.clamp(target)
+        if (!jump && offset == readingAnchor()) return
+        _readingOffset.value = offset
+        if (jump) _ui.update { it.copy(readerJump = it.readerJump + 1) }
+        // Checkpoint only the small resume record during continuous reading.
+        // Closing, switching chapters/mode and onStop still flush the full history.
+        if (readingSave?.isActive != true) readingSave = viewModelScope.launch(progressWrites) {
+            delay(12_000)
+            val snapshot = s
+            val story = snapshot.activeStory ?: return@launch
+            val url = story.chapterUrl ?: return@launch
+            if (!snapshot.isTextReader || snapshot.textChapter !== chapter || !snapshot.isPlayerOpen) return@launch
+            val anchor = readingAnchor()
+            val fraction = chapter.fraction(anchor)
+            try {
+                val generation = Store.writeGeneration()
+                Store.withWriteGeneration(generation) {
+                    if (s.isTextReader && s.textChapter === chapter && isActive) {
+                        Store.upsertProgress(story.id, buildJsonObject {
+                            put("chapterId", JsonPrimitive(StoryIds.chapterId(url, snapshot.chapterNumber)))
+                            put("chapterUrl", JsonPrimitive(url))
+                            put("chapterTitle", JsonPrimitive(snapshot.chapterTitle))
+                            put("chapterIndex", JsonPrimitive(snapshot.chapterNumber))
+                            put("sentenceIndex", JsonPrimitive(chapter.chunkAt(anchor)))
+                            put("sentenceCount", JsonPrimitive(snapshot.sentences.size))
+                            put("textOffset", JsonPrimitive(anchor))
+                            put("readText", JsonPrimitive(true))
+                            put("progress", JsonPrimitive(fraction.toDouble()))
+                            put("positionMs", JsonPrimitive((snapshot.durationMs * fraction).toLong()))
+                        })
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                AppLogger.w("Reader", "Không lưu được vị trí đọc tạm thời", failure)
+            }
+        }
+    }
+
+    fun retryTextChapter() { if (s.isTextReader) retryChapterLoad?.invoke() }
+
+    fun setTextSettings(settings: TextReaderSettings) {
+        _ui.update { it.copy(textSettings = settings) }
+        textStore.save(s)
+    }
+
+    fun setTextPhoto(uri: android.net.Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val resolver = appCtx().contentResolver
+                    resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    resolver.openInputStream(uri)?.use { require(it.read() != -1) } ?: error("empty")
+                }
+                setTextSettings(s.textSettings.copy(photo = uri.toString(), theme = 4))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                postReaderNotice("Không mở được ảnh nền", true)
+            }
+        }
+    }
+
+    fun bookmarkReadingPosition() {
+        val story = s.activeStory ?: return
+        val chapter = s.textChapter ?: return
+        val url = story.chapterUrl ?: return
+        val offset = readingAnchor()
+        val mark = TextBookmark(story.id, url, s.chapterNumber, s.chapterTitle, offset,
+            chapter.text.substring(offset, minOf(offset + 90, chapter.text.length)).replace('\n', ' '))
+        _ui.update { state ->
+            state.copy(readerBookmarks = listOf(mark) + state.readerBookmarks.filterNot {
+                it.storyId == story.id && it.url == url && it.offset == offset
+            })
+        }
+        textStore.save(s)
+        postReaderNotice("Đã đánh dấu vị trí đọc")
+    }
+
+    fun deleteTextBookmark(mark: TextBookmark) {
+        _ui.update { it.copy(readerBookmarks = it.readerBookmarks - mark) }
+        textStore.save(s)
+    }
+
+    fun openTextBookmark(mark: TextBookmark) {
+        val story = s.activeStory ?: return
+        if (!s.isTextReader || mark.storyId != story.id) return
+        val chapter = s.textChapter
+        if (story.chapterUrl == mark.url && chapter != null) {
+            updateReadingPosition(chapter, mark.offset, jump = true)
+        } else {
+            loadChapter(mark.url, autoPlay = false, chapterNumberHint = mark.chapter, bookmarkOffset = mark.offset)
+        }
+    }
+
     // ---------- playback ----------
     fun togglePlay() {
-        if (s.activeStory?.isComic == true) return
+        if (s.isTextReader || s.activeStory?.isComic == true) return
         if (s.sentences.isEmpty()) {
             if (s.chapterLoadError != null) retryChapterLoad?.invoke()
             return
@@ -1966,10 +2302,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePlayIfPaused() { if (s.sentences.isNotEmpty() && !s.isPlaying) resume() }
-    fun pauseFromMedia() { pause() }
+    fun pauseFromMedia() { if (!s.isTextReader) pause() }
 
     /** Nut Dung tren thanh media: tat am + go notification, khong tu hien lai. */
     fun stopFromMedia() {
+        if (s.isTextReader) return
         // Bat flag TRUOC stopPlayback: stopPlayback goi publishPlayback(), collector
         // ReaderActivity nhin thay isPlaying=false nhung activeStory van con. Neu flag
         // chua bat, no se start lai ReadingPlaybackService ngay -> nut Dung vo nghia.
@@ -2014,6 +2351,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resume() {
+        if (s.isTextReader) return
         mediaSessionDismissed = false
         if (!requestAudioFocus()) {
             _ui.update { it.copy(isPlaying = false, isBuffering = false) }
@@ -2337,6 +2675,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      * dong deu bi vo hieu ngay tai khe chuyen chuong (Fix B).
      */
     private fun speakFrom(index: Int, reuseToken: Int? = null, fromAutoAdvance: Boolean = false) {
+        if (s.isTextReader) return
         mediaSessionDismissed = false
         if (!requestAudioFocus(reuseExisting = fromAutoAdvance) && !fromAutoAdvance) {
             _ui.update { it.copy(isPlaying = false, isBuffering = false) }
@@ -2503,6 +2842,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val tailPauseMs = SpeechAudioPolicy.tailSilenceMs(
                     s.sentences.getOrNull(i).orEmpty(),
                     isParagraphEnd = i in paragraphEndIndices,
+                    voiceId = s.selectedVoice,
                 )
                 val exact = ((decoded.durationMs + tailPauseMs) / s.speed.coerceIn(0.5f, 3.0f))
                     .toLong().coerceAtLeast(1L)
@@ -2549,6 +2889,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onPcmChunkStarted(index: Int) {
+        if (s.isTextReader) return
         if (index < 0 || index >= s.sentences.size) return
         if (stopAfterSentence && stopAfterSentenceAt >= 0 && index > stopAfterSentenceAt) {
             stopAfterSentence=false;stopAfterSentenceAt=-1;releasePlayer()
@@ -2587,6 +2928,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Engine da phat het buffer va hang doi rong. */
     private fun onPcmDrained(index: Int) {
+        if (s.isTextReader) return
         if (index >= s.sentences.size - 1 || !hasRemainingSpeakableSentence(index)) {
             onChapterEnd()
             return
@@ -2599,6 +2941,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onPcmFatal() {
+        if (s.isTextReader) return
         // Loi chi tu thi phai DUNG that: huy feeder (khong tong hop tiep vao
         // engine da hong) va pause+reset engine, neu khong tieng co the tu
         // song lai sau khi UI da bao dung.
@@ -2974,6 +3317,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onChapterEnd() {
+        if (s.isTextReader) return
         markCurrentChapter(completed = true)
         // "Dung o cuoi cau" dat o cau cuoi chuong khong bao gio kich hoat trong
         // onPcmChunkStarted (khong con cau nao sau do): phai chan o day, neu
@@ -3118,6 +3462,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun seekToSentence(target: Int) {
+        if (s.isTextReader) return
         val size = s.sentences.size
         if (size == 0) return
         val idx = target.coerceIn(0, size - 1)
@@ -3445,7 +3790,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Generate and play a short sample without changing the selected story voice. */
     fun previewVoice(voiceId: String) = previewVoice(voiceId, 1f)
 
-    internal fun previewVoice(voiceId: String, speed: Float) {
+    internal fun previewVoice(voiceId: String, speed: Float) = previewVoice(voiceId, speed, null)
+
+    internal fun previewVoice(voiceId: String, feedback: (String, Boolean) -> Unit) =
+        previewVoice(voiceId, 1f, feedback)
+
+    private fun previewVoice(voiceId: String, speed: Float, feedback: ((String, Boolean) -> Unit)?) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
         voicePreviewJob = viewModelScope.launch(Dispatchers.IO) {
@@ -3457,22 +3807,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 null
             }
             if (bytes == null || bytes.isEmpty()) {
-                _ui.update { it.copy(voiceActionStatus = TtsManager.lastError ?: "Không tạo được audio nghe thử") }
+                val message = TtsManager.lastError ?: "Không tạo được audio nghe thử"
+                _ui.update { it.copy(voiceActionStatus = message) }
+                feedback?.invoke(message, true)
                 return@launch
             }
             withContext(Dispatchers.Main) {
-                playVoicePreview { player -> player.setDataSource(ByteArrayMediaDataSource(bytes)) }
+                playVoicePreview(feedback) { player -> player.setDataSource(ByteArrayMediaDataSource(bytes)) }
             }
         }
     }
 
-    fun previewVoiceModel(url: String) {
+    fun previewVoiceModel(url: String) = previewVoiceModel(url, null)
+
+    internal fun previewVoiceModel(url: String, feedback: ((String, Boolean) -> Unit)?) {
         voicePreviewJob?.cancel()
         _ui.update { it.copy(voiceActionStatus = null) }
-        playVoicePreview { it.setDataSource(url) }
+        playVoicePreview(feedback) { it.setDataSource(url) }
     }
 
-    private fun playVoicePreview(setSource: (MediaPlayer) -> Unit) {
+    private fun playVoicePreview(feedback: ((String, Boolean) -> Unit)?, setSource: (MediaPlayer) -> Unit) {
         if (s.isPlaying) pause()
         voicePreviewPlayer?.release()
         voicePreviewPlayer = null
@@ -3489,7 +3843,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 failed.release()
                 if (voicePreviewPlayer === failed) {
                     voicePreviewPlayer = null
-                    _ui.update { it.copy(voiceActionStatus = "Không phát được mẫu giọng") }
+                    val message = "Không phát được mẫu giọng"
+                    _ui.update { it.copy(voiceActionStatus = message) }
+                    feedback?.invoke(message, true)
                 }
                 true
             }
@@ -3497,7 +3853,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure {
             voicePreviewPlayer?.release()
             voicePreviewPlayer = null
-            _ui.update { state -> state.copy(voiceActionStatus = "Không phát được mẫu giọng: ${it.message}") }
+            val message = "Không phát được mẫu giọng: ${it.message}"
+            _ui.update { state -> state.copy(voiceActionStatus = message) }
+            feedback?.invoke(message, true)
         }
     }
 
@@ -3553,7 +3911,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setAppBlur(value: Int) {
         val v = value.coerceIn(0, 32)
-        _ui.update { it.copy(appBlur = v) }
+        _ui.update {
+            val resumeDp = (v.takeIf { it > 0 } ?: it.appBlur.takeIf { level -> level > 0 }
+                ?: it.miuixAppearance.globalBlurResumeDp).coerceIn(1, 32)
+            it.copy(appBlur = v, miuixAppearance = it.miuixAppearance.copy(globalBlurResumeDp = resumeDp))
+        }
         persist()
     }
     fun toggleVoiceProfile() { _ui.update { it.copy(voiceProfileEnabled=!it.voiceProfileEnabled) }; persist() }
@@ -3708,12 +4070,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { cur ->
                 val rawImportedVoice = set?.optString("voice", cur.selectedVoice) ?: cur.selectedVoice
                 val safeVoice = availableSavedVoice(rawImportedVoice)
+                val appearanceJson = set?.optJSONObject("miuixAppearance")
+                val appearance = appearanceJson?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance
+                val appBlur = restoreLegacyGlobalBlurDp(
+                    set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur,
+                    appearance.backdropBlur.takeIf { set?.has("appBlur") == true && appearanceJson != null },
+                    appearanceJson?.has(GLOBAL_BLUR_RESUME_KEY) == true,
+                )
                 cur.copy(
                     selectedVoice = safeVoice,
                     playerBlur = (set?.optInt("playerBlur", cur.playerBlur) ?: cur.playerBlur).coerceIn(0, 60),
-                    appBlur = (set?.optInt("appBlur", cur.appBlur) ?: cur.appBlur).coerceIn(0, 32),
-                    miuixAppearance = set?.optJSONObject("miuixAppearance")
-                        ?.let { MiuixAppearance.fromJson(it) } ?: cur.miuixAppearance,
+                    appBlur = appBlur,
+                    miuixAppearance = appearance,
                     playerVolume = (set?.optDouble("volume", cur.playerVolume.toDouble())?.toFloat() ?: cur.playerVolume).coerceIn(0f, 1f),
                     pitch = (set?.optDouble("pitch", cur.pitch.toDouble())?.toFloat() ?: cur.pitch).coerceIn(0.5f, 2.0f),
                     speed = (set?.optDouble("speed", cur.speed.toDouble())?.toFloat() ?: cur.speed).coerceIn(0.5f, 3.0f),
@@ -3768,7 +4136,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val st = s.activeStory ?: return
         val url = st.chapterUrl ?: return
         val chapterId = StoryIds.chapterId(url, s.chapterNumber)
-        val prog = if (completed) 1f else progressFor(s.activeSentenceIndex)
+        val prog = when {
+            completed -> 1f
+            s.isTextReader -> s.textChapter?.fraction(readingAnchor()) ?: s.progress
+            else -> s.textChapter?.fraction(currentTextOffset(s.activeSentenceIndex)) ?: progressFor(s.activeSentenceIndex)
+        }
         val status = if (completed || prog >= 0.95f) ChapterListenStatus.COMPLETED else ChapterListenStatus.IN_PROGRESS
         val generation = Store.writeGeneration()
         // Chup gia tri NGAY tai day: khoi IO ben duoi chay sau, neu doc s song
@@ -3776,10 +4148,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // chuong cu mang tieu de/so chuong/tien do cua chuong moi.
         val capTitle = s.chapterTitle
         val capNumber = s.chapterNumber
-        val capSentenceIndex = s.activeSentenceIndex
+        val capSentenceIndex = currentUnit()
         val capSentenceCount = s.sentences.size
-        val chapterKey = StoryIds.normalizeUrl(url)
-        viewModelScope.launch(Dispatchers.IO) {
+        val chapterKey = StoryIds.chapterKey(url)
+        viewModelScope.launch(progressWrites) {
             Store.withWriteGeneration(generation) {
             try {
                 Store.upsertChapterHistory(st.id, buildJsonObject {
@@ -3798,7 +4170,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { ui ->
                 if (ui.activeStory?.id != st.id || ui.chapterItems.isEmpty()) return@update ui
                 ui.copy(chapterItems = ui.chapterItems.map { item ->
-                    if (StoryIds.normalizeUrl(item.url) == chapterKey)
+                    if (StoryIds.chapterKey(item.url) == chapterKey)
                         item.copy(status = status, progress = prog, lastListenedAt = System.currentTimeMillis())
                     else item
                 })
@@ -3820,7 +4192,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             s.progress.coerceIn(0f, 1f)
         }
-        val prog = if (completed) 1f else maxOf(sentenceProgress, timedProgress)
+        val offset = currentTextOffset(sentenceIndex)
+        // Persist progress in the same coordinate system in both modes. The player
+        // can keep a duration-based seek bar without rewriting the library fraction.
+        val prog = when {
+            completed -> 1f
+            s.isTextReader -> s.textChapter?.fraction(readingAnchor()) ?: s.progress
+            offset >= 0 -> s.textChapter?.fraction(offset) ?: sentenceProgress
+            else -> maxOf(sentenceProgress, timedProgress)
+        }
         val status = if (completed || prog >= 0.95f) ChapterListenStatus.COMPLETED else ChapterListenStatus.IN_PROGRESS
         val now = System.currentTimeMillis()
         val enriched = story.copy(
@@ -3830,8 +4210,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             chapterTitle = chapterTitle,
             sentenceIndex = sentenceIndex,
             sentenceCount = sentenceCount,
+            textOffset = offset,
+            readText = s.isTextReader,
             progress = prog,
-            positionMs = s.positionMs,
+            positionMs = if (s.isTextReader) (s.durationMs * prog).toLong() else s.positionMs,
             updatedAt = now,
             lastListenedAt = if (story.isComic) 0L else now,
             totalChapters = story.totalChapters.coerceAtLeast(s.tocUrls.size),
@@ -3856,7 +4238,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         val generation = Store.writeGeneration()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(progressWrites) {
             Store.withWriteGeneration(generation) {
             try {
                 ReadingEngine.historyUpsert(storyToJson(enriched))
@@ -3868,6 +4250,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     put("sentenceIndex", JsonPrimitive(sentenceIndex))
                     put("sentenceCount", JsonPrimitive(sentenceCount))
                     put("progress", JsonPrimitive(prog.toDouble()))
+                    put("textOffset", JsonPrimitive(enriched.textOffset))
+                    put("readText", JsonPrimitive(enriched.readText))
                     put("positionMs", JsonPrimitive(enriched.positionMs))
                 })
                 Store.upsertChapterHistory(enriched.id, buildJsonObject {
@@ -3892,6 +4276,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         put("sentenceIndex", JsonPrimitive(sentenceIndex))
                         put("sentenceCount", JsonPrimitive(sentenceCount))
                         put("progress", JsonPrimitive(prog.toDouble()))
+                        put("textOffset", JsonPrimitive(enriched.textOffset))
+                        put("readText", JsonPrimitive(enriched.readText))
                         put("positionMs", JsonPrimitive(enriched.positionMs))
                         put("totalChapters", JsonPrimitive(enriched.totalChapters))
                         put("nextUrl", JsonPrimitive(enriched.nextUrl ?: ""))
@@ -3924,7 +4310,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             story = st,
             chapterId = StoryIds.chapterId(url, s.chapterNumber),
             chapterTitle = s.chapterTitle,
-            sentenceIndex = if (st.isComic) s.comicPageIndex else s.activeSentenceIndex,
+            sentenceIndex = currentUnit(),
             sentenceCount = units,
             completed = false,
         )
@@ -3963,12 +4349,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             .map(StoryIds::normalizeUrl).toSet()
         if (deletingActive) {
             persistJob?.cancel()
+            readingSave?.cancel()
+            listeningSwitch?.cancel()
             chapterLoadJob?.cancel()
             retryChapterLoad = null
             openFirstChapterJob?.cancel()
             stopFromMedia()
             _ui.update { it.copy(activeStory = null, isPlayerOpen = false, chapterLoadError = null, chapterExternalUrl = null,
                 sentences = emptyList(), comicImages = emptyList(), comicPageIndex = 0,
+                isTextReader = false, textChapter = null,
                 tocUrls = emptyList(), tocTitles = emptyList(),
                 chapterItems = emptyList(), chapterTitle = "", chapterNumber = 1,
                 activeSentenceIndex = 0, positionMs = 0, durationMs = 0, progress = 0f,
@@ -4014,6 +4403,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 removedIds
             }
+            _ui.update { state ->
+                state.copy(readerBookmarks = state.readerBookmarks.filterNot { it.storyId == story.id || it.storyId in ids })
+            }
+            textStore.save(s)
             com.novel.book.app.engine.sources.BrowserSession.clearStoryData(urls +
                 ids.filter { it.startsWith("http") }.map(StoryIds::normalizeUrl))
             refreshCollections()
@@ -4042,14 +4435,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // danh sach chuong cua truyen dang mo). Khong cham mang, khong the hong
     // khi site nguon doi HTML.
 
+    /**
+     * Search source keys: reading extensions first, then installed video
+     * extensions (`video:<id>`) only while the Film section is unlocked.
+     * Reading stays first so a video source is never auto-selected on open.
+     */
+    private fun searchSourceKeys(): List<String> {
+        val reading = ReadingEngine.searchSourceDomains()
+        if (!s.videoUnlocked) return reading
+        return reading + NovelBookExtensionStore.videoSearchKeys()
+    }
+
+    private fun isVideoSearchKey(key: String): Boolean =
+        NovelBookExtensionStore.isVideoSearchKey(key)
+
     /** Reload the search source list after extensions are installed, toggled, or removed. */
     fun reloadWebSearchSources() {
         viewModelScope.launch {
             ensureReady()
-            val domains = withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
+            val domains = withContext(Dispatchers.IO) { searchSourceKeys() }
             val previousSelected = s.selectedWebSearchSource
             _ui.update { current ->
                 val chosen = domains.firstOrNull { it.equals(current.selectedWebSearchSource, ignoreCase = true) }
+                    ?: domains.firstOrNull { !isVideoSearchKey(it) }
                     ?: domains.firstOrNull().orEmpty()
                 current.copy(
                     webSearchSources = domains,
@@ -4071,9 +4479,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Prefer the saved home recommendation for the current source type when Search opens. */
     suspend fun prepareWebSearchSources() {
         ensureReady()
-        val sources = s.webSearchSources.ifEmpty {
-            withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
-        }
+        val sources = withContext(Dispatchers.IO) { searchSourceKeys() }
         val saved = try {
             store.homeRecommendationSources.first()
         } catch (error: java.io.IOException) {
@@ -4090,7 +4496,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val key = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}$id"
             sources.firstOrNull { it.equals(key, ignoreCase = true) }
         }
-        val selected = preferred ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+        // Keep an explicitly chosen video source; otherwise prefer the saved
+        // reading recommendation so video is never auto-selected on open.
+        val keepVideo = s.videoUnlocked && isVideoSearchKey(current) &&
+            sources.any { it.equals(current, ignoreCase = true) }
+        val selected = if (keepVideo) current else preferred
+            ?: sources.firstOrNull { it.equals(current, ignoreCase = true) }
+            ?: sources.firstOrNull { !isVideoSearchKey(it) }
             ?: sources.firstOrNull().orEmpty()
         _ui.update { it.copy(webSearchSources = sources) }
         if (selected.isBlank()) return
@@ -4124,6 +4536,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             curExplore.sourceKey == matchedKey &&
             (curExplore.items.isNotEmpty() || curExplore.loadingTabs || curExplore.loadingItems)
         ) return
+        if (isVideoSearchKey(matchedKey)) {
+            loadVideoSearchExplore(matchedKey)
+            return
+        }
 
         suggestionsJob?.cancel()
         exploreItemsJob?.cancel()
@@ -4201,6 +4617,99 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Keep the selected film category scoped to the active extension. */
+    private fun loadVideoSearchExplore(matchedKey: String, requested: NovelBookTab? = null) {
+        if (!s.videoUnlocked || s.selectedWebSearchSource != matchedKey) return
+        val previous = s.searchExplore.takeIf { it.sourceKey == matchedKey }
+        val all = NovelBookTab("Tất cả")
+        val tabs = previous?.homeTabs.orEmpty().ifEmpty { listOf(all) }
+        val tab = requested ?: previous?.selectedTab?.takeIf { it in tabs } ?: tabs.first()
+        if (tab !in tabs) return
+        suggestionsJob?.cancel()
+        exploreItemsJob?.cancel()
+        _ui.update {
+            it.copy(
+                webSuggestions = emptyList(),
+                webSuggestionsSource = matchedKey,
+                webSuggestionsLoading = true,
+                webSuggestionsError = null,
+                searchExplore = SearchExploreState(
+                    sourceKey = matchedKey, homeTabs = tabs, selectedTab = tab,
+                    loadingTabs = requested == null, loadingItems = true,
+                    categoryError = requested != null && previous?.categoryError == true,
+                ),
+            )
+        }
+        // Loading an optional genre script must not hold up the home page.
+        if (requested == null) suggestionsJob = viewModelScope.launch {
+            val refreshed = try {
+                ensureReady()
+                withContext(Dispatchers.IO) {
+                    val ext = NovelBookExtensionStore.findByVideoSearchKey(matchedKey) ?: return@withContext null
+                    withTimeoutOrNull(20_000L) {
+                        listOf(all) + com.novel.book.app.video.VideoSource(ext.id).categories().map {
+                            NovelBookTab(title = it.name, input = it.id)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException && !isActive) throw e
+                null
+            }
+            if (!isActive || !s.videoUnlocked || s.selectedWebSearchSource != matchedKey ||
+                s.searchExplore.sourceKey != matchedKey) return@launch
+            val available = refreshed ?: tabs
+            val selected = available.firstOrNull { it.input == tab.input } ?: all
+            _ui.update { it.copy(searchExplore = it.searchExplore.copy(
+                homeTabs = available, selectedTab = selected, loadingTabs = false, categoryError = refreshed == null,
+            )) }
+            if (selected.input != tab.input) loadVideoSearchExplore(matchedKey, selected)
+        }
+        exploreItemsJob = viewModelScope.launch {
+            try {
+                ensureReady()
+                val ext = withContext(Dispatchers.IO) { NovelBookExtensionStore.findByVideoSearchKey(matchedKey) }
+                    ?: throw IllegalStateException("Nguồn phim đã chọn hiện chưa được bật.")
+                val hits = withContext(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                        com.novel.book.app.video.videoSearchHits(ext.id, "", tab.input.takeIf { it.isNotBlank() })
+                    } ?: throw IllegalStateException("Tải danh sách phim quá thời gian chờ.")
+                }
+                if (!isActive || s.selectedWebSearchSource != matchedKey || !s.videoUnlocked) return@launch
+                val emptyErr = if (hits.isEmpty()) "Chưa có phim trong mục này." else null
+                _ui.update {
+                    it.copy(
+                        webSuggestions = hits,
+                        webSuggestionsSource = matchedKey,
+                        webSuggestionsLoading = false,
+                        webSuggestionsError = emptyErr,
+                        searchExplore = it.searchExplore.copy(
+                            items = hits,
+                            loadingItems = false,
+                            error = emptyErr,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isActive && s.videoUnlocked && s.selectedWebSearchSource == matchedKey) {
+                    val msg = "Không tải được danh sách phim. Thử lại nhé."
+                    _ui.update {
+                        it.copy(
+                            webSuggestionsLoading = false,
+                            webSuggestionsError = msg,
+                            searchExplore = it.searchExplore.copy(
+                                loadingItems = false,
+                                error = msg,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     /** Switches between Home tabs ("Trang chủ") and Genre tabs ("Thể loại") on SearchScreen. */
     fun switchSearchExploreSection(showGenres: Boolean) {
         val explore = s.searchExplore
@@ -4220,17 +4729,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun selectSearchExploreTab(tab: NovelBookTab) {
         val sourceKey = s.selectedWebSearchSource
         if (sourceKey.isBlank()) return
+        if (isVideoSearchKey(sourceKey)) {
+            if (s.searchExplore.sourceKey == sourceKey && !s.searchExplore.loadingTabs) {
+                loadVideoSearchExplore(sourceKey, tab)
+            }
+            return
+        }
         exploreItemsJob?.cancel()
         val inGenres = tab in s.searchExplore.genreTabs && tab !in s.searchExplore.homeTabs
         _ui.update {
+            val sameTab = it.searchExplore.selectedTab == tab && it.searchExplore.sourceKey == sourceKey
             it.copy(
                 webSuggestionsLoading = true,
                 webSuggestionsError = null,
                 searchExplore = it.searchExplore.copy(
                     showGenres = if (inGenres) true else it.searchExplore.showGenres,
                     selectedTab = tab,
-                    items = emptyList(),
-                    nextPage = null,
+                    items = if (sameTab) it.searchExplore.items else emptyList(),
+                    nextPage = if (sameTab) it.searchExplore.nextPage else null,
                     loadingItems = true,
                     loadingMore = false,
                     error = null,
@@ -4259,6 +4775,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMoreSearchExplore() {
         val explore = s.searchExplore
         val sourceKey = s.selectedWebSearchSource
+        if (isVideoSearchKey(sourceKey)) return
         val tab = explore.selectedTab ?: return
         val nextPage = explore.nextPage?.takeIf { it.isNotBlank() } ?: return
         if (explore.loadingTabs || explore.loadingItems || explore.loadingMore) return
@@ -4278,8 +4795,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Refreshes the active Khám phá tab, or reloads all tabs if none were loaded yet. */
     fun refreshSearchExplore() {
         val explore = s.searchExplore
+        if (explore.loadingMore || explore.loadingTabs || explore.loadingItems) return
         val tab = explore.selectedTab
-        if (tab != null && explore.sourceKey == s.selectedWebSearchSource) {
+        if (tab != null && explore.sourceKey == s.selectedWebSearchSource && !isVideoSearchKey(explore.sourceKey)) {
             selectSearchExploreTab(tab)
         } else {
             loadSearchExplore(s.selectedWebSearchSource, forceReload = true)
@@ -4339,6 +4857,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             if (s.selectedWebSearchSource == sourceKey && s.searchExplore.selectedTab == tab) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Không tải được danh sách truyện. Thử lại nhé."
+                if (s.searchExplore.items.isNotEmpty()) postReaderNotice(msg, true)
                 _ui.update {
                     it.copy(
                         webSuggestionsLoading = false,
@@ -4384,7 +4903,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (q == s.searchQuery) return
         autoSearchJob?.cancel()
         webSearchJob?.cancel()
-        _ui.update { it.copy(searchQuery = q) }
+        _ui.update { it.copy(searchQuery = q, webSearching = false, webSearchLoadingMore = false) }
         val key = q.trim()
         if (key.length < 2 || isLinkQuery(key)) {
             _ui.update {
@@ -4421,6 +4940,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         autoSearchJob = viewModelScope.launch {
             delay(AUTO_SEARCH_DEBOUNCE_MS)
+            autoSearchJob = null
             lastPartialPushAt = 0L
             searchWeb(key)
         }
@@ -4465,11 +4985,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun searchWeb(query: String, sourceDomain: String? = null) {
         val key = query.trim()
         if (key.isBlank() || isLinkQuery(key)) return
+        autoSearchJob?.cancel()
+        val current = s
+        val sameSource = sourceDomain == null || sourceDomain == current.selectedWebSearchSource
+        if (sameSource && current.searchQuery.trim() == key && (current.webSearching || current.webSearchLoadingMore)) return
+        val refreshing = sameSource && current.webSearchedSource == current.selectedWebSearchSource &&
+            current.webSearchedQuery.equals(key, ignoreCase = true) && current.webResults.isNotEmpty()
         webSearchJob?.cancel()
         _ui.update {
             it.copy(
                 webSearching = true,
-                webSearchNextPage = null,
+                webSearchNextPage = if (refreshing) it.webSearchNextPage else null,
                 webSearchLoadingMore = false,
                 webError = null,
             )
@@ -4477,18 +5003,43 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         webSearchJob = viewModelScope.launch {
             try {
                 ensureReady()
-                val domains = s.webSearchSources.ifEmpty {
-                    withContext(Dispatchers.IO) { ReadingEngine.searchSourceDomains() }
-                }
+                val domains = withContext(Dispatchers.IO) { searchSourceKeys() }
                 val wanted = sourceDomain ?: s.selectedWebSearchSource
                 val selected = domains.firstOrNull { it.equals(wanted, ignoreCase = true) }
+                    ?: domains.firstOrNull { !isVideoSearchKey(it) }
                     ?: domains.firstOrNull()
-                    ?: throw RuntimeException("Chưa có extension truyện chữ nào hỗ trợ tìm kiếm.")
+                    ?: throw RuntimeException("Chưa có extension nào hỗ trợ tìm kiếm.")
                 _ui.update {
                     it.copy(
                         webSearchSources = domains,
                         selectedWebSearchSource = selected,
                     )
+                }
+                if (isVideoSearchKey(selected)) {
+                    val ext = withContext(Dispatchers.IO) {
+                        NovelBookExtensionStore.findByVideoSearchKey(selected)
+                    } ?: throw RuntimeException("Nguồn phim đã chọn hiện chưa được bật.")
+                    val hits = withContext(Dispatchers.IO) {
+                        kotlinx.coroutines.withTimeoutOrNull(WEB_SEARCH_TIMEOUT_MS) {
+                            com.novel.book.app.video.videoSearchHits(ext.id, key)
+                        }
+                    } ?: throw RuntimeException("Trang nguồn phản hồi quá chậm. Bấm tìm lại giúp mình nhé.")
+                    if (_ui.value.selectedWebSearchSource != selected ||
+                        !_ui.value.searchQuery.trim().equals(key, ignoreCase = true)
+                    ) return@launch
+                    _ui.update {
+                        it.copy(
+                            webSearching = false,
+                            webResults = hits,
+                            webSearchNextPage = null,
+                            webSearchLoadingMore = false,
+                            webSearchedQuery = key,
+                            webSearchedSource = selected,
+                            webSitesSearched = 1,
+                            webError = if (hits.isEmpty()) "Không thấy phim nào khớp với \"$key\"." else null,
+                        )
+                    }
+                    return@launch
                 }
                 val res = withContext(Dispatchers.IO) {
                     kotlinx.coroutines.withTimeoutOrNull(WEB_SEARCH_TIMEOUT_MS) {
@@ -4506,7 +5057,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     val paced = now - lastPartialPushAt >= PARTIAL_UI_MIN_GAP_MS
                                     if (paced) lastPartialPushAt = now
-                                    if (partial.isNotEmpty() && stillWanted && paced) {
+                                    if (!refreshing && partial.isNotEmpty() && stillWanted && paced) {
                                         _ui.update { st ->
                                             st.copy(
                                                 webResults = partial,
@@ -4536,6 +5087,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(webUnavailableSources = it.webUnavailableSources + failedDomains) }
                 }
                 val shown = _ui.value.webResults
+                if (refreshing && parsed.isEmpty() && (errMsg != null || failedDomains.isNotEmpty())) {
+                    postReaderNotice(errMsg ?: "Không làm mới được kết quả. Đang giữ danh sách cũ.", true)
+                }
                 val list = if (parsed.isEmpty() && shown.isNotEmpty() &&
                     _ui.value.webSearchedQuery.equals(key, ignoreCase = true)
                 ) shown else parsed
@@ -4543,7 +5097,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         webSearching = false,
                         webResults = list,
-                        webSearchNextPage = nextPage,
+                        webSearchNextPage = if (refreshing && parsed.isEmpty()) it.webSearchNextPage else nextPage,
                         webSearchLoadingMore = false,
                         webSearchedQuery = key,
                         webSearchedSource = selected,
@@ -4563,6 +5117,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (refreshing) postReaderNotice(e.message ?: "Không làm mới được kết quả.", true)
                 _ui.update { st ->
                     val keep = st.webResults
                     st.copy(
@@ -4583,7 +5138,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val key = s.searchQuery.trim()
         val selected = s.selectedWebSearchSource
         val nextPage = s.webSearchNextPage?.takeIf { it.isNotBlank() } ?: return
-        if (key.isBlank() || selected.isBlank() || s.webSearching || s.webSearchLoadingMore) return
+        if (key.isBlank() || selected.isBlank() || isVideoSearchKey(selected) ||
+            s.webSearching || s.webSearchLoadingMore) return
         _ui.update { it.copy(webSearchLoadingMore = true) }
         webSearchJob = viewModelScope.launch {
             try {
@@ -4684,7 +5240,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      *
      * Neu nguon chinh loi, tu dong thu cac nguon du phong (mirrors) cua cung bo truyen.
      */
-    fun playFirstChapter(hit: WebSearchHit, fromDetailStoryId: String? = null) {
+    fun playFirstChapter(hit: WebSearchHit, fromDetailStoryId: String? = null, readText: Boolean = false) {
         openFirstChapterJob?.cancel()
         _ui.update { it.copy(webOpeningUrl = hit.url, webError = null) }
         openFirstChapterJob = viewModelScope.launch {
@@ -4723,6 +5279,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         nextUrl = res.chapterLink("next_chapter_url"),
                         chapterTitle = res.optString("chapter_title"),
                         extensionId = pinnedExtId,
+                        readText = readText,
                         isComic = NovelBookExtensionPolicy.isComicType(metadata?.type),
                     )
                     if (fromDetailStoryId != null) {
@@ -4775,7 +5332,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mo 1 URL chuong va phat ngay (dung cho luong "bam ket qua la nghe"). */
     private fun playChapterUrl(chapterUrl: String, baseStory: Story) =
-        loadChapter(chapterUrl, autoPlay = !baseStory.isComic, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
+        loadChapter(chapterUrl, autoPlay = !baseStory.isComic && !baseStory.readText, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
 
     // ---------- sleep ----------
     private fun startSleepTimer() = viewModelScope.launch {
@@ -4815,10 +5372,23 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun markClipboardEmpty() = _ui.update { it.copy(paste = it.paste.copy(clipErr = true)) }
     fun clearPasteResult() = _ui.update { it.copy(paste = it.paste.copy(result = null)) }
 
-    fun openPastedStory() {
+    private fun openWithMode(story: Story, readText: Boolean) {
+        val existing = (listOfNotNull(s.activeStory) + s.libraryItems + s.historyItems).firstOrNull {
+            sameStory(it, story) && StoryIds.chapterKey(it.chapterUrl) == StoryIds.chapterKey(story.chapterUrl)
+        }
+        val target = (existing ?: story).copy(readText = !story.isComic && readText)
+        openPlayer(target, exactChapter = true)
+        if (s.textChapter != null && !story.isComic) {
+            if (readText) openTextReader()
+            else if (s.isTextReader) listenFromReader()
+            else if (!s.isPlaying && !s.isBuffering) togglePlay()
+        }
+    }
+
+    fun openPastedStory(readText: Boolean = false) {
         val story = s.paste.result?.story ?: return
         closePaste()
-        openPlayer(story, exactChapter = true)
+        openWithMode(story, readText)
     }
 
     fun analyzeLink(link: String) {
@@ -4914,10 +5484,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             ?: imported
     }
 
-    fun listenImportedEpub() {
+    fun openImportedEpub(readText: Boolean) {
         val story = importedEpubStory() ?: return
         clearEpubImport()
-        openPlayer(story)
+        openWithMode(story, readText)
     }
 
     fun saveImportedEpub(openLibrary: Boolean = true) {
@@ -4930,7 +5500,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- media metadata ----------
     private fun publishPlayback() {
         val st = s.activeStory
-        if (st?.isComic == true) {
+        if (st?.isComic == true || s.isTextReader) {
             val meta = PlaybackMetadata()
             _ui.update { it.copy(playback = meta) }
             syncPlaybackService(meta)
@@ -4962,7 +5532,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun syncPlaybackService(meta: PlaybackMetadata) {
         val story = s.activeStory
-        if (mediaSessionDismissed || story == null || story.isComic) {
+        if (mediaSessionDismissed || story == null || story.isComic || s.isTextReader) {
             runCatching { ReadingPlaybackService.stop(getApplication()) }
         } else {
             runCatching { ReadingPlaybackService.update(getApplication(), meta) }
@@ -4981,18 +5551,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val url = story.chapterUrl ?: return
         val sentenceCount = if (story.isComic) s.comicImages.size else s.sentences.size
         if (sentenceCount == 0) return
-        val sentenceIndex = if (story.isComic) s.comicPageIndex else s.activeSentenceIndex.coerceAtLeast(0)
-        val progress = if (story.isComic) s.progress else if (sentenceCount > 0) {
-            (sentenceIndex.toFloat() / sentenceCount).coerceIn(0f, 1f)
-        } else s.progress.coerceIn(0f, 1f)
+        val sentenceIndex = currentUnit().coerceAtLeast(0)
+        val offset = currentTextOffset(sentenceIndex)
+        val progress = if (story.isComic) s.progress
+            else s.textChapter?.fraction(offset) ?: (sentenceIndex.toFloat() / sentenceCount).coerceIn(0f, 1f)
         val now = System.currentTimeMillis()
         val saved = story.copy(
             currentChapter = s.chapterNumber,
             chapterTitle = s.chapterTitle,
             sentenceIndex = sentenceIndex,
             sentenceCount = sentenceCount,
+            textOffset = offset,
+            readText = s.isTextReader,
             progress = progress,
-            positionMs = s.positionMs,
+            positionMs = if (s.isTextReader) (s.durationMs * progress).toLong() else s.positionMs,
             updatedAt = now,
             lastListenedAt = if (story.isComic) 0L else now,
         )
@@ -5005,6 +5577,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 put("chapterId", JsonPrimitive(chapterId)); put("chapterUrl", JsonPrimitive(url))
                 put("chapterTitle", JsonPrimitive(s.chapterTitle)); put("chapterIndex", JsonPrimitive(s.chapterNumber))
                 put("sentenceIndex", JsonPrimitive(sentenceIndex)); put("sentenceCount", JsonPrimitive(sentenceCount))
+                put("textOffset", JsonPrimitive(saved.textOffset)); put("readText", JsonPrimitive(saved.readText))
                 put("progress", JsonPrimitive(progress.toDouble())); put("positionMs", JsonPrimitive(saved.positionMs))
             })
         }

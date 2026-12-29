@@ -6,6 +6,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 
 import android.content.Intent
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.util.Rational
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -34,14 +38,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.ReaderNavigation
+import com.novel.book.app.presentation.SettingsStore
+import com.novel.book.app.video.VideoEntryRoute
+import com.novel.book.app.video.VideoViewModel
+import com.novel.book.app.video.VideoMediaControls
+import com.novel.book.app.video.pipAspect
+import com.novel.book.app.video.shouldAutoPip
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openSettingsRoute
+import com.novel.book.app.presentation.closeStoryDetail
+import com.novel.book.app.presentation.closeNovelBookExplore
 import com.novel.book.app.presentation.screens.SettingsRoute
 import com.novel.book.app.presentation.motion.HapticConfig
 import com.novel.book.app.presentation.motion.LocalHapticConfig
@@ -54,6 +67,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -65,7 +79,23 @@ class ReaderActivity : ComponentActivity() {
         (application as NovelBookApplication).getPlayerViewModel()
     }
 
-    private var comicStatusBarHidden = false
+    // Browsing never owns the player; this one Activity ViewModel does.
+    private val videoBrowser by lazy(LazyThreadSafetyMode.NONE) {
+        ViewModelProvider(this)["reader-video-browser", VideoViewModel::class.java]
+    }
+    private val videoPlayback by lazy(LazyThreadSafetyMode.NONE) {
+        ViewModelProvider(this)["reader-video-playback", VideoViewModel::class.java]
+    }
+    private val filmOpenAction = "com.novel.book.app.OPEN_FILM." + java.util.UUID.randomUUID()
+    private val supportsVideoPip by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    private var pipTransition: kotlinx.coroutines.Job? = null
+    private var videoPip by mutableStateOf(false)
+    private var videoStarted = false
+    private var videoResumed = false
+    private var videoBarsHidden = false
+    private var orientationBeforeVideo: Int? = null
+    private var manualVideoRotation = false
+    private var readerStatusBarHidden = false
 
     private val launchRouteReady = mutableStateOf(false)
     private val launchAnimationFinished = mutableStateOf(false)
@@ -94,8 +124,20 @@ class ReaderActivity : ComponentActivity() {
             platformSplashReleased.value = true
         }
 
+        videoPip = isInPictureInPictureMode
+        videoPlayback.connectMiniPlayer()
+        observeFilmPlayback()
         setContent {
             val ui by vm.contentUi.collectAsStateSafe()
+            val videoExpanded by videoPlayback.expanded.collectAsStateSafe()
+            val filmOptions by videoPlayback.gestureSettings.state.collectAsStateSafe()
+            // Manual changes last for this opening. Reopening starts from the saved preference.
+            var videoFull by androidx.compose.runtime.remember(videoExpanded, filmOptions.alwaysFullscreen) {
+                mutableStateOf(filmOptions.alwaysFullscreen)
+            }
+            LaunchedEffect(videoExpanded, videoFull, videoPip, ui.videoUnlocked, filmOptions.autoLandscape) {
+                updateVideoWindow(videoExpanded && ui.videoUnlocked, videoFull, filmOptions.autoLandscape)
+            }
             val mainReady = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
             val splashVisible = freshLauncherEntry && !launchAnimationFinished.value
             val awaitHome = splashVisible && ui.currentTab == Tab.HOME &&
@@ -117,13 +159,16 @@ class ReaderActivity : ComponentActivity() {
                     val activeStory = ui.activeStory?.takeIf { story ->
                         story.id != com.novel.book.app.model.placeholderStory.id
                     }
-                    val hideComicStatusBar = ui.comicHideStatusBar && ui.isPlayerOpen &&
-                        ui.standaloneSettingsRoute == null && activeStory != null &&
-                        (activeStory.isComic || ui.comicImages.isNotEmpty())
-                    DisposableEffect(hideComicStatusBar) {
-                        if (hideComicStatusBar) setComicStatusBarHidden(true)
+                    val hideReaderStatusBar = ui.isPlayerOpen && ui.standaloneSettingsRoute == null &&
+                        activeStory != null && when {
+                            ui.isTextReader -> ui.textSettings.hideStatusBar
+                            activeStory.isComic || ui.comicImages.isNotEmpty() -> ui.comicHideStatusBar
+                            else -> false
+                        }
+                    DisposableEffect(hideReaderStatusBar) {
+                        if (hideReaderStatusBar) setReaderStatusBarHidden(true)
                         onDispose {
-                            if (hideComicStatusBar) setComicStatusBarHidden(false)
+                            if (hideReaderStatusBar) setReaderStatusBarHidden(false)
                         }
                     }
                     val followCover = ui.colorMode == com.novel.book.app.model.ColorMode.COVER_ART &&
@@ -145,7 +190,7 @@ class ReaderActivity : ComponentActivity() {
                         ) {
                             val readerColors = MiuixTheme.colorScheme
                             SideEffect { BrowserReaderPalette.colors = readerColors }
-                            val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && ui.comicImages.isEmpty()) {
+                            val playerBackdrop = if (ui.isPlayerOpen && activeStory != null && !activeStory.isComic && !ui.isTextReader && ui.comicImages.isEmpty()) {
                                 rememberPlayerBackdropColors(activeStory)
                             } else null
                             LaunchedEffect(readerColors.surface, playerBackdrop) {
@@ -167,7 +212,26 @@ class ReaderActivity : ComponentActivity() {
                                 ),
                             ) {
                                 Box(Modifier.fillMaxSize().background(readerColors.surface)) {
-                                    ReaderNavigation(vm) { dark -> contentBarsDark = dark }
+                                    ReaderNavigation(
+                                        vm, videoBrowser, videoPlayback, videoPip, videoFull,
+                                        supportsVideoPip,
+                                        onVideoFullscreen = { videoFull = !videoFull },
+                                        onVideoRotate = {
+                                            manualVideoRotation = true
+                                            requestFilmOrientation(
+                                                if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+                                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                                else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            )
+                                        },
+                                        onVideoPip = {
+                                            if (supportsVideoPip && videoPlayback.expanded.value) {
+                                                val entered = enterFilmPip()
+                                                if (!entered) Toast.makeText(this@ReaderActivity,
+                                                    "Không mở được cửa sổ nổi", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    ) { dark -> contentBarsDark = dark }
                                     ThemeRevealOverlay(themeReveal)
                                 }
                             }
@@ -203,8 +267,10 @@ class ReaderActivity : ComponentActivity() {
                     val comicAwake = st.isPlayerOpen &&
                         st.comicKeepScreenOn &&
                         (st.activeStory?.isComic == true || st.comicImages.isNotEmpty())
-                    st.playback.isPlaying || st.keepScreenAwake || comicAwake
-                }.distinctUntilChanged().collect { keepOn ->
+                    val textAwake = st.isPlayerOpen && st.isTextReader && st.textSettings.keepScreenOn
+                    st.playback.isPlaying || st.keepScreenAwake || comicAwake || textAwake
+                }.combine(videoPlayback.state.map { it.playing }) { readerAwake, videoAwake -> readerAwake || videoAwake }
+                    .distinctUntilChanged().collect { keepOn ->
                     setKeepScreenOn(keepOn)
                 }
             }
@@ -212,6 +278,7 @@ class ReaderActivity : ComponentActivity() {
 
         val openedFromLauncher = intent?.action == Intent.ACTION_MAIN
         handleMediaIntent(intent)
+        handleVideoIntent(intent)
         lifecycleScope.launch {
             if (openedFromLauncher && shouldShowQuickStart() &&
                 vm.ui.value.currentTab == Tab.HOME &&
@@ -369,17 +436,94 @@ class ReaderActivity : ComponentActivity() {
         // khoa man hinh) -> dat lai moi lan quay tro lai.
         if (hasFocus) {
             window.applyReaderEdgeToEdge()
-            if (comicStatusBarHidden) setComicStatusBarHidden(true)
+            if (videoBarsHidden) WindowCompat.getInsetsController(window, window.decorView)
+                .hide(WindowInsetsCompat.Type.systemBars())
+            else if (readerStatusBarHidden) setReaderStatusBarHidden(true)
             applyFrameRate(frameRateMode)
         }
     }
 
-    private fun setComicStatusBarHidden(hidden: Boolean) {
-        comicStatusBarHidden = hidden
+    private fun setReaderStatusBarHidden(hidden: Boolean) {
+        readerStatusBarHidden = hidden
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         val statusBars = WindowInsetsCompat.Type.statusBars()
-        if (hidden) controller.hide(statusBars) else controller.show(statusBars)
+        if (hidden || videoBarsHidden) controller.hide(statusBars) else controller.show(statusBars)
     }
+
+    private fun requestFilmOrientation(orientation: Int) {
+        if (orientationBeforeVideo == null) orientationBeforeVideo = requestedOrientation
+        if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    private fun updateVideoWindow(expanded: Boolean, videoFull: Boolean, autoLandscape: Boolean) {
+        if (!expanded) manualVideoRotation = false
+        if (!expanded || (!autoLandscape && !manualVideoRotation)) {
+            orientationBeforeVideo?.let { requestedOrientation = it }
+            orientationBeforeVideo = null
+        } else if (!videoPip && !manualVideoRotation && autoLandscape) {
+            requestFilmOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+        }
+        val hide = expanded && (videoFull || videoPip)
+        if (hide == videoBarsHidden) return
+        videoBarsHidden = hide
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (hide) {
+            controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            if (readerStatusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    private fun allowAutoPip(): Boolean {
+        val state = videoPlayback.state.value
+        return supportsVideoPip && shouldAutoPip(videoPlayback.gestureSettings.state.value.autoPip,
+            state.playing && state.player != null, videoPlayback.miniHidden.value, state.error != null)
+    }
+
+    private fun filmPipParams(auto: Boolean): PictureInPictureParams {
+        val aspect = pipAspect(videoPlayback.state.value.videoAspect)
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((aspect * 1000).toInt(), 1000))
+            .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(auto) }
+            .build()
+    }
+
+    private fun enterFilmPip(): Boolean = runCatching {
+        enterPictureInPictureMode(filmPipParams(allowAutoPip()))
+    }.getOrDefault(false)
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && !isInPictureInPictureMode && allowAutoPip()) enterFilmPip()
+    }
+
+    private fun observeFilmPlayback() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (supportsVideoPip) launch {
+                    combine(videoPlayback.state, videoPlayback.gestureSettings.state, videoPlayback.miniHidden) { state, _, _ ->
+                        allowAutoPip() to pipAspect(state.videoAspect)
+                    }.distinctUntilChanged().collect { (auto, _) ->
+                        runCatching { setPictureInPictureParams(filmPipParams(auto)) }
+                    }
+                }
+                val controls = VideoMediaControls(application, videoPlayback, this, filmOpenAction)
+                try {
+                    combine(videoPlayback.state, videoPlayback.miniHidden,
+                        vm.ui.map { it.playback.isPlaying }.distinctUntilChanged()) { state, hidden, audio ->
+                        state.takeUnless { hidden || audio || it.error != null }
+                    }.distinctUntilChanged().collect { controls.bind(it) }
+                } finally {
+                    controls.close()
+                }
+            }
+        }
+    }
+
+    private fun syncVideoLifecycle() =
+        videoPlayback.lifecycle(videoStarted, videoResumed, videoPip || isInPictureInPictureMode)
 
     private fun setKeepScreenOn(on: Boolean) = runOnUiThread {
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -390,6 +534,30 @@ class ReaderActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleMediaIntent(intent)
+        handleVideoIntent(intent)
+    }
+
+    private fun handleVideoIntent(intent: Intent?) {
+        if (intent?.action == filmOpenAction) {
+            if (vm.currentUi().videoUnlocked) videoPlayback.expand()
+            return
+        }
+        val request = VideoEntryRoute.consume(intent) ?: return
+        lifecycleScope.launch {
+            val allowed = runCatching { SettingsStore(applicationContext).isVideoUnlocked() }.getOrDefault(false)
+            if (!allowed || !vm.ui.first { it.settingsLoaded }.videoUnlocked) return@launch
+            vm.updateUiState {
+                it.copy(standaloneSettingsRoute = null, pendingSettingsRoute = null, sheet = null, pasteOpen = false)
+            }
+            if (vm.currentUi().isPlayerOpen) vm.closePlayer()
+            if (vm.currentUi().storyDetail.isOpen) vm.closeStoryDetail()
+            if (vm.currentUi().novelbook.exploreExt != null) vm.closeNovelBookExplore()
+            vm.setTab(Tab.VIDEO)
+            videoBrowser.open(request.source, request.shelf)
+            if (request.source != null && request.title != null && request.episode != null) {
+                videoPlayback.openEpisode(request.source, request.title, request.episode)
+            }
+        }
     }
 
     private fun handleMediaIntent(intent: Intent?) {
@@ -416,13 +584,47 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        videoStarted = true
+        syncVideoLifecycle()
         try { vm.ensurePlaybackServiceForeground() } catch (_: Exception) {}
     }
 
+    override fun onResume() {
+        super.onResume()
+        pipTransition?.cancel()
+        videoResumed = true
+        videoPip = isInPictureInPictureMode
+        syncVideoLifecycle()
+    }
+
+    override fun onPause() {
+        videoResumed = false
+        // Some devices deliver onPause before the PiP callback. Do not pause
+        // the player and disable auto-enter halfway through that transition.
+        pipTransition?.cancel()
+        if (allowAutoPip() && !isInPictureInPictureMode) {
+            pipTransition = lifecycleScope.launch {
+                delay(500)
+                syncVideoLifecycle()
+            }
+        } else syncVideoLifecycle()
+        super.onPause()
+    }
+
     override fun onStop() {
-        // Persist progress when leaving foreground (do NOT pause playback).
+        // Reading service stays independent; video pauses/releases outside the foreground/PiP.
+        pipTransition?.cancel()
+        videoStarted = false
+        syncVideoLifecycle()
         try { vm.forceSaveProgress() } catch (_: Exception) {}
         super.onStop()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipTransition?.cancel()
+        videoPip = isInPictureInPictureMode
+        syncVideoLifecycle()
     }
 
     override fun onDestroy() {

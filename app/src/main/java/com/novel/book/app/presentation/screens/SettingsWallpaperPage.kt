@@ -32,7 +32,6 @@ import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.components.LocalReaderWallpaper
-import com.novel.book.app.presentation.components.MAX_WALLPAPER_CARD_OPACITY
 import com.novel.book.app.presentation.components.WallpaperCard
 import com.novel.book.app.presentation.components.WallpaperKind
 import com.novel.book.app.presentation.components.WallpaperColorSlot
@@ -44,10 +43,10 @@ import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicC
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.presentation.components.readerModalTextButtonColors
@@ -161,18 +160,18 @@ internal fun SettingsWallpaperPage() {
                 WallpaperSlider("Độ tối hình nền", options.dim, enabled) { value ->
                     wallpaper.update { it.copy(dim = value) }
                 }
+                if (photo) {
+                    SwitchPreference(
+                        title = "Lớp phủ chế độ sáng",
+                        summary = "Phủ nhẹ màu nền giao diện (35%) lên ảnh khi dùng chế độ sáng",
+                        checked = options.lightOverlay,
+                        enabled = enabled,
+                        onCheckedChange = { checked -> wallpaper.update { it.copy(lightOverlay = checked) } },
+                    )
+                }
             }
         }
-        item {
-            WallpaperCard(Modifier.fillMaxWidth()) {
-                WallpaperSlider("Làm mờ nền thẻ", options.cardBlur, enabled) { value ->
-                    wallpaper.update { it.copy(cardBlur = value) }
-                }
-                WallpaperSlider("Độ đục của thẻ", options.cardOpacity, enabled, MAX_WALLPAPER_CARD_OPACITY) { value ->
-                    wallpaper.update { it.copy(cardOpacity = value) }
-                }
-            }
-        }
+
     }
     editingColor?.let { slot ->
         WallpaperColorDialog(
@@ -225,7 +224,7 @@ private fun String.toWallpaperArgb(): Int? {
 }
 
 @Composable
-private fun WallpaperColorDialog(
+internal fun WallpaperColorDialog(
     title: String,
     current: Int?,
     onDismiss: () -> Unit,
@@ -285,10 +284,12 @@ private fun WallpaperSlider(
     onSave: (Int) -> Unit,
 ) {
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    SliderPreference(
+    PreciseSliderPreference(
         title = title,
         value = draft,
-        valueText = "${draft.roundToInt()}%",
+        valueText = { "${it.roundToInt()}%" },
+        defaultValue = 0f,
+        inputUnit = "%",
         enabled = enabled,
         onValueChange = { draft = it },
         onValueChangeFinished = { onSave(draft.roundToInt().coerceIn(0, maxPercent)) },

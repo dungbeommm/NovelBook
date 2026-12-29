@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.readerSheetBackground
+import com.novel.book.app.presentation.theme.LocalMiuixAppearance
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import com.novel.book.app.presentation.components.ReaderMenuAction
@@ -63,10 +65,11 @@ private val LocalInsideReaderWindow = staticCompositionLocalOf { false }
 internal fun ReaderOverlayHost(
     blurEnabled: Boolean = true,
     overlayTheme: @Composable (@Composable () -> Unit) -> Unit = { content -> content() },
+    externalBackdrop: Backdrop? = null,
     content: @Composable () -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderOverlayHost(blurEnabled, overlayTheme, content)
+        GlassReaderOverlayHost(blurEnabled, overlayTheme, externalBackdrop, content)
         return
     }
     Scaffold(
@@ -167,8 +170,9 @@ internal fun ReaderDialog(
     }
     val window = LocalWindowInfo.current.containerSize
     val largeScreen = with(LocalDensity.current) { window.width.toDp() >= 840.dp && window.height.toDp() >= 480.dp }
-    val corner = if (largeScreen) DialogDefaults.CornerRadius
+    val baseCorner = if (largeScreen) DialogDefaults.CornerRadius
         else (getRoundedCorner() - DialogDefaults.outsideMargin.width).coerceIn(32.dp, 48.dp)
+    val corner = baseCorner * (LocalMiuixAppearance.current.tuning().corner / 100f)
     WindowDialog(
         show = show,
         modifier = Modifier.standardWindowShadow(corner),
@@ -193,6 +197,8 @@ internal fun ReaderBottomSheet(
     defaultWindowInsetsPadding: Boolean = true,
     sheetMaxWidth: Dp = BottomSheetDefaults.maxWidth,
     modifier: Modifier = Modifier,
+    enableNestedScroll: Boolean = true,
+    endAction: @Composable (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
@@ -203,23 +209,29 @@ internal fun ReaderBottomSheet(
     }
     if (useMiuixGlass()) {
         GlassReaderBottomSheet(
-            show,
-            onDismissRequest,
-            title,
-            startAction,
-            safeMargin,
-            defaultWindowInsetsPadding,
-            sheetMaxWidth,
-            modifier,
-            safeContent,
+            show = show,
+            onDismissRequest = onDismissRequest,
+            title = title,
+            startAction = startAction,
+            insideMargin = safeMargin,
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+            sheetMaxWidth = sheetMaxWidth,
+            modifier = modifier,
+            enableNestedScroll = enableNestedScroll,
+            endAction = endAction,
+            content = safeContent,
         )
         return
     }
+    val corner = BottomSheetDefaults.cornerRadius * (LocalMiuixAppearance.current.tuning().corner / 100f)
     WindowBottomSheet(
         show = show,
-        modifier = modifier.standardWindowShadow(BottomSheetDefaults.cornerRadius),
+        enableNestedScroll = enableNestedScroll,
+        modifier = modifier.standardWindowShadow(corner),
+        cornerRadius = corner,
         title = title,
         startAction = startAction,
+        endAction = endAction,
         onDismissRequest = onDismissRequest,
         backgroundColor = readerSheetBackground(),
         insideMargin = safeMargin,
@@ -240,6 +252,36 @@ private fun ReaderDialogSystemBars() {
         window.applyReaderEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = light
     }
+}
+
+@Composable
+internal fun ReaderHeaderPopup(
+    show: Boolean,
+    onShowChange: (Boolean) -> Unit,
+    maxHeight: Dp,
+    minWidth: Dp = ListPopupDefaults.MinWidth,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (useMiuixGlass()) {
+        GlassReaderHeaderPopup(show, onShowChange, maxHeight, minWidth, enabled, icon, content)
+        return
+    }
+    ReaderAnchoredPopup(
+        show = show,
+        onDismissRequest = { onShowChange(false) },
+        maxHeight = maxHeight,
+        minWidth = minWidth,
+        anchor = {
+            ReaderGlassHeaderButton(
+                onClick = { onShowChange(!show) },
+                enabled = enabled,
+                content = icon,
+            )
+        },
+        content = content,
+    )
 }
 
 @Composable

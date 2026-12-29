@@ -142,17 +142,17 @@ object NovelBookExtensionInstaller {
     /** Seeds the default registry if not previously seeded (no-op when repos or flag exist). */
 
     /**
-     * Đồng bộ đủ 4 kho mặc định của NovelBook (`Truyện Chữ`, `Truyện Tranh`, `Giọng Đọc`, `Mở Rộng`)
+     * Đồng bộ các kho mặc định của NovelBook (`Truyện Chữ`, `Truyện Tranh`, `Giọng Đọc`, `Mở Rộng`)
      * và tự động gỡ kho `ext.json` cũ nếu còn lưu từ phiên bản trước.
      */
     suspend fun syncBuiltInRepos(context: Context): List<InstallOutcome.RepoSynced> {
         NovelBookExtensionStore.init(context)
         return installMutex.withLock {
             val fetched = coroutineScope {
-                NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.map { spec ->
+                NovelBookMahoaCodec.ALL_CATALOG_REPOS.map { spec ->
                     async(Dispatchers.IO) {
                         runCatching {
-                            val bytes = downloadBytes(spec.url, MAX_REPO_JSON_BYTES) {}
+                            val bytes = catalogBytes(context, spec.url, MAX_REPO_JSON_BYTES) {}
                             check(looksLikeRepoJson(bytes))
                             spec.url to bytes
                         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -162,15 +162,16 @@ object NovelBookExtensionInstaller {
             }
             val synced = fetched.map { (url, bytes) -> syncRepoFromBytes(url, bytes) }
             check(synced.isNotEmpty()) { "Không tải được danh sách kho tiện ích mặc định." }
-            if (synced.size == NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.size) {
+            if (synced.size == NovelBookMahoaCodec.ALL_CATALOG_REPOS.size) {
                 NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG)
             }
             synced
         }
     }
 
     /**
-     * Refreshes all subscribed repositories in parallel (and ensures all 4 built-in NovelBook
+     * Refreshes all subscribed repositories in parallel (and ensures all built-in NovelBook
      * catalogs are present when missing or still pointing to legacy `ext.json`).
      */
     suspend fun refreshAllRepos(context: Context): List<InstallOutcome.RepoSynced> {
@@ -178,8 +179,11 @@ object NovelBookExtensionInstaller {
         return installMutex.withLock {
             val existingUrls = NovelBookExtensionStore.snapshot().repos
                 .map { it.url }
-                .filterNot { it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) }
-            val builtInUrls = NovelBookMahoaCodec.BUILTIN_CATALOG_REPOS.map { it.url }
+                .filterNot {
+                    it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true) ||
+                        it.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true)
+                }
+            val builtInUrls = NovelBookMahoaCodec.ALL_CATALOG_REPOS.map { it.url }
             val targetUrls = linkedSetOf<String>().apply {
                 addAll(builtInUrls)
                 addAll(existingUrls)
@@ -189,7 +193,7 @@ object NovelBookExtensionInstaller {
                     async(Dispatchers.IO) {
                         runCatching {
                             val normalized = NovelBookUrlNormalizer.assertSafeExternalUrl(rawUrl, allowHttp = true)
-                            val bytes = downloadBytes(normalized, MAX_REPO_JSON_BYTES) {}
+                            val bytes = catalogBytes(context, normalized, MAX_REPO_JSON_BYTES) {}
                             check(looksLikeRepoJson(bytes))
                             normalized to bytes
                         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -200,6 +204,7 @@ object NovelBookExtensionInstaller {
             val synced = fetched.map { (url, bytes) -> syncRepoFromBytes(url, bytes) }
             if (builtInUrls.all { b -> synced.any { it.repo.url.equals(b, ignoreCase = true) } }) {
                 NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL)
+                NovelBookExtensionStore.removeRepo(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG)
             }
             synced
         }
@@ -210,7 +215,7 @@ object NovelBookExtensionInstaller {
         NovelBookExtensionStore.init(context)
         return installMutex.withLock {
             val normalized = NovelBookUrlNormalizer.assertSafeExternalUrl(repoUrl, allowHttp = true)
-            val bytes = downloadBytes(normalized, MAX_REPO_JSON_BYTES) {}
+            val bytes = catalogBytes(context, normalized, MAX_REPO_JSON_BYTES) {}
             check(looksLikeRepoJson(bytes)) { "Kho không trả về plugin.json hợp lệ." }
             syncRepoFromBytes(normalized, bytes)
         }
@@ -221,8 +226,25 @@ object NovelBookExtensionInstaller {
         context: Context,
         item: NovelBookRepoItem,
         onProgress: (Int) -> Unit = {},
+    ): NovelBookExtension = installRepoItemInternal(context, item, onProgress)
+
+    internal suspend fun installBulkRepoItem(
+        context: Context,
+        confirmation: NovelBookBulkConfirmation,
+    ): NovelBookExtension? = try {
+        installRepoItemInternal(context, confirmation.item, {}, confirmation)
+    } catch (_: NovelBookBulkItemSkipped) {
+        null
+    }
+
+    private suspend fun installRepoItemInternal(
+        context: Context,
+        item: NovelBookRepoItem,
+        onProgress: (Int) -> Unit,
+        bulk: NovelBookBulkConfirmation? = null,
     ): NovelBookExtension {
         NovelBookExtensionStore.init(context)
+        if (bulk != null) installMutex.withLock { bulk.currentMatches() }
         check(NovelBookExtensionPolicy.isSupportedType(item.type)) {
             "Extension \"${item.name}\" (${item.type}) chưa được NovelBook hỗ trợ."
         }
@@ -230,15 +252,24 @@ object NovelBookExtensionInstaller {
         val officialRepoUrl = builtInRepo?.url ?: item.repoUrl.takeIf {
             it.equals(NovelBookMahoaCodec.LEGACY_EXT_CATALOG_URL, ignoreCase = true)
         }
+        if (bulk != null && officialRepoUrl != null) {
+            check(officialRepoUrl == bulk.repoUrl) { "Kho tiện ích không khớp với kho đã chọn." }
+        }
         val installItem = if (officialRepoUrl != null && item.isMahoaArchive()) {
             // The official catalogs replace ZIPs in place. Keep metadata and archive in sync.
             val latest = refreshRepo(context, officialRepoUrl)
             currentMahoaCatalogItem(item.path, latest.items)
         } else item
+        if (bulk != null) {
+            check(installItem.sameBatchArchive(bulk.item)) {
+                "Gói tiện ích đã thay đổi. Hãy làm mới kho và chọn lại gói."
+            }
+            installMutex.withLock { bulk.currentMatches() }
+        }
         val zipUrl = NovelBookUrlNormalizer.assertSafeExternalUrl(installItem.path, allowHttp = true)
         val isMahoa = installItem.isMahoaArchive()
         val maxBytes = if (isMahoa) MAX_ZIP_BYTES * 4L else MAX_ZIP_BYTES
-        val rawBytes = downloadBytes(zipUrl, maxBytes, onProgress)
+        val rawBytes = catalogBytes(context, zipUrl, maxBytes, onProgress)
         val bytes = if (isMahoa) {
             withContext(Dispatchers.Default) {
                 NovelBookMahoaCodec.decodeBytes(
@@ -257,6 +288,7 @@ object NovelBookExtensionInstaller {
                 sourceZipUrl = zipUrl,
                 iconUrl = installItem.icon,
                 repoItemFallback = installItem,
+                bulk = bulk,
             )
         }
     }
@@ -357,6 +389,7 @@ object NovelBookExtensionInstaller {
         sourceZipUrl: String = "",
         iconUrl: String = "",
         repoItemFallback: NovelBookRepoItem? = null,
+        bulk: NovelBookBulkConfirmation? = null,
     ): NovelBookExtension {
         check(looksLikeZip(bytes)) { "Tệp không phải định dạng ZIP extension hợp lệ." }
         val installedRoot = checkNotNull(NovelBookExtensionStore.extensionsRootDir()) {
@@ -379,6 +412,11 @@ object NovelBookExtensionInstaller {
                 "Extension loại \"${manifestMeta.type}\" chưa được NovelBook hỗ trợ."
             }
             val meta = decryptScriptsIfNeeded(contentRoot, manifestMeta)
+            if (repoItemFallback != null) {
+                check(NovelBookExtensionPolicy.isVideoType(repoItemFallback.type) == NovelBookExtensionPolicy.isVideoType(meta.type)) {
+                    "Loại video trong gói không khớp danh mục."
+                }
+            }
 
             val parsedScripts = parseScripts(manifestJson.optObj("script"))
             val scripts = validateAndSanitizeScripts(contentRoot, meta, parsedScripts)
@@ -391,7 +429,50 @@ object NovelBookExtensionInstaller {
                 parseTtsPolicy(manifestJson.optObj("config"))
             } else NovelBookTtsPolicy()
 
-            val extId = deriveExtensionId(meta, sourceZipUrl)
+            val derivedId = deriveExtensionId(meta, sourceZipUrl)
+            // Recheck the confirmed catalog and real archive immediately before replacing any
+            // directory. The existing ID keeps enabled state, config and private storage intact.
+            val extId = if (bulk != null) {
+                val item = bulk.item
+                val target = bulk.currentMatches().singleOrNull()
+                val rawMetadata = manifestJson.optObj("metadata")
+                val actualVersion = rawMetadata?.optIntVal("version", -1) ?: -1
+                val verifiedCatalogHash = item.isMahoaArchive() &&
+                    item.mahoaSha256.matches(Regex("[a-fA-F0-9]{64}")) &&
+                    NovelBookMahoaCodec.builtInCatalogForUrl(item.repoUrl) != null
+                // Missing raw versions are supported by the normal installer. An update
+                // needs an explicit version or the exact SHA-verified official archive.
+                check(bulkArchiveVersionMatches(
+                    catalogVersion = item.version,
+                    effectiveVersion = meta.version,
+                    declaredVersion = if (rawMetadata?.containsKey("version") == true) actualVersion else null,
+                    updating = target != null,
+                    verifiedCatalogHash = verifiedCatalogHash,
+                )) {
+                    "Phiên bản trong gói không khớp với danh mục đã xác nhận."
+                }
+                val itemHost = NovelBookExtensionPolicy.normalizeHost(item.source)
+                val actualHost = NovelBookExtensionPolicy.normalizeHost(meta.source)
+                check(meta.name.trim().equals(item.name.trim(), ignoreCase = true) &&
+                    (itemHost.isBlank() || itemHost == actualHost) &&
+                    (item.author.isBlank() || meta.author.trim().equals(item.author.trim(), ignoreCase = true)) &&
+                    NovelBookExtensionPolicy.isComicType(item.type) == NovelBookExtensionPolicy.isComicType(meta.type) &&
+                    NovelBookExtensionPolicy.isTtsType(item.type) == NovelBookExtensionPolicy.isTtsType(meta.type)) {
+                    "Thông tin trong gói không khớp với tiện ích đã xác nhận."
+                }
+                if (target != null && target.sourceZipUrl != sourceZipUrl && !verifiedCatalogHash) {
+                    check(rawMetadata?.optStr("name")?.isNotBlank() == true &&
+                        (itemHost.isBlank() || rawMetadata?.optStr("source")?.isNotBlank() == true) &&
+                        (item.author.isBlank() || rawMetadata?.optStr("author")?.isNotBlank() == true)) {
+                        "Không xác minh được gói mới thuộc tiện ích đã cài."
+                    }
+                }
+                val derivedExisting = NovelBookExtensionStore.findById(derivedId)
+                check(derivedExisting == null || derivedExisting.id == target?.id) {
+                    "Gói trùng ID với tiện ích khác. Không thay thế dữ liệu."
+                }
+                target?.id ?: derivedId
+            } else derivedId
             val finalDir = File(installedRoot, extId)
             val backupDir = File(installedRoot, "$extId.bak")
             backupDir.deleteRecursively()
@@ -532,6 +613,10 @@ object NovelBookExtensionInstaller {
             nsfw = m.optBoolVal("nsfw", false),
             encrypt = encryptFlag,
             encryptVersion = encryptVersion,
+            mediaHosts = if (m.optStr("type").equals("video", true)) {
+                m.optArr("mediaHosts").orEmpty().map { (it as JsonPrimitive).content.lowercase() }
+                    .also { com.novel.book.app.video.MediaPolicy(it) }
+            } else emptyList(),
         )
     }
 
@@ -686,6 +771,19 @@ object NovelBookExtensionInstaller {
                 "Thiếu tệp script trong gói extension: $raw"
             }
             return raw
+        }
+
+        if (NovelBookExtensionPolicy.isVideoType(meta.type)) {
+            check(meta.mediaHosts.isNotEmpty()) { "Thiếu mediaHosts" }
+            return NovelBookScriptMap(
+                home = requireScript(scripts.home, "Thiếu home.js cho video"),
+                genre = cleanOrNull(scripts.genre),
+                search = requireScript(scripts.search, "Thiếu search.js cho video"),
+                detail = requireScript(scripts.detail, "Thiếu detail.js cho video"),
+                toc = requireScript(scripts.toc, "Thiếu toc.js cho video"),
+                chap = requireScript(scripts.chap, "Thiếu chap.js cho video"),
+                config = cleanOrNull(scripts.config),
+            )
         }
 
         if (NovelBookExtensionPolicy.isTtsType(meta.type)) {
@@ -869,6 +967,19 @@ object NovelBookExtensionInstaller {
             val obj = jsonParser.parseToJsonElement(text).jsonObject
             obj.containsKey("data") || (obj.containsKey("items") && (obj.containsKey("encoded") || obj.containsKey("bucket")))
         }.getOrDefault(false)
+    }
+
+    private suspend fun catalogBytes(
+        context: Context, url: String, limit: Long, progress: (Int) -> Unit,
+    ): ByteArray {
+        // The video catalog is a real bucket catalog now; only the retired
+        // placeholder identities are refused instead of fetched.
+        if (url.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true) ||
+            url.equals(NovelBookMahoaCodec.VIDEO_PACKAGE, ignoreCase = true)
+        ) {
+            throw IllegalStateException("Gói phim mẫu không còn được cung cấp trong kho mặc định.")
+        }
+        return downloadBytes(url, limit, progress)
     }
 
     private suspend fun downloadBytes(

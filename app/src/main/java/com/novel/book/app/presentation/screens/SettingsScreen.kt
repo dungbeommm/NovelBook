@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
@@ -64,8 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -110,14 +107,14 @@ import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicC
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import com.novel.book.app.presentation.components.ReaderButton as Button
 import com.novel.book.app.presentation.components.WallpaperCard as Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import top.yukonga.miuix.kmp.nav.core.NavController
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonLocation
@@ -144,6 +141,7 @@ internal object SettingsRoute {
     const val QUICK_START = "quick_start"
     const val ACCOUNT = "account"
     const val APPEARANCE = "appearance"
+    const val APPEARANCE_STYLE = "appearance_style"
     const val APPEARANCE_WALLPAPER = "appearance_wallpaper"
     const val APPEARANCE_ICON = "appearance_icon"
     const val APPEARANCE_FONT = "appearance_font"
@@ -159,6 +157,7 @@ internal object SettingsRoute {
     const val BACKUP = "backup"
     const val BROWSER = "browser"
     const val EXTENSIONS = "extensions"
+    const val EXTENSION_CATALOG = "extension_catalog"
     const val UPDATE = "update"
     const val ABOUT = "about"
     const val ABOUT_CREDITS = "about_credits"
@@ -257,7 +256,8 @@ private val SETTINGS_CATEGORY_GROUPS = listOf(
 
 private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items } + listOf(
     SettingsCategory(SettingsRoute.ACCOUNT, "Tài khoản", "Hồ sơ, tài khoản Google và phiên đăng nhập web"),
-    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động, độ mờ và độ đục của thẻ"),
+    SettingsCategory(SettingsRoute.APPEARANCE_STYLE, "Kiểu giao diện", "Miuix thường, Miuix Glass, Frosted Glass, Liquid Glass"),
+    SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động và độ mờ của hình nền"),
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Kiểu thanh phát, nền trình phát và tiến độ trên bìa truyện"),
@@ -270,6 +270,7 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
 
 private val settingsSearchKeywords = mapOf(
     SettingsRoute.APPEARANCE to "sáng tối amoled monet màu động blur kính rung phản hồi cử chỉ vuốt chéo trục aosp",
+    SettingsRoute.APPEARANCE_STYLE to "frosted glass liquid glass kyant miuix kiểu kính vật liệu làm mờ thẻ độ đục",
     SettingsRoute.READER_VOICE to "karaoke tts cỡ chữ tốc độ đọc giọng nói",
     SettingsRoute.BROWSER to "cookies webview quảng cáo mạng lịch sử trình duyệt clipboard tự dán link hộp thoại dán liên kết sao chép",
     SettingsRoute.BACKUP to "json google drive xuất nhập dữ liệu",
@@ -280,11 +281,13 @@ private val settingsSearchKeywords = mapOf(
 private fun parentRoute(route: String?): String? = when (route) {
     SettingsRoute.APPEARANCE_LAYOUT_DOCK,
     SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_STYLE,
     SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_ICON,
     SettingsRoute.APPEARANCE_WALLPAPER,
     SettingsRoute.APPEARANCE_LAYOUT -> SettingsRoute.APPEARANCE
     SettingsRoute.ABOUT_CREDITS, SettingsRoute.ABOUT_ENVIRONMENT -> SettingsRoute.ABOUT
+    SettingsRoute.EXTENSION_CATALOG -> SettingsRoute.EXTENSIONS
     SettingsRoute.VOICE_MODELS,
     SettingsRoute.VOICE_API,
     SettingsRoute.PRONUNCIATION -> SettingsRoute.READER_VOICE
@@ -296,6 +299,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.QUICK_START -> "Bắt đầu nhanh"
     SettingsRoute.ACCOUNT -> "Tài khoản"
     SettingsRoute.APPEARANCE -> "Giao diện"
+    SettingsRoute.APPEARANCE_STYLE -> "Kiểu giao diện"
     SettingsRoute.APPEARANCE_WALLPAPER -> "Hình nền ứng dụng"
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
@@ -311,6 +315,7 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.BACKUP -> "Đồng bộ & sao lưu"
     SettingsRoute.BROWSER -> "Trình duyệt & kết nối"
     SettingsRoute.EXTENSIONS -> "Tiện ích mở rộng"
+    SettingsRoute.EXTENSION_CATALOG -> "Kho tiện ích"
     SettingsRoute.UPDATE -> "Cập nhật ứng dụng"
     SettingsRoute.ABOUT -> "Giới thiệu"
     SettingsRoute.ABOUT_CREDITS -> "Ghi công"
@@ -325,6 +330,7 @@ internal fun SettingsScreen(
     ui: UiState,
     navigator: NavController,
     standaloneRoot: String? = null,
+    onRootDrawn: (() -> Unit)? = null,
     rootContent: (@Composable (@Composable (Modifier, Dp) -> Unit) -> Unit)? = null,
 ) {
     val cs = MiuixTheme.colorScheme
@@ -444,6 +450,7 @@ internal fun SettingsScreen(
             background = wallpaperSurfaceColor(cs.surface),
             modifier = Modifier.fillMaxSize().clipToBounds(),
             onBack = navigateBack,
+            onRootDrawn = onRootDrawn,
         ) { route ->
             if (route == null && rootContent != null) {
                 rootContent { modifier, headerInset ->
@@ -465,12 +472,30 @@ internal fun SettingsScreen(
             CompositionLocalProvider(LocalBottomBarInset provides bottomInset) {
                 val foregroundRoute = route == selectedId
                 if (route == SettingsRoute.EXTENSIONS) {
-                    SettingsExtensionsPage(vm, ui, onBack = navigateBack)
+                    SettingsExtensionsPage(
+                        vm, ui,
+                        onBack = navigateBack,
+                        onOpenCatalog = { navigateTo(SettingsRoute.EXTENSION_CATALOG) },
+                        navigationEnabled = canNavigate && foregroundRoute,
+                    )
+                    return@CompositionLocalProvider
+                }
+                if (route == SettingsRoute.EXTENSION_CATALOG) {
+                    NovelBookCatalogPage(
+                        vm, ui,
+                        onBack = navigateBack,
+                        navigationEnabled = canNavigate && foregroundRoute,
+                    )
                     return@CompositionLocalProvider
                 }
                 if (route == SettingsRoute.QUICK_START) {
                     CompositionLocalProvider(LocalReaderWallpaper provides null) {
-                        QuickStartPage(vm, ui, onClose = navigateBack)
+                        QuickStartPage(
+                            vm, ui,
+                            onClose = navigateBack,
+                            onOpenCatalog = { navigateTo(SettingsRoute.EXTENSION_CATALOG) },
+                            navigationActive = canNavigate && foregroundRoute,
+                        )
                     }
                     return@CompositionLocalProvider
                 }
@@ -480,11 +505,21 @@ internal fun SettingsScreen(
                         onOpenCredits = { navigateTo(SettingsRoute.ABOUT_CREDITS) },
                         onOpenEnvironment = { navigateTo(SettingsRoute.ABOUT_ENVIRONMENT) },
                         animateBackground = foregroundRoute && ui.smoothAnimations && !ui.isPlayerOpen && !ui.storyDetail.isOpen,
+                        videoUnlocked = ui.videoUnlocked,
+                        onUnlockVideo = vm::unlockVideo,
                     )
                     return@CompositionLocalProvider
                 }
                 if (route == SettingsRoute.ABOUT_ENVIRONMENT) {
                     SettingsAboutEnvironmentScreen(onBack = navigateBack, navigationEnabled = canNavigate)
+                    return@CompositionLocalProvider
+                }
+                if (route == SettingsRoute.VOICE_MODELS) {
+                    VoiceManagerPage(vm, ui, onBack = navigateBack, navigationEnabled = canNavigate && foregroundRoute)
+                    return@CompositionLocalProvider
+                }
+                if (route == SettingsRoute.VOICE_API) {
+                    SettingsVoiceApiPage(vm, ui, onBack = navigateBack, navigationEnabled = canNavigate && foregroundRoute)
                     return@CompositionLocalProvider
                 }
                 var listeningMetric by rememberSaveable { mutableStateOf(ListeningMetric.CHAPTERS) }
@@ -550,6 +585,7 @@ internal fun SettingsScreen(
                         SettingsRoute.APPEARANCE -> SettingsAppearancePage(
                             vm = vm,
                             ui = ui,
+                            onOpenStyle = { navigateTo(SettingsRoute.APPEARANCE_STYLE) },
                             onOpenLayout = { navigateTo(SettingsRoute.APPEARANCE_LAYOUT) },
                             onOpenFont = { navigateTo(SettingsRoute.APPEARANCE_FONT) },
                             onOpenIcon = { navigateTo(SettingsRoute.APPEARANCE_ICON) },
@@ -557,6 +593,7 @@ internal fun SettingsScreen(
                                 { navigateTo(SettingsRoute.APPEARANCE_WALLPAPER) }
                             } else null,
                         )
+                        SettingsRoute.APPEARANCE_STYLE -> SettingsInterfaceStylePage(vm, ui)
                         SettingsRoute.APPEARANCE_WALLPAPER -> SettingsWallpaperPage()
                         SettingsRoute.APPEARANCE_FONT -> SettingsFontPage()
                         SettingsRoute.APPEARANCE_ICON -> SettingsAppIconPage()
@@ -572,8 +609,6 @@ internal fun SettingsScreen(
                             ui = ui,
                             onNavigate = navigateTo,
                         )
-                        SettingsRoute.VOICE_MODELS -> VoiceManagerPage(vm, ui)
-                        SettingsRoute.VOICE_API -> SettingsVoiceApiPage(vm, ui)
                         SettingsRoute.PRONUNCIATION -> SettingsPronunciationPage(
                             vm = vm,
                             ui = ui,
@@ -637,76 +672,97 @@ internal fun SettingsPageFrame(
     colorfulBackground: Boolean = false,
     animateBackground: Boolean = colorfulBackground,
     actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: (@Composable () -> Unit)? = null,
+    headerScrollModifier: @Composable (ScrollBehavior) -> Modifier = {
+        Modifier.nestedScroll(it.nestedScrollConnection)
+    },
+    scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
     content: @Composable BoxScope.(Modifier) -> Unit,
 ) {
     val wide = useReaderWideLayout()
-    val scrollBehavior = MiuixScrollBehavior()
+    val headerScroll = headerScrollModifier(scrollBehavior)
     val scrollState = scrollBehavior.state
     val reportOverscroll = remember(scrollState) {
         { offset: Float -> scrollState.overscrollOffset = offset }
     }
     ReaderPageBackdrop { backdropModifier ->
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = wallpaperSurfaceColor(containerColor),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                val backButton: @Composable () -> Unit = {
-                    if (onBack != null) {
-                        ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
-                            Icon(ReaderIcons.Back, "Quay lại")
+        val pageContent: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = wallpaperSurfaceColor(containerColor),
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    val backButton: @Composable () -> Unit = {
+                        if (onBack != null) {
+                            ReaderGlassHeaderButton(onClick = onBack, enabled = navigationEnabled) {
+                                Icon(ReaderIcons.Back, "Quay lại")
+                            }
                         }
                     }
-                }
-                ReaderTopAppBar(
-                    title = title,
-                    hideTitleWithTopNavigation = onBack == null,
-                    expandable = expandable,
-                    color = containerColor,
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = backButton,
-                    actions = actions,
-                )
-            },
-        ) { padding ->
-            val headerInset = padding.calculateTopPadding()
-            CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
-                if (onBack == null) {
-                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
-                        content(
-                            Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().then(backdropModifier),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        if (colorfulBackground) {
-                            BgEffectBackground(
-                                modifier = Modifier.matchParentSize(),
-                                dynamicBackground = animateBackground,
-                                isFullSize = true,
-                            ) {}
+                    ReaderTopAppBar(
+                        title = title,
+                        hideTitleWithTopNavigation = onBack == null,
+                        expandable = expandable,
+                        color = containerColor,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = backButton,
+                        actions = actions,
+                        bottomContent = {
+                            if (bottomContent != null) {
+                                if (wide) {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                        Box(Modifier.widthIn(max = SettingsSingleColumnMaxWidth)) {
+                                            bottomContent()
+                                        }
+                                    }
+                                } else {
+                                    bottomContent()
+                                }
+                            }
+                        },
+                    )
+                },
+            ) { padding ->
+                val headerInset = padding.calculateTopPadding()
+                CompositionLocalProvider(LocalSettingsHeaderInset provides headerInset) {
+                    if (onBack == null) {
+                        Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                            content(
+                                Modifier.fillMaxSize().consumeWindowInsets(padding)
+                                    .then(headerScroll),
+                            )
                         }
-                        val contentWidth = if (wide) {
-                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                                .widthIn(max = SettingsSingleColumnMaxWidth)
-                        } else Modifier
+                    } else {
                         Box(
-                            contentWidth.fillMaxSize()
-                                .overScrollVertical(onOffsetChanged = reportOverscroll)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            modifier = Modifier.fillMaxSize().then(backdropModifier),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                                content(Modifier)
+                            if (colorfulBackground) {
+                                BgEffectBackground(
+                                    modifier = Modifier.matchParentSize(),
+                                    dynamicBackground = animateBackground,
+                                    isFullSize = true,
+                                ) {}
+                            }
+                            val contentWidth = if (wide) {
+                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                    .widthIn(max = SettingsSingleColumnMaxWidth)
+                            } else Modifier
+                            Box(
+                                contentWidth.fillMaxSize()
+                                    .overScrollVertical(onOffsetChanged = reportOverscroll)
+                                    .then(headerScroll),
+                            ) {
+                                CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                                    content(Modifier)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        pageContent()
     }
 }
 
@@ -836,7 +892,7 @@ private fun SettingsCategorySection(
         SettingsPreferenceGroup {
             group.items.forEachIndexed { index, category ->
                 if (index > 0) {
-                    HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp))
+                    SettingsGlassDivider(Modifier.padding(start = 64.dp, end = 16.dp))
                 }
                 ArrowPreference(
                     startAction = { SettingsCategoryIcon(category.id) },
@@ -852,39 +908,21 @@ private fun SettingsCategorySection(
 }
 
 @Composable
-internal fun settingsIconTint(light: Color, dark: Color = lerp(light, Color.White, 0.45f)): Color = when {
-    MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.primary
-    MiuixTheme.colorScheme.surface.luminance() < 0.5f -> dark
-    else -> light
-}
-
-@Composable
 private fun SettingsCategoryIcon(route: String) {
-    val (icon, accent) = when (route) {
-        SettingsRoute.APPEARANCE -> ReaderIcons.Theme to Color(0xFFAB2971)
-        SettingsRoute.READER_VOICE -> ReaderIcons.Earphones to Color(0xFF6549BD)
-        SettingsRoute.STATS -> ReaderIcons.DigitalStatistics to Color(0xFF9B590B)
-        SettingsRoute.STORAGE -> ReaderIcons.Folder to Color(0xFF9A6513)
-        SettingsRoute.BACKUP -> ReaderIcons.Backup to Color(0xFF187760)
-        SettingsRoute.BROWSER -> ReaderIcons.Compass to Color(0xFF2262B9)
-        SettingsRoute.EXTENSIONS -> ReaderIcons.ThirdPartyAppsData to Color(0xFF10757E)
-        SettingsRoute.QUICK_START -> ReaderIcons.Book to Color(0xFF6549BD)
-        SettingsRoute.UPDATE -> ReaderIcons.Update to Color(0xFF3959B8)
-        SettingsRoute.LOGS -> ReaderIcons.Log to Color(0xFF5B38C8)
-        else -> ReaderIcons.Info to Color(0xFF2262B9)
+    val (icon, light, dark) = when (route) {
+        SettingsRoute.APPEARANCE -> Triple(ReaderIcons.Theme, Color(0xFFAB2971), Color(0xFFF58ABC))
+        SettingsRoute.READER_VOICE -> Triple(ReaderIcons.Earphones, Color(0xFF6549BD), Color(0xFFB29AFF))
+        SettingsRoute.STATS -> Triple(ReaderIcons.DigitalStatistics, Color(0xFF9B590B), Color(0xFFF4B45F))
+        SettingsRoute.STORAGE -> Triple(ReaderIcons.Folder, Color(0xFF9A6513), Color(0xFFF2C36E))
+        SettingsRoute.BACKUP -> Triple(ReaderIcons.Backup, Color(0xFF187760), Color(0xFF5BD7B3))
+        SettingsRoute.BROWSER -> Triple(ReaderIcons.Compass, Color(0xFF2262B9), Color(0xFF79B2FF))
+        SettingsRoute.EXTENSIONS -> Triple(ReaderIcons.ThirdPartyAppsData, Color(0xFF10757E), Color(0xFF64D2DE))
+        SettingsRoute.QUICK_START -> Triple(ReaderIcons.Book, Color(0xFF6549BD), Color(0xFFB29AFF))
+        SettingsRoute.UPDATE -> Triple(ReaderIcons.Update, Color(0xFF3959B8), Color(0xFF8EA7FF))
+        SettingsRoute.LOGS -> Triple(ReaderIcons.Log, Color(0xFF5B38C8), Color(0xFFA68BFF))
+        else -> Triple(ReaderIcons.Info, Color(0xFF2262B9), Color(0xFF79B2FF))
     }
-    val colors = MiuixTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val ink = settingsIconTint(accent)
-    val shape = RoundedCornerShape(11.dp)
-    Box(
-        modifier = Modifier.size(36.dp)
-            .background(lerp(colors.surfaceContainer, ink, if (dark) 0.16f else 0.07f), shape)
-            .border(0.5.dp, ink.copy(alpha = 0.18f), shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, Modifier.size(19.dp), tint = ink)
-    }
+    SettingsIconBadge(icon, light, dark)
 }
 
 // =============================================================================
@@ -1115,7 +1153,7 @@ internal fun SettingsPreferenceGroup(content: @Composable ColumnScope.() -> Unit
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
     ) {
-        CompositionLocalProvider(LocalSettingsGroupWallpaper provides (LocalReaderWallpaper.current?.background != null)) {
+        CompositionLocalProvider(LocalSettingsGroupWallpaper provides com.novel.book.app.presentation.useGlassCards()) {
             content()
         }
     }

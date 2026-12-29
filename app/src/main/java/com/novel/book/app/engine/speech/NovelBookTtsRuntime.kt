@@ -168,13 +168,20 @@ object NovelBookTtsRuntime {
         refreshInstalledRows()
     }
 
-    suspend fun loadCatalog(context: Context) {
-        initialize(context)
+    suspend fun loadCatalog(context: Context): Boolean {
+        mutableState.value = mutableState.value.copy(loadingCatalog = true)
+        try {
+            return updateCatalog(context)
+        } finally {
+            mutableState.value = mutableState.value.copy(loadingCatalog = false)
+        }
+    }
+
+    private suspend fun updateCatalog(context: Context): Boolean {
+        if (mutableState.value.models.isEmpty()) initialize(context)
         val bundled = runCatching {
             context.assets.open(MODEL_CATALOG_ASSET).bufferedReader().use { it.readText() }
         }.getOrNull()
-        if (bundled != null) publishCatalog(parseCatalog(bundled), loading = true)
-        mutableState.value = mutableState.value.copy(loadingCatalog = true)
         val latest = runCatching {
             withContext(Dispatchers.IO) {
                 val request = Request.Builder().url(CATALOG_URL).build()
@@ -207,7 +214,8 @@ object NovelBookTtsRuntime {
             }
             published.associateBy { it.id }.values.toList()
         } else {
-            bundled?.let(::parseCatalog).orEmpty()
+            // Keep the last catalog on network failure, while still trying the independent download index.
+            mutableState.value.models.map { it.model }.ifEmpty { bundled?.let(::parseCatalog).orEmpty() }
         }
 
         if (baseModels.isNotEmpty()) {
@@ -229,8 +237,9 @@ object NovelBookTtsRuntime {
             }
             publishCatalog(overlaid, loading = false)
         } else {
-            mutableState.value = mutableState.value.copy(loadingCatalog = false)
+            error("Không tải được danh mục giọng đọc.")
         }
+        return latest != null
     }
 
     suspend fun installModel(id: String) = withContext(Dispatchers.IO) {

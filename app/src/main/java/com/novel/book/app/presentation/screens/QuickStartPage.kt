@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -91,7 +91,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.glass.GlassCard
+import com.novel.book.app.presentation.components.WallpaperCard as GlassCard
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -126,22 +126,27 @@ private fun <T : Enum<T>> AnimatedContentTransitionScope<T>.quickStartPush(): Co
 }
 
 @Composable
-internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Unit) {
+internal fun QuickStartPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onClose: () -> Unit,
+    onOpenCatalog: () -> Unit,
+    navigationActive: Boolean,
+) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableStateOf(QuickStartStep.WELCOME) }
     var goal by rememberSaveable { mutableStateOf(QuickStartGoal.AUDIO) }
-    var catalogOpen by rememberSaveable { mutableStateOf(false) }
     var importExtensionOpen by rememberSaveable { mutableStateOf(false) }
     val restore = rememberQuickStartRestore(vm, ui)
-    val enabled = ui.novelbook.installed.filter { it.enabled }
+    val enabled = ui.novelbook.installed.filter { it.enabled && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
     val enabledSources = enabled.size
-    var installationBaseline by remember { mutableStateOf<Set<String>?>(null) }
+    var installationBaseline by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     var latestInstalledName by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(enabled, installationBaseline) {
         val baseline = installationBaseline ?: return@LaunchedEffect
         enabled.firstOrNull { it.id !in baseline }?.let { extension ->
             latestInstalledName = extension.metadata.name
-            installationBaseline = enabled.map { it.id }.toSet()
+            installationBaseline = ArrayList(enabled.map { it.id })
         }
     }
     val sourceName = latestInstalledName?.takeIf { name -> enabled.any { it.metadata.name == name } }
@@ -173,12 +178,12 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
     }
 
     fun openCatalog() {
-        installationBaseline = enabled.map { it.id }.toSet()
+        installationBaseline = ArrayList(enabled.map { it.id })
         vm.selectNovelBookCatalogRepo(
             if (goal == QuickStartGoal.COMIC) NovelBookMahoaCodec.TRUYEN_TRANH_CATALOG_URL
             else NovelBookMahoaCodec.TRUYEN_CHU_CATALOG_URL,
         )
-        catalogOpen = true
+        onOpenCatalog()
     }
 
     fun start() {
@@ -228,7 +233,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
             step = next
         }
     }
-    BackHandler(enabled = !catalogOpen && !importExtensionOpen, onBack = ::goBack)
+    BackHandler(enabled = navigationActive && !importExtensionOpen, onBack = ::goBack)
 
     val colors = MiuixTheme.colorScheme
     Scaffold(modifier = Modifier.fillMaxSize()) { insets ->
@@ -273,7 +278,7 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
                                     onGoalChange = { goal = it },
                                     onOpenCatalog = ::openCatalog,
                                     onImportExtension = {
-                                        installationBaseline = enabled.map { it.id }.toSet()
+                                        installationBaseline = ArrayList(enabled.map { it.id })
                                         importExtensionOpen = true
                                     },
                                     vm = vm,
@@ -325,14 +330,6 @@ internal fun QuickStartPage(vm: PlayerViewModel, ui: UiState, onClose: () -> Uni
         }
     }
 
-    if (catalogOpen) {
-        NovelBookCatalogDownloadSheet(
-            vm = vm,
-            ui = ui,
-            onOpenImport = { importExtensionOpen = true },
-            onDismiss = { catalogOpen = false },
-        )
-    }
     NovelBookImportExtensionDialog(
         vm = vm,
         ui = ui,

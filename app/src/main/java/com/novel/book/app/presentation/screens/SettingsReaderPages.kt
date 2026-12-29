@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -41,8 +42,17 @@ import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.LocalBottomBarInset
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
+import com.novel.book.app.presentation.components.ReaderFilterTabs
+import com.novel.book.app.presentation.components.ReaderTabPager
+import com.novel.book.app.presentation.components.rememberReaderTabSelection
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderSearchField
+import com.novel.book.app.presentation.ReaderGlassHeaderButton
+import com.novel.book.app.presentation.components.ReaderSearchHeaderAction
+import com.novel.book.app.presentation.components.ReaderSearchHeaderField
+import com.novel.book.app.presentation.components.rememberReaderSearchHeader
+import com.novel.book.app.presentation.components.searchHeaderPosition
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.novel.book.app.presentation.setKaraokeAutoScroll
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -51,11 +61,14 @@ import com.novel.book.app.presentation.components.ReaderButton as Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.preference.SliderPreference
+import com.novel.book.app.presentation.components.PreciseSliderPreference
 import top.yukonga.miuix.kmp.basic.Surface
+import com.novel.book.app.presentation.components.ReaderMaterialSurface
+import com.novel.book.app.presentation.components.ReaderDenseInnerCard
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
@@ -97,111 +110,135 @@ internal fun SettingsReaderVoicePage(
         mutableFloatStateOf(ui.karaokeFontSize.coerceIn(14, 34).toFloat())
     }
     var sourcesSheetOpen by remember { mutableStateOf(false) }
+    val pager = rememberPagerState(pageCount = { 2 })
+    val tabSelection = rememberReaderTabSelection(pager, ui.smoothAnimations)
 
     val enabledSourceCount = remember(ui.disabledTtsSources) {
         AVAILABLE_TTS_SOURCES.count { it.key !in ui.disabledTtsSources }
     }
     val showAiLocal = listOf("piper", "vifast", "vieneu", "vieneu_nano", "supertonic", "korva").any { it !in ui.disabledTtsSources }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    val tabScrollStates = listOf(rememberLazyListState(), rememberLazyListState())
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .padding(top = LocalSettingsHeaderInset.current + 4.dp),
     ) {
-        item("reader_reading") {
-            Column {
-                SettingsSubHeader("Cỡ chữ lời truyện")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SliderPreference(
-                        title = "Cỡ chữ",
-                        valueText = "${fontDraft.roundToInt()} sp",
-                        value = fontDraft,
-                        onValueChange = { fontDraft = it },
-                        onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
-                        valueRange = 14f..34f,
-                        steps = 19,
-                    )
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(
-                            text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(12.dp),
-                            fontSize = fontDraft.sp,
-                            lineHeight = (fontDraft * 1.4f).sp,
-                            color = cs.onSurfaceContainerHigh,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+        ReaderFilterTabs(
+            tabs = listOf("Trình đọc", "Giọng AI"),
+            selectedTabIndex = tabSelection.selectedIndex,
+            onTabSelected = tabSelection.onSelect,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+            maxWidth = 170.dp,
+        )
+        ReaderTabPager(
+            pager = pager,
+            selection = tabSelection,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { selectedTab ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = tabScrollStates[selectedTab],
+                contentPadding = PaddingValues(
+                    start = SettingsOuterPadding,
+                    top = 16.dp,
+                    end = SettingsOuterPadding,
+                    bottom = 28.dp + LocalBottomBarInset.current,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (selectedTab == 0) item("reader_reading") {
+                    Column {
+                        SettingsSubHeader("Cỡ chữ lời truyện")
+                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                            PreciseSliderPreference(
+                                title = "Cỡ chữ",
+                                valueText = { "${it.roundToInt()} sp" },
+                                defaultValue = 24f,
+                                inputUnit = "sp",
+                                value = fontDraft,
+                                onValueChange = { fontDraft = it },
+                                onValueChangeFinished = { vm.setKaraokeFont(fontDraft.roundToInt()) },
+                                valueRange = 14f..34f,
+                                steps = 19,
+                            )
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(
+                                    text = "Chương 1: Khởi đầu hành trình giữa trời đất bao la…",
+                                    modifier = Modifier.fillMaxWidth()
+                                        .readerCardMaterial(cs.surfaceContainerHigh, 12.dp).padding(12.dp),
+                                    fontSize = fontDraft.sp,
+                                    lineHeight = (fontDraft * 1.4f).sp,
+                                    color = cs.onSurfaceContainerHigh,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        item("reader_autoplay") {
-            Column {
-                SettingsSubHeader("Cuộn trang & chuyển chương")
-                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                    SwitchPreference(
-                        title = "Cuộn theo câu đang đọc",
-                        summary = "Tự cuộn tới lời truyện đang phát",
-                        checked = ui.karaokeAutoScroll,
-                        onCheckedChange = vm::setKaraokeAutoScroll,
-                    )
-                    SwitchPreference(
-                        title = "Tự động chuyển chương",
-                        summary = "Phát tiếp khi hết chương hiện tại",
-                        checked = ui.autoNextChapter,
-                        onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
-                    )
-                }
-            }
-        }
-
-        item("reader_tts_sources") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Nguồn TTS & mô hình")
-                SettingsPreferenceGroup {
-                    SwitchPreference(
-                        title = "Nhớ giọng theo từng truyện",
-                        summary = "Dùng lại giọng đã chọn khi mở truyện",
-                        checked = ui.voiceProfileEnabled,
-                        onCheckedChange = { if (it != ui.voiceProfileEnabled) vm.toggleVoiceProfile() },
-                    )
-                    ArrowPreference(
-                        title = "Nguồn giọng đọc",
-                        summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
-                        onClick = { sourcesSheetOpen = true },
-                    )
-                    if (showAiLocal) {
-                        ArrowPreference(
-                            title = "Mô hình giọng AI",
-                            summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
-                            onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
-                        )
+                if (selectedTab == 0) item("reader_autoplay") {
+                    Column {
+                        SettingsSubHeader("Cuộn trang & chuyển chương")
+                        Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                            SwitchPreference(
+                                title = "Cuộn theo câu đang đọc",
+                                summary = "Tự cuộn tới lời truyện đang phát",
+                                checked = ui.karaokeAutoScroll,
+                                onCheckedChange = vm::setKaraokeAutoScroll,
+                            )
+                            SwitchPreference(
+                                title = "Tự động chuyển chương",
+                                summary = "Phát tiếp khi hết chương hiện tại",
+                                checked = ui.autoNextChapter,
+                                onCheckedChange = { if (it != ui.autoNextChapter) vm.toggleAutoNext() },
+                            )
+                        }
                     }
-                    ArrowPreference(
-                        title = "Giọng tiện ích & nghe thử",
-                        summary = "Tìm kiếm, nghe thử giọng tiện ích và hệ thống",
-                        onClick = { onNavigate(SettingsRoute.VOICE_API) },
-                    )
                 }
-            }
-        }
 
-        item("reader_pronunciation") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Phát âm")
-                SettingsPreferenceGroup {
-                    ArrowPreference(
-                        title = "Quy tắc phát âm",
-                        summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
-                        onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
-                    )
+                if (selectedTab == 1) item("reader_tts_sources") {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsSubHeader("Nguồn TTS & mô hình")
+                        SettingsPreferenceGroup {
+                            SwitchPreference(
+                                title = "Nhớ giọng theo từng truyện",
+                                summary = "Dùng lại giọng đã chọn khi mở truyện",
+                                checked = ui.voiceProfileEnabled,
+                                onCheckedChange = { if (it != ui.voiceProfileEnabled) vm.toggleVoiceProfile() },
+                            )
+                            ArrowPreference(
+                                title = "Nguồn giọng đọc",
+                                summary = "$enabledSourceCount/${AVAILABLE_TTS_SOURCES.size} nguồn đang bật",
+                                onClick = { sourcesSheetOpen = true },
+                            )
+                            if (showAiLocal) {
+                                ArrowPreference(
+                                    title = "Mô hình giọng AI",
+                                    summary = "Tải mô hình ngoại tuyến và nhân bản giọng",
+                                    onClick = { onNavigate(SettingsRoute.VOICE_MODELS) },
+                                )
+                            }
+                            ArrowPreference(
+                                title = "Giọng tiện ích & nghe thử",
+                                summary = "Tìm kiếm, nghe thử giọng tiện ích và hệ thống",
+                                onClick = { onNavigate(SettingsRoute.VOICE_API) },
+                            )
+                        }
+                    }
+                }
+
+                if (selectedTab == 1) item("reader_pronunciation") {
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsSubHeader("Phát âm")
+                        SettingsPreferenceGroup {
+                            ArrowPreference(
+                                title = "Quy tắc phát âm",
+                                summary = "Thay cách đọc từ viết tắt, tên riêng và thuật ngữ",
+                                onClick = { onNavigate(SettingsRoute.PRONUNCIATION) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -310,7 +347,12 @@ private fun ReaderSettingIcon(icon: ImageVector) {
 }
 
 @Composable
-internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
+internal fun SettingsVoiceApiPage(
+    vm: PlayerViewModel,
+    ui: UiState,
+    onBack: (() -> Unit)? = null,
+    navigationEnabled: Boolean = true,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val voiceGroups = remember(ui.voiceGroups) {
         ui.voiceGroups
@@ -332,94 +374,118 @@ internal fun SettingsVoiceApiPage(vm: PlayerViewModel, ui: UiState) {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (voiceGroups.isNotEmpty()) {
-            item("api_voice_search") {
-                ReaderSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    label = "Tìm giọng đọc hoặc nhà cung cấp",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        if (selected != null) {
-            val (provider, voice) = selected
-            item("api_current_voice") {
-                Column {
-                    SettingsSubHeader("Giọng đang dùng")
-                    SettingsPreferenceGroup {
-                        BasicComponent(
-                            title = voice.label,
-                            summary = provider,
-                            endActions = {
-                                ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
-                            },
-                        )
+    val apiVoiceListState = rememberLazyListState()
+    val searchHeader = rememberReaderSearchHeader(MiuixScrollBehavior()) {
+        apiVoiceListState.searchHeaderPosition()
+    }
+    SettingsPageFrame(
+        title = "Giọng tiện ích & nghe thử",
+        onBack = onBack,
+        navigationEnabled = navigationEnabled,
+        expandable = true,
+        scrollBehavior = searchHeader.scrollBehavior,
+        actions = {
+            if (voiceGroups.isNotEmpty()) {
+                ReaderSearchHeaderAction(searchHeader) { onClick ->
+                    ReaderGlassHeaderButton(onClick = onClick, enabled = navigationEnabled) {
+                        Icon(ReaderIcons.Search, "Tìm giọng đọc hoặc nhà cung cấp")
                     }
                 }
             }
-        }
-
-        if (visibleGroups.isEmpty()) {
-            item("api_no_voices") {
-                SettingsPreferenceGroup {
-                    BasicComponent(
-                        title = if (voiceGroups.isEmpty()) "Chưa có giọng đọc khả dụng" else "Không tìm thấy giọng đọc",
-                        summary = if (voiceGroups.isEmpty()) null else "Thử tên giọng hoặc nhà cung cấp khác",
+        },
+        bottomContent = {
+            if (voiceGroups.isNotEmpty()) {
+                ReaderSearchHeaderField(searchHeader) {
+                    ReaderSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        label = "Tìm giọng đọc hoặc nhà cung cấp",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsOuterPadding),
+                        headerState = searchHeader,
                     )
                 }
             }
-        }
-
-        visibleGroups.forEach { group ->
-            item("api_grp_${group.name}") {
-                Column {
-                    SettingsSubHeader(group.name)
-                    var draftVoiceId by rememberSaveable(group.name, ui.selectedVoice) {
-                        mutableStateOf(ui.selectedVoice)
+        },
+    ) { pageModifier ->
+        LazyColumn(
+            state = apiVoiceListState,
+            modifier = pageModifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = SettingsOuterPadding,
+                top = LocalSettingsHeaderInset.current + 4.dp,
+                end = SettingsOuterPadding,
+                bottom = 28.dp + LocalBottomBarInset.current,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (selected != null) {
+                val (provider, voice) = selected
+                item("api_current_voice") {
+                    Column {
+                        SettingsSubHeader("Giọng đang dùng")
+                        SettingsPreferenceGroup {
+                            BasicComponent(
+                                title = voice.label,
+                                summary = provider,
+                                endActions = {
+                                    ApiVoicePreviewButton(voice.label, onClick = { vm.previewVoice(voice.id) })
+                                },
+                            )
+                        }
                     }
-                    val draftIndex = group.voices.indexOfFirst { it.id == draftVoiceId }.coerceAtLeast(0)
-                    val draftVoice = group.voices[draftIndex]
-                    val active = draftVoice.id == ui.selectedVoice
+                }
+            }
+
+            if (visibleGroups.isEmpty()) {
+                item("api_no_voices") {
                     SettingsPreferenceGroup {
-                        ReaderDropdownPreference(
-                            title = "Giọng đọc",
-                            items = group.voices.map { it.label },
-                            selectedIndex = draftIndex,
-                            summary = draftVoice.sub.ifBlank { draftVoice.provider }.ifBlank { null },
-                            onSelectedIndexChange = { index ->
-                                group.voices.getOrNull(index)?.let { draftVoiceId = it.id }
-                            },
+                        BasicComponent(
+                            title = if (voiceGroups.isEmpty()) "Chưa có giọng đọc khả dụng" else "Không tìm thấy giọng đọc",
+                            summary = if (voiceGroups.isEmpty()) null else "Thử tên giọng hoặc nhà cung cấp khác",
                         )
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TextButton(
-                                text = "Nghe thử",
-                                onClick = { vm.previewVoice(draftVoice.id) },
-                                modifier = Modifier.weight(1f),
-                                minWidth = 0.dp,
+                    }
+                }
+            }
+
+            visibleGroups.forEach { group ->
+                item("api_grp_${group.name}") {
+                    Column {
+                        SettingsSubHeader(group.name)
+                        var draftVoiceId by rememberSaveable(group.name, ui.selectedVoice) {
+                            mutableStateOf(ui.selectedVoice)
+                        }
+                        val draftIndex = group.voices.indexOfFirst { it.id == draftVoiceId }.coerceAtLeast(0)
+                        val draftVoice = group.voices[draftIndex]
+                        val active = draftVoice.id == ui.selectedVoice
+                        SettingsPreferenceGroup {
+                            ReaderDropdownPreference(
+                                title = "Giọng đọc",
+                                items = group.voices.map { it.label },
+                                selectedIndex = draftIndex,
+                                summary = draftVoice.sub.ifBlank { draftVoice.provider }.ifBlank { null },
+                                onSelectedIndexChange = { index ->
+                                    group.voices.getOrNull(index)?.let { draftVoiceId = it.id }
+                                },
                             )
-                            TextButton(
-                                text = if (active) "Đang dùng" else "Dùng giọng này",
-                                onClick = { vm.setVoice(draftVoice.id) },
-                                enabled = !active,
-                                modifier = Modifier.weight(1f),
-                                minWidth = 0.dp,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                            )
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextButton(
+                                    text = "Nghe thử",
+                                    onClick = { vm.previewVoice(draftVoice.id) },
+                                    modifier = Modifier.weight(1f),
+                                    minWidth = 0.dp,
+                                )
+                                TextButton(
+                                    text = if (active) "Đang dùng" else "Dùng giọng này",
+                                    onClick = { vm.setVoice(draftVoice.id) },
+                                    enabled = !active,
+                                    modifier = Modifier.weight(1f),
+                                    minWidth = 0.dp,
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                            }
                         }
                     }
                 }
@@ -481,7 +547,7 @@ internal fun SettingsPronunciationPage(
     ) {
 
         item("pron_form") {
-            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+            ReaderDenseInnerCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -583,7 +649,7 @@ internal fun SettingsPronunciationPage(
                 contentType = { _, _ -> "pronunciation_rule" },
             ) { idx, rule ->
                 val shape = nbGroupedTileShape(idx, rules.size, innerCorner = 0.dp)
-                Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
+                ReaderMaterialSurface(modifier = Modifier.fillMaxWidth(), shape = shape, color = cs.surfaceContainer) {
                     Column {
                         BasicComponent(
                             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

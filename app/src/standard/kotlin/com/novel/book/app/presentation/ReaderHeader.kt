@@ -38,9 +38,16 @@ import com.novel.book.app.presentation.motion.LocalHapticConfig
 internal fun ReaderPageBackdrop(
     captureHeader: Boolean = true,
     content: @Composable (Modifier) -> Unit,
+) = ReaderPageBackdrop(captureHeader, trackPagerMotion = true, content = content)
+
+@Composable
+internal fun ReaderPageBackdrop(
+    captureHeader: Boolean = true,
+    trackPagerMotion: Boolean,
+    content: @Composable (Modifier) -> Unit,
 ) {
     if (useMiuixGlass()) {
-        GlassReaderPageBackdrop(captureHeader, content)
+        GlassReaderPageBackdrop(captureHeader, trackPagerMotion, content)
         return
     }
     val scrollFeedback = LocalMiuixAppearance.current.scrollEndHaptic && LocalHapticConfig.current.enabled
@@ -50,7 +57,7 @@ internal fun ReaderPageBackdrop(
     if (wallpaper?.background != null) {
         val pageCapture = if (wallpaper.useShader) rememberLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
-            ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture))
+            ReaderWallpaperLayer(if (pageCapture == null) Modifier else Modifier.layerBackdrop(pageCapture), trackPagerMotion)
             CompositionLocalProvider(LocalPageWallpaperBackdrop provides pageCapture) { content(page) }
         }
     } else content(page)
@@ -65,6 +72,9 @@ internal fun ReaderTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     hideTitleWithTopNavigation: Boolean = false,
+    titleAlpha: () -> Float = { 1f },
+    backgroundAlpha: () -> Float = { 1f },
+    contentScrolled: Boolean? = null,
     bottomContent: @Composable () -> Unit = {},
 ) {
     if (useMiuixGlass()) {
@@ -76,6 +86,9 @@ internal fun ReaderTopAppBar(
             navigationIcon,
             actions,
             hideTitleWithTopNavigation,
+            titleAlpha = titleAlpha,
+            backgroundAlpha = backgroundAlpha,
+            contentScrolled = contentScrolled,
             bottomContent = bottomContent,
         )
         return
@@ -89,25 +102,13 @@ internal fun ReaderTopAppBar(
     }
     val useExpandedTitle = expandable && !useReaderWideLayout()
     val statusInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
-    val hasWallpaper = LocalReaderWallpaper.current?.background != null
-    val headerBackground = if (hasWallpaper) {
-        val tint = color.copy(alpha = color.alpha * StandardWallpaperChromeOpacity)
-        Modifier.drawWithCache {
-            val fadeStart = (size.height - 18.dp.toPx()).coerceAtLeast(0f) / size.height.coerceAtLeast(1f)
-            val brush = Brush.verticalGradient(
-                0f to tint,
-                fadeStart to tint,
-                1f to tint.copy(alpha = 0f),
-            )
-            onDrawBehind { drawRect(brush) }
-        }
-    } else {
-        Modifier.background(color)
-    }
+    val barColor = color.copy(alpha = color.alpha * backgroundAlpha().coerceIn(0f, 1f))
+    val headerBackground = Modifier.background(barColor)
     TopAppBar(
         modifier = headerBackground.windowInsetsPadding(statusInsets),
         title = title,
-        color = if (hasWallpaper) Color.Transparent else color,
+        color = barColor,
+        titleColor = MiuixTheme.colorScheme.onSurface.copy(alpha = titleAlpha().coerceIn(0f, 1f)),
         expandable = useExpandedTitle,
         defaultWindowInsetsPadding = false,
         scrollBehavior = scrollBehavior,

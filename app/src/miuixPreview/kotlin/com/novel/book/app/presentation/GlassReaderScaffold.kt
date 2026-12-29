@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -27,12 +29,13 @@ import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.NbFloatingDock
 import com.novel.book.app.presentation.components.ReaderFloatingMiniPlayer
+import com.novel.book.app.presentation.components.MiniDockContent
+import com.novel.book.app.presentation.components.sessionDockInset
 import com.novel.book.app.presentation.components.ReaderWallpaperLayer
 import com.novel.book.app.presentation.components.wallpaperSurfaceColor
-import com.novel.book.app.presentation.components.rememberMiniPlayerVisibility
+import com.novel.book.app.presentation.components.rememberSessionVisibility
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.readerMiniPlayerCorner
-import com.novel.book.app.presentation.components.miniPlayerInset
 import com.novel.book.app.presentation.components.readerNavigationItems
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -40,6 +43,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.KyantBottomDock
+import top.yukonga.miuix.kmp.glass.GlassRenderer
+import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
@@ -58,11 +64,12 @@ private val landscapeShortcuts = listOf(
     GlassNavigationItem(ReaderIcons.Recent, "Nghe gần đây", "Nghe gần đây"),
 )
 
-private val glassNavigationItems = readerNavigationItems.map { (_, item) ->
+private fun glassNavigationItems(videoUnlocked: Boolean) = readerNavigationItems(videoUnlocked).map { (_, item) ->
     GlassNavigationItem(icon = item.icon, label = item.label, contentDescription = item.label)
 }
-internal val landscapeNavigationItems = glassNavigationItems +
-    GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
+private val searchNavigationItem = GlassNavigationItem(ReaderIcons.Search, "Tìm kiếm", "Tìm kiếm")
+// Header title matching does not expose navigation destinations.
+internal val landscapeNavigationItems = glassNavigationItems(false) + searchNavigationItem
 
 internal val LocalReaderNavigationRail = staticCompositionLocalOf<GlassNavigationRailState?> { null }
 internal val LocalReaderPageHorizontalInsets = staticCompositionLocalOf<WindowInsets?> { null }
@@ -77,9 +84,18 @@ internal fun GlassReaderScaffold(
     navigationVisible: Boolean,
     dockVisible: Boolean,
     snackbarHost: @Composable () -> Unit,
+    dockSearch: ReaderDockSearchAction,
+    miniContent: MiniDockContent? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
+    val navItems = remember(ui.videoUnlocked) { glassNavigationItems(ui.videoUnlocked) }
+    val railItems = remember(navItems, dockSearch.visible, dockSearch.open, dockSearch.description) {
+        if (dockSearch.visible) navItems + GlassNavigationItem(
+            if (dockSearch.open) ReaderIcons.Back else ReaderIcons.Search,
+            dockSearch.description, dockSearch.description,
+        ) else navItems
+    }
     val backdrop = rememberLayerBackdrop().takeIf { isRuntimeShaderSupported() && ui.appBlur > 0 }
     val wide = useReaderWideLayout()
     val pageSurface = if (wide) wallpaperSurfaceColor(colors.surface) else colors.surface
@@ -103,19 +119,22 @@ internal fun GlassReaderScaffold(
         }
     }
     val searchOpen = ui.currentTab == Tab.SEARCH
-    val toggleSearch = { if (searchOpen) vm.goBack() else vm.setTab(Tab.SEARCH) }
     val dockMaterial = GlassNavigationBarDefaults.material()
+    // All three players use this one surface. Only Miuix needs its native
+    // shading pass enabled here; Liquid and Frosted already select their
+    // own optics through LocalGlassRenderer.
+    val shadeMiuix = LocalGlassRenderer.current == GlassRenderer.Miuix
     val miniPlayerGlass = if (backdrop != null) {
         Modifier.glassPanel(
             backdrop = backdrop,
             shape = GlassShape(readerMiniPlayerCorner(wide)),
             material = dockMaterial,
-            shading = false,
+            shading = shadeMiuix,
             stroke = GlassNavigationBarDefaults.stroke(),
             shadow = GlassShadows.Float,
         )
     } else Modifier
-    val miniPlayerVisibility = rememberMiniPlayerVisibility(ui, dockVisible)
+    val miniPlayerVisibility = rememberSessionVisibility(ui, dockVisible && miniContent != null)
     val playerColor = if (backdrop != null) Color.Transparent else colors.surfaceContainer
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -124,7 +143,8 @@ internal fun GlassReaderScaffold(
             bottomBar = {
                 if (wide) {
                     Box(Modifier.fillMaxWidth().padding(railPadding)) {
-                        NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, miniPlayerVisibility = miniPlayerVisibility, maxWidth = 720.dp)
+                        NbFloatingDock(vm, ui, miniPlayerGlass, playerColor, miniPlayerVisibility = miniPlayerVisibility,
+                            maxWidth = 720.dp, miniContent = miniContent)
                     }
                 } else {
                     NbFloatingDock(
@@ -132,9 +152,13 @@ internal fun GlassReaderScaffold(
                         navigationHandlesSwipe = true,
                         navigationVisible = dockVisible,
                         miniPlayerVisibility = miniPlayerVisibility,
+                        miniContent = miniContent,
                     ) {
                         ReaderGlassBottomNavigation(
-                            selectedPage, onSelectPage, searchOpen, toggleSearch, backdrop, dockMaterial, dockVisible,
+                            selectedPage, onSelectPage, searchOpen, dockSearch.onClick, backdrop, dockMaterial, dockVisible,
+                            videoUnlocked = ui.videoUnlocked, searchActionVisible = dockSearch.visible,
+                            searchActionOpen = dockSearch.open, searchDescription = dockSearch.description,
+                            searchActionEnabled = dockSearch.enabled,
                         )
                     }
                 }
@@ -142,6 +166,7 @@ internal fun GlassReaderScaffold(
             snackbarHost = snackbarHost,
         ) { padding ->
             val bottomInset = padding.calculateBottomPadding()
+            val sessionInset = if (miniContent != null) ui.sessionDockInset(wide) else 0.dp
             Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.fillMaxSize()
@@ -149,7 +174,7 @@ internal fun GlassReaderScaffold(
                         .background(pageSurface),
                 ) {
                     // Record the fixed wallpaper behind the rail and the page's safe insets.
-                    if (wide && backdrop != null) ReaderWallpaperLayer()
+                    if (wide && backdrop != null) ReaderWallpaperLayer(trackPagerMotion = false)
                     val windowPadding = object : PaddingValues {
                         override fun calculateTopPadding(): Dp = 0.dp
                         override fun calculateBottomPadding(): Dp = 0.dp
@@ -159,7 +184,7 @@ internal fun GlassReaderScaffold(
                             padding.calculateRightPadding(layoutDirection)
                     }
                     CompositionLocalProvider(
-                        LocalBottomBarInset provides (bottomInset + ui.miniPlayerInset(wide)),
+                        LocalBottomBarInset provides (bottomInset + sessionInset),
                         LocalReaderNavigationRail provides rail.takeIf { showRail },
                         LocalReaderPageHorizontalInsets provides pageInsets.takeIf { wide },
                     ) {
@@ -170,20 +195,21 @@ internal fun GlassReaderScaffold(
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(railPadding)) {
-                    ReaderFloatingMiniPlayer(vm, ui, bottomInset, miniPlayerGlass, playerColor, miniPlayerVisibility)
+                    ReaderFloatingMiniPlayer(ui, bottomInset, miniPlayerGlass, playerColor, miniPlayerVisibility,
+                        miniContent = miniContent)
                 }
             }
         }
         if (showRail) {
             GlassNavigationRail(
-                items = landscapeNavigationItems,
+                items = railItems,
                 secondaryItems = landscapeShortcuts,
-                selectedIndex = if (searchOpen) glassNavigationItems.size else selectedPage,
+                selectedIndex = if (searchOpen && dockSearch.visible) navItems.size else selectedPage,
                 onSelect = { index ->
-                    when (index) {
-                        glassNavigationItems.size -> toggleSearch()
-                        landscapeNavigationItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
-                        else -> onSelectPage(index)
+                    when {
+                        index == railItems.size -> vm.openSheet(RECENT_LISTENING_SHEET)
+                        dockSearch.visible && index == navItems.size -> if (dockSearch.enabled) dockSearch.onClick() else Unit
+                        index in navItems.indices -> onSelectPage(index)
                     }
                 },
                 backdrop = backdrop,
@@ -214,7 +240,7 @@ private class ReaderRailPadding(
 }
 
 @Composable
-private fun ReaderGlassBottomNavigation(
+internal fun ReaderGlassBottomNavigation(
     selectedPage: Int,
     onSelectPage: (Int) -> Unit,
     searchOpen: Boolean,
@@ -222,11 +248,35 @@ private fun ReaderGlassBottomNavigation(
     backdrop: Backdrop?,
     material: GlassMaterial,
     visible: Boolean,
+    videoUnlocked: Boolean = false,
+    searchActionVisible: Boolean = true,
+    searchActionOpen: Boolean = searchOpen,
+    searchDescription: String = if (searchActionOpen) "Thoát tìm kiếm" else "Tìm kiếm",
+    searchActionEnabled: Boolean = true,
 ) {
+    val navItems = remember(videoUnlocked) { glassNavigationItems(videoUnlocked) }
     val colors = MiuixTheme.colorScheme
     val defaults = GlassNavigationBarDefaults
+    val renderer = LocalGlassRenderer.current
+    if (renderer == GlassRenderer.Kyant && backdrop != null) {
+        KyantBottomDock(
+            items = navItems,
+            selectedIndex = selectedPage,
+            onSelect = onSelectPage,
+            backdrop = backdrop,
+            searchIcon = if (searchActionOpen) ReaderIcons.Back else ReaderIcons.Search,
+            searchDescription = searchDescription,
+            searchOpen = searchOpen,
+            onSearch = toggleSearch,
+            visible = visible,
+            searchVisible = searchActionVisible,
+            searchEnabled = searchActionEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     GlassNavigationBar(
-        items = glassNavigationItems,
+        items = navItems,
         selectedIndex = selectedPage,
         visible = visible,
         onSelect = onSelectPage,
@@ -236,20 +286,24 @@ private fun ReaderGlassBottomNavigation(
         indicatorPressedColor = if (searchOpen) Color.Transparent else defaults.indicatorPressedColor(),
         defaultWindowInsetsPadding = false,
         modifier = Modifier.fillMaxWidth(),
-        trailingAction = {
-            GlassIconButton(
-                onClick = toggleSearch,
-                size = defaults.Height,
-                backdrop = backdrop,
-                fill = colors.surfaceContainer,
-                material = material,
-            ) {
-                Icon(
-                    if (searchOpen) ReaderIcons.Back else ReaderIcons.Search,
-                    contentDescription = if (searchOpen) "Thoát tìm kiếm" else "Tìm kiếm",
-                    tint = colors.onSurface,
-                )
+        trailingAction = if (searchActionVisible) {
+            {
+                GlassIconButton(
+                    onClick = { if (searchActionEnabled) toggleSearch() },
+                    modifier = if (searchActionEnabled) Modifier else Modifier.clearAndSetSemantics { disabled() },
+                    size = defaults.Height,
+                    backdrop = backdrop,
+                    fill = colors.surfaceContainer,
+                    material = material,
+                    shading = renderer == GlassRenderer.Miuix,
+                ) {
+                    Icon(
+                        if (searchActionOpen) ReaderIcons.Back else ReaderIcons.Search,
+                        contentDescription = searchDescription,
+                        tint = colors.onSurface,
+                    )
+                }
             }
-        },
+        } else null,
     )
 }

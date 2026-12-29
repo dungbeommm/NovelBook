@@ -1,8 +1,10 @@
 package com.novel.book.app.presentation.screens
 
+import com.novel.book.app.presentation.components.ReaderChapterList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -36,17 +38,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
+import com.novel.book.app.presentation.motion.readerTabSwipe
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -60,6 +68,7 @@ import com.novel.book.app.engine.extensions.NovelBookExtensionStore
 import com.novel.book.app.model.ChapterListenStatus
 import com.novel.book.app.model.ChapterUiModel
 import com.novel.book.app.model.StorySourceType
+import com.novel.book.app.presentation.ReaderHeaderPopup
 import com.novel.book.app.presentation.ReaderGlassHeaderButton
 import com.novel.book.app.presentation.ReaderOverflowMenu
 import com.novel.book.app.presentation.ReaderPageBackdrop
@@ -73,12 +82,16 @@ import com.novel.book.app.presentation.components.ComicChapterLanguagePicker
 import com.novel.book.app.presentation.comicChapterLanguage
 import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.components.ReaderIcons
+import com.novel.book.app.presentation.components.ReaderGlassAction
+import com.novel.book.app.presentation.components.ReaderGlassActionBar
+import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderSearchField
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.RecommendationCard
+import com.novel.book.app.presentation.components.readerCardMaterial
 import com.novel.book.app.presentation.motion.rememberHaptics
 import com.novel.book.app.presentation.openStoryDetailFromExplore
 import com.novel.book.app.presentation.playDetailChapter
@@ -89,7 +102,9 @@ import com.novel.book.app.presentation.theme.LocalUiStyleConfig
 import com.novel.book.app.presentation.theme.rememberCoverCornerDp
 import com.novel.book.app.presentation.toggleDetailChapterOrder
 import com.novel.book.app.presentation.toggleLibraryFromDetail
+import com.novel.book.app.presentation.useGlassCards
 import com.novel.book.app.presentation.useReaderWideLayout
+import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -102,12 +117,12 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 private enum class StoryDetailTab { INFO, CHAPTERS, SUGGESTS }
 
@@ -186,13 +201,14 @@ fun StoryDetailScreen(
     val activeChapterNum = if (isActiveStory) ui.chapterNumber else story.currentChapter
     val playerHasChapter = ui.sentences.isNotEmpty() || ui.comicImages.isNotEmpty() || ui.isBuffering || ui.chapterLoadError != null
     val totalCount = maxOf(story.totalChapters, detail.chapters.size)
+    val reading = isComic || (if (isActiveStory) ui.isTextReader else story.readText)
+    val readLabel = if (hasListeningProgress) "Đọc tiếp" else "Đọc"
     val playLabel = when {
         isComic && isActiveStory && playerHasChapter -> "Mở trình đọc"
         isComic && hasListeningProgress -> "Đọc tiếp"
         isComic -> "Đọc từ đầu"
-        isActiveStory && playerHasChapter -> "Mở trình phát"
         hasListeningProgress -> "Nghe tiếp"
-        else -> "Nghe từ đầu"
+        else -> "Nghe"
     }
     val listeningFraction = when {
         totalCount > 0 && hasListeningProgress -> (activeChapterNum.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
@@ -293,31 +309,30 @@ fun StoryDetailScreen(
             BoxWithConstraints(
                 Modifier.fillMaxSize().then(backdropModifier)
                     .consumeWindowInsets(padding)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .imePadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .navigationBarsPadding(),
             ) {
                 val twoPanes = maxWidth >= 540.dp && (wide || maxWidth > maxHeight)
                 val storyHero: @Composable (Modifier) -> Unit = { modifier ->
-                    Card(
-                        modifier = modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(16.dp),
+                    Column(
+                        modifier = modifier.fillMaxWidth()
+                            .padding(end = if (twoPanes) 8.dp else 0.dp),
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
                             CoverArt(
                                 story = story,
                                 corner = coverCorner,
-                                modifier = Modifier.width(if (twoPanes) 76.dp else 92.dp).aspectRatio(0.70f),
+                                modifier = Modifier.width(76.dp).aspectRatio(0.70f),
                                 showProgressBar = false,
                                 sizeHintPx = 360,
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
                                     text = story.title.ifBlank { "Truyện" },
@@ -326,7 +341,7 @@ fun StoryDetailScreen(
                                         lineBreak = LineBreak.Heading,
                                     ),
                                     color = cs.onSurface,
-                                    maxLines = 4,
+                                    maxLines = if (twoPanes) 4 else 3,
                                     overflow = TextOverflow.Ellipsis,
                                     onTextLayout = { titleClipped = it.hasVisualOverflow },
                                 )
@@ -344,68 +359,85 @@ fun StoryDetailScreen(
                                     text = storyMetadata,
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = cs.onSurfaceSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         if (listeningFraction > 0f) {
-                            Spacer(Modifier.height(14.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = if (isComic) {
-                                            val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
-                                            "Đang đọc · ${title.ifBlank { "Chương $activeChapterNum" }}"
-                                        } else "Đang nghe chương $activeChapterNum",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurfaceSecondary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = if (listeningFraction < 0.01f) "<1%" else "${(listeningFraction * 100).toInt()}%",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = cs.onSurface,
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { listeningFraction },
-                                    modifier = Modifier.fillMaxWidth(),
+                            Spacer(Modifier.height(6.dp))
+                            val chapterLabel = if (isComic) {
+                                val title = if (isActiveStory) ui.comicChapterLabel else story.chapterTitle
+                                title.ifBlank { "Chương $activeChapterNum" }
+                            } else "Chương $activeChapterNum"
+                            val progressLabel = if (listeningFraction < 0.01f) "<1%" else "${(listeningFraction * 100).toInt()}%"
+                            Row(
+                                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${if (reading) "Đang đọc" else "Đang nghe"} · $chapterLabel",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceSecondary,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Text(
+                                    text = " · $progressLabel",
+                                    maxLines = 1,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = cs.onSurfaceSecondary,
                                 )
                             }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            DetailAction(
-                                label = playLabel,
-                                icon = if (isComic) ReaderIcons.Book else ReaderIcons.Play,
-                                modifier = Modifier.weight(1.4f),
-                                showIcon = !twoPanes,
-                                emphasized = true,
-                                onClick = {
-                                    haptics.snap()
-                                    vm.playFromStoryDetail()
-                                },
-                            )
-                            DetailAction(
-                                label = if (savedInLibrary) "Đã lưu" else "Lưu",
-                                icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
-                                modifier = Modifier.weight(1f),
-                                showIcon = !twoPanes,
-                                onClick = {
-                                    haptics.tap()
-                                    vm.toggleLibraryFromDetail()
-                                },
-                            )
+                        if (twoPanes) {
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (!isComic) DetailAction(
+                                    label = readLabel,
+                                    icon = ReaderIcons.Book,
+                                    modifier = Modifier.weight(1.4f),
+                                    showIcon = false,
+                                    emphasized = reading,
+                                    onClick = { haptics.snap(); vm.playFromStoryDetail(readText = true) },
+                                )
+                                DetailAction(
+                                    label = playLabel,
+                                    icon = if (isComic) ReaderIcons.Book else ImageVector.vectorResource(R.drawable.melox_player_play),
+                                    modifier = Modifier.weight(1.4f),
+                                    showIcon = !twoPanes,
+                                    emphasized = isComic || !reading,
+                                    onClick = {
+                                        haptics.snap()
+                                        vm.playFromStoryDetail()
+                                    },
+                                )
+                                DetailAction(
+                                    label = if (savedInLibrary) "Đã lưu" else "Lưu",
+                                    icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
+                                    modifier = Modifier.weight(1f),
+                                    showIcon = !twoPanes,
+                                    onClick = {
+                                        haptics.tap()
+                                        vm.toggleLibraryFromDetail()
+                                    },
+                                )
+                            }
                         }
+                    }
+                }
+                val activeTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0)
+                val selectStoryTab: (Int) -> Unit = { index ->
+                    val next = availableTabs[index].first
+                    if (next != effectiveTab) {
+                        if (twoPanes) {
+                            landscapeListState.requestScrollToItem(0)
+                        } else if (portraitListState.firstVisibleItemIndex > 0) {
+                            portraitListState.requestScrollToItem(1)
+                        }
+                        selectedTab = next
                     }
                 }
                 val storyTabs: @Composable () -> Unit = {
@@ -413,19 +445,10 @@ fun StoryDetailScreen(
                         tabs = availableTabs.map { (tab, label) ->
                             if (tab == StoryDetailTab.CHAPTERS && totalCount > 0) "$label ($totalCount)" else label
                         },
-                        selectedTabIndex = availableTabs.indexOfFirst { it.first == effectiveTab }.coerceAtLeast(0),
-                        onTabSelected = { index ->
-                            val next = availableTabs[index].first
-                            if (next != effectiveTab) {
-                                if (twoPanes) {
-                                    landscapeListState.requestScrollToItem(0)
-                                } else if (portraitListState.firstVisibleItemIndex > 0) {
-                                    portraitListState.requestScrollToItem(1)
-                                }
-                                selectedTab = next
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter, vertical = 6.dp),
+                        selectedTabIndex = activeTabIndex,
+                        onTabSelected = selectStoryTab,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter)
+                            .padding(top = 10.dp, bottom = 6.dp),
                     )
                 }
                 val sections: LazyListScope.() -> Unit = {
@@ -519,7 +542,7 @@ fun StoryDetailScreen(
                                             }
                                             if (detail.readingChapterUrl.isNotBlank()) {
                                                 DetailLinkRow(
-                                                    label = if (isComic) "Liên kết chương đang đọc" else "Liên kết chương đang nghe",
+                                                    label = if (reading) "Liên kết chương đang đọc" else "Liên kết chương đang nghe",
                                                     url = detail.readingChapterUrl,
                                                     onCopy = { copyUrlToClipboard(detail.readingChapterUrl, "liên kết chương") },
                                                     onOpen = if (detail.readingChapterUrl.startsWith("http")) {
@@ -541,7 +564,11 @@ fun StoryDetailScreen(
 
                         StoryDetailTab.CHAPTERS -> {
                             item(key = "toc_header", contentType = "toc_header") {
-                                DetailCard(insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = ReaderPageGutter, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -557,18 +584,18 @@ fun StoryDetailScreen(
                                             color = cs.onSurfaceVariantSummary,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        DetailAction(
-                                            label = if (detail.reverseChapters) "Mới nhất" else "Cũ nhất",
-                                            icon = ReaderIcons.Sort1,
-                                            onClick = {
-                                                haptics.tick()
-                                                vm.toggleDetailChapterOrder()
+                                        DetailChapterOrderPopup(
+                                            reverse = detail.reverseChapters,
+                                            onSelect = { reverse ->
+                                                if (reverse != detail.reverseChapters) {
+                                                    haptics.tick()
+                                                    vm.toggleDetailChapterOrder()
+                                                }
                                             },
                                         )
                                     }
                                     ComicChapterLanguagePicker(languages, chapterLanguage) { selectedLanguage = it }
                                     if (detail.chapters.size > 10 || detail.chapterSearchQuery.isNotEmpty()) {
-                                        Spacer(Modifier.height(8.dp))
                                         ReaderSearchField(
                                             query = detail.chapterSearchQuery,
                                             onQueryChange = vm::setDetailChapterSearch,
@@ -607,29 +634,34 @@ fun StoryDetailScreen(
                             } else {
                                 itemsIndexed(
                                     items = displayedChapters,
-                                    key = { _, item -> "detail_ch_${item.index}_${item.url}" },
+                                    key = { _, item -> detailChapterKey(item) },
                                     contentType = { _, _ -> "detail_chapter" },
                                 ) { idx, item ->
-                                    val prevSection = displayedChapters.getOrNull(idx - 1)?.section.orEmpty()
+                                    val startsGroup = idx == 0 || displayedChapters[idx - 1].section != item.section
+                                    val endsGroup = idx == displayedChapters.lastIndex || displayedChapters[idx + 1].section != item.section
                                     Column {
-                                        if (item.section.isNotBlank() && item.section != prevSection) {
-                                            SmallTitle(
-                                                text = item.section,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                            )
+                                        if (startsGroup) {
+                                            Spacer(Modifier.height(8.dp))
+                                            if (item.section.isNotBlank()) {
+                                                SmallTitle(
+                                                    text = item.section,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter),
+                                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                                )
+                                            }
                                         }
                                         val isActiveChapter = isActiveStory && item.index == ui.chapterNumber && playerHasChapter
                                         DetailChapterRow(
                                             chapter = item,
-                                            isComic = isComic,
+                                            reading = reading,
                                             playing = isActiveChapter && ui.isPlaying,
                                             buffering = isActiveChapter && ui.isBuffering,
                                             smooth = smooth,
+                                            endsGroup = endsGroup,
                                             onClick = {
                                                 haptics.tap()
                                                 when {
-                                                    isActiveChapter && !item.locked && isComic -> vm.playFromStoryDetail()
+                                                    isActiveChapter && !item.locked && reading -> vm.playFromStoryDetail(readText = !isComic)
                                                     isActiveChapter && !item.locked -> vm.togglePlay()
                                                     else -> vm.playDetailChapter(item)
                                                 }
@@ -669,6 +701,9 @@ fun StoryDetailScreen(
                         }
                     }
                 }
+                val scrollChapters = if (effectiveTab == StoryDetailTab.CHAPTERS) displayedChapters else emptyList()
+                val refresh: (() -> Unit)? = if (story.sourceType == StorySourceType.ONLINE) vm::refreshStoryDetail else null
+                val busy = detail.refreshingChapters || detail.loadingChapters || detail.loadingDetail
                 if (twoPanes) {
                     val overviewWidth = (maxWidth * 0.38f).coerceIn(212.dp, 360.dp)
                     val headerInset = padding.calculateTopPadding()
@@ -677,7 +712,8 @@ fun StoryDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.width(overviewWidth).fillMaxHeight(),
+                            modifier = Modifier.width(overviewWidth).fillMaxHeight()
+                                .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
                                 start = ReaderPageGutter,
                                 top = headerInset + 4.dp,
@@ -686,34 +722,90 @@ fun StoryDetailScreen(
                         ) {
                             item(key = "story_overview") { storyHero(Modifier) }
                         }
-                        Column(Modifier.weight(1f).fillMaxHeight().padding(top = headerInset + 4.dp)) {
-                            storyTabs()
-                            LazyColumn(
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            ReaderChapterList(
+                                chapters = scrollChapters,
+                                refreshing = busy,
+                                onRefresh = refresh,
                                 state = landscapeListState,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                content = sections,
-                            )
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                                    .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
+                                contentPadding = PaddingValues(top = headerInset + 4.dp, bottom = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
+                                scrollBehavior = scrollBehavior,
+                            ) {
+                                item(key = "story_tabs", contentType = "story_tabs") { storyTabs() }
+                                sections(this)
+                            }
                         }
                     }
                 } else {
-                    LazyColumn(
-                        state = portraitListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = padding.calculateTopPadding() + 4.dp,
-                            bottom = 20.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item(key = "story_hero", contentType = "story_hero") {
-                            storyHero(Modifier.padding(horizontal = ReaderPageGutter))
+                    // Record the scrolling content in a sibling layer, not the
+                    // enclosing header capture, so Liquid Glass can sample it.
+                    // Keep the final list item above the measured action bar.
+                    val actionBarCapture = rememberReaderActionBarCapture()
+                    var actionBarHeightPx by remember { mutableIntStateOf(0) }
+                    val actionBarHeight = if (actionBarHeightPx > 0) {
+                        with(LocalDensity.current) { actionBarHeightPx.toDp() }
+                    } else 70.dp
+                    Box(Modifier.fillMaxSize()) {
+                        ReaderChapterList(
+                            chapters = scrollChapters,
+                            refreshing = busy,
+                            onRefresh = refresh,
+                            state = portraitListState,
+                            // The whole list is captured beneath the header; reserve its
+                            // measured height with lazy content padding, not viewport clipping.
+                            modifier = Modifier.fillMaxSize()
+                                .padding(bottom = if (actionBarCapture.backdrop == null) actionBarHeight else 0.dp)
+                                .then(actionBarCapture.modifier)
+                                .readerTabSwipe(activeTabIndex, availableTabs.size, onSelect = selectStoryTab),
+                            contentPadding = PaddingValues(
+                                top = padding.calculateTopPadding() + 4.dp,
+                                bottom = 20.dp + if (actionBarCapture.backdrop != null) actionBarHeight else 0.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(if (effectiveTab == StoryDetailTab.CHAPTERS) 0.dp else 8.dp),
+                            scrollBehavior = scrollBehavior,
+                        ) {
+                            item(key = "story_hero", contentType = "story_hero") {
+                                storyHero(Modifier.padding(horizontal = ReaderPageGutter))
+                            }
+                            item(key = "story_tabs", contentType = "story_tabs") { storyTabs() }
+                            sections(this)
                         }
-                        item(key = "story_tabs", contentType = "story_tabs") {
-                            storyTabs()
-                        }
-                        sections(this)
+                        ReaderGlassActionBar(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .onSizeChanged { actionBarHeightPx = it.height },
+                            explicitBackdrop = actionBarCapture.backdrop,
+                            items = listOfNotNull(
+                                if (!isComic) ReaderGlassAction(icon = ReaderIcons.Book, label = readLabel) else null,
+                                ReaderGlassAction(
+                                    icon = if (isComic) ReaderIcons.Book else ImageVector.vectorResource(R.drawable.melox_player_play),
+                                    label = playLabel,
+                                ),
+                                ReaderGlassAction(
+                                    icon = if (savedInLibrary) ReaderIcons.Ok else ReaderIcons.AddBookmark,
+                                    label = if (savedInLibrary) "Đã lưu" else "Lưu",
+                                ),
+                            ),
+                            onAction = { action ->
+                                when {
+                                    !isComic && action == 0 -> {
+                                        haptics.snap()
+                                        vm.playFromStoryDetail(readText = true)
+                                    }
+                                    action == (if (isComic) 0 else 1) -> {
+                                        haptics.snap()
+                                        vm.playFromStoryDetail()
+                                    }
+                                    else -> {
+                                        haptics.tap()
+                                        vm.toggleLibraryFromDetail()
+                                    }
+                                }
+                            },
+                            defaultWindowInsetsPadding = false,
+                        )
                     }
                 }
             }
@@ -791,6 +883,48 @@ private fun DetailLoadingRow(label: String) {
 }
 
 @Composable
+private fun DetailChapterOrderPopup(
+    reverse: Boolean,
+    onSelect: (Boolean) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ReaderHeaderPopup(
+        show = expanded,
+        onShowChange = { expanded = it },
+        maxHeight = 180.dp,
+        icon = {
+            Icon(
+                ReaderIcons.Sort1,
+                "Sắp xếp chương: ${if (reverse) "Mới nhất" else "Cũ nhất"}",
+                modifier = Modifier.size(20.dp),
+            )
+        },
+    ) {
+        listOf(false to "Cũ nhất", true to "Mới nhất").forEach { (choice, label) ->
+            val chosen = choice == reverse
+            val choose: () -> Unit = {
+                expanded = false
+                if (!chosen) onSelect(choice)
+            }
+            if (useMiuixGlass()) {
+                GlassPopupItem(text = label, selected = chosen, onClick = choose)
+            } else {
+                BasicComponent(
+                    title = label,
+                    modifier = Modifier.semantics { selected = chosen },
+                    endActions = {
+                        if (chosen) {
+                            Icon(ReaderIcons.Ok, "Đã chọn", modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    onClick = choose,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun DetailAction(
     label: String,
     icon: ImageVector,
@@ -816,7 +950,7 @@ internal fun DetailAction(
 }
 
 @Composable
-private fun DetailLinkRow(
+internal fun DetailLinkRow(
     label: String,
     url: String,
     onCopy: () -> Unit,
@@ -847,37 +981,47 @@ private fun DetailLinkRow(
     }
 }
 
+private fun detailChapterKey(chapter: ChapterUiModel): String = "detail_ch_${chapter.index}_${chapter.url}"
+
 @Composable
-private fun DetailChapterRow(
+internal fun DetailChapterRow(
     chapter: ChapterUiModel,
-    isComic: Boolean,
+    reading: Boolean,
     playing: Boolean,
     buffering: Boolean,
     smooth: Boolean,
+    endsGroup: Boolean,
+    video: Boolean = false,
     onClick: () -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val color = if (chapter.isCurrent) {
-        cs.primary.copy(alpha = 0.12f).compositeOver(cs.surfaceContainer)
-    } else {
-        cs.surfaceContainer
-    }
     val status = when {
-        chapter.isCurrent && isComic -> "Đang đọc"
+        video && chapter.isCurrent -> "Đang xem"
+        video && chapter.status == ChapterListenStatus.COMPLETED -> "Đã xem"
+        video && chapter.status == ChapterListenStatus.IN_PROGRESS ->
+            "Đã xem ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
+        chapter.isCurrent && reading -> "Đang đọc"
         chapter.isCurrent -> "Đang nghe"
-        chapter.status == ChapterListenStatus.COMPLETED && isComic -> "Đã đọc"
+        chapter.status == ChapterListenStatus.COMPLETED && reading -> "Đã đọc"
         chapter.status == ChapterListenStatus.COMPLETED -> "Đã nghe"
         chapter.status == ChapterListenStatus.IN_PROGRESS && chapter.progress > 0f ->
-            "${if (isComic) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
+            "${if (reading) "Đọc" else "Nghe"} ${(chapter.progress * 100).toInt().coerceIn(1, 99)}%"
         else -> null
     }
-    DetailCard(colors = CardDefaults.defaultColors(color = color)) {
+    val rowBackground = if (chapter.isCurrent) {
+        val material = if (useGlassCards()) Modifier.readerCardMaterial(cs.surfaceContainer, 12.dp) else Modifier
+        material.background(cs.primary.copy(alpha = 0.06f))
+    } else Modifier
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (video) 0.dp else ReaderPageGutter),
+    ) {
         BasicComponent(
+            modifier = rowBackground,
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             endActions = {
                 if (chapter.locked) {
                     Icon(ReaderIcons.Lock, "Chương có khoá", modifier = Modifier.size(16.dp), tint = cs.onSurfaceVariantActions)
-                } else if (isComic) {
+                } else if (reading) {
                     Icon(ReaderIcons.Book, null, modifier = Modifier.size(20.dp), tint = if (chapter.isCurrent) cs.primary else cs.onSurfaceVariantActions)
                 } else if (chapter.isCurrent || playing || buffering) {
                     ReaderPlayPauseIcon(
@@ -898,7 +1042,8 @@ private fun DetailChapterRow(
             },
             role = Role.Button,
             onClickLabel = when {
-                isComic -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
+                video -> "Phát ${chapter.title}"
+                reading -> "Đọc ${chapter.title.ifBlank { "chương ${chapter.index}" }}"
                 playing -> "Tạm dừng chương ${chapter.index}"
                 else -> "Nghe chương ${chapter.index}"
             },
@@ -920,5 +1065,6 @@ private fun DetailChapterRow(
                 )
             }
         }
+        if (!endsGroup) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
     }
 }

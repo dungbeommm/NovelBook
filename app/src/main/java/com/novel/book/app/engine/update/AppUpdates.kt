@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import com.novel.book.app.UpdateCacheCleanup
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
@@ -261,8 +262,13 @@ internal class AppUpdates(private val context: Context) {
         feed?.check(versionCode, cachedEtag = cachedEtag) ?: UpdateCheck.UnsupportedBuild
     }
 
-    suspend fun removeInstalledApks() = downloadLock.withLock {
-        withContext(Dispatchers.IO) { deleteInstalledUpdateApks(directory, versionCode) }
+    suspend fun removeInstalledApks() {
+        UpdateCacheCleanup.awaitCompletion()
+        downloadLock.withLock {
+            // Startup already staged obsolete APKs on upgrade. Retain this small retry
+            // for leftover files even on a same-version restart.
+            withContext(Dispatchers.IO) { deleteInstalledUpdateApks(directory, versionCode) }
+        }
     }
 
     suspend fun storageSize(): Long = withContext(Dispatchers.IO) {
@@ -495,14 +501,17 @@ internal class AppUpdates(private val context: Context) {
 
 private val cachedApkName = Regex("""([0-9]+)-[a-f0-9]{64}\.apk""")
 
+internal fun isObsoleteUpdateApk(name: String, installedCode: Long): Boolean {
+    // The downloaded future APK is a verified <version>-<sha256>.apk. .part.apk
+    // files are abandoned process-owned verification copies, NOT resumable
+    // DownloadManager downloads (which live in externalFilesDir).
+    if (name.endsWith(".part.apk")) return true
+    val downloadedCode = cachedApkName.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
+    return downloadedCode != null && downloadedCode <= installedCode
+}
+
 internal fun deleteInstalledUpdateApks(directory: File, installedCode: Long) {
     directory.listFiles().orEmpty().forEach { apk ->
-        if (!apk.isFile) return@forEach
-        if (apk.name.endsWith(".part.apk")) {
-            apk.delete()
-            return@forEach
-        }
-        val downloadedCode = cachedApkName.matchEntire(apk.name)?.groupValues?.get(1)?.toLongOrNull()
-        if (downloadedCode != null && downloadedCode <= installedCode) apk.delete()
+        if (apk.isFile && isObsoleteUpdateApk(apk.name, installedCode)) apk.delete()
     }
 }

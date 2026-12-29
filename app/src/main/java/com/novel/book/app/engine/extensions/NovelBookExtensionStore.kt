@@ -17,6 +17,8 @@ import java.security.MessageDigest
  */
 object NovelBookExtensionStore {
 
+    const val VIDEO_SEARCH_KEY_PREFIX = "video:"
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
     private val _state = MutableStateFlow(NovelBookStoreSnapshot())
@@ -59,12 +61,17 @@ object NovelBookExtensionStore {
     fun ttsExtensions(): List<NovelBookExtension> =
         enabledExtensions().filter { NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
 
+    fun videoExtensions(): List<NovelBookExtension> =
+        enabledExtensions().filter { NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+
+    private fun readingExtensions() = enabledExtensions().filterNot { NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
+
     fun searchableExtensions(): List<NovelBookExtension> =
-        enabledExtensions().filter { !it.scripts.search.isNullOrBlank() }
+        readingExtensions().filter { !it.scripts.search.isNullOrBlank() }
 
     /** Enabled extensions that support either searching or exploring (home/genre tabs). */
     fun browsableExtensions(): List<NovelBookExtension> =
-        enabledExtensions().filter {
+        readingExtensions().filter {
             !it.scripts.search.isNullOrBlank() ||
                 !it.scripts.home.isNullOrBlank() ||
                 !it.scripts.genre.isNullOrBlank()
@@ -76,11 +83,26 @@ object NovelBookExtensionStore {
 
     fun searchKeyFor(ext: NovelBookExtension): String = "${NovelBookExtensionPolicy.SEARCH_KEY_PREFIX}${ext.id}"
 
+    /** Source selector keys for installed video extensions in Search (`video:<id>`). */
+    fun videoSearchKeys(): List<String> = videoExtensions().map { videoSearchKeyFor(it) }
+
+    fun videoSearchKeyFor(ext: NovelBookExtension): String = "$VIDEO_SEARCH_KEY_PREFIX${ext.id}"
+
+    fun isVideoSearchKey(key: String): Boolean =
+        key.trim().startsWith(VIDEO_SEARCH_KEY_PREFIX, ignoreCase = true)
+
+    fun findByVideoSearchKey(key: String): NovelBookExtension? {
+        val clean = key.trim()
+        if (!isVideoSearchKey(clean)) return null
+        val id = clean.substring(VIDEO_SEARCH_KEY_PREFIX.length)
+        return videoExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
+    }
+
     fun findBySearchKey(key: String): NovelBookExtension? {
         val clean = key.trim()
         val byPrefix = if (clean.startsWith(NovelBookExtensionPolicy.SEARCH_KEY_PREFIX, ignoreCase = true)) {
             val id = clean.substring(NovelBookExtensionPolicy.SEARCH_KEY_PREFIX.length)
-            enabledExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
+            readingExtensions().firstOrNull { it.id.equals(id, ignoreCase = true) }
         } else {
             null
         }
@@ -102,7 +124,7 @@ object NovelBookExtensionStore {
      */
     fun findCandidatesForUrl(url: String, preferredExtensionId: String? = null): List<NovelBookExtension> {
         val snap = _state.value
-        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+        val enabled = snap.installed.filter { it.enabled && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
         val clean = url.trim()
         val ordered = LinkedHashMap<String, NovelBookExtension>()
         val preferred = preferredExtensionId?.trim()?.takeIf { it.isNotBlank() }
@@ -150,7 +172,7 @@ object NovelBookExtensionStore {
     /** Tìm tiện ích Link Bridge đang cài (ưu tiên bản đang bật). */
     fun findLinkBridge(includeDisabled: Boolean = false): NovelBookExtension? {
         val bridges = _state.value.installed
-            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) }
+            .filter { it.isMultiSiteBridge() && !NovelBookExtensionPolicy.isTtsType(it.metadata.type) && !NovelBookExtensionPolicy.isVideoType(it.metadata.type) }
             .sortedWith(compareByDescending<NovelBookExtension> { it.enabled }.thenByDescending { it.updatedAt })
         return if (includeDisabled) bridges.firstOrNull() else bridges.firstOrNull { it.enabled }
     }
@@ -355,18 +377,26 @@ object NovelBookExtensionStore {
                 NovelBookExtensionPolicy.isSupportedType(ext.metadata.type) &&
                 !ext.metadata.encrypt
         }.map { ext -> hydrateConfigMetadataFromManifest(ext) }
-        val repos = SafeJsonFiles.readOrRecover(
+        // Drop the retired placeholder video catalog cached by older APKs;
+        // the real Extensions/video.json catalog syncs as a built-in repo.
+        val cachedRepos = SafeJsonFiles.readOrRecover(
             file = File(dir, "repos.json"),
             defaultValue = { emptyList() },
             parse = { text -> json.decodeFromString<List<NovelBookRepo>>(text) },
-        )
-        val repoItems = repos.associate { repo ->
-            repo.url to SafeJsonFiles.readOrRecover(
+        ).filterNot { it.url.equals(NovelBookMahoaCodec.LEGACY_VIDEO_CATALOG, ignoreCase = true) }
+        val repoItems = cachedRepos.associate { repo ->
+            val cached = SafeJsonFiles.readOrRecover(
                 file = repoCacheFileFor(dir, repo.url),
                 defaultValue = { emptyList() },
                 parse = { text -> json.decodeFromString<List<NovelBookRepoItem>>(text) },
             )
+            // Hide the retired built-in demo package if an older catalog
+            // cache still lists it under the video catalog.
+            repo.url to if (repo.url.equals(NovelBookMahoaCodec.VIDEO_CATALOG, ignoreCase = true)) {
+                cached.filterNot { it.path.equals(NovelBookMahoaCodec.VIDEO_PACKAGE, ignoreCase = true) }
+            } else cached
         }
+        val repos = cachedRepos
         val configs = installed.associate { ext ->
             ext.id to readStringMap(configFileFor(dir, ext.id))
         }

@@ -4,7 +4,7 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
-def miuixVersion = "0.9.5-rc06"
+def miuixVersion = providers.gradleProperty("miuixVersion").get()
 
 def otaTestVersionCode = providers.gradleProperty("otaTestVersionCode").map { it.toInteger() }.orNull
 
@@ -57,9 +57,9 @@ android {
         applicationId = "com.novel.book.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 128
+        versionCode = otaGithubVersionCode ?: otaTestVersionCode ?: 129
         versionName = otaGithubVersionCode != null ? "0.0-ota-github-${otaGithubVersionCode}" :
-            (otaTestVersionCode == null ? "0.30" : "0.0-ota-${otaTestVersionCode}")
+            (otaTestVersionCode == null ? "0.4" : "0.0-ota-${otaTestVersionCode}")
         resValue "bool", "debug_ota_enabled", "false"
         resValue "string", "update_build_revision",
             providers.environmentVariable("GITHUB_SHA").getOrElse("").take(12)
@@ -163,6 +163,12 @@ android {
     }
 }
 
+// Do not bring in a second copy of Miuix glass classes through any transitives.
+configurations.configureEach {
+    exclude group: "top.yukonga.miuix.kmp", module: "miuix-glass"
+    exclude group: "top.yukonga.miuix.kmp", module: "miuix-glass-android"
+}
+
 dependencies {
     implementation project(":tts:Piper")
     implementation project(":tts:ViFast")
@@ -180,7 +186,12 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
-    implementation "io.github.dokar3:quickjs-kt:1.0.15"
+    implementation "io.github.dokar3:quickjs-kt:1.1.4"
+    def media3Version = "1.8.0"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3Version"
+    implementation "androidx.media3:media3-datasource-okhttp:$media3Version"
+    implementation "androidx.media3:media3-ui:$media3Version"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
     implementation "com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0"
     implementation "com.google.android.gms:play-services-cronet:18.1.0"
@@ -195,7 +206,7 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-nav:${miuixVersion}"
     implementation "androidx.navigationevent:navigationevent-compose:1.2.0"
     implementation "top.yukonga.miuix.kmp:miuix-blur:${miuixVersion}"
-    implementation "top.yukonga.miuix.kmp:miuix-glass:${miuixVersion}"
+    implementation project(":miuix-glass-kyant")
     implementation "top.yukonga.miuix.kmp:miuix-icons-symbol:${miuixVersion}"
     implementation "androidx.activity:activity-compose:1.13.0"
     implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0"
@@ -204,7 +215,7 @@ dependencies {
 
     implementation "io.coil-kt:coil-compose:2.7.0"
     // Real-time Liquid Glass backdrop blur & SDF lens refraction (Compose)
-    implementation "io.github.kyant0:backdrop:1.0.6"
+    implementation "io.github.kyant0:backdrop:2.0.2"
     // Trich mau chu dao tu anh bia (nguon mau cho ca giao dien)
     implementation "androidx.palette:palette-ktx:1.0.0"
 
@@ -225,7 +236,7 @@ dependencies {
 
     testImplementation "junit:junit:4.13.2"
     testImplementation "com.squareup.okhttp3:mockwebserver:5.4.0"
-    testImplementation "io.github.dokar3:quickjs-kt-jvm:1.0.15"
+    testImplementation "io.github.dokar3:quickjs-kt-jvm:1.1.4"
 
     debugImplementation "androidx.compose.ui:ui-tooling"
 }

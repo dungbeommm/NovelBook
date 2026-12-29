@@ -34,6 +34,8 @@ data class Story(
     val mirrorUrls: List<String> = emptyList(),
     val extensionId: String? = null,
     val isComic: Boolean = false,
+    val textOffset: Int = -1,
+    val readText: Boolean = false,
 )
 
 internal enum class StoryCategory(val label: String) {
@@ -109,7 +111,7 @@ enum class ComicScreenOrientation(val id: String, val label: String) {
 @Immutable data class VoiceGroup(val name: String, val voices: List<VoiceOption>)
 @Immutable data class Suggestion(val label: String, val url: String)
 
-enum class Tab { HOME, LIBRARY, SEARCH, SETTINGS }
+enum class Tab { HOME, LIBRARY, SEARCH, SETTINGS, VIDEO }
 enum class UiTheme { DARK, LIGHT, SYSTEM }
 enum class ColorMode { SYSTEM_WALLPAPER, CUSTOM_SEED, COVER_ART, MIUIX_DEFAULT }
 enum class FrameRateMode { AUTO, FPS_60, FPS_90, FPS_120 }
@@ -136,6 +138,8 @@ data class WebSearchHit(
     val mirrors: List<String> = emptyList(),
     /** ID extension NovelBook đã trả về kết quả này để tránh định tuyến nhầm khi nhiều extension chung tên miền. */
     val extensionId: String? = null,
+    /** ID phim của extension video (kết quả tìm phim), null với truyện. */
+    val videoFilmId: String? = null,
 )
 
 @Immutable

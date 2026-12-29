@@ -11,8 +11,25 @@ import com.novel.book.app.engine.extensions.NovelBookBookItem
 import com.novel.book.app.engine.extensions.NovelBookExtension
 import com.novel.book.app.engine.extensions.NovelBookRepo
 import com.novel.book.app.engine.extensions.NovelBookRepoItem
+import com.novel.book.app.engine.extensions.NovelBookBulkMode
 import com.novel.book.app.engine.extensions.NovelBookTab
 import kotlinx.coroutines.flow.StateFlow
+
+@Immutable
+data class NovelBookBulkInstallState(
+    val repoName: String,
+    val total: Int,
+    val installed: Int = 0,
+    val failed: Int = 0,
+    val skipped: Int = 0,
+    val currentName: String? = null,
+    val cancelRequested: Boolean = false,
+    val running: Boolean = true,
+    val repoUrl: String = "",
+    val mode: NovelBookBulkMode = NovelBookBulkMode.MISSING,
+) {
+    val completed: Int get() = installed + failed + skipped
+}
 
 @Immutable
 data class NovelBookUiState(
@@ -23,6 +40,7 @@ data class NovelBookUiState(
     val busyKeys: Set<String> = emptySet(),
     val itemErrors: Map<String, String> = emptyMap(),
     val installingUrl: String? = null,
+    val bulkInstall: NovelBookBulkInstallState? = null,
     val installProgress: Int = -1,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
@@ -48,6 +66,7 @@ data class NovelBookUiState(
 data class SearchExploreState(
     val sourceKey: String = "",
     val homeTabs: List<NovelBookTab> = emptyList(),
+    val categoryError: Boolean = false,
     val genreTabs: List<NovelBookTab> = emptyList(),
     val showGenres: Boolean = false,
     val selectedTab: NovelBookTab? = null,
@@ -180,6 +199,11 @@ data class UiState(
     val loop: Boolean = false,
     val sleepTimer: Int? = null,
     val sleepMode: SleepMode = SleepMode.OFF,
+    val isTextReader: Boolean = false,
+    val textChapter: TextChapter? = null,
+    val readerJump: Long = 0,
+    val textSettings: TextReaderSettings = TextReaderSettings(),
+    val readerBookmarks: List<TextBookmark> = emptyList(),
     val sentences: List<String> = emptyList(),
     val activeSentenceIndex: Int = 0,
     val tocUrls: List<String> = emptyList(),
@@ -246,6 +270,7 @@ data class UiState(
     val settingsLoaded: Boolean = false,
     val autoOpenClipboardLink: Boolean = false,
     val quickStartRequired: Boolean = false,
+    val videoUnlocked: Boolean = false,
 )
 
 internal val UiState.comicChapterLabel: String

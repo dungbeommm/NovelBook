@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.BackPreviewStyle
+import com.novel.book.app.presentation.MiuixAppearance
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -14,6 +15,13 @@ import kotlin.math.sign
 private val aospTravel = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 private const val aospMinScale = 0.9f
 private val aospCornerShapes = Array(33) { RoundedCornerShape(it.dp) }
+
+// Scale the midpoint while preserving the start, end, and a continuous settle.
+internal fun miuixBackTravel(progress: Float, followPercent: Int): Float {
+    val travel = progress.coerceIn(0f, 1f)
+    val adjustment = (followPercent.coerceIn(MiuixAppearance.backFollowRange) - 100) / 50f
+    return travel + adjustment * travel * (1f - travel)
+}
 
 internal fun GraphicsLayerScope.applyReaderBackPose(
     style: BackPreviewStyle,
@@ -24,6 +32,7 @@ internal fun GraphicsLayerScope.applyReaderBackPose(
     covered: Boolean = false,
     settled: Float = 0f,
     cornerClip: Boolean = true,
+    miuixFollowPercent: Int = 100,
 ) {
     val travel = progress.coerceIn(0f, 1f)
     val direction = if (rtl) -1f else 1f
@@ -37,7 +46,8 @@ internal fun GraphicsLayerScope.applyReaderBackPose(
 
     when (style) {
         BackPreviewStyle.MIUIX -> {
-            translationX = (direction * size.width * if (covered) -(1f - travel) * 0.25f else travel)
+            translationX = (direction * size.width *
+                if (covered) -(1f - travel) * 0.25f else miuixBackTravel(travel, miuixFollowPercent))
                 .roundToInt().toFloat()
             if (covered) alpha = 0.9f + 0.1f * travel
         }
