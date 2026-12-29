@@ -1,6 +1,8 @@
 package com.novel.book.app.video
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -17,10 +19,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,7 +58,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Rewind
 import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
-import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
+import top.yukonga.miuix.kmp.icon.symbol.MediaMuted
+import top.yukonga.miuix.kmp.icon.symbol.VolumeLow
+import top.yukonga.miuix.kmp.icon.symbol.VolumeHigh
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -103,7 +109,7 @@ private fun Control(
 }
 
 @Composable
-private fun Symbol(icon: ImageVector) = Icon(icon, null, Modifier.size(22.dp), tint = movieInk())
+private fun Symbol(icon: ImageVector) = Icon(icon, null, Modifier.size(20.dp), tint = movieInk())
 
 /** Observe the same down at the stage and at the volume capsule. Let the
  * original target keep the event, including when the user taps another button. */
@@ -135,20 +141,20 @@ internal class MovieVolumePanel {
 }
 
 @Composable
-internal fun MovieCaption(state: VideoState, modifier: Modifier = Modifier) {
+private fun MovieCaption(state: VideoState, modifier: Modifier = Modifier) {
     val film = state.film ?: return
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = Alignment.Start) {
         Text(film.title.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 17.sp)
+            fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 15.sp)
         Text(videoHeaderEpisodeLabel(film.title.name, state.episode?.name.orEmpty(), state.index),
-            maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = .85f), fontSize = 12.sp)
     }
 }
 
 @Composable
 internal fun MovieHeader(
-    vm: VideoViewModel, state: VideoState, full: Boolean, portrait: Boolean, panel: MovieVolumePanel,
-    onMinimize: () -> Unit, onPip: (() -> Unit)?, onFullscreen: () -> Unit,
+    vm: VideoViewModel, full: Boolean, panel: MovieVolumePanel,
+    onEpisodes: () -> Unit, onSettings: () -> Unit, onPip: (() -> Unit)?, onFullscreen: () -> Unit,
     onInteraction: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
     val volume by vm.deviceVolume.state.collectAsStateSafe()
@@ -161,20 +167,16 @@ internal fun MovieHeader(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val size = if (maxWidth >= 260.dp) 48.dp else 40.dp
-        val leftWidth = size * (if (onPip == null) 2 else 3) + 8.dp
+        val size = 40.dp
+        val leftWidth = size * (if (onPip == null) 3 else 4) + 8.dp
         val sliderWidth = (maxWidth - size * 2 - 24.dp).coerceIn(0.dp, 156.dp)
         val canExpand = volume.adjustable && sliderWidth >= 48.dp
         val showTrack = panel.expanded && canExpand
         val rightWidth = if (showTrack) sliderWidth + 14.dp + size else size
-        val side = maxOf(leftWidth, rightWidth) + 8.dp
-        val showActions = maxWidth >= leftWidth + rightWidth + 8.dp
-        if (!portrait && maxWidth >= side * 2 + 80.dp) {
-            MovieCaption(state, Modifier.align(Alignment.Center).padding(horizontal = side))
-        }
+        val showActions = !showTrack || maxWidth >= leftWidth + rightWidth + 8.dp
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Control("Thu gọn trình phát", onMinimize, size) { Symbol(ReaderIcons.Close1) }
+            Control("Danh sách tập", onEpisodes, size) { Symbol(ReaderIcons.Playlist) }
             androidx.compose.animation.AnimatedVisibility(
                 visible = showActions,
                 enter = fadeIn(tween(160)), exit = fadeOut(tween(90)),
@@ -188,6 +190,7 @@ internal fun MovieHeader(
                             (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()
                         })
                     }
+                    Control("Tùy chọn phát", onSettings, size, glass = false) { Symbol(ReaderIcons.Tune) }
                 }
             }
         }
@@ -198,7 +201,7 @@ internal fun MovieHeader(
                 enter = expandHorizontally(tween(230), expandFrom = Alignment.End) + fadeIn(),
                 exit = shrinkHorizontally(tween(180), shrinkTowards = Alignment.End) + fadeOut(tween(120)),
             ) {
-                MovieTrack("Âm lượng thiết bị", volume.fraction,
+                VolumeTrack("Âm lượng thiết bị", volume.fraction,
                     Modifier.padding(start = 14.dp).width(sliderWidth),
                     onValue = vm.deviceVolume::set, onFinish = { it?.let(vm.deviceVolume::set) },
                     adjusting = { dragging = it; adjusting(it) })
@@ -214,8 +217,15 @@ internal fun MovieHeader(
                 interaction++
                 if (open) panel.expanded = true else vm.deviceVolume.toggleMute()
             }, size, enabled = volume.adjustable, glass = false) {
-                Symbol(if (volume.silent) remember { MiuixIcons.Symbol.VolumeOff.toImageVector() }
-                    else ReaderIcons.VolumeUp)
+                Crossfade(targetState = volume.speaker(), animationSpec = tween(150), label = "Movie volume") { speaker ->
+                    Symbol(remember(speaker) {
+                        when (speaker) {
+                            MovieSpeaker.MUTED -> MiuixIcons.Symbol.MediaMuted
+                            MovieSpeaker.LOW -> MiuixIcons.Symbol.VolumeLow
+                            MovieSpeaker.HIGH -> MiuixIcons.Symbol.VolumeHigh
+                        }.toImageVector()
+                    })
+                }
             }
         }
     }
@@ -226,16 +236,16 @@ private fun MoviePlayPause(state: VideoState, smooth: Boolean, toggle: () -> Uni
     Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size,
         enabled = state.player != null, glass = center) {
         ReaderPlayPauseIcon(playing = state.playing, buffering = state.waiting, smooth = smooth,
-            iconSize = if (center) 36.dp else 22.dp, tint = movieInk())
+            iconSize = if (center) 32.dp else 19.dp, tint = movieInk())
     }
 }
 
 @Composable
 internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, smooth: Boolean, portrait: Boolean, toggle: () -> Unit) {
     val canSeek = state.player?.isCurrentMediaItemSeekable == true
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (portrait) 30.dp else 24.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (portrait) 24.dp else 20.dp)) {
         JumpButton(false, canSeek, onJump)
-        MoviePlayPause(state, smooth, toggle, if (portrait) 80.dp else 76.dp, center = true)
+        MoviePlayPause(state, smooth, toggle, 68.dp, center = true)
         JumpButton(true, canSeek, onJump)
     }
 }
@@ -243,78 +253,90 @@ internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, smooth
 @Composable
 private fun JumpButton(forward: Boolean, enabled: Boolean, jump: (Boolean) -> Unit) {
     val label = if (forward) "Tua tới $VIDEO_JUMP_SECONDS giây" else "Lùi $VIDEO_JUMP_SECONDS giây"
-    Control(label, { jump(forward) }, 54.dp, enabled) {
+    Control(label, { jump(forward) }, 46.dp, enabled) {
         val icon = remember(forward) {
             (if (forward) MiuixIcons.Symbol.FastForward else MiuixIcons.Symbol.Rewind).toImageVector()
         }
-        Icon(icon, null, Modifier.size(30.dp), tint = movieInk())
+        Icon(icon, null, Modifier.size(26.dp), tint = movieInk())
+    }
+}
+
+@Composable
+internal fun BoxScope.MovieJumpFeedback(jump: MovieJump) {
+    val pulse = remember { Animatable(0f) }
+    LaunchedEffect(jump) {
+        pulse.snapTo(0f)
+        pulse.animateTo(1f, tween(480))
+    }
+    val icon = remember(jump.forward) {
+        (if (jump.forward) MiuixIcons.Symbol.FastForward else MiuixIcons.Symbol.Rewind).toImageVector()
+    }
+    val label = (if (jump.forward) "+" else "−") + (jump.steps * VIDEO_JUMP_SECONDS) + " giây"
+    Box(Modifier.align(if (jump.forward) Alignment.CenterEnd else Alignment.CenterStart)
+        .fillMaxWidth(.30f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize().clipToBounds()) {
+            drawCircle(Color.White.copy(alpha = .21f * (1f - pulse.value)),
+                radius = size.width * (.1f + pulse.value * .7f))
+        }
+        Column(Modifier.offset(y = (-64).dp).background(Color.Black.copy(alpha = .48f),
+            RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
+            Text(label, color = Color.White, fontSize = 12.sp, maxLines = 1)
+        }
     }
 }
 
 @Composable
 internal fun MovieFooter(
-    vm: VideoViewModel, state: VideoState, smooth: Boolean, toggle: () -> Unit,
-    onRotate: () -> Unit, onSettings: () -> Unit, onEpisodes: () -> Unit, adjusting: (Boolean) -> Unit,
+    vm: VideoViewModel, state: VideoState, portrait: Boolean, smooth: Boolean, toggle: () -> Unit,
+    onRotate: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
     val index = state.index
     val count = state.film?.episodes?.size ?: 0
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val size = ((maxWidth - 12.dp) / 6).coerceIn(1.dp, 48.dp)
-            Row(Modifier.align(Alignment.CenterStart).movieGlass(size / 2)) {
-                if (count > 1) Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
-                    ReaderChapterSkipIcon(previous = true, size = 18.dp, tint = movieInk())
-                }
-                MoviePlayPause(state, smooth, toggle, size, center = false)
-                if (count > 1) Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
-                    ReaderChapterSkipIcon(previous = false, size = 18.dp, tint = movieInk())
-                }
+    val actions: @Composable () -> Unit = {
+        val size = 40.dp
+        Row(Modifier.movieGlass(20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
+                ReaderChapterSkipIcon(previous = true, size = 17.dp, tint = movieInk())
             }
-            Row(Modifier.align(Alignment.CenterEnd).movieGlass(size / 2)) {
-                if (count > 1) Control("Danh sách tập", onEpisodes, size, glass = false) { Symbol(ReaderIcons.Playlist) }
-                Control("Xoay màn hình", onRotate, size, glass = false) { Symbol(ReaderIcons.RotateLeft) }
-                Control("Tùy chọn phát", onSettings, size, glass = false) { Symbol(ReaderIcons.Tune) }
+            MoviePlayPause(state, smooth, toggle, size, center = false)
+            Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
+                ReaderChapterSkipIcon(previous = false, size = 17.dp, tint = movieInk())
+            }
+            Control("Xoay màn hình", onRotate, size, glass = false) { Symbol(ReaderIcons.RotateLeft) }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stack = portrait || maxWidth < 480.dp
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MovieCaption(state, Modifier.weight(1f))
+                if (stack) actions()
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MovieTimeline(vm, state, adjusting, Modifier.weight(1f))
+                if (!stack) actions()
             }
         }
-        MovieTimeline(vm, state, adjusting)
     }
 }
 
 @Composable
-private fun MovieTimeline(vm: VideoViewModel, state: VideoState, adjusting: (Boolean) -> Unit) {
-    val clock by vm.time.collectAsStateSafe()
-    var pending by remember(state.episode?.id) { mutableStateOf<Float?>(null) }
-    val duration = clock.duration
-    val current = pending?.let { (it * duration).toLong() } ?: clock.position
-    val canSeek = duration > 0 && state.player?.isCurrentMediaItemSeekable == true
-    Row(Modifier.fillMaxWidth().movieGlass().padding(horizontal = 16.dp).heightIn(min = 46.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(timestamp(current), fontSize = 12.sp, maxLines = 1, color = movieInk())
-        if (canSeek) {
-            MovieTrack("Vị trí phát", pending ?: (current.toFloat() / duration), Modifier.weight(1f),
-                onValue = { pending = it }, onFinish = { fraction ->
-                    pending = null
-                    if (fraction != null) vm.seek((duration * fraction).toLong())
-                }, adjusting = adjusting)
-        } else Spacer(Modifier.weight(1f))
-        Text(if (duration > 0) "−" + timestamp(duration - current) else "–:––",
-            fontSize = 12.sp, maxLines = 1, color = movieInk())
-    }
-}
-
-@Composable
-private fun MovieTrack(
+private fun VolumeTrack(
     label: String, fraction: Float, modifier: Modifier, onValue: (Float) -> Unit,
     onFinish: (Float?) -> Unit, adjusting: (Boolean) -> Unit,
 ) {
     var dragging by remember { mutableStateOf(false) }
-    val height by animateDpAsState(if (dragging) 12.dp else 6.dp, label = "Film scrub")
+    val height by animateDpAsState(if (dragging) 9.dp else 5.dp, label = "Film scrub")
     val update by rememberUpdatedState(onValue)
     val finish by rememberUpdatedState(onFinish)
     val interaction by rememberUpdatedState(adjusting)
     val value = fraction.coerceIn(0f, 1f)
     val ink = movieInk()
-    Canvas(modifier.height(44.dp).semantics {
+    Canvas(modifier.height(40.dp).semantics {
         contentDescription = label
         progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
         setProgress {

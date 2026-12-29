@@ -1,6 +1,7 @@
 package com.novel.book.app.video
 
 import android.media.AudioManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,6 +15,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import com.novel.book.app.presentation.collectAsStateSafe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -21,7 +26,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun MovieGestures(
     modifier: Modifier, vm: VideoViewModel, state: VideoState, options: VideoGestureOptions,
-    onTap: () -> Unit,
+    onTap: () -> Unit, onToggle: () -> Unit,
+    lastJump: MovieJump?,
     onJump: (Boolean) -> Unit, feedback: (String?) -> Unit,
 ) {
     val activity = LocalActivity.current
@@ -56,6 +62,8 @@ internal fun MovieGestures(
     }
     val currentTap by rememberUpdatedState(onTap)
     val currentJump by rememberUpdatedState(onJump)
+    val currentToggle by rememberUpdatedState(onToggle)
+    val recentJump by rememberUpdatedState(lastJump)
     val hint by rememberUpdatedState(feedback)
     val current by rememberUpdatedState(state)
     var changingVolume by remember { mutableStateOf(false) }
@@ -71,20 +79,46 @@ internal fun MovieGestures(
                 hint(null)
             }
         }
-        try {
-            detectTapGestures(
-                onTap = { currentTap() },
-                onDoubleTap = { currentJump(it.x >= size.width / 2f) },
-                onLongPress = if (!options.holdSpeed) null else { _ ->
-                    if (current.playing) {
-                        holding = true
-                        vm.holdSpeed(true)
-                        hint("Tốc độ 2×")
-                    }
-                },
-                onPress = { try { tryAwaitRelease() } finally { release() } },
-            )
-        } finally { release() }
+        coroutineScope {
+            // After the first pair, each extra tap on the same side seeks immediately.
+            // A new pair must start and end in the same zone.
+            var pending: Job? = null
+            var first: MovieTapZone? = null
+            val timeout = viewConfiguration.doubleTapTimeoutMillis
+            try {
+                detectTapGestures(
+                    onTap = { position ->
+                        val zone = movieTapZone(position.x, size.width)
+                        val forward = zone == MovieTapZone.RIGHT
+                        val repeat = zone != MovieTapZone.CENTER &&
+                            recentJump?.continues(forward, SystemClock.uptimeMillis()) == true
+                        pending?.cancel()
+                        if (repeat || first == zone) {
+                            first = null
+                            if (zone == MovieTapZone.CENTER) currentToggle() else currentJump(forward)
+                        } else {
+                            first = zone
+                            pending = launch {
+                                delay(timeout)
+                                first = null
+                                currentTap()
+                            }
+                        }
+                    },
+                    onLongPress = if (!options.holdSpeed) null else { _ ->
+                        if (current.playing) {
+                            holding = true
+                            vm.holdSpeed(true)
+                            hint("Tốc độ 2×")
+                        }
+                    },
+                    onPress = { try { tryAwaitRelease() } finally { release() } },
+                )
+            } finally {
+                pending?.cancel()
+                release()
+            }
+        }
     }
     // One tap detector across the video. Child drags consume only their own vertical gesture.
     Row(modifier.then(taps).semantics {
@@ -122,9 +156,9 @@ internal fun MovieGestures(
                 }
             }
         }
-        val side = Modifier.weight(1f).fillMaxHeight()
+        val side = Modifier.weight(.3f).fillMaxHeight()
         Spacer(if (options.brightness) side.levelGesture(true) else side)
-        Spacer(side)
+        Spacer(Modifier.weight(.4f).fillMaxHeight())
         Spacer(if (options.volume && volume.adjustable) side.levelGesture(false) else side)
     }
 }

@@ -5,6 +5,64 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPresentationPolicyTest {
+    @Test fun tapZonesKeepTheMiddleFortyPercentForPlayPause() {
+        assertEquals(MovieTapZone.LEFT, movieTapZone(29f, 100))
+        assertEquals(MovieTapZone.CENTER, movieTapZone(30f, 100))
+        assertEquals(MovieTapZone.CENTER, movieTapZone(69f, 100))
+        assertEquals(MovieTapZone.RIGHT, movieTapZone(70f, 100))
+        assertEquals(MovieTapZone.CENTER, movieTapZone(0f, 0))
+    }
+
+    @Test fun jumpsAccumulateOnOneSideUntilDirectionOrTimeChanges() {
+        var jump = nextMovieJump(null, true, 100L)
+        assertEquals(15, jump.steps * VIDEO_JUMP_SECONDS)
+        for (n in 2..4) {
+            jump = nextMovieJump(jump, true, n * 100L)
+            assertEquals(15 * n, jump.steps * VIDEO_JUMP_SECONDS)
+        }
+        assertEquals(1, nextMovieJump(jump, false, 450L).steps)
+        assertEquals(1, nextMovieJump(jump, true, 400L + MOVIE_JUMP_WINDOW_MS + 1).steps)
+    }
+
+    @Test fun liftingChangesSensitivityWithoutJumpingToTheFinger() {
+        var fraction = .5f
+        for ((lift, divisor) in listOf(-48f to 1, 47f to 1, 48f to 2, 96f to 4, 144f to 8, 400f to 8, 0f to 1)) {
+            assertEquals(divisor, scrubDivisor(lift))
+            assertEquals(fraction, scrubFraction(fraction, 0f, 400f, divisor), 0f)
+            val next = scrubFraction(fraction, 40f, 400f, divisor)
+            assertEquals(.1f / divisor, next - fraction, .00001f)
+            fraction = next
+        }
+    }
+
+    @Test fun fineScrubClampsAndKeepsAnHourBoundaryStable() {
+        assertEquals(0f, scrubFraction(.01f, -500f, 400f, 8), 0f)
+        assertEquals(1f, scrubFraction(.99f, 500f, 400f, 8), 0f)
+        assertEquals(3_600_000L, scrubPosition(7_200_000L, .5f))
+        assertEquals(7_200_000L, scrubPosition(7_200_000L, 1.1f))
+        assertEquals(0L, scrubPosition(-1L, .5f))
+        assertEquals(0L, scrubPosition(7_200_000L, -.1f))
+        val finer = scrubFraction(.5f, -50f, 400f, 8)
+        assertEquals(.484375f, finer, 0f)
+        assertEquals(finer, scrubFraction(finer, 0f, 400f, 1), 0f)
+    }
+
+    @Test fun volumeIconsFollowMuteAndDeviceRange() {
+        val level = MediaLevel(minimum = 2, maximum = 12, index = 7)
+        assertEquals(MovieSpeaker.HIGH, level.speaker())
+        assertEquals(MovieSpeaker.LOW, level.copy(index = 6).speaker())
+        assertEquals(MovieSpeaker.MUTED, level.copy(index = 2).speaker())
+        assertEquals(MovieSpeaker.MUTED, level.copy(muted = true).speaker())
+    }
+
+    @Test fun landscapeIsIndependentOfFullscreenAndPip() {
+        val options = VideoGestureOptions()
+        assertFalse(options.autoLandscape)
+        val horizontal = options.copy(autoLandscape = true)
+        assertTrue(horizontal.autoLandscape)
+        assertFalse(horizontal.autoPip || horizontal.alwaysFullscreen)
+    }
+
     @Test fun liveGlassTradesPixelsForFreshnessWithinTheOriginalBudget() {
         val live = videoGlassSampling(continuous = true, sheet = false)
         val sheet = videoGlassSampling(continuous = true, sheet = true)

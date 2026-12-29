@@ -93,8 +93,8 @@ class ReaderActivity : ComponentActivity() {
     private var videoStarted = false
     private var videoResumed = false
     private var videoBarsHidden = false
-    private var videoWasExpanded = false
-    private var videoRequestedOrientation = false
+    private var orientationBeforeVideo: Int? = null
+    private var manualVideoRotation = false
     private var readerStatusBarHidden = false
 
     private val launchRouteReady = mutableStateOf(false)
@@ -134,8 +134,8 @@ class ReaderActivity : ComponentActivity() {
             var videoFull by androidx.compose.runtime.remember(videoExpanded, filmOptions.alwaysFullscreen) {
                 mutableStateOf(filmOptions.alwaysFullscreen)
             }
-            LaunchedEffect(videoExpanded, videoFull, videoPip, ui.videoUnlocked) {
-                updateVideoWindow(videoExpanded && ui.videoUnlocked, videoFull)
+            LaunchedEffect(videoExpanded, videoFull, videoPip, ui.videoUnlocked, filmOptions.autoLandscape) {
+                updateVideoWindow(videoExpanded && ui.videoUnlocked, videoFull, filmOptions.autoLandscape)
             }
             val mainReady = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
             val splashVisible = freshLauncherEntry && !launchAnimationFinished.value
@@ -216,9 +216,12 @@ class ReaderActivity : ComponentActivity() {
                                         supportsVideoPip,
                                         onVideoFullscreen = { videoFull = !videoFull },
                                         onVideoRotate = {
-                                            videoRequestedOrientation = true
-                                            requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-                                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            manualVideoRotation = true
+                                            requestFilmOrientation(
+                                                if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+                                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                                else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            )
                                         },
                                         onVideoPip = {
                                             if (supportsVideoPip && videoPlayback.expanded.value) {
@@ -446,12 +449,19 @@ class ReaderActivity : ComponentActivity() {
         if (hidden || videoBarsHidden) controller.hide(statusBars) else controller.show(statusBars)
     }
 
-    private fun updateVideoWindow(expanded: Boolean, videoFull: Boolean) {
-        if (!expanded && videoWasExpanded) {
-            if (videoRequestedOrientation) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            videoRequestedOrientation = false
+    private fun requestFilmOrientation(orientation: Int) {
+        if (orientationBeforeVideo == null) orientationBeforeVideo = requestedOrientation
+        if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    private fun updateVideoWindow(expanded: Boolean, videoFull: Boolean, autoLandscape: Boolean) {
+        if (!expanded) manualVideoRotation = false
+        if (!expanded || (!autoLandscape && !manualVideoRotation)) {
+            orientationBeforeVideo?.let { requestedOrientation = it }
+            orientationBeforeVideo = null
+        } else if (!videoPip && !manualVideoRotation && autoLandscape) {
+            requestFilmOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
         }
-        videoWasExpanded = expanded
         val hide = expanded && (videoFull || videoPip)
         if (hide == videoBarsHidden) return
         videoBarsHidden = hide

@@ -38,7 +38,6 @@ import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.useMiuixGlass
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -70,17 +69,25 @@ internal fun VideoStage(
     var adjusting by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
     var gesture by remember(episode.id, pip) { mutableStateOf<String?>(null) }
-    var jumpLabel by remember(episode.id, pip) { mutableStateOf<String?>(null) }
+    var lastJump by remember(episode.id, pip) { mutableStateOf<MovieJump?>(null) }
+    var seekUnavailable by remember(episode.id, pip) { mutableStateOf(false) }
     val touch = { interaction += 1 }
+    val toggle: () -> Unit = { touch(); vm.toggle() }
     val jump: (Boolean) -> Unit = { forward ->
         touch()
-        jumpLabel = if (!vm.jump(forward)) "Không thể tua luồng này"
-            else if (forward) "+$VIDEO_JUMP_SECONDS giây" else "−$VIDEO_JUMP_SECONDS giây"
+        seekUnavailable = !vm.jump(forward)
+        lastJump = if (seekUnavailable) null else nextMovieJump(lastJump, forward, SystemClock.uptimeMillis())
     }
-    LaunchedEffect(interaction, jumpLabel) {
-        if (jumpLabel != null) {
-            delay(750)
-            jumpLabel = null
+    LaunchedEffect(lastJump) {
+        if (lastJump != null) {
+            delay(MOVIE_JUMP_WINDOW_MS)
+            lastJump = null
+        }
+    }
+    LaunchedEffect(seekUnavailable, interaction) {
+        if (seekUnavailable) {
+            delay(MOVIE_JUMP_WINDOW_MS)
+            seekUnavailable = false
         }
     }
     LaunchedEffect(pip) {
@@ -112,7 +119,6 @@ internal fun VideoStage(
     val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val volumePanel = remember(episode.id, portrait, visible, pip) { MovieVolumePanel() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val scope = rememberCoroutineScope()
 
     // A paused seek (or layout change) needs one fresh frame. Playing captures
     // run only with visible glass. A one-off snapshot can seed the dock.
@@ -208,7 +214,7 @@ internal fun VideoStage(
             onTap = {
                 if (!volumePanel.dismissedByTouch) controls = !controls
                 touch()
-            }, onJump = jump,
+            }, onToggle = toggle, lastJump = lastJump, onJump = jump,
             feedback = { gesture = it },
         )
         if (!preview) state.error?.let { error ->
@@ -220,7 +226,6 @@ internal fun VideoStage(
             }
         }
         val chrome = Modifier.graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f }
-        val toggle: () -> Unit = { touch(); vm.toggle() }
         val adjust: (Boolean) -> Unit = { adjusting = it; touch() }
         val safe = Modifier.safeDrawingPadding().padding(horizontal = ReaderPageGutter, vertical = 10.dp)
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
@@ -231,30 +236,9 @@ internal fun VideoStage(
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).filmControlMotion(reveal, FilmControl.HEADER).then(safe)) {
-            MovieHeader(vm, state, full, portrait, volumePanel, onMinimize = {
-                if (reveal == null) onMinimize()
-                else if (reveal.mode == null) {
-                    reveal.update(VideoRevealMode.MINIMIZE, 0f, surfaceHost.frameFor(frameKey))
-                    scope.launch { reveal.finish(true, 0f, onMinimize) }
-                }
-            }, onPip = onPip.takeIf { supportsPip && state.player != null },
+            MovieHeader(vm, full, volumePanel, onEpisodes = { episodes = true },
+                onSettings = { settings = true }, onPip = onPip.takeIf { supportsPip && state.player != null },
                 onFullscreen = onFullscreen, onInteraction = touch, adjusting = adjust)
-        }
-        if (portrait) {
-            controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
-                modifier = Modifier.matchParentSize().then(chrome)) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val mediaHeight = fittedVideoSize(maxWidth.value, maxHeight.value, state.videoAspect).second.dp
-                    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-                    // Prefer the space below the video. For tall streams stay above the action rows.
-                    val latestTop = maxHeight - bottom - 184.dp
-                    if (latestTop > maxHeight / 2 + 44.dp) {
-                        val top = ((maxHeight + mediaHeight) / 2 + 16.dp).coerceAtMost(latestTop)
-                        MovieCaption(state, Modifier.align(Alignment.TopCenter)
-                            .padding(horizontal = ReaderPageGutter).offset(y = top))
-                    }
-                }
-            }
         }
         if (!state.waiting && state.error == null) {
             controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
@@ -267,10 +251,10 @@ internal fun VideoStage(
         controlsTransition.AnimatedVisibility(visible = { it },
             modifier = Modifier.align(Alignment.BottomCenter).filmControlMotion(reveal, FilmControl.FOOTER).then(safe),
             enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
-            MovieFooter(vm, state, smooth, toggle, onRotate = { touch(); onRotate() },
-                onSettings = { settings = true }, onEpisodes = { episodes = true }, adjusting = adjust)
+            MovieFooter(vm, state, portrait, smooth, toggle, onRotate = { touch(); onRotate() }, adjusting = adjust)
         }
-        (gesture ?: jumpLabel)?.let { label ->
+        if (!preview && !sheet) lastJump?.let { MovieJumpFeedback(it) }
+        (gesture ?: "Không thể tua luồng này".takeIf { seekUnavailable })?.let { label ->
             Text(label, Modifier.align(Alignment.Center).offset(y = (-64).dp)
                 .movieGlass(18.dp).padding(horizontal = 16.dp, vertical = 7.dp),
                 color = movieInk(), style = MiuixTheme.textStyles.footnote1)
@@ -300,6 +284,8 @@ internal fun VideoStage(
                 PlayerSheetCard {
                     SwitchPreference(title = "Luôn mở phim toàn màn hình", checked = options.alwaysFullscreen,
                         onCheckedChange = vm.gestureSettings::alwaysFullscreen)
+                    SwitchPreference(title = "Tự động mở phim ở chế độ ngang", checked = options.autoLandscape,
+                        onCheckedChange = vm.gestureSettings::autoLandscape)
                     if (supportsPip) SwitchPreference(title = "Tự mở cửa sổ nổi (PiP) khi rời ứng dụng",
                         checked = options.autoPip, onCheckedChange = vm.gestureSettings::autoPip)
                 }

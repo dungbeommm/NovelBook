@@ -78,6 +78,7 @@ internal data class VideoGestureOptions(
     val holdSpeed: Boolean = true,
     val autoPip: Boolean = false,
     val alwaysFullscreen: Boolean = false,
+    val autoLandscape: Boolean = false,
 )
 
 internal fun shouldAutoPip(enabled: Boolean, playing: Boolean, hidden: Boolean, failed: Boolean) =
@@ -104,3 +105,44 @@ internal fun videoGlassSampling(continuous: Boolean, sheet: Boolean): VideoGlass
     sheet -> VideoGlassSampling(224, 200L)
     else -> VideoGlassSampling(216, 80L)
 }
+
+internal enum class MovieTapZone { LEFT, CENTER, RIGHT }
+
+internal fun movieTapZone(x: Float, width: Int): MovieTapZone = when {
+    width <= 0 -> MovieTapZone.CENTER
+    x / width < .30f -> MovieTapZone.LEFT
+    x / width >= .70f -> MovieTapZone.RIGHT
+    else -> MovieTapZone.CENTER
+}
+
+internal const val MOVIE_JUMP_WINDOW_MS = 750L
+
+internal data class MovieJump(val forward: Boolean, val steps: Int, val timeMs: Long) {
+    fun continues(direction: Boolean, now: Long): Boolean =
+        direction == forward && now - timeMs in 0L..MOVIE_JUMP_WINDOW_MS
+}
+
+internal fun nextMovieJump(previous: MovieJump?, forward: Boolean, now: Long): MovieJump =
+    MovieJump(forward, if (previous != null && previous.continues(forward, now)) previous.steps + 1 else 1, now)
+
+internal enum class MovieSpeaker { MUTED, LOW, HIGH }
+
+internal fun MediaLevel.speaker(): MovieSpeaker = when {
+    silent || fraction <= 0f -> MovieSpeaker.MUTED
+    fraction < .5f -> MovieSpeaker.LOW
+    else -> MovieSpeaker.HIGH
+}
+
+/** Only horizontal deltas advance the playhead. Changing precision never reprojects the touch. */
+internal fun scrubDivisor(liftDp: Float): Int = when {
+    liftDp >= 144f -> 8
+    liftDp >= 96f -> 4
+    liftDp >= 48f -> 2
+    else -> 1
+}
+
+internal fun scrubFraction(previous: Float, deltaX: Float, width: Float, divisor: Int): Float =
+    (previous + deltaX / width.coerceAtLeast(1f) / divisor.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+internal fun scrubPosition(duration: Long, fraction: Float): Long =
+    (duration.coerceAtLeast(0L) * fraction.coerceIn(0f, 1f).toDouble()).toLong()

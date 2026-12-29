@@ -27,6 +27,7 @@ internal class VideoGestureSettings(app: Application, scope: CoroutineScope) {
                         prefs.getBoolean("hold_speed", true),
                         prefs.getBoolean("auto_pip", false),
                         prefs.getBoolean("always_fullscreen", false),
+                        prefs.getBoolean("auto_landscape", false),
                     )
                 }.getOrDefault(VideoGestureOptions())
             }
@@ -38,12 +39,14 @@ internal class VideoGestureSettings(app: Application, scope: CoroutineScope) {
                         ?.putBoolean("volume", updated.volume)
                         ?.putBoolean("hold_speed", updated.holdSpeed)
                         ?.putBoolean("auto_pip", updated.autoPip)
-                        ?.putBoolean("always_fullscreen", updated.alwaysFullscreen)?.apply()
+                        ?.putBoolean("always_fullscreen", updated.alwaysFullscreen)
+                        ?.putBoolean("auto_landscape", updated.autoLandscape)?.apply()
                 }
             }
         }
     }
 
+    fun autoLandscape(enabled: Boolean) { changes.trySend { it.copy(autoLandscape = enabled) } }
     fun alwaysFullscreen(enabled: Boolean) { changes.trySend { it.copy(alwaysFullscreen = enabled) } }
     fun autoPip(enabled: Boolean) { changes.trySend { it.copy(autoPip = enabled) } }
     fun brightness(enabled: Boolean) { changes.trySend { it.copy(brightness = enabled) } }
