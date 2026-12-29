@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPresentationPolicyTest {
+    @Test fun liveGlassTradesPixelsForFreshnessWithinTheOriginalBudget() {
+        val live = videoGlassSampling(continuous = true, sheet = false)
+        val sheet = videoGlassSampling(continuous = true, sheet = true)
+        val still = videoGlassSampling(continuous = false, sheet = false)
+        assertTrue(live.intervalMs in 1L..100L)
+        assertTrue(sheet.intervalMs > live.intervalMs)
+        assertEquals(384, still.maxEdge)
+        for (sample in listOf(live, sheet)) {
+            assertTrue(sample.maxEdge > 0)
+            assertTrue(sample.maxEdge * sample.maxEdge * 1000L <= 384L * 384 * 4 * sample.intervalMs)
+        }
+    }
+
     @Test fun unnamedTracksUseReadableLabels() {
         assertEquals("Rãnh âm thanh 1", filmTrackLabel("und", "und", "Rãnh âm thanh 1"))
         assertEquals("Phụ đề 2", filmTrackLabel(null, "", "Phụ đề 2"))

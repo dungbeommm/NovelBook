@@ -162,14 +162,14 @@ internal fun Modifier.filmControlMotion(reveal: VideoRevealState?, group: FilmCo
  * transformed by the gesture. The stage's own wallpaper and native controls
  * remain in composition with the audio-style reveal opacity. */
 @Composable
-internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, full: Boolean) {
+internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, edgeToEdge: Boolean) {
     val viewport = reveal.viewport ?: return
     val density = LocalDensity.current
     val start = reveal.localDock(density) ?: return
     val title = state.film?.title ?: return
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
-    val estimatedTarget = if (full) {
+    val estimatedTarget = if (edgeToEdge) {
         val (width, height) = fittedVideoSize(viewport.width, viewport.height, state.videoAspect)
         val left = (viewport.width - width) / 2f
         val top = (viewport.height - height) / 2f
@@ -189,13 +189,13 @@ internal fun VideoRevealHero(reveal: VideoRevealState, state: VideoState, full: 
         rect.right - viewport.left, rect.bottom - viewport.top)
     var media by remember(viewport) { mutableStateOf<Rect?>(null) }
     Box(Modifier.fillMaxSize()) {
-        if (!full) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(ReaderPageGutter)) {
+        if (!edgeToEdge) BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(ReaderPageGutter)) {
             val (width, height) = fittedVideoSize(maxWidth.value, maxHeight.value, state.videoAspect)
             Box(Modifier.align(Alignment.Center).size(width.dp, height.dp)
                 .onGloballyPositioned { media = local(it.readerBounds()) })
         }
         val thumb = reveal.artwork?.let(::local) ?: start
-        val target = if (full) estimatedTarget else media ?: estimatedTarget
+        val target = if (edgeToEdge) estimatedTarget else media ?: estimatedTarget
         val image = interpolateBounds(thumb, target, p)
         Box(with(density) {
             Modifier.absoluteOffset { IntOffset(image.left.roundToInt(), image.top.roundToInt()) }

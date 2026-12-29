@@ -1,52 +1,58 @@
 package com.novel.book.app.video
 
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.PixelCopy
+import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
-import android.view.PixelCopy
-import android.view.SurfaceView
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import com.novel.book.app.model.PlayerBackdropStyle
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
+import com.novel.book.app.model.PlayerBackdropStyle
 import com.novel.book.app.presentation.LocalHeaderBackdrop
 import com.novel.book.app.presentation.LocalOverlayBackdrop
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
-import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderBottomSheet
 import com.novel.book.app.presentation.ReaderDialog
 import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.*
+import com.novel.book.app.presentation.useMiuixGlass
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -111,24 +117,34 @@ internal fun VideoStage(
     )
     val view = surfaceHost.view
     val frameKey = videoFrameKey(state)
-    val frame = surfaceHost.frameFor(frameKey)
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
 
     // A paused seek (or layout change) needs one fresh frame. Playing captures
-    // update periodically, but no capture is started during an exit or while
-    // the video is not ready, the UI is hidden, or the app is in PiP.
+    // run only with visible glass. A one-off snapshot can seed the dock.
     val pausedPosition = if (state.playing) null else vm.time.collectAsStateSafe().value.position
-    LaunchedEffect(work.capture, preview, view, episode.id, state.player, state.stream, state.playing, pausedPosition, full, state.waiting) {
-        if (preview || (!work.capture && (pip || state.waiting || state.player == null || frame != null))) return@LaunchedEffect
+    LaunchedEffect(lifecycle, work.capture, sheet, preview, view, frameKey, state.player, state.playing,
+        pausedPosition, full, portrait, state.waiting, pip) {
+        if (preview || pip || state.waiting || state.player == null) return@LaunchedEffect
         val surface = view?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
-        var pausedFailures = 0
-        while (true) {
-            val next = withTimeoutOrNull(500) { copyVideoFrame(surface) }
-            if (next != null) {
-                surfaceHost.cacheFrame(frameKey, next)
-                if (!state.playing || !work.capture) break
-            } else if ((!state.playing || !work.capture) && ++pausedFailures >= 3) break
-            delay(250)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!work.capture && surfaceHost.frameFor(frameKey) != null) return@repeatOnLifecycle
+            val continuous = state.playing && work.capture
+            val sampling = videoGlassSampling(continuous, sheet)
+            var failures = 0
+            while (true) {
+                val start = SystemClock.uptimeMillis()
+                val next = withTimeoutOrNull(500) { copyVideoFrame(surface, sampling.maxEdge) }
+                if (next != null) {
+                    surfaceHost.cacheFrame(frameKey, next)
+                    if (!continuous) break
+                    failures = 0
+                } else if (++failures >= 3 && !continuous) break
+                // One copy at a time. Count the readback itself towards the frame budget.
+                val interval = if (next == null) 250L else sampling.intervalMs
+                delay((interval - (SystemClock.uptimeMillis() - start)).coerceAtLeast(16L))
+            }
         }
     }
     // The normal player shares the app's actual fixed cover backdrop or
@@ -138,8 +154,9 @@ internal fun VideoStage(
     val cinema = full || pip
     val background = if (cinema) Color.Black else MiuixTheme.colorScheme.surface
     val backdrop = if (glass) rememberLayerBackdrop(backgroundColor = background) else null
+    val edgeToEdge = cinema || portrait
     val mediaContainer = Modifier.fillMaxSize().then(
-        if (cinema) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
+        if (edgeToEdge) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
     )
     // SurfaceView can punch a transparent hole in the window recording. Feed both
     // the sheet and its inner cards from the independent, opaque Compose scene.
@@ -170,7 +187,8 @@ internal fun VideoStage(
             }
             if (!preview && work.render && backdrop != null) {
                 BoxWithConstraints(mediaContainer) {
-                    frame?.let {
+                    // Scope live frame updates to the backdrop layer.
+                    surfaceHost.frameFor(frameKey)?.let {
                         Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect)
                             .then(if (sheet) Modifier.blur(20.dp) else Modifier),
                             contentScale = ContentScale.Fit)
@@ -182,9 +200,10 @@ internal fun VideoStage(
             }
         }
         if (preview && reveal != null) {
-            VideoRevealHero(reveal, state, full)
+            VideoRevealHero(reveal, state, edgeToEdge)
         } else BoxWithConstraints(mediaContainer) {
             VideoPlayerSurface(surfaceHost, state.player, videoMediaBounds(cinema, state.videoAspect)) {
+                val frame = surfaceHost.frameFor(frameKey)
                 if (frame != null) Image(frame, contentDescription = null, modifier = Modifier.matchParentSize(),
                     contentScale = ContentScale.Fit)
                 else if (!cinema) state.film?.title?.let { VideoCover(it, Modifier.matchParentSize(), contentScale = ContentScale.Fit) }
@@ -215,10 +234,10 @@ internal fun VideoStage(
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).filmControlMotion(reveal, FilmControl.HEADER).then(safe)) {
-            MovieHeader(vm, full, onMinimize = {
+            MovieHeader(vm, full, portrait, onRotate, onMinimize = {
                 if (reveal == null) onMinimize()
                 else if (reveal.mode == null) {
-                    reveal.update(VideoRevealMode.MINIMIZE, 0f, frame)
+                    reveal.update(VideoRevealMode.MINIMIZE, 0f, surfaceHost.frameFor(frameKey))
                     scope.launch { reveal.finish(true, 0f, onMinimize) }
                 }
             }, onPip = onPip.takeIf { supportsPip && state.player != null },
@@ -227,7 +246,7 @@ internal fun VideoStage(
         if (!state.waiting && state.error == null) {
             controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center).filmControlMotion(reveal, FilmControl.TRANSPORT)) {
-                MovieTransport(state, jump, smooth) { touch(); vm.toggle() }
+                MovieTransport(state, jump, smooth, portrait) { touch(); vm.toggle() }
             }
         } else if (state.waiting && !preview) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
@@ -235,13 +254,13 @@ internal fun VideoStage(
         controlsTransition.AnimatedVisibility(visible = { it },
             modifier = Modifier.align(Alignment.BottomCenter).filmControlMotion(reveal, FilmControl.FOOTER).then(safe),
             enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
-            MovieFooter(vm, state, full, onRotate, onSettings = { settings = true },
+            MovieFooter(vm, state, full, portrait, onRotate, onSettings = { settings = true },
                 onEpisodes = { episodes = true }, onInteraction = touch, adjusting = adjust)
         }
         (gesture ?: jumpLabel)?.let { label ->
             Text(label, Modifier.align(Alignment.Center).offset(y = (-64).dp)
                 .movieGlass(18.dp).padding(horizontal = 16.dp, vertical = 7.dp),
-                color = Color.White, style = MiuixTheme.textStyles.footnote1)
+                color = movieInk(), style = MiuixTheme.textStyles.footnote1)
         }
         VideoEpisodePicker(state, show = !preview && episodes && state.error == null,
             dismiss = { episodes = false }) { index ->
@@ -291,9 +310,9 @@ private fun BoxWithConstraintsScope.videoMediaBounds(cinema: Boolean, ratio: Flo
     return Modifier.align(Alignment.Center).size(width.dp, height.dp)
 }
 
-internal suspend fun copyVideoFrame(surface: SurfaceView): ImageBitmap? {
+internal suspend fun copyVideoFrame(surface: SurfaceView, maxEdge: Int = 384): ImageBitmap? {
     if (surface.width <= 0 || surface.height <= 0 || !surface.holder.surface.isValid) return null
-    val scale = (384f / maxOf(surface.width, surface.height)).coerceAtMost(1f)
+    val scale = (maxEdge.toFloat() / maxOf(surface.width, surface.height)).coerceAtMost(1f)
     val bitmap = Bitmap.createBitmap((surface.width * scale).roundToInt().coerceAtLeast(1),
         (surface.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     return suspendCancellableCoroutine { continuation ->

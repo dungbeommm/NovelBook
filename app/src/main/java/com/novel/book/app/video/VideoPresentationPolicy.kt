@@ -91,3 +91,13 @@ internal fun filmTrackLabel(label: String?, language: String?, fallback: String)
     return locale.getDisplayLanguage(java.util.Locale.forLanguageTag("vi"))
         .takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercaseChar() } ?: code
 }
+
+internal data class VideoGlassSampling(val maxEdge: Int, val intervalMs: Long)
+
+// Smaller copies keep the pixel budget close to the original 384 px at 4 Hz.
+// Paused seeks and transitions retain detail; a blurred sheet needs fewer updates.
+internal fun videoGlassSampling(continuous: Boolean, sheet: Boolean): VideoGlassSampling = when {
+    !continuous -> VideoGlassSampling(384, 0L)
+    sheet -> VideoGlassSampling(224, 200L)
+    else -> VideoGlassSampling(216, 80L)
+}
