@@ -115,10 +115,11 @@ internal fun UiState.sessionDockInset(wide: Boolean): Dp =
     if (taskbarStyle == TaskbarStyle.FIXED) 0.dp
     else miniPlayerHeight(wide) + 12.dp
 
-internal fun readerNavigationItems(videoUnlocked: Boolean = false) = readerTabs(videoUnlocked).map { tab ->
+internal fun readerNavigationItems(videoUnlocked: Boolean = false, tabs: List<Tab> = readerTabs(videoUnlocked)) = tabs.map { tab ->
     tab to when (tab) {
         Tab.HOME -> NavigationItem("Trang chủ", ReaderIcons.HomeScreen)
         Tab.LIBRARY -> NavigationItem("Thư viện", ReaderIcons.Book)
+        Tab.MUSIC -> NavigationItem("Nhạc", ReaderIcons.Audio)
         Tab.VIDEO -> NavigationItem("Phim", ReaderIcons.Movie)
         Tab.SETTINGS -> NavigationItem("Cài đặt", ReaderIcons.AppSettings)
         Tab.SEARCH -> NavigationItem("Tìm kiếm", ReaderIcons.Search)
@@ -166,7 +167,7 @@ internal fun NbFloatingDock(
     navigation: (@Composable () -> Unit)? = null,
 ) {
     val wide = useReaderWideLayout()
-    val tabs = readerTabs(ui.videoUnlocked)
+    val tabs = com.novel.book.app.presentation.LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     val insets = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -463,6 +464,7 @@ internal fun ReaderSessionMiniPlayer(
     canGoBack: Boolean, canGoForward: Boolean,
     listLabel: String, openList: () -> Unit, listEnabled: Boolean = true,
     previousLabel: String = "Chương trước", nextLabel: String = "Chương sau",
+    trailingNext: Boolean = false,
     revealModifier: Modifier = Modifier,
     labelBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     artwork: @Composable (Modifier, Dp, Dp) -> Unit,
@@ -533,8 +535,14 @@ internal fun ReaderSessionMiniPlayer(
             }
         }
         mainAction(24.dp)
-        IconButton(onClick = openList, enabled = interactive && listEnabled, minWidth = 44.dp, minHeight = 44.dp) {
-            Icon(ReaderIcons.Playlist, listLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+        if (trailingNext) {
+            IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
+                Icon(ReaderIcons.NextPlayback, nextLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+            }
+        } else {
+            IconButton(onClick = openList, enabled = interactive && listEnabled, minWidth = 44.dp, minHeight = 44.dp) {
+                Icon(ReaderIcons.Playlist, listLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+            }
         }
     }
 }

@@ -2,6 +2,14 @@ package com.novel.book.app.presentation.screens
 
 import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import com.novel.book.app.presentation.components.readerPressClick
+import com.novel.book.app.presentation.DockLayoutButton
+import com.novel.book.app.presentation.RecentMusic
+import com.novel.book.app.video.Watch
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +109,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun HomeTabActions(vm: PlayerViewModel) {
+    DockLayoutButton(vm)
     ReaderGlassHeaderButton(onClick = vm::openPaste) {
         Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
     }
@@ -116,6 +125,8 @@ internal fun HomeScreen(
     suggestions: HomeRecommendationContent,
     scrollBehavior: ScrollBehavior,
     padding: PaddingValues,
+    films: List<Watch>,
+    playFilm: (Watch) -> Unit,
 ) {
     val library = remember(ui.libraryItems, ui.activeStory) {
         ui.libraryItems.filterNot { it.id == placeholderStory.id }.distinctBy { it.id }.map { story ->
@@ -179,6 +190,56 @@ internal fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            if (resumeStories.isNotEmpty()) {
+                val first = resumeStories.first()
+                item("resume_feature") {
+                    val ratio = first.progress.coerceIn(0f, 1f)
+                    Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
+                        .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = { vm.openPlayer(first) })) {
+                        CoverArt(first, modifier = Modifier.matchParentSize(), sizeHintPx = 860)
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = .78f)))))
+                        Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 14.dp)) {
+                                Text(if (first.isComic || first.readText) "Đọc tiếp" else "Nghe tiếp", color = Color.White)
+                                Text(first.title, style = MiuixTheme.textStyles.title4, color = Color.White,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Chương ${first.currentChapter} · ${(ratio * 100).toInt()}%", color = Color.White,
+                                    style = MiuixTheme.textStyles.footnote2)
+                                Box(Modifier.padding(top = 8.dp).fillMaxWidth(.84f).height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .3f))) {
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(Color.White))
+                                }
+                            }
+                            Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(22.dp)),contentAlignment = Alignment.Center) {
+                                Icon(if (first.isComic || first.readText) ReaderIcons.Book else ReaderIcons.Play, "Tiếp tục", tint = Color.Black)
+                            }
+                        }
+                    }
+                }
+                item("reading_shelf") {
+                    HomeSection("Truyện đang đọc") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = ReaderPageGutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(resumeStories.take(10), key = { it.id }) { story ->
+                                Column(Modifier.width(106.dp).readerPressClick(onClick = { vm.openStoryDetail(story) })) {
+                                    CoverArt(story, modifier = Modifier.fillMaxWidth().aspectRatio(.75f), corner = 14.dp)
+                                    Text(story.title, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (vm.music.recent.isNotEmpty()) item("music_shelf") {
+                HomeSection("Nhạc gần đây") { RecentMusic(vm.music) }
+            }
+            if (films.isNotEmpty()) item("film_shelf") {
+                HomeSection("Phim đang xem") {
+                    films.distinctBy { it.source to it.title.id }.take(3).forEach { film ->
+                        BasicComponent(title = film.title.name, summary = film.name, onClick = { playFilm(film) })
+                    }
+                }
+            }
             item(key = "audio_recommendations", contentType = "recommendations") {
                 HomeRecommendations(
                     title = "Đề xuất truyện audio",

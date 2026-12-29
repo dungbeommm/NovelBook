@@ -148,6 +148,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
 
     internal val miniSessions = MiniSessionStore(app, viewModelScope)
+    internal val dockLayout = DockLayout(app)
+    internal val music = LocalMusic(app, viewModelScope, miniSessions)
     private val store = SettingsStore(app)
     internal val listeningTime = ListeningTimeTracker(app)
     private val smartStore = SmartFeaturesStore(app)
@@ -5585,6 +5587,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        music.release()
         voicePreviewPlayer?.runCatching { release() }
         voicePreviewPlayer = null
         ReadingMediaBridge.unregister(mediaCommands)

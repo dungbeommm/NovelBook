@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderDockSearchPolicyTest {
+    @Test fun musicAndVideoFollowTheSameDockOrderInBothLayouts() {
+        val defaults = listOf(Tab.HOME, Tab.LIBRARY, Tab.MUSIC, Tab.VIDEO, Tab.SETTINGS)
+        assertEquals(defaults, readerTabs(true))
+        assertEquals(defaults - Tab.VIDEO, readerTabs(false))
+        assertEquals(ReaderDockSearchTarget.MUSIC, readerDockSearchTarget(Tab.MUSIC, false))
+        val order = listOf(Tab.MUSIC, Tab.VIDEO, Tab.HOME, Tab.SEARCH, Tab.MUSIC)
+        assertEquals(listOf(Tab.MUSIC, Tab.HOME, Tab.SETTINGS),
+            orderedRoots(order, setOf(Tab.LIBRARY, Tab.SETTINGS), false, Tab.HOME))
+        assertTrue(Tab.MUSIC in orderedRoots(order, setOf(Tab.MUSIC), false, Tab.MUSIC))
+        assertFalse(Tab.VIDEO in orderedRoots(order, emptySet(), false, Tab.VIDEO))
+    }
+
+    @Test fun timedLyricsSortMultipleTimestampsAndIgnoreMetadata() {
+        val actual = parseLrc("[ar:Artist]\n[01:02.34][00:05.1]One\n[00:01.005]Two\n[00:04]")
+        assertEquals(listOf(1005L to "Two", 5100L to "One", 62340L to "One"), actual)
+    }
+
     @Test fun rootSearchIsContextualAndSettingsHasNoTrailingAction() {
         assertEquals(ReaderDockSearchTarget.STORY, readerDockSearchTarget(Tab.HOME, false))
         assertEquals(ReaderDockSearchTarget.STORY, readerDockSearchTarget(Tab.LIBRARY, true))

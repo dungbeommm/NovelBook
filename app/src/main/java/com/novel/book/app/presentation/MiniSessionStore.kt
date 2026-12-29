@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal enum class MiniKind { AUDIO, TEXT, COMIC, FILM, NONE }
+internal enum class MiniKind { AUDIO, TEXT, COMIC, FILM, MUSIC, NONE }
 
 internal data class MiniSession(val kind: MiniKind, val id: String) {
     companion object {

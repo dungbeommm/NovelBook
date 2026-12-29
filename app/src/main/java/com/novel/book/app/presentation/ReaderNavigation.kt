@@ -183,9 +183,11 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
+internal val LocalReaderTabs = androidx.compose.runtime.compositionLocalOf<List<Tab>?> { null }
+
 internal fun readerTabs(videoUnlocked: Boolean): List<Tab> =
-    if (videoUnlocked) listOf(Tab.HOME, Tab.LIBRARY, Tab.VIDEO, Tab.SETTINGS)
-    else listOf(Tab.HOME, Tab.LIBRARY, Tab.SETTINGS)
+    if (videoUnlocked) listOf(Tab.HOME, Tab.LIBRARY, Tab.MUSIC, Tab.VIDEO, Tab.SETTINGS)
+    else listOf(Tab.HOME, Tab.LIBRARY, Tab.MUSIC, Tab.SETTINGS)
 internal const val RECENT_LISTENING_SHEET = "recent_listening"
 
 @Composable
@@ -257,8 +259,12 @@ internal fun ReaderNavigation(
         if (ui.settingsLoaded && !ui.videoUnlocked) videoPlayback.closePlayback()
     }
     LaunchedEffect(ui.playback.isPlaying) {
-        if (ui.playback.isPlaying) videoPlayback.pauseForReaderAudio()
+        if (ui.playback.isPlaying) {
+            vm.music.pause()
+            videoPlayback.pauseForReaderAudio()
+        }
     }
+    MusicEffects(vm, videoPlayback)
     val settingsNavigator = rememberNavController(SettingsPageKey(null))
     LaunchedEffect(ui.currentTab) {
         if (ui.currentTab != Tab.SETTINGS) settingsNavigator.popUntil { it == SettingsPageKey(null) }
@@ -311,7 +317,8 @@ internal fun ReaderNavigation(
         blurEnabled = ui.appBlur > 0,
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, if (videoExpanded) videoDark else playerSheetDark, content) },
     ) {
-        CompositionLocalProvider(LocalAppUpdateState provides updates) {
+        val roots = vm.dockLayout.visible(ui.videoUnlocked, ui.currentTab)
+        CompositionLocalProvider(LocalAppUpdateState provides updates, LocalReaderTabs provides roots) {
             ReaderMessageHost {
                 val showMessage = LocalReaderMessage.current
                 LaunchedEffect(vm, lifecycle, showMessage) {
@@ -326,6 +333,7 @@ internal fun ReaderNavigation(
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
                     SettingsUpdateNotice(updates)
+                    MusicPlayer(vm.music)
                 }
             }
         }
@@ -408,13 +416,13 @@ private fun ReaderNavigationContent(
         previousFilmShelf = filmPage.shelf
         if (ui.currentTab != Tab.VIDEO || filmDetailOpen || !filmSearchAvailable || shelfChanged) closeFilmSearch()
     }
-    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
+    val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     // Adding the optional page must not reinterpret the current Settings page
     // as Video while the Easter egg is being revealed.
-    val pager = key(ui.videoUnlocked) {
+    val pager = key(tabs) {
         rememberPagerState(initialPage = tabs.indexOf(ui.currentTab).coerceAtLeast(0)) { tabs.size }
     }
-    val navigationTarget = remember(ui.videoUnlocked) { mutableIntStateOf(-1) }
+    val navigationTarget = remember(tabs) { mutableIntStateOf(-1) }
     val activePage = tabs.indexOf(ui.currentTab)
     val pagerSettled by remember(pager, navigationTarget, activePage) {
         derivedStateOf {
@@ -427,7 +435,7 @@ private fun ReaderNavigationContent(
     val presentedSearch = readerDockSearchPresentation(
         activeTab = ui.currentTab, indicatedTab = tabs[selectedPage],
         filmSearchAvailable = filmSearchAvailable, filmSearchOpen = filmSearchOpen,
-    )
+    ).let { if (it.target == ReaderDockSearchTarget.MUSIC) it.copy(open = vm.music.searching) else it }
     val searchEnabled = pagerSettled && presentedSearch.target != ReaderDockSearchTarget.NONE &&
         presentedSearch.target == readerDockSearchTarget(ui.currentTab, filmSearchAvailable)
     val currentDockClick by rememberUpdatedState<() -> Unit> {
@@ -443,6 +451,7 @@ private fun ReaderNavigationContent(
                     if (actualTab == Tab.SEARCH) vm.goBack() else vm.setTab(Tab.SEARCH)
                 ReaderDockSearchTarget.FILM ->
                     if (filmSearchHeader?.isSearching == true) closeFilmSearch() else filmSearchHeader?.open()
+                ReaderDockSearchTarget.MUSIC -> vm.music.searching = !vm.music.searching
                 ReaderDockSearchTarget.NONE -> Unit
             }
         }
@@ -537,6 +546,9 @@ private fun ReaderNavigationContent(
     )
     val miniStory = ui.miniPlayerStory()
     val miniContent: MiniDockContent? = when {
+        owner?.kind == MiniKind.MUSIC && vm.music.current != null && !videoExpanded -> { wide, compact, interactive ->
+            MusicMini(vm.music, ui, wide, compact, interactive)
+        }
         videoMiniVisible -> { wide, compact, interactive ->
             VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive && !videoExpanded, expanded = videoExpanded,
                 openEpisodes = { videoEpisodesOpen = true })
@@ -957,7 +969,7 @@ private fun ReaderTabs(
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
-    val tabs = remember(ui.videoUnlocked) { readerTabs(ui.videoUnlocked) }
+    val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     val scrollBehaviors = tabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
@@ -1033,6 +1045,7 @@ private fun ReaderTabs(
                             Tab.HOME -> "Trang chủ"
                             Tab.LIBRARY -> "Thư viện"
                             Tab.SETTINGS -> "Cài đặt"
+                            Tab.MUSIC -> "Âm nhạc"
                             Tab.VIDEO -> "Phim"
                             Tab.SEARCH -> "Tìm kiếm"
                         },
@@ -1042,6 +1055,7 @@ private fun ReaderTabs(
                         hideTitleWithTopNavigation = true,
                         actions = {
                             when (headerTab) {
+                                Tab.MUSIC -> MusicActions(vm.music)
                                 Tab.HOME -> HomeTabActions(vm)
                                 Tab.LIBRARY -> if (selectedLibraryStoryId == null) LibraryTabActions(vm, ui, libraryCategory, openEpubPicker)
                                 else -> Unit
@@ -1086,7 +1100,10 @@ private fun ReaderTabs(
                             Box(constraintsModifier) {
                                 val scrollBehavior = scrollBehaviors[index]
                                 when (tab) {
-                                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding)
+                                    Tab.MUSIC -> MusicLibrary(vm.music, padding, scrollBehavior, ui.currentTab == Tab.MUSIC)
+                                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
+                                        if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
+                                    ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }
                                     Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
                                     Tab.VIDEO -> com.novel.book.app.video.VideoTab(
                                         scrollBehavior = filmSearchHeader?.scrollBehavior ?: scrollBehavior,
