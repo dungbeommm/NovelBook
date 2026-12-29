@@ -224,7 +224,12 @@ internal class MediaPolicy(private val hosts: List<String>) {
 
     fun redirect(origin: HttpUrl, location: String?, hops: Int): HttpUrl =
         checkedVideoPolicy(VideoFailureKind.REDIRECT) {
-            require(!location.isNullOrBlank() && hops < 3)
+            // YouTube live HLS segments (rr*.c.youtube.com) redirect
+            // through several CDN hosts before serving; the chain length
+            // varies by viewer region and exceeds 3 from some networks.
+            // Every hop is still validated against mediaHosts below, so a
+            // higher bounded cap does not widen the allowed hosts.
+            require(!location.isNullOrBlank() && hops < 8)
             val target = requireNotNull(origin.resolve(requireNotNull(location)))
             // Cross-host redirects are fine when the target host is also
             // declared in mediaHosts (Invidious companion yt-compN hosts,

@@ -173,7 +173,11 @@ class VideoTest {
         listOf(null, "", "//elsewhere.org/", "http://cdn.example.org/", "https://cdn.example.org:1234").forEach {
             assertTrue(runCatching { policy.redirect(origin, it, 0) }.isFailure)
         }
-        assertTrue(runCatching { policy.redirect(origin, "c", 3) }.isFailure)
+        // YouTube live segment chains (rr*.c.youtube.com -> rr*.c.youtube.com
+        // -> ...) run longer than 3 hops from some regions; each hop is
+        // still host-validated, so allow up to 8.
+        assertEquals("/c", policy.redirect(origin, "c", 7).encodedPath)
+        assertTrue(runCatching { policy.redirect(origin, "c", 8) }.isFailure)
         val client = policy.client().newBuilder().addInterceptor {
             throw java.net.UnknownHostException("offline")
         }.build()
