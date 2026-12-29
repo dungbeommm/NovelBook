@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -64,7 +63,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun VideoEntry() {
     val context = LocalContext.current
     WallpaperCard(Modifier.fillMaxWidth().padding(horizontal = ReaderPageGutter), insideMargin = PaddingValues(0.dp)) {
-        ReaderArrowPreference(title = "Xem video", summary = "Nguồn video, phim đã lưu và lịch sử xem",
+        ReaderArrowPreference(title = "Xem phim", summary = "Nguồn phim, phim đã lưu và lịch sử xem",
             startAction = { Icon(ReaderIcons.Play, null) },
             onClick = { VideoActivity.open(context) })
     }
@@ -227,7 +226,7 @@ internal fun VideoBrowser(vm: VideoViewModel, state: VideoState, back: () -> Uni
                     bottomContent = {
                         VideoBrowseHeaderTabs(state, vm::shelf, searchHeader) { query ->
                             gridState.requestScrollToItem(0)
-                            vm.browse(state.source, query)
+                            vm.search(query)
                         }
                     },
                 )
@@ -328,13 +327,16 @@ private fun VideoTitleRow(
 
 @Composable
 private fun VideoSourceSelector(state: VideoState, onSource: (String) -> Unit) {
+    val currentSelect by rememberUpdatedState(onSource)
+    val options = remember(state.sources, state.source) {
+        state.sources.map { source ->
+            ReaderMenuAction(title = source.name, selected = source.id == state.source) {
+                currentSelect(source.id)
+            }
+        }
+    }
     SettingsPreferenceGroup {
-        ReaderDropdownPreference(
-            title = "Nguồn phim",
-            items = state.sources.map { it.name },
-            selectedIndex = state.sources.indexOfFirst { it.id == state.source }.coerceAtLeast(0),
-            onSelectedIndexChange = { index -> state.sources.getOrNull(index)?.let { onSource(it.id) } },
-        )
+        ReaderSourceDropdownPreference("Nguồn phim", options, enabled = options.isNotEmpty())
 
     }
 }
@@ -396,7 +398,7 @@ private fun VideoContent(
     ReaderPullToRefresh(
         scrollBehavior = scrollBehavior, busy = state.waiting,
         enabled = isHome && state.sources.isNotEmpty() && searchHeader?.isSearching != true,
-        headerInset = padding.calculateTopPadding(), onRefresh = { vm.browse(state.source, state.query) },
+        headerInset = padding.calculateTopPadding(), onRefresh = { vm.refreshResults() },
     ) {
         routeStates.SaveableStateProvider(routeKey) {
             val gridState = if (browseGridState != null && (isHome || shelfQuery != null)) browseGridState else rememberLazyGridState()
@@ -435,7 +437,7 @@ private fun VideoContent(
                                     val query = value.take(160)
                                     if (query != state.query) {
                                         gridState.requestScrollToItem(0)
-                                        vm.browse(state.source, query)
+                                        vm.search(query)
                                     }
                                 },
                                 onSearch = { dismissKeyboard() }, label = "Tên phim",
@@ -446,7 +448,7 @@ private fun VideoContent(
                                 dismissKeyboard()
                                 if (source != state.source) {
                                     gridState.requestScrollToItem(0)
-                                    vm.browse(source, "")
+                                    vm.selectSource(source)
                                 }
                             })
                         }
@@ -455,7 +457,7 @@ private fun VideoContent(
                                 ReaderBasicComponent(title = "Kết quả tìm kiếm",
                                     summary = "${state.titles.size} kết quả",
                                     endActions = {
-                                        ReaderIconButton(onClick = { vm.browse(state.source, state.query) }) {
+                                        ReaderIconButton(onClick = { vm.refreshResults() }) {
                                             Icon(ReaderIcons.Refresh, "Tìm lại", Modifier.size(20.dp))
                                         }
                                     })
@@ -470,8 +472,10 @@ private fun VideoContent(
                         if (state.sources.isEmpty()) VideoMessage("Chưa có nguồn phim",
                             "Cài hoặc bật tiện ích Phim trong Kho tiện ích.",
                             if (onOpenCatalog != null) "Kho tiện ích" else null, onOpenCatalog)
+                        else if (state.sources.none { it.id == state.source }) VideoMessage("Nguồn phim đã chọn không khả dụng",
+                            "Chọn nguồn phim khác hoặc bật lại tiện ích.")
                         else VideoMessage(if (state.query.isBlank()) "Chưa có phim trong nguồn này" else "Không tìm thấy phim",
-                            action = "Tải lại", onClick = { vm.browse(state.source, state.query) })
+                            action = "Tải lại", onClick = { vm.refreshResults() })
                     }
                     items(state.titles, key = { "${state.source}/${it.id}" }, contentType = { "film_row" }) { title ->
                         VideoTitleRow(title, title.author, watchPercent(state.history(title.id))) {
@@ -558,7 +562,8 @@ private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, curre
     val cs = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         ReaderBasicComponent(
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = 60.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             role = Role.Button, onClickLabel = "Phát ${episode.name}", onClick = play,
             endActions = {
                 Icon(ImageVector.vectorResource(R.drawable.melox_player_play), null, Modifier.size(20.dp),
@@ -568,7 +573,13 @@ private fun VideoEpisodeRow(episode: Episode, mark: Watch?, last: Boolean, curre
             Text(episode.name, style = MiuixTheme.textStyles.body1, color = if (current) cs.primary else cs.onSurface,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             val progress = watchPercent(mark)
-            if (progress != null) Text(if (progress >= 100) "Đã xem" else "Đã xem $progress%",
+            val status = when {
+                current -> "Đang xem"
+                progress == null -> null
+                progress >= 100 -> "Đã xem"
+                else -> "Đã xem $progress%"
+            }
+            if (status != null) Text(status,
                 style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
         }
         if (!last) SettingsGlassDivider(Modifier.padding(horizontal = 12.dp))
@@ -584,7 +595,7 @@ private fun VideoFilmDetail(
     val latest = state.history(film.title.id)
     val resume = film.episodes.indexOfFirst { it.id == latest?.episode }
     val resumeTime = latest?.let { resumeMs(it.position, it.duration) } ?: 0L
-    val playLabel = if (resume >= 0 && resumeTime > 0L) "Xem tiếp" else if (resume >= 0) "Phát lại" else "Phát"
+    val playLabel = if (resume >= 0 && resumeTime > 0L) "Xem tiếp" else if (resume >= 0) "Xem lại" else "Xem phim"
     val playSelected = { play(resume.coerceAtLeast(0)) }
     val playIcon = ImageVector.vectorResource(R.drawable.melox_player_play)
     val savedIcon = if (state.saved) ReaderIcons.Ok else ReaderIcons.AddBookmark
@@ -599,7 +610,7 @@ private fun VideoFilmDetail(
     val context = LocalContext.current
     val showMessage = LocalReaderMessage.current
     val pageLinks = listOfNotNull(
-        film.title.pageUrl.takeIf { it.isNotBlank() }?.let { "URL nguồn" to it },
+        film.title.pageUrl.takeIf { it.isNotBlank() }?.let { "Liên kết phim" to it },
         film.episodes.getOrNull(resume.coerceAtLeast(0))?.pageUrl?.takeIf { it.isNotBlank() }
             ?.let { (if (resume >= 0) "Liên kết tập đang xem" else "Liên kết tập đầu tiên") to it },
     )
@@ -717,6 +728,10 @@ internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () ->
             } else null
         }
     }
+    val history = remember(state.library.history, state.source, film.title.id) {
+        state.library.history.filter { it.source == state.source && it.title.id == film.title.id }
+            .associateBy { it.episode }
+    }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0))
     LaunchedEffect(query, rows.size) {
         if (rows.isNotEmpty()) listState.scrollToItem(if (query.isBlank()) rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0) else 0)
@@ -734,7 +749,7 @@ internal fun VideoEpisodePicker(state: VideoState, show: Boolean, dismiss: () ->
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                 itemsIndexed(rows, key = { _, row -> row.chapterId }) { i, row ->
                     val episode = film.episodes[row.index - 1]
-                    VideoEpisodeRow(episode, state.history(film.title.id, episode.id), i == rows.lastIndex,
+                    VideoEpisodeRow(episode, history[episode.id], i == rows.lastIndex,
                         current = row.isCurrent) {
                         dismiss(); select(row.index - 1)
                     }

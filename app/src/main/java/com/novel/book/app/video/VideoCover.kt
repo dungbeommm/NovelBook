@@ -47,7 +47,7 @@ internal fun validatedVideoCover(source: String, raw: String): String {
  * concurrent anonymous reads, bytes and decoded pixels; retain only decoded
  * bitmaps in a bounded LRU (no network headers, cookies or URLs on disk).
  */
-private object VideoCoverImages {
+internal object VideoCoverImages {
     private const val MAX_BYTES = 2_097_152L
     private const val MAX_SOURCE_PIXELS = 16_777_216L
     private const val MAX_SOURCE_DIMENSION = 8192

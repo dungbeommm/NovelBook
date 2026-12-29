@@ -62,6 +62,13 @@ internal fun VideoState.browserPage(): VideoState {
         titles = route.returnTitles, film = null, waiting = false, error = null, detailRoute = null)
 }
 
+internal fun VideoState.searchPage(value: String): VideoState? {
+    val next = value.take(160)
+    if (shelf != VideoShelf.HOME || source.isBlank() || query == next || film != null ||
+        detailRoute != null || sources.none { it.id == source }) return null
+    return copy(query = next, titles = emptyList())
+}
+
 internal data class Clock(val position: Long = 0, val duration: Long = 0)
 
 internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
@@ -166,13 +173,15 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(source: String?, shelf: VideoShelf, titleId: String? = null, episodeId: String? = null) {
         closeEpisode()
+        shelfRefresh?.cancel()
+        val requestedSource = source ?: ui.browserPage().source
         ui = VideoState(shelf = shelf)
         load({ open(source, shelf, titleId, episodeId) }, {
             NovelBookExtensionStore.init(getApplication<Application>())
             NovelBookExtensionStore.videoExtensions().map { SourceOption(it.id, it.metadata.name) } to
                 library.read(getApplication<Application>())
         }) { (sources, data) ->
-            val selected = sources.firstOrNull { it.id == source } ?: sources.firstOrNull()
+            val selected = sources.firstOrNull { it.id == requestedSource } ?: sources.firstOrNull()
             ui = ui.copy(sources = sources, source = selected?.id.orEmpty(), library = data)
             if (titleId != null && episodeId != null && source != null) {
                 detail(source, titleId, episodeId)
@@ -196,9 +205,13 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
             val hadSource = ui.source.isNotBlank()
             ui = ui.copy(sources = sources, library = data)
             if (!ui.waiting && ui.episode == null && ui.detailRoute == null && selected == null) {
-                val first = sources.firstOrNull()
-                if (first != null && ui.shelf == VideoShelf.HOME) browse(first.id, "")
-                else if (hadSource) ui = ui.copy(source = first?.id.orEmpty(), film = null, titles = emptyList(), query = "")
+                // Never send an existing query to a fallback extension. A temporary
+                // disappearance must not silently replace a user's explicit selection.
+                if (hadSource) {
+                    ui = ui.copy(film = null, titles = emptyList())
+                } else if (ui.shelf == VideoShelf.HOME) {
+                    sources.firstOrNull()?.let { browse(it.id, "") }
+                }
             }
         }
     }
@@ -221,7 +234,25 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun browse(source: String, query: String) {
+    /** A delayed IME callback can only change the query, never the selected extension. */
+    fun search(query: String) {
+        val page = ui.searchPage(query) ?: return
+        browse(page.source, page.query)
+    }
+
+    fun refreshResults() {
+        if (ui.shelf == VideoShelf.HOME && ui.sources.any { it.id == ui.source } && ui.detailRoute == null) {
+            browse(ui.source, ui.query)
+        }
+    }
+
+    fun selectSource(id: String) {
+        if (ui.shelf != VideoShelf.HOME || ui.detailRoute != null || id == ui.source ||
+            ui.sources.none { it.id == id }) return
+        browse(id, "")
+    }
+
+    private fun browse(source: String, query: String) {
         ui = ui.copy(source = source, query = query, shelf = VideoShelf.HOME, titles = emptyList(), film = null, detailRoute = null)
         load({ browse(source, query) }, {
             if (query.isNotEmpty()) delay(350)
@@ -230,9 +261,11 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun shelf(value: VideoShelf) {
+        if (value == ui.shelf || ui.detailRoute != null) return
         if (value == VideoShelf.HOME && ui.sources.isNotEmpty()) {
-            val source = ui.sources.firstOrNull { it.id == ui.source } ?: ui.sources.first()
-            return browse(source.id, ui.query)
+            val source = ui.sources.firstOrNull { it.id == ui.source }
+            if (source != null) return browse(source.id, ui.query)
+            if (ui.source.isBlank()) return browse(ui.sources.first().id, "")
         }
         request?.cancel()
         ui = ui.copy(shelf = value, waiting = false, error = null)
@@ -407,10 +440,10 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     val message = when {
                         policyFailure != null -> policyFailure.kind.notice
-                        status != null -> "Máy chủ video trả HTTP $status."
-                        error.errorCode in 3000..3999 -> "Danh sách phát hoặc tệp video sai định dạng."
+                        status != null -> "Máy chủ phim trả HTTP $status."
+                        error.errorCode in 3000..3999 -> "Danh sách phát hoặc tệp phim sai định dạng."
                         error.errorCode in 4000..6999 -> "Thiết bị không hỗ trợ giải mã hoặc nội dung được bảo vệ."
-                        else -> "Không tải được luồng video. Kiểm tra kết nối mạng."
+                        else -> "Không tải được luồng phát. Kiểm tra kết nối mạng."
                     }
                     ui = ui.copy(waiting = false, error = message)
                 }
@@ -488,8 +521,21 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun stopFromSystem() {
+        if (pip) pauseFromSystem() else closePlayback()
+    }
+
     fun pauseForReaderAudio() {
-        if (player?.playWhenReady != true) return
+        if (player?.playWhenReady == true) pauseFromSystem()
+    }
+
+    fun playFromSystem() {
+        val engine = player ?: return
+        if (engine.playbackState == Player.STATE_ENDED || !engine.playWhenReady) resumeByUser()
+    }
+
+    fun pauseFromSystem() {
+        if (!playWanted && player?.playWhenReady != true) return
         playWanted = false
         player?.pause()
         checkpoint()
@@ -510,7 +556,10 @@ internal class VideoViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun seek(ms: Long) {
-        player?.seekTo(ms.coerceIn(0L, progress.value.duration))
+        val engine = player ?: return
+        val duration = engine.duration.takeIf { it > 0L } ?: progress.value.duration
+        if (duration <= 0L || !engine.isCurrentMediaItemSeekable) return
+        engine.seekTo(ms.coerceIn(0L, duration))
         updateClock()
     }
 

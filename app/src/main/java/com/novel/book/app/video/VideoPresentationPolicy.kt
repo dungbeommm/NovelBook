@@ -73,4 +73,21 @@ internal data class VideoGestureOptions(
     val brightness: Boolean = true,
     val volume: Boolean = true,
     val holdSpeed: Boolean = true,
+    val autoPip: Boolean = false,
+    val alwaysFullscreen: Boolean = false,
 )
+
+internal fun shouldAutoPip(enabled: Boolean, playing: Boolean, hidden: Boolean, failed: Boolean) =
+    enabled && playing && !hidden && !failed
+
+internal fun pipAspect(ratio: Float) = validVideoAspect(ratio).coerceIn(0.42f, 2.38f)
+
+internal fun filmTrackLabel(label: String?, language: String?, fallback: String): String {
+    fun usable(value: String?) = value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("und", ignoreCase = true) }
+    val display = usable(label)
+    if (display != null && !display.equals(language, ignoreCase = true)) return display
+    val code = usable(language) ?: return fallback
+    val locale = java.util.Locale.forLanguageTag(code)
+    return locale.getDisplayLanguage(java.util.Locale.forLanguageTag("vi"))
+        .takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercaseChar() } ?: code
+}

@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import android.view.SurfaceView
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Same one-way audio gestures: mini swipe up opens; expanded swipe down minimizes. */
@@ -166,13 +165,17 @@ internal fun VideoMiniDock(
             }
         },
         mainAction = { iconSize ->
-            if (state.error != null) {
-                ReaderIconButton(onClick = vm::retry, enabled = interactive && !morph, minWidth = 44.dp, minHeight = 44.dp) {
-                    Icon(ReaderIcons.Refresh, "Thử lại", Modifier.size(22.dp), tint = colors.onSurfaceContainer)
-                }
-            } else ReaderPlayPauseButton(playing = state.playing, buffering = state.waiting,
-                smooth = ui.smoothAnimations, size = 44.dp, iconSize = iconSize,
-                tint = colors.onSurfaceContainer, enabled = interactive && !morph, onClick = vm::toggle)
+            Box(Modifier.onGloballyPositioned {
+                if (reveal?.mode != VideoRevealMode.OPEN) reveal?.playButton = it.readerBounds()
+            }) {
+                if (state.error != null) {
+                    ReaderIconButton(onClick = vm::retry, enabled = interactive && !morph, minWidth = 44.dp, minHeight = 44.dp) {
+                        Icon(ReaderIcons.Refresh, "Thử lại", Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+                    }
+                } else ReaderPlayPauseButton(playing = state.playing, buffering = state.waiting,
+                    smooth = ui.smoothAnimations, size = 44.dp, iconSize = iconSize,
+                    tint = colors.onSurfaceContainer, enabled = interactive && !morph, onClick = vm::toggle)
+            }
         },
     )
 }

@@ -18,12 +18,12 @@ internal enum class VideoFailureKind(val notice: String) {
     NO_VERIFIED_STREAM("Nguồn không trả luồng HTTPS MP4/HLS tương thích từ máy chủ đã xác nhận. Hãy chọn phim hoặc nguồn hợp lệ khác."),
     NO_EPISODES("Nguồn chưa có danh sách tập cho phim này."),
     SCRIPT_REJECTED("Tiện ích báo không tải được phim hoặc tập này. Kiểm tra cấu hình nguồn hoặc chọn phim hợp lệ khác."),
-    SCRIPT_RUNTIME("Tiện ích không thực thi được script video. Kiểm tra phiên bản và cấu hình tiện ích."),
+    SCRIPT_RUNTIME("Tiện ích phim không chạy được tập lệnh. Kiểm tra phiên bản và cấu hình tiện ích."),
     MALFORMED("Nguồn trả dữ liệu sai định dạng phim, tập hoặc luồng phát. Hãy cập nhật tiện ích hoặc báo tác giả."),
-    ADDRESS("Địa chỉ video bị chặn: chỉ chấp nhận HTTPS cổng 443 và máy chủ đã được khai báo trong tiện ích."),
-    HEADERS("Nguồn yêu cầu header video không được hỗ trợ. Kiểm tra cấu hình nguồn."),
+    ADDRESS("Địa chỉ luồng phát bị chặn, chỉ chấp nhận HTTPS cổng 443 và máy chủ đã được khai báo trong tiện ích."),
+    HEADERS("Nguồn phim yêu cầu header không được hỗ trợ. Kiểm tra cấu hình nguồn."),
     REQUEST("Yêu cầu của tiện ích vượt giới hạn hoặc dùng phương thức không được hỗ trợ."),
-    REDIRECT("Máy chủ video chuyển hướng không hợp lệ hoặc sang máy chủ không được phép."),
+    REDIRECT("Máy chủ phim chuyển hướng không hợp lệ hoặc sang máy chủ không được phép."),
     RESPONSE_TOO_LARGE("Dữ liệu trả về từ nguồn vượt giới hạn cho phép."),
 }
 
@@ -83,5 +83,5 @@ internal fun videoLoadFailureNotice(error: Exception): String = when (error) {
     is UnknownHostException -> "Không phân giải được tên miền của nguồn (DNS). Kiểm tra kết nối hoặc nguồn."
     is SocketTimeoutException, is TimeoutCancellationException -> "Nguồn chưa phản hồi trong thời gian cho phép. Kiểm tra kết nối hoặc thử lại."
     is IOException -> "Không kết nối được nguồn. Kiểm tra mạng hoặc thử lại."
-    else -> "Không xử lý được nguồn video. Kiểm tra phiên bản tiện ích."
+    else -> "Không xử lý được nguồn phim. Kiểm tra phiên bản tiện ích."
 }

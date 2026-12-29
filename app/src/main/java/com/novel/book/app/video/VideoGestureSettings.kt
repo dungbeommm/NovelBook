@@ -25,6 +25,8 @@ internal class VideoGestureSettings(app: Application, scope: CoroutineScope) {
                         prefs.getBoolean("brightness", true),
                         prefs.getBoolean("volume", true),
                         prefs.getBoolean("hold_speed", true),
+                        prefs.getBoolean("auto_pip", false),
+                        prefs.getBoolean("always_fullscreen", false),
                     )
                 }.getOrDefault(VideoGestureOptions())
             }
@@ -34,12 +36,16 @@ internal class VideoGestureSettings(app: Application, scope: CoroutineScope) {
                 runCatching {
                     prefs?.edit()?.putBoolean("brightness", updated.brightness)
                         ?.putBoolean("volume", updated.volume)
-                        ?.putBoolean("hold_speed", updated.holdSpeed)?.apply()
+                        ?.putBoolean("hold_speed", updated.holdSpeed)
+                        ?.putBoolean("auto_pip", updated.autoPip)
+                        ?.putBoolean("always_fullscreen", updated.alwaysFullscreen)?.apply()
                 }
             }
         }
     }
 
+    fun alwaysFullscreen(enabled: Boolean) { changes.trySend { it.copy(alwaysFullscreen = enabled) } }
+    fun autoPip(enabled: Boolean) { changes.trySend { it.copy(autoPip = enabled) } }
     fun brightness(enabled: Boolean) { changes.trySend { it.copy(brightness = enabled) } }
     fun volume(enabled: Boolean) { changes.trySend { it.copy(volume = enabled) } }
     fun holdSpeed(enabled: Boolean) { changes.trySend { it.copy(holdSpeed = enabled) } }

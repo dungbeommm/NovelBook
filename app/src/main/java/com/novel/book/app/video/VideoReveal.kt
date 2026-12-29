@@ -38,6 +38,7 @@ internal class VideoRevealState {
     var viewport by mutableStateOf<Rect?>(null)
     var dock by mutableStateOf<Rect?>(null)
     var artwork by mutableStateOf<Rect?>(null)
+    var playButton by mutableStateOf<Rect?>(null)
     var mode by mutableStateOf<VideoRevealMode?>(null)
         private set
     var frame by mutableStateOf<ImageBitmap?>(null)
@@ -120,8 +121,42 @@ internal fun Modifier.videoStageRevealMotion(reveal: VideoRevealState?): Modifie
     }
 }
 
+internal fun VideoRevealState.sceneAlpha(): Float =
+    if (morphing) (expandedFraction() / .30f).coerceIn(0f, 1f) else 1f
+
 internal fun VideoRevealState.controlAlpha(): Float =
     if (morphing) ((expandedFraction() - 0.18f) / 0.64f).coerceIn(0f, 1f) else 1f
+
+internal enum class FilmControl { HEADER, TRANSPORT, FOOTER }
+
+/** All three groups follow the same spring as the frame. Positions are evaluated
+ * in the draw layer so a drag never remeasures the controls or restarts their gestures. */
+@Composable
+internal fun Modifier.filmControlMotion(reveal: VideoRevealState?, group: FilmControl): Modifier {
+    if (reveal == null) return this
+    val density = LocalDensity.current
+    return graphicsLayer {
+        val viewport = reveal.viewport
+        val dock = reveal.localDock(density)
+        if (!reveal.morphing || viewport == null || dock == null) return@graphicsLayer
+        val collapse = 1f - reveal.expandedFraction()
+        val center = group == FilmControl.TRANSPORT
+        val button = if (center) reveal.playButton else null
+        val x = button?.let { it.center.x - viewport.left } ?: dock.center.x
+        val y = button?.let { it.center.y - viewport.top } ?: dock.center.y
+        val startY = when (group) {
+            FilmControl.HEADER -> size.height / 2f
+            FilmControl.TRANSPORT -> viewport.height / 2f
+            FilmControl.FOOTER -> viewport.height - size.height / 2f
+        }
+        translationX = (x - viewport.width / 2f) * collapse
+        translationY = (y - startY) * collapse
+        val targetScale = if (center) .58f else (dock.width / viewport.width.coerceAtLeast(1f) * .8f).coerceIn(.35f, .85f)
+        scaleX = 1f - (1f - targetScale) * collapse
+        scaleY = scaleX
+        alpha = if (center) ((1f - collapse) / .46f).coerceIn(0f, 1f) else reveal.controlAlpha()
+    }
+}
 
 /** A single stable cached frame is the hero; the actual SurfaceView is not
  * transformed by the gesture. The stage's own wallpaper and native controls

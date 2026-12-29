@@ -47,6 +47,9 @@ import com.novel.book.app.presentation.ReaderNavigation
 import com.novel.book.app.presentation.SettingsStore
 import com.novel.book.app.video.VideoEntryRoute
 import com.novel.book.app.video.VideoViewModel
+import com.novel.book.app.video.VideoMediaControls
+import com.novel.book.app.video.pipAspect
+import com.novel.book.app.video.shouldAutoPip
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openSettingsRoute
@@ -83,7 +86,9 @@ class ReaderActivity : ComponentActivity() {
     private val videoPlayback by lazy(LazyThreadSafetyMode.NONE) {
         ViewModelProvider(this)["reader-video-playback", VideoViewModel::class.java]
     }
-    private var videoFull by mutableStateOf(false)
+    private val filmOpenAction = "com.novel.book.app.OPEN_FILM." + java.util.UUID.randomUUID()
+    private val supportsVideoPip by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    private var pipTransition: kotlinx.coroutines.Job? = null
     private var videoPip by mutableStateOf(false)
     private var videoStarted = false
     private var videoResumed = false
@@ -120,12 +125,17 @@ class ReaderActivity : ComponentActivity() {
         }
 
         videoPip = isInPictureInPictureMode
-        val supportsVideoPip = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        observeFilmPlayback()
         setContent {
             val ui by vm.contentUi.collectAsStateSafe()
             val videoExpanded by videoPlayback.expanded.collectAsStateSafe()
-            LaunchedEffect(videoExpanded, videoFull, videoPip) {
-                updateVideoWindow(videoExpanded && ui.videoUnlocked)
+            val filmOptions by videoPlayback.gestureSettings.state.collectAsStateSafe()
+            // Manual changes last for this opening. Reopening starts from the saved preference.
+            var videoFull by androidx.compose.runtime.remember(videoExpanded, filmOptions.alwaysFullscreen) {
+                mutableStateOf(filmOptions.alwaysFullscreen)
+            }
+            LaunchedEffect(videoExpanded, videoFull, videoPip, ui.videoUnlocked) {
+                updateVideoWindow(videoExpanded && ui.videoUnlocked, videoFull)
             }
             val mainReady = ui.settingsLoaded && (launchRouteReady.value || !freshLauncherEntry)
             val splashVisible = freshLauncherEntry && !launchAnimationFinished.value
@@ -212,10 +222,7 @@ class ReaderActivity : ComponentActivity() {
                                         },
                                         onVideoPip = {
                                             if (supportsVideoPip && videoPlayback.expanded.value) {
-                                                val entered = runCatching {
-                                                    enterPictureInPictureMode(PictureInPictureParams.Builder()
-                                                        .setAspectRatio(Rational(16, 9)).build())
-                                                }.getOrDefault(false)
+                                                val entered = enterFilmPip()
                                                 if (!entered) Toast.makeText(this@ReaderActivity,
                                                     "Không mở được cửa sổ nổi", Toast.LENGTH_SHORT).show()
                                             }
@@ -439,11 +446,10 @@ class ReaderActivity : ComponentActivity() {
         if (hidden || videoBarsHidden) controller.hide(statusBars) else controller.show(statusBars)
     }
 
-    private fun updateVideoWindow(expanded: Boolean) {
+    private fun updateVideoWindow(expanded: Boolean, videoFull: Boolean) {
         if (!expanded && videoWasExpanded) {
             if (videoRequestedOrientation) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             videoRequestedOrientation = false
-            videoFull = false
         }
         videoWasExpanded = expanded
         val hide = expanded && (videoFull || videoPip)
@@ -456,6 +462,52 @@ class ReaderActivity : ComponentActivity() {
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
             if (readerStatusBarHidden) controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    private fun allowAutoPip(): Boolean {
+        val state = videoPlayback.state.value
+        return supportsVideoPip && shouldAutoPip(videoPlayback.gestureSettings.state.value.autoPip,
+            state.playing && state.player != null, videoPlayback.miniHidden.value, state.error != null)
+    }
+
+    private fun filmPipParams(auto: Boolean): PictureInPictureParams {
+        val aspect = pipAspect(videoPlayback.state.value.videoAspect)
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((aspect * 1000).toInt(), 1000))
+            .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(auto) }
+            .build()
+    }
+
+    private fun enterFilmPip(): Boolean = runCatching {
+        enterPictureInPictureMode(filmPipParams(allowAutoPip()))
+    }.getOrDefault(false)
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && !isInPictureInPictureMode && allowAutoPip()) enterFilmPip()
+    }
+
+    private fun observeFilmPlayback() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (supportsVideoPip) launch {
+                    combine(videoPlayback.state, videoPlayback.gestureSettings.state, videoPlayback.miniHidden) { state, _, _ ->
+                        allowAutoPip() to pipAspect(state.videoAspect)
+                    }.distinctUntilChanged().collect { (auto, _) ->
+                        runCatching { setPictureInPictureParams(filmPipParams(auto)) }
+                    }
+                }
+                val controls = VideoMediaControls(application, videoPlayback, this, filmOpenAction)
+                try {
+                    combine(videoPlayback.state, videoPlayback.miniHidden,
+                        vm.ui.map { it.playback.isPlaying }.distinctUntilChanged()) { state, hidden, audio ->
+                        state.takeUnless { hidden || audio || it.error != null }
+                    }.distinctUntilChanged().collect { controls.bind(it) }
+                } finally {
+                    controls.close()
+                }
+            }
         }
     }
 
@@ -475,6 +527,10 @@ class ReaderActivity : ComponentActivity() {
     }
 
     private fun handleVideoIntent(intent: Intent?) {
+        if (intent?.action == filmOpenAction) {
+            if (vm.currentUi().videoUnlocked) videoPlayback.expand()
+            return
+        }
         val request = VideoEntryRoute.consume(intent) ?: return
         lifecycleScope.launch {
             val allowed = runCatching { SettingsStore(applicationContext).isVideoUnlocked() }.getOrDefault(false)
@@ -524,6 +580,7 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        pipTransition?.cancel()
         videoResumed = true
         videoPip = isInPictureInPictureMode
         syncVideoLifecycle()
@@ -531,12 +588,21 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onPause() {
         videoResumed = false
-        syncVideoLifecycle()
+        // Some devices deliver onPause before the PiP callback. Do not pause
+        // the player and disable auto-enter halfway through that transition.
+        pipTransition?.cancel()
+        if (allowAutoPip() && !isInPictureInPictureMode) {
+            pipTransition = lifecycleScope.launch {
+                delay(500)
+                syncVideoLifecycle()
+            }
+        } else syncVideoLifecycle()
         super.onPause()
     }
 
     override fun onStop() {
         // Reading service stays independent; video pauses/releases outside the foreground/PiP.
+        pipTransition?.cancel()
         videoStarted = false
         syncVideoLifecycle()
         try { vm.forceSaveProgress() } catch (_: Exception) {}
@@ -545,6 +611,7 @@ class ReaderActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipTransition?.cancel()
         videoPip = isInPictureInPictureMode
         syncVideoLifecycle()
     }

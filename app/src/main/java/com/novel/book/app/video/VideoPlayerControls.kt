@@ -101,7 +101,7 @@ internal fun MovieHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Control("Thu gọn trình phát", onMinimize, size) { Symbol(ReaderIcons.Close1) }
             Row(Modifier.movieGlass(size / 2)) {
-                if (onPip != null) Control("Cửa sổ nổi", onPip, size, glass = false) {
+                if (onPip != null) Control("Cửa sổ nổi (PiP)", onPip, size, glass = false) {
                     Symbol(remember { MiuixIcons.Symbol.SmallWindow.toImageVector() })
                 }
                 Control(if (full) "Thoát toàn màn hình" else "Toàn màn hình", onFullscreen, size, glass = false) {
@@ -184,11 +184,11 @@ internal fun MovieFooter(
             if (film != null && film.episodes.size > 1) {
                 Row(Modifier.movieGlass()) {
                     Control("Tập trước", { vm.play(index - 1) }, enabled = index > 0, glass = false) {
-                        ReaderChapterSkipIcon(previous = true, size = 24.dp, tint = Color.White)
+                        ReaderChapterSkipIcon(previous = true, size = 18.dp, tint = Color.White)
                     }
                     Control("Danh sách tập", onEpisodes, glass = false) { Symbol(ReaderIcons.Playlist) }
                     Control("Tập sau", { vm.play(index + 1) }, enabled = index < film.episodes.lastIndex, glass = false) {
-                        ReaderChapterSkipIcon(previous = false, size = 24.dp, tint = Color.White)
+                        ReaderChapterSkipIcon(previous = false, size = 18.dp, tint = Color.White)
                     }
                 }
             }

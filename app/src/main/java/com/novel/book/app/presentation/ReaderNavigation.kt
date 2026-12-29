@@ -33,9 +33,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -70,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -150,9 +147,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderTextButton
 import com.novel.book.app.video.VideoViewModel
 import com.novel.book.app.video.videoMiniPlayerVisible
@@ -231,7 +226,9 @@ internal fun ReaderNavigation(
     onSystemBarsDarkChange: (Boolean) -> Unit,
 ) {
     val ui by vm.contentUi.collectAsStateSafe()
-    val videoExpanded by videoPlayback.expanded.collectAsStateSafe()
+    val expandedByUser by videoPlayback.expanded.collectAsStateSafe()
+    // PiP always needs the stage surface. Restore the previous dock on return.
+    val videoExpanded = expandedByUser || videoPip
     val playbackState by videoPlayback.state.collectAsStateSafe()
     val videoReveal = remember { VideoRevealState() }
     val videoStageVisible = videoExpanded || videoReveal.mode == VideoRevealMode.OPEN
@@ -381,7 +378,7 @@ private fun ReaderNavigationContent(
         val query = value.take(160)
         filmGrid.requestScrollToItem(0)
         when (filmPage.shelf) {
-            VideoShelf.HOME -> if (filmPage.source.isNotBlank()) videoBrowser.browse(filmPage.source, query)
+            VideoShelf.HOME -> videoBrowser.search(query)
             VideoShelf.SAVED -> savedFilmQuery = query
             VideoShelf.HISTORY -> historyFilmQuery = query
         }
@@ -872,7 +869,7 @@ private fun ReaderNavigationContent(
             }
         }
     }
-    if (videoEpisodesOpen && videoActive) {
+    if (videoEpisodesOpen && videoActive && !videoPip) {
         VideoEpisodePicker(videoState, show = true, dismiss = { videoEpisodesOpen = false }) { index ->
             if (index != videoState.index) videoPlayback.play(index)
         }

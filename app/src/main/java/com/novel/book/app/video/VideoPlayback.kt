@@ -74,7 +74,14 @@ internal object VideoPlayback {
                 val format = group.getTrackFormat(i)
                 val label = if (type == C.TRACK_TYPE_VIDEO && format.height > 0) {
                     "${format.height}p"
-                } else format.label ?: format.language ?: "Kênh ${size + 1}"
+                } else {
+                    val fallback = when (type) {
+                        C.TRACK_TYPE_AUDIO -> "Rãnh âm thanh"
+                        C.TRACK_TYPE_TEXT -> "Phụ đề"
+                        else -> "Luồng phát"
+                    }
+                    filmTrackLabel(format.label, format.language, "$fallback ${size + 1}")
+                }
                 add(TrackOption(label, g, i, group.isTrackSelected(i)))
             }
         }

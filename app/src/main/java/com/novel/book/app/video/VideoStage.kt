@@ -12,15 +12,13 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import com.novel.book.app.presentation.LocalHeaderBackdrop
+import com.novel.book.app.presentation.LocalOverlayBackdrop
 import com.novel.book.app.presentation.LocalReaderBlurEnabled
 import com.novel.book.app.presentation.useMiuixGlass
 import com.novel.book.app.presentation.ReaderBottomSheet
@@ -86,6 +85,12 @@ internal fun VideoStage(
             jumpLabel = null
         }
     }
+    LaunchedEffect(pip) {
+        if (pip) {
+            settings = false
+            episodes = false
+        }
+    }
     val sheet = settings || episodes
     val busy = adjusting || gesture != null || sheet || pip || preview || state.waiting
     LaunchedEffect(controls, state.playing, busy, interaction, episode.id) {
@@ -136,15 +141,24 @@ internal fun VideoStage(
     val mediaContainer = Modifier.fillMaxSize().then(
         if (cinema) Modifier else Modifier.safeDrawingPadding().padding(ReaderPageGutter),
     )
-    CompositionLocalProvider(LocalHeaderBackdrop provides if (work.render) backdrop else null) {
+    // SurfaceView can punch a transparent hole in the window recording. Feed both
+    // the sheet and its inner cards from the independent, opaque Compose scene.
+    CompositionLocalProvider(
+        LocalHeaderBackdrop provides if (work.render) backdrop else null,
+        LocalOverlayBackdrop provides if (work.render) backdrop else null,
+    ) {
         // Child sliders and side gestures consume their drags first. A downward drag
         // over the center (including the play button) can minimize in either layout.
-        Box(modifier.videoStageRevealMotion(reveal).background(background).videoDockSwipe(
+        Box(modifier.videoStageRevealMotion(reveal).videoDockSwipe(
             enabled = !pip && !sheet && state.error == null && reveal?.mode != VideoRevealMode.OPEN,
             onMinimize = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) },
         )) {
         Box(
             Modifier.matchParentSize()
+                .then(if (preview && reveal != null) Modifier.graphicsLayer {
+                    // Reveal the real mini labels and controls behind the moving frame.
+                    alpha = reveal.sceneAlpha()
+                } else Modifier)
                 .then(if (work.render && backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(background),
         ) {
@@ -157,9 +171,13 @@ internal fun VideoStage(
             if (!preview && work.render && backdrop != null) {
                 BoxWithConstraints(mediaContainer) {
                     frame?.let {
-                        Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect),
+                        Image(it, contentDescription = null, modifier = videoMediaBounds(cinema, state.videoAspect)
+                            .then(if (sheet) Modifier.blur(20.dp) else Modifier),
                             contentScale = ContentScale.Fit)
                     }
+                }
+                if (sheet) {
+                    Spacer(Modifier.matchParentSize().background(MiuixTheme.colorScheme.surface.copy(alpha = .42f)))
                 }
             }
         }
@@ -179,7 +197,7 @@ internal fun VideoStage(
             feedback = { gesture = it },
         )
         if (!preview) state.error?.let { error ->
-            ReaderDialog(show = true, title = "Không phát được video", summary = error, onDismissRequest = onBack) {
+            ReaderDialog(show = true, title = "Không phát được phim", summary = error, onDismissRequest = onBack) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReaderTextButton("Đóng", onBack, Modifier.weight(1f))
                     ReaderTextButton("Thử lại", vm::retry, Modifier.weight(1f))
@@ -196,7 +214,7 @@ internal fun VideoStage(
             ))))
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter).then(chrome).then(safe)) {
+            modifier = Modifier.align(Alignment.TopCenter).filmControlMotion(reveal, FilmControl.HEADER).then(safe)) {
             MovieHeader(vm, full, onMinimize = {
                 if (reveal == null) onMinimize()
                 else if (reveal.mode == null) {
@@ -208,14 +226,14 @@ internal fun VideoStage(
         }
         if (!state.waiting && state.error == null) {
             controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
-                modifier = Modifier.align(Alignment.Center).then(chrome)) {
+                modifier = Modifier.align(Alignment.Center).filmControlMotion(reveal, FilmControl.TRANSPORT)) {
                 MovieTransport(state, jump, smooth) { touch(); vm.toggle() }
             }
         } else if (state.waiting && !preview) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
         }
         controlsTransition.AnimatedVisibility(visible = { it },
-            modifier = Modifier.align(Alignment.BottomCenter).then(chrome).then(safe),
+            modifier = Modifier.align(Alignment.BottomCenter).filmControlMotion(reveal, FilmControl.FOOTER).then(safe),
             enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
             MovieFooter(vm, state, full, onRotate, onSettings = { settings = true },
                 onEpisodes = { episodes = true }, onInteraction = touch, adjusting = adjust)
@@ -225,23 +243,9 @@ internal fun VideoStage(
                 .movieGlass(18.dp).padding(horizontal = 16.dp, vertical = 7.dp),
                 color = Color.White, style = MiuixTheme.textStyles.footnote1)
         }
-        if (!preview && episodes && state.error == null) {
-            val items = state.film?.episodes.orEmpty()
-            ReaderBottomSheet(show = true, onDismissRequest = { episodes = false }, title = "Danh sách tập") {
-                val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.index - 1).coerceAtLeast(0))
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), state = listState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-                        PlayerSheetCard(selected = index == state.index) {
-                            ReaderArrowPreference(title = item.name, summary = if (index == state.index) "Đang phát" else null,
-                                onClick = {
-                                    episodes = false
-                                    if (index != state.index) vm.play(index)
-                                })
-                        }
-                    }
-                }
-            }
+        VideoEpisodePicker(state, show = !preview && episodes && state.error == null,
+            dismiss = { episodes = false }) { index ->
+            if (index != state.index) vm.play(index)
         }
         if (!preview && settings && state.error == null) ReaderBottomSheet(show = true, onDismissRequest = { settings = false }, title = "Tùy chọn phát") {
             PlayerSheetColumn {
@@ -250,16 +254,22 @@ internal fun VideoStage(
                     if (state.video.size > 1) TrackPicker("Chất lượng", "Tự động", state.video, !state.manualVideo) {
                         vm.track(C.TRACK_TYPE_VIDEO, it)
                     }
-                    if (state.audio.isNotEmpty()) TrackPicker("Âm thanh", "Mặc định", state.audio) {
+                    if (state.audio.isNotEmpty()) TrackPicker("Rãnh âm thanh", "Mặc định", state.audio) {
                         vm.track(C.TRACK_TYPE_AUDIO, it)
                     }
                     if (state.subtitles.isNotEmpty()) TrackPicker("Phụ đề", "Tắt", state.subtitles) {
                         vm.track(C.TRACK_TYPE_TEXT, it)
                     }
                     val speeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-                    ReaderDropdownPreference("Tốc độ", speeds.map { "$it×" },
+                    ReaderDropdownPreference("Tốc độ phát", speeds.map { it.toString().removeSuffix(".0") + "×" },
                         speeds.indexOf(state.speed).coerceAtLeast(0), { vm.speed(speeds[it]) })
-                    SwitchPreference(title = "Tự phát tập tiếp", checked = state.autoNext, onCheckedChange = vm::toggleNext)
+                    SwitchPreference(title = "Tự phát tập tiếp theo", checked = state.autoNext, onCheckedChange = vm::toggleNext)
+                }
+                PlayerSheetCard {
+                    SwitchPreference(title = "Luôn mở phim toàn màn hình", checked = options.alwaysFullscreen,
+                        onCheckedChange = vm.gestureSettings::alwaysFullscreen)
+                    if (supportsPip) SwitchPreference(title = "Tự mở cửa sổ nổi (PiP) khi rời ứng dụng",
+                        checked = options.autoPip, onCheckedChange = vm.gestureSettings::autoPip)
                 }
                 PlayerSheetCard {
                     SwitchPreference(title = "Vuốt bên trái để chỉnh độ sáng", checked = options.brightness,

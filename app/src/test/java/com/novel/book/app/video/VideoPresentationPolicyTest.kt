@@ -5,6 +5,47 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPresentationPolicyTest {
+    @Test fun unnamedTracksUseReadableLabels() {
+        assertEquals("Rãnh âm thanh 1", filmTrackLabel("und", "und", "Rãnh âm thanh 1"))
+        assertEquals("Phụ đề 2", filmTrackLabel(null, "", "Phụ đề 2"))
+        assertEquals("Thuyết minh", filmTrackLabel("Thuyết minh", "vi", "Rãnh âm thanh 1"))
+    }
+
+    @Test fun fullscreenAndPipAreIndependentOptIns() {
+        val defaults = VideoGestureOptions()
+        assertFalse(defaults.alwaysFullscreen)
+        assertFalse(defaults.autoPip)
+        val fullscreen = defaults.copy(alwaysFullscreen = true)
+        assertFalse(fullscreen.autoPip)
+        assertTrue(fullscreen.copy(autoPip = true).alwaysFullscreen)
+        assertTrue(shouldAutoPip(true, true, false, false))
+        assertFalse(shouldAutoPip(false, true, false, false))
+        assertFalse(shouldAutoPip(true, false, false, false))
+        assertFalse(shouldAutoPip(true, true, true, false))
+        assertFalse(shouldAutoPip(true, true, false, true))
+    }
+
+    @Test fun pipFollowsLandscapeAndPortraitMediaWithinSupportedBounds() {
+        assertEquals(9f / 16f, pipAspect(9f / 16f), .001f)
+        assertEquals(16f / 9f, pipAspect(Float.NaN), .001f)
+        assertEquals(.42f, pipAspect(.2f), .001f)
+        assertEquals(2.38f, pipAspect(4f), .001f)
+    }
+
+    @Test fun typingAndClearingKeepTheChosenExtensionEvenAfterReordering() {
+        val sources = listOf(SourceOption("a", "Movies"), SourceOption("b", "Movies"))
+        val page = VideoState(sources = sources, source = "b", titles = listOf(Title("old", "Old")))
+        val results = requireNotNull(page.searchPage("new"))
+        assertEquals("b", results.source)
+        assertEquals("new", results.query)
+        assertTrue(results.titles.isEmpty())
+        assertEquals("b", results.copy(sources = sources.reversed()).searchPage("")?.source)
+        assertNull(results.copy(sources = sources.take(1)).searchPage("lost"))
+        assertNull(results.copy(shelf = VideoShelf.HISTORY).searchPage("ignore"))
+        assertNull(results.copy(detailRoute = VideoDetailRoute("a", "item", "b", VideoShelf.HOME,
+            "new", emptyList())).searchPage("late"))
+    }
+
     @Test fun mediaLevelsUseTheDeviceRangeAndRoundToTheNearestStep() {
         val level = MediaLevel(minimum = 2, maximum = 17, index = 7)
         assertEquals(1f / 3f, level.fraction, 0.001f)

@@ -92,7 +92,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import top.yukonga.miuix.kmp.basic.Text
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
@@ -580,7 +579,7 @@ internal fun SearchSourcePreference(
             add(Triple("Truyện chữ", ReaderIcons.Book) { s: SearchSource -> !s.comic && !s.video })
             add(Triple("Truyện tranh", ReaderIcons.Book) { s: SearchSource -> s.comic })
             if (ui.videoUnlocked) {
-                add(Triple("Video", ReaderIcons.Movie) { s: SearchSource -> s.video })
+                add(Triple("Phim", ReaderIcons.Movie) { s: SearchSource -> s.video })
             }
         }
         kinds.map { (title, icon, matches) ->
