@@ -1,6 +1,8 @@
 package com.novel.book.app.video
 
 import android.content.Context
+import android.view.LayoutInflater
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.novel.book.app.R
 
 /** The engine belongs to VideoViewModel. Expanded and compact hosts may
  * attach a surface, but neither creates/prepares/releases that engine. */
@@ -77,13 +80,21 @@ internal class VideoSurfaceHost {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal fun VideoPlayerSurface(
     host: VideoSurfaceHost, player: Player?, modifier: Modifier,
+    mini: Boolean = false,
     placeholder: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     var target by remember { mutableStateOf<PlayerView?>(null) }
     Box(modifier) {
         AndroidView(
             factory = { context: Context ->
-                PlayerView(context).apply {
+                // Only the dock must composite with clipped, animated glass layers.
+                // Full screen and PiP keep Media3's default SurfaceView.
+                val playerView = if (mini) {
+                    LayoutInflater.from(context).inflate(
+                        R.layout.video_mini_player, FrameLayout(context), false,
+                    ) as PlayerView
+                } else PlayerView(context)
+                playerView.apply {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     isClickable = false

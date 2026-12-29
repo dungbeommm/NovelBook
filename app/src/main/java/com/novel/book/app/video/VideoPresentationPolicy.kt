@@ -43,11 +43,14 @@ internal fun videoRevealVelocity(velocity: Float, travel: Float): Float =
 internal fun videoExpandedRevealFraction(progress: Float, minimizing: Boolean): Float =
     if (minimizing) 1f - progress.coerceIn(0f, 1f) else progress.coerceIn(0f, 1f)
 
+internal const val VIDEO_JUMP_SECONDS = 15
+
 /** Relative seek on the actual playhead, even when several taps precede the next UI tick. */
 internal fun videoJumpTarget(position: Long, duration: Long, forward: Boolean): Long? {
     if (duration <= 0L) return null
     val current = position.coerceIn(0L, duration)
-    return if (forward) current + minOf(10_000L, duration - current) else (current - 10_000L).coerceAtLeast(0L)
+    val step = VIDEO_JUMP_SECONDS * 1000L
+    return if (forward) current + minOf(step, duration - current) else (current - step).coerceAtLeast(0L)
 }
 
 internal fun videoDragLevel(initial: Float, travel: Float, height: Int): Float =

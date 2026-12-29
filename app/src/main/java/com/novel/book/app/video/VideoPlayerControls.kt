@@ -25,11 +25,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
@@ -51,6 +49,8 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.FastForward
+import top.yukonga.miuix.kmp.icon.symbol.Rewind
 import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
@@ -105,59 +105,93 @@ private fun Control(
 @Composable
 private fun Symbol(icon: ImageVector) = Icon(icon, null, Modifier.size(22.dp), tint = movieInk())
 
+/** Observe the same down at the stage and at the volume capsule. Let the
+ * original target keep the event, including when the user taps another button. */
+internal class MovieVolumePanel {
+    var expanded by mutableStateOf(false)
+    private var inside = false
+    var dismissedByTouch = false
+        private set
+
+    fun observeStage(modifier: Modifier) = modifier.pointerInput(this@MovieVolumePanel) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            inside = false
+            dismissedByTouch = false
+            awaitPointerEvent(PointerEventPass.Final)
+            if (expanded && !inside) {
+                expanded = false
+                dismissedByTouch = true
+            }
+        }
+    }
+
+    fun observeCapsule(modifier: Modifier) = modifier.pointerInput(this@MovieVolumePanel) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            inside = true
+        }
+    }
+}
+
+@Composable
+internal fun MovieCaption(state: VideoState, modifier: Modifier = Modifier) {
+    val film = state.film ?: return
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(film.title.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 17.sp)
+        Text(videoHeaderEpisodeLabel(film.title.name, state.episode?.name.orEmpty(), state.index),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+    }
+}
+
 @Composable
 internal fun MovieHeader(
-    vm: VideoViewModel, full: Boolean, portrait: Boolean, onRotate: () -> Unit, onMinimize: () -> Unit,
-    onPip: (() -> Unit)?, onFullscreen: () -> Unit, onInteraction: () -> Unit, adjusting: (Boolean) -> Unit,
+    vm: VideoViewModel, state: VideoState, full: Boolean, portrait: Boolean, panel: MovieVolumePanel,
+    onMinimize: () -> Unit, onPip: (() -> Unit)?, onFullscreen: () -> Unit,
+    onInteraction: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
     val volume by vm.deviceVolume.state.collectAsStateSafe()
-    var expanded by remember(portrait, volume.adjustable) { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
-    LaunchedEffect(expanded, dragging, interaction) {
-        if (expanded && !dragging) {
-            delay(2500)
-            expanded = false
+    LaunchedEffect(panel, panel.expanded, dragging, interaction, volume.adjustable) {
+        if (panel.expanded && !dragging) {
+            if (volume.adjustable) delay(2500)
+            panel.expanded = false
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val available = maxWidth
-        val size = when {
-            portrait && available >= 260.dp -> 48.dp
-            available < 360.dp -> 40.dp
-            else -> 48.dp
+        val size = if (maxWidth >= 260.dp) 48.dp else 40.dp
+        val leftWidth = size * (if (onPip == null) 2 else 3) + 8.dp
+        val sliderWidth = (maxWidth - size * 2 - 24.dp).coerceIn(0.dp, 156.dp)
+        val canExpand = volume.adjustable && sliderWidth >= 48.dp
+        val showTrack = panel.expanded && canExpand
+        val rightWidth = if (showTrack) sliderWidth + 14.dp + size else size
+        val side = maxOf(leftWidth, rightWidth) + 8.dp
+        val showActions = maxWidth >= leftWidth + rightWidth + 8.dp
+        if (!portrait && maxWidth >= side * 2 + 80.dp) {
+            MovieCaption(state, Modifier.align(Alignment.Center).padding(horizontal = side))
         }
-        val groupWidth = size * (if (onPip == null) 2 else 3)
-        val sliderWidth = if (portrait) (available - size * 2 - 30.dp).coerceIn(0.dp, 156.dp)
-            else if (available >= 500.dp) 126.dp else 64.dp
-        val canExpand = portrait && volume.adjustable && sliderWidth >= 48.dp
-        val showTrack = if (portrait) expanded && canExpand else volume.adjustable && available >= 280.dp
-        val fitsBoth = available >= size * 2 + groupWidth + sliderWidth + 36.dp
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Control("Thu gọn trình phát", onMinimize, size) { Symbol(ReaderIcons.Close1) }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !portrait || !showTrack || fitsBoth,
-                    enter = fadeIn(tween(160)), exit = fadeOut(tween(90)),
-                ) {
-                    Row(Modifier.movieGlass(size / 2)) {
-                        if (onPip != null) Control("Cửa sổ nổi (PiP)", onPip, size, glass = false) {
-                            Symbol(remember { MiuixIcons.Symbol.SmallWindow.toImageVector() })
-                        }
-                        Control(if (full) "Thoát toàn màn hình" else "Toàn màn hình", onFullscreen, size, glass = false) {
-                            Symbol(remember(full) {
-                                (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()
-                            })
-                        }
-                        if (portrait) Control("Xoay màn hình", { onInteraction(); onRotate() }, size, glass = false) {
-                            Symbol(ReaderIcons.RotateLeft)
-                        }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showActions,
+                enter = fadeIn(tween(160)), exit = fadeOut(tween(90)),
+            ) {
+                Row(Modifier.movieGlass(size / 2)) {
+                    if (onPip != null) Control("Cửa sổ nổi (PiP)", onPip, size, glass = false) {
+                        Symbol(remember { MiuixIcons.Symbol.SmallWindow.toImageVector() })
+                    }
+                    Control(if (full) "Thoát toàn màn hình" else "Toàn màn hình", onFullscreen, size, glass = false) {
+                        Symbol(remember(full) {
+                            (if (full) MiuixIcons.Symbol.FitToScreen else MiuixIcons.Symbol.FullScreen).toImageVector()
+                        })
                     }
                 }
             }
         }
-        Row(Modifier.align(Alignment.CenterEnd).movieGlass(size / 2),
+        Row(panel.observeCapsule(Modifier.align(Alignment.CenterEnd)).movieGlass(size / 2),
             verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = showTrack,
@@ -169,7 +203,7 @@ internal fun MovieHeader(
                     onValue = vm.deviceVolume::set, onFinish = { it?.let(vm.deviceVolume::set) },
                     adjusting = { dragging = it; adjusting(it) })
             }
-            val open = canExpand && !expanded
+            val open = canExpand && !panel.expanded
             val label = when {
                 open -> "Chỉnh âm lượng thiết bị"
                 volume.silent -> "Bật âm thanh"
@@ -178,7 +212,7 @@ internal fun MovieHeader(
             Control(label, {
                 onInteraction()
                 interaction++
-                if (open) expanded = true else vm.deviceVolume.toggleMute()
+                if (open) panel.expanded = true else vm.deviceVolume.toggleMute()
             }, size, enabled = volume.adjustable, glass = false) {
                 Symbol(if (volume.silent) remember { MiuixIcons.Symbol.VolumeOff.toImageVector() }
                     else ReaderIcons.VolumeUp)
@@ -188,70 +222,59 @@ internal fun MovieHeader(
 }
 
 @Composable
+private fun MoviePlayPause(state: VideoState, smooth: Boolean, toggle: () -> Unit, size: Dp, center: Boolean) {
+    Control(if (state.playing) "Tạm dừng" else "Phát", toggle, size,
+        enabled = state.player != null, glass = center) {
+        ReaderPlayPauseIcon(playing = state.playing, buffering = state.waiting, smooth = smooth,
+            iconSize = if (center) 36.dp else 22.dp, tint = movieInk())
+    }
+}
+
+@Composable
 internal fun MovieTransport(state: VideoState, onJump: (Boolean) -> Unit, smooth: Boolean, portrait: Boolean, toggle: () -> Unit) {
     val canSeek = state.player?.isCurrentMediaItemSeekable == true
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (portrait) 30.dp else 24.dp)) {
         JumpButton(false, canSeek, onJump)
-        Control(if (state.playing) "Tạm dừng" else "Phát", toggle, if (portrait) 80.dp else 76.dp, enabled = state.player != null) {
-            ReaderPlayPauseIcon(playing = state.playing, buffering = false, smooth = smooth,
-                iconSize = 36.dp, tint = movieInk())
-        }
+        MoviePlayPause(state, smooth, toggle, if (portrait) 80.dp else 76.dp, center = true)
         JumpButton(true, canSeek, onJump)
     }
 }
 
 @Composable
 private fun JumpButton(forward: Boolean, enabled: Boolean, jump: (Boolean) -> Unit) {
-    Control(if (forward) "Tua tới 10 giây" else "Lùi 10 giây", { jump(forward) }, 54.dp, enabled) {
-        val ink = movieInk()
-        Canvas(Modifier.size(30.dp).graphicsLayer { scaleX = if (forward) 1f else -1f }) {
-            val w = size.width
-            val stroke = 2.dp.toPx()
-            drawArc(ink, -48f, 310f, false, topLeft = Offset(w * .08f, w * .12f),
-                size = Size(w * .84f, w * .84f), style = Stroke(stroke, cap = StrokeCap.Round))
-            drawPath(Path().apply {
-                moveTo(w * .38f, 0f)
-                lineTo(w * .61f, w * .105f)
-                lineTo(w * .40f, w * .25f)
-                close()
-            }, ink)
+    val label = if (forward) "Tua tới $VIDEO_JUMP_SECONDS giây" else "Lùi $VIDEO_JUMP_SECONDS giây"
+    Control(label, { jump(forward) }, 54.dp, enabled) {
+        val icon = remember(forward) {
+            (if (forward) MiuixIcons.Symbol.FastForward else MiuixIcons.Symbol.Rewind).toImageVector()
         }
-        Text("10", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, null, Modifier.size(30.dp), tint = movieInk())
     }
 }
 
 @Composable
 internal fun MovieFooter(
-    vm: VideoViewModel, state: VideoState, full: Boolean, portrait: Boolean, onRotate: () -> Unit, onSettings: () -> Unit,
-    onEpisodes: () -> Unit, onInteraction: () -> Unit, adjusting: (Boolean) -> Unit,
+    vm: VideoViewModel, state: VideoState, smooth: Boolean, toggle: () -> Unit,
+    onRotate: () -> Unit, onSettings: () -> Unit, onEpisodes: () -> Unit, adjusting: (Boolean) -> Unit,
 ) {
-    val film = state.film
     val index = state.index
-    val size = if (portrait) 44.dp else 48.dp
+    val count = state.film?.episodes?.size ?: 0
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                if ((portrait || !full) && film != null) {
-                    Text(film.title.name, maxLines = if (portrait) 2 else 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold, color = Color.White, fontSize = 17.sp)
-                    Text(videoHeaderEpisodeLabel(film.title.name, state.episode?.name.orEmpty(), index),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontSize = 13.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val size = ((maxWidth - 12.dp) / 6).coerceIn(1.dp, 48.dp)
+            Row(Modifier.align(Alignment.CenterStart).movieGlass(size / 2)) {
+                if (count > 1) Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
+                    ReaderChapterSkipIcon(previous = true, size = 18.dp, tint = movieInk())
+                }
+                MoviePlayPause(state, smooth, toggle, size, center = false)
+                if (count > 1) Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < count - 1, glass = false) {
+                    ReaderChapterSkipIcon(previous = false, size = 18.dp, tint = movieInk())
                 }
             }
-            if (film != null && film.episodes.size > 1) {
-                Row(Modifier.movieGlass(size / 2)) {
-                    Control("Tập trước", { vm.play(index - 1) }, size, enabled = index > 0, glass = false) {
-                        ReaderChapterSkipIcon(previous = true, size = 18.dp, tint = movieInk())
-                    }
-                    Control("Danh sách tập", onEpisodes, size, glass = false) { Symbol(ReaderIcons.Playlist) }
-                    Control("Tập sau", { vm.play(index + 1) }, size, enabled = index < film.episodes.lastIndex, glass = false) {
-                        ReaderChapterSkipIcon(previous = false, size = 18.dp, tint = movieInk())
-                    }
-                }
+            Row(Modifier.align(Alignment.CenterEnd).movieGlass(size / 2)) {
+                if (count > 1) Control("Danh sách tập", onEpisodes, size, glass = false) { Symbol(ReaderIcons.Playlist) }
+                Control("Xoay màn hình", onRotate, size, glass = false) { Symbol(ReaderIcons.RotateLeft) }
+                Control("Tùy chọn phát", onSettings, size, glass = false) { Symbol(ReaderIcons.Tune) }
             }
-            if (!portrait) Control("Xoay màn hình", { onInteraction(); onRotate() }) { Symbol(ReaderIcons.RotateLeft) }
-            Control("Tùy chọn phát", onSettings, size) { Symbol(if (portrait) ReaderIcons.More else ReaderIcons.Tune) }
         }
         MovieTimeline(vm, state, adjusting)
     }

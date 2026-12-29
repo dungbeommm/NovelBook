@@ -87,11 +87,12 @@ class VideoPresentationPolicyTest {
         assertTrue(noVolume.brightness && !noVolume.volume && noVolume.holdSpeed)
     }
 
-    @Test fun jumpsClampAtEdgesAndRejectUnknownDuration() {
+    @Test fun fifteenSecondJumpsClampAtEdgesAndRejectUnknownDuration() {
         assertEquals(0L, videoJumpTarget(900L, 80_000L, false))
-        assertEquals(35_000L, videoJumpTarget(25_000L, 80_000L, true))
-        assertEquals(15_000L, videoJumpTarget(25_000L, 80_000L, false))
+        assertEquals(40_000L, videoJumpTarget(25_000L, 80_000L, true))
+        assertEquals(10_000L, videoJumpTarget(25_000L, 80_000L, false))
         assertEquals(80_000L, videoJumpTarget(78_000L, 80_000L, true))
+        assertEquals(Long.MAX_VALUE, videoJumpTarget(Long.MAX_VALUE - 5, Long.MAX_VALUE, true))
         assertNull(videoJumpTarget(3000L, -1L, true))
         assertNull(videoJumpTarget(3000L, 0L, false))
     }

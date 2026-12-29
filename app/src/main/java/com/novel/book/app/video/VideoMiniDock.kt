@@ -1,5 +1,6 @@
 package com.novel.book.app.video
 
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -24,7 +25,6 @@ import com.novel.book.app.presentation.components.ReaderSessionMiniPlayer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import android.view.SurfaceView
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -125,11 +125,16 @@ internal fun VideoMiniDock(
     }
     val currentView = host.view
     val morph = reveal?.morphing == true
-    // A single bounded snapshot while the mini owns the native surface.
-    LaunchedEffect(currentView, frameKey, state.waiting, state.player, morph) {
-        if (morph || state.waiting || state.player == null || host.frameFor(frameKey) != null) return@LaunchedEffect
-        val surface = currentView?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
-        withTimeoutOrNull(500) { copyVideoFrame(surface) }?.let { host.cacheFrame(frameKey, it) }
+    // Capture once for the reveal if this episode has no cached frame.
+    // Wait for the new target instead of copying an empty surface during attach.
+    val rendered = host.rendered(currentView)
+    LaunchedEffect(currentView, frameKey, state.waiting, state.player, morph, rendered) {
+        if (morph || !rendered || state.waiting || state.player == null || host.frameFor(frameKey) != null) {
+            return@LaunchedEffect
+        }
+        val texture = currentView?.videoSurfaceView as? TextureView ?: return@LaunchedEffect
+        val image = withTimeoutOrNull(500) { copyMiniFrame(texture) } ?: return@LaunchedEffect
+        if (host.rendered(currentView) && host.frameFor(frameKey) == null) host.cacheFrame(frameKey, image)
     }
     ReaderSessionMiniPlayer(
         sessionKey = "${state.source}/${film.title.id}",
@@ -159,7 +164,7 @@ internal fun VideoMiniDock(
                         else VideoCover(film.title, Modifier.matchParentSize().background(colors.surfaceContainer), contentScale = ContentScale.Fit)
                     }
                     if (state.player != null && state.error == null) {
-                        VideoPlayerSurface(host, state.player, Modifier.matchParentSize(), placeholder = placeholder)
+                        VideoPlayerSurface(host, state.player, Modifier.matchParentSize(), mini = true, placeholder = placeholder)
                     } else placeholder()
                 }
             }

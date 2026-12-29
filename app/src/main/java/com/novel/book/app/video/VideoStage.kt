@@ -2,10 +2,7 @@ package com.novel.book.app.video
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
-import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.updateTransition
@@ -22,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -42,11 +37,8 @@ import com.novel.book.app.presentation.ReaderDropdownPreference
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.*
 import com.novel.book.app.presentation.useMiuixGlass
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -83,7 +75,7 @@ internal fun VideoStage(
     val jump: (Boolean) -> Unit = { forward ->
         touch()
         jumpLabel = if (!vm.jump(forward)) "Không thể tua luồng này"
-            else if (forward) "+10 giây" else "−10 giây"
+            else if (forward) "+$VIDEO_JUMP_SECONDS giây" else "−$VIDEO_JUMP_SECONDS giây"
     }
     LaunchedEffect(interaction, jumpLabel) {
         if (jumpLabel != null) {
@@ -118,6 +110,7 @@ internal fun VideoStage(
     val view = surfaceHost.view
     val frameKey = videoFrameKey(state)
     val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val volumePanel = remember(episode.id, portrait, visible, pip) { MovieVolumePanel() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
 
@@ -166,7 +159,7 @@ internal fun VideoStage(
     ) {
         // Child sliders and side gestures consume their drags first. A downward drag
         // over the center (including the play button) can minimize in either layout.
-        Box(modifier.videoStageRevealMotion(reveal).videoDockSwipe(
+        Box(volumePanel.observeStage(modifier).videoStageRevealMotion(reveal).videoDockSwipe(
             enabled = !pip && !sheet && state.error == null && reveal?.mode != VideoRevealMode.OPEN,
             onMinimize = onMinimize, snapshot = { surfaceHost.frameFor(frameKey) },
         )) {
@@ -212,7 +205,10 @@ internal fun VideoStage(
         if (pip) return@Box
         MovieGestures(
             Modifier.matchParentSize(), vm, state, options,
-            onTap = { controls = !controls; touch() }, onJump = jump,
+            onTap = {
+                if (!volumePanel.dismissedByTouch) controls = !controls
+                touch()
+            }, onJump = jump,
             feedback = { gesture = it },
         )
         if (!preview) state.error?.let { error ->
@@ -224,6 +220,7 @@ internal fun VideoStage(
             }
         }
         val chrome = Modifier.graphicsLayer { alpha = reveal?.controlAlpha() ?: 1f }
+        val toggle: () -> Unit = { touch(); vm.toggle() }
         val adjust: (Boolean) -> Unit = { adjusting = it; touch() }
         val safe = Modifier.safeDrawingPadding().padding(horizontal = ReaderPageGutter, vertical = 10.dp)
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
@@ -234,7 +231,7 @@ internal fun VideoStage(
         }
         controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter).filmControlMotion(reveal, FilmControl.HEADER).then(safe)) {
-            MovieHeader(vm, full, portrait, onRotate, onMinimize = {
+            MovieHeader(vm, state, full, portrait, volumePanel, onMinimize = {
                 if (reveal == null) onMinimize()
                 else if (reveal.mode == null) {
                     reveal.update(VideoRevealMode.MINIMIZE, 0f, surfaceHost.frameFor(frameKey))
@@ -243,10 +240,26 @@ internal fun VideoStage(
             }, onPip = onPip.takeIf { supportsPip && state.player != null },
                 onFullscreen = onFullscreen, onInteraction = touch, adjusting = adjust)
         }
+        if (portrait) {
+            controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
+                modifier = Modifier.matchParentSize().then(chrome)) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val mediaHeight = fittedVideoSize(maxWidth.value, maxHeight.value, state.videoAspect).second.dp
+                    val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+                    // Prefer the space below the video. For tall streams stay above the action rows.
+                    val latestTop = maxHeight - bottom - 184.dp
+                    if (latestTop > maxHeight / 2 + 44.dp) {
+                        val top = ((maxHeight + mediaHeight) / 2 + 16.dp).coerceAtMost(latestTop)
+                        MovieCaption(state, Modifier.align(Alignment.TopCenter)
+                            .padding(horizontal = ReaderPageGutter).offset(y = top))
+                    }
+                }
+            }
+        }
         if (!state.waiting && state.error == null) {
             controlsTransition.AnimatedVisibility(visible = { it }, enter = fadeIn(), exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center).filmControlMotion(reveal, FilmControl.TRANSPORT)) {
-                MovieTransport(state, jump, smooth, portrait) { touch(); vm.toggle() }
+                MovieTransport(state, jump, smooth, portrait, toggle)
             }
         } else if (state.waiting && !preview) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), size = 32.dp)
@@ -254,8 +267,8 @@ internal fun VideoStage(
         controlsTransition.AnimatedVisibility(visible = { it },
             modifier = Modifier.align(Alignment.BottomCenter).filmControlMotion(reveal, FilmControl.FOOTER).then(safe),
             enter = fadeIn() + slideInVertically { it / 3 }, exit = fadeOut() + slideOutVertically { it / 3 }) {
-            MovieFooter(vm, state, full, portrait, onRotate, onSettings = { settings = true },
-                onEpisodes = { episodes = true }, onInteraction = touch, adjusting = adjust)
+            MovieFooter(vm, state, smooth, toggle, onRotate = { touch(); onRotate() },
+                onSettings = { settings = true }, onEpisodes = { episodes = true }, adjusting = adjust)
         }
         (gesture ?: jumpLabel)?.let { label ->
             Text(label, Modifier.align(Alignment.Center).offset(y = (-64).dp)
@@ -308,28 +321,6 @@ private fun BoxWithConstraintsScope.videoMediaBounds(cinema: Boolean, ratio: Flo
     if (cinema) return Modifier.fillMaxSize()
     val (width, height) = fittedVideoSize(maxWidth.value, maxHeight.value, ratio)
     return Modifier.align(Alignment.Center).size(width.dp, height.dp)
-}
-
-internal suspend fun copyVideoFrame(surface: SurfaceView, maxEdge: Int = 384): ImageBitmap? {
-    if (surface.width <= 0 || surface.height <= 0 || !surface.holder.surface.isValid) return null
-    val scale = (maxEdge.toFloat() / maxOf(surface.width, surface.height)).coerceAtMost(1f)
-    val bitmap = Bitmap.createBitmap((surface.width * scale).roundToInt().coerceAtLeast(1),
-        (surface.height * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    return suspendCancellableCoroutine { continuation ->
-        try {
-            PixelCopy.request(surface, bitmap, { result ->
-                if (result == PixelCopy.SUCCESS && continuation.isActive) {
-                    continuation.resume(bitmap.asImageBitmap())
-                } else {
-                    bitmap.recycle()
-                    if (continuation.isActive) continuation.resume(null)
-                }
-            }, Handler(Looper.getMainLooper()))
-        } catch (_: RuntimeException) {
-            bitmap.recycle()
-            if (continuation.isActive) continuation.resume(null)
-        }
-    }
 }
 
 @Composable
