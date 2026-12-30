@@ -444,7 +444,7 @@ internal class DynamicFlowArtwork(artwork: Bitmap) {
     val meshSeed = cover.dynamicFlowMeshSeed()
 }
 
-private class DynamicFlowSource(
+internal class DynamicFlowSource(
     artwork: DynamicFlowArtwork?,
     backgroundColor: Color,
     dark: Boolean,

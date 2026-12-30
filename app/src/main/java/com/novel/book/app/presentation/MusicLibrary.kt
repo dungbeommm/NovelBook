@@ -154,7 +154,7 @@ internal fun MusicHeader(music: LocalMusic, header: ReaderSearchHeaderState) {
 @Composable
 internal fun AlbumArt(
     song: Song, modifier: Modifier, corner: androidx.compose.ui.unit.Dp = 10.dp,
-    onArtwork: ((Bitmap) -> Unit)? = null,
+    onArtwork: ((Bitmap?) -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Box(modifier.clip(RoundedCornerShape(corner)).background(colors.primary.copy(alpha=.12f)),
@@ -175,6 +175,7 @@ internal fun AlbumArt(
                         }
                     }.getOrNull()
                 }
+                if (value == null) onArtwork?.invoke(null)
             }
             image
         }
@@ -184,9 +185,9 @@ internal fun AlbumArt(
                 else ImageRequest.Builder(context).data(data).size(256).allowHardware(false).build()
             }
             AsyncImage(model = model, contentDescription = null, modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop, onError = { readEmbedded = true },
+                contentScale = ContentScale.Crop, onError = { if (readEmbedded) onArtwork?.invoke(null) else readEmbedded = true },
                 onSuccess = { result ->
-                    (result.result.drawable as? BitmapDrawable)?.bitmap?.let { onArtwork?.invoke(it) }
+                    onArtwork?.invoke((result.result.drawable as? BitmapDrawable)?.bitmap)
                 })
         }
     }

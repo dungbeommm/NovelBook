@@ -1,5 +1,7 @@
 package com.novel.book.app.presentation.components
 
+import android.graphics.drawable.BitmapDrawable
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -97,6 +99,7 @@ fun CoverArt(
     progress: Float? = null,
     bookUrl: String? = null,
     asynchronousFallback: Boolean = false,
+    onArtwork: ((android.graphics.Bitmap?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val backgroundBrush = remember(colorHex) { coverBrush(colorHex) }
@@ -116,7 +119,7 @@ fun CoverArt(
             1f to Color(0x99000000),
         )
     }
-    val imageRequest = remember(context, imageUrl, coverReferer, sizeHintPx, coverCacheKey) {
+    val imageRequest = remember(context, imageUrl, coverReferer, sizeHintPx, coverCacheKey, onArtwork != null) {
         imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
@@ -137,7 +140,7 @@ fun CoverArt(
                 .size(sizeHintPx)
                 .precision(Precision.INEXACT)
                 .scale(Scale.FILL)
-                .allowHardware(true)
+                .allowHardware(onArtwork == null)
                 .build()
         }
     }
@@ -151,6 +154,8 @@ fun CoverArt(
         if (imageRequest != null) {
             AsyncImage(
                 model = imageRequest,
+                onSuccess = { result -> onArtwork?.invoke((result.result.drawable as? BitmapDrawable)?.bitmap) },
+                onError = { onArtwork?.invoke(null) },
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -212,6 +217,7 @@ fun CoverArt(
     sizeHintPx: Int = 256,
     shape: Shape = RoundedCornerShape(corner),
     asynchronousFallback: Boolean = false,
+    onArtwork: ((android.graphics.Bitmap?) -> Unit)? = null,
 ) {
     CoverArt(
         colorHex = story.color,
@@ -221,6 +227,7 @@ fun CoverArt(
         label = label,
         sizeHintPx = sizeHintPx,
         fallbackKey = story.id,
+        onArtwork = onArtwork,
         bookUrl = story.storyUrl ?: story.chapterUrl,
         asynchronousFallback = asynchronousFallback,
         shape = shape,

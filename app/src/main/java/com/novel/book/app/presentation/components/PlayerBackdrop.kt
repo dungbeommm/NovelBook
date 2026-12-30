@@ -18,6 +18,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.IntSize
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,6 +151,63 @@ internal fun PlayerBackdrop(
                 label = "blurredArtwork",
             ) { frame ->
                 if (frame != null) MovingBlurredPlayerArtwork(frame, animate && flowPlaying)
+            }
+        }
+    }
+}
+
+internal data class BannerArtwork(val bitmap: Bitmap?)
+
+private data class BannerKey(
+    val id: String, val cover: String?, val style: PlayerBackdropStyle, val dark: Boolean,
+    val size: IntSize, val dpi: Int,
+)
+
+private data class BannerFrame(val bitmap: Bitmap, val shade: Float)
+
+// Only completed, downsampled frames survive LazyColumn and pager disposal.
+private val bannerFrames = android.util.LruCache<BannerKey, BannerFrame>(8)
+
+@Composable
+internal fun PlayerBackdrop(
+    id: String, cover: String?, artwork: BannerArtwork?, style: PlayerBackdropStyle,
+    visible: Boolean, smooth: Boolean, modifier: Modifier,
+) {
+    val dark = LocalUiStyleConfig.current.isDark
+    val dpi = LocalContext.current.resources.displayMetrics.densityDpi
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val size = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val cacheKey = remember(id, cover, style, dark, size, dpi) { BannerKey(id, cover, style, dark, size, dpi) }
+        // produceState retains the previous value while the next cover loads or rendering is paused.
+        val frame by produceState<BannerFrame?>(bannerFrames.get(cacheKey), cacheKey, artwork, visible) {
+            val cached = bannerFrames.get(cacheKey)
+            if (cached != null) {
+                value = cached
+                return@produceState
+            }
+            if (!visible || artwork == null || size.width == 0 || size.height == 0) return@produceState
+            val source = artwork.bitmap
+            if (source == null) {
+                value = null
+                return@produceState
+            }
+            val next = withContext(Dispatchers.Default) {
+                val image = if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
+                    DynamicFlowSource(DynamicFlowArtwork(source), dynamicFlowBackgroundColor(source, dark),
+                        dark, DynamicFlowFrameBufferPool()).render(size, dpi, 0L, null, resetHistory = true)
+                } else createPlayerBlurredArtwork(source)
+                BannerFrame(image, if (image.isDarkFlowArtwork() == true) .38f else .59f)
+            }
+            bannerFrames.put(cacheKey, next)
+            value = next
+        }
+        Crossfade(frame, Modifier.fillMaxSize(), animationSpec = if (smooth && visible) tween(220) else snap(),
+            label = "bannerBackdrop") { ready ->
+            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceContainer)) {
+                if (ready != null) {
+                    Image(ready.bitmap.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                }
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = ready?.shade ?: if (dark) .25f else .62f)))
             }
         }
     }

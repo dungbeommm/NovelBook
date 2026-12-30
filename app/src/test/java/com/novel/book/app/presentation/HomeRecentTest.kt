@@ -2,6 +2,7 @@ package com.novel.book.app.presentation
 
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.screens.bannerStories
+import com.novel.book.app.presentation.screens.bannerProgress
 import com.novel.book.app.presentation.screens.recentMovies
 import com.novel.book.app.presentation.screens.recentStories
 import com.novel.book.app.video.Title
@@ -10,6 +11,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HomeRecentTest {
+    @Test fun chapterAndPercentageRemainVisibleAtDifferentWidths() {
+        assertEquals("Chương 1234 · 100%", bannerProgress(1234, 100) { true })
+        assertEquals("Ch. 1234 · 100%", bannerProgress(1234, 100) { it.startsWith("Ch.") })
+        assertEquals("Ch. 1234\n100%", bannerProgress(1234, 100) { false })
+    }
+
     @Test fun bannerUsesTheMostRecentReadOrListenAndNeverInventsMissingCards() {
         val novel = placeholderStory.copy(id = "text", isComic = false, updatedAt = 1, lastListenedAt = 2)
         val comic = novel.copy(id = "comic", isComic = true, updatedAt = 3, lastListenedAt = 0)
