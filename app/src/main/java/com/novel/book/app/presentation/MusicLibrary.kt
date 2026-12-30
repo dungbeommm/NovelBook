@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.novel.book.app.presentation.components.miniPlayerHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -166,10 +170,46 @@ internal fun AlbumArt(song: Song, modifier: Modifier, corner: androidx.compose.u
 }
 
 @Composable
-internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: Boolean, interactive: Boolean) {
-    val song = music.current ?: return
+internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: Boolean, interactive: Boolean,
+    roundSong: Song? = null,
+) {
+    val song = roundSong ?: music.current ?: return
     val reveal = music.reveal
     val openPlayer = { reveal.fromDock = true; music.pane = ""; music.expanded = true }
+    if (roundSong != null) {
+        val diameter = miniPlayerHeight(wide)
+        val tint = MiuixTheme.colorScheme.primary
+        var progress by remember(song.id) { mutableFloatStateOf(0f) }
+        LaunchedEffect(song.id, interactive, music.playing, music.expanded) {
+            if (!interactive || music.expanded) return@LaunchedEffect
+            while (true) {
+                val duration = music.duration
+                progress = if (duration > 0) (music.position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                delay(if (music.playing) 250L else 1000L)
+            }
+        }
+        CompositionLocalProvider(LocalPlayerReveal provides reveal) {
+            Box(Modifier.size(diameter)
+                .then(if (interactive) Modifier.swipeUpToOpen(!music.expanded, true, openPlayer) else Modifier)
+                .semantics { contentDescription = "Mở nhạc, ${song.title}" }
+                .clickable(enabled = interactive, onClick = openPlayer)
+                .padding(2.dp).drawWithContent {
+                    drawContent()
+                    val stroke = Stroke(2.dp.toPx())
+                    drawArc(tint.copy(alpha = 0.2f), -90f, 360f, false, style = stroke)
+                    drawArc(tint, -90f, 360f * progress, false, style = stroke)
+                }.padding(3.dp)) {
+                AlbumArt(song, Modifier.fillMaxSize().onGloballyPositioned {
+                    if (interactive) {
+                        reveal.roundDock = true
+                        reveal.dockCover = it.readerBounds()
+                        reveal.dockLabels = null
+                    }
+                }, diameter / 2)
+            }
+        }
+        return
+    }
     var subtitle by remember(song.id) { mutableStateOf(song.artist) }
     LaunchedEffect(song.id, music.miniLyrics, music.expanded, music.lyricRevision, music.lyricsFolder,
         music.preferTtml, music.preferFolder, interactive) {
@@ -203,7 +243,11 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
         canGoBack = music.queue.isNotEmpty(),canGoForward = music.queue.size > 1,
         previousLabel = "Bài trước", nextLabel = "Bài tiếp",listLabel = "Hàng đợi",
         openList = { music.queueVisible = true },
-        artwork = { modifier, size, corner -> AlbumArt(song, modifier.size(size).onGloballyPositioned { reveal.dockCover = it.readerBounds() }, corner) },
+        artwork = { modifier, size, corner -> AlbumArt(song, modifier.size(size).onGloballyPositioned {
+            reveal.roundDock = false
+            reveal.dockCover = it.readerBounds()
+            if (compact) reveal.dockLabels = null
+        }, corner) },
         mainAction = { size ->
             ReaderPlayPauseButton(music.playing, false, ui.smoothAnimations, 44.dp, size,
                 MiuixTheme.colorScheme.onSurface, interactive, music::toggle)

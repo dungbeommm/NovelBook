@@ -456,8 +456,10 @@ private fun BookCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.68f)) {
-            GradientCoverArtwork(clearUntil = .52f, coverBackdrop = coverBackdrop) { artwork ->
+        var height by remember { mutableStateOf(0) }
+        var caption by remember { mutableStateOf(0) }
+        Box(Modifier.fillMaxWidth().aspectRatio(.68f).onSizeChanged { height = it.height }) {
+            GradientCoverArtwork(clearUntil = coverClearFraction(height, caption), coverBackdrop = coverBackdrop) { artwork ->
                 CoverArt(
                     story = story,
                     corner = 0.dp,
@@ -491,7 +493,8 @@ private fun BookCard(
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { menu() }
             Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged { caption = it.height }
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(

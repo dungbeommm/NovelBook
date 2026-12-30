@@ -545,6 +545,11 @@ private fun rememberHomeRecommendations(
     return state
 }
 
+// Leave a short transition above the caption, including when titles wrap or text is enlarged.
+internal fun coverClearFraction(heightPx: Int, captionPx: Int): Float =
+    if (heightPx <= 0 || captionPx <= 0) .62f
+    else (1f - captionPx.toFloat() / heightPx - .045f).coerceIn(.30f, .80f)
+
 @Composable
 internal fun BoxScope.GradientCoverArtwork(
     clearUntil: Float,

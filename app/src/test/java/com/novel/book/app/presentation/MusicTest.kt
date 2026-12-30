@@ -6,6 +6,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun sustainedWordsGlowOnlyWithNativeTiming() {
+        assertFalse(lyricWordEffects("ngân", 999).glow)
+        assertTrue(lyricWordEffects("ngân", 1200).glow)
+        assertFalse(lyricWordEffects("ngân", 1200, false).glow)
+        assertFalse(lyricWordEffects("...", 1800).glow)
+        val pulse = PreparedLyricGlyphPulse(2000, 4000, 0, 1)
+        assertEquals(0f, pulse.valueAt(2000), .001f)
+        assertEquals(.52f, pulse.glowAlpha(pulse.valueAt(3000)), .001f)
+        assertEquals(1.09f, pulse.scale(pulse.valueAt(3000)), .001f)
+        assertEquals(0f, pulse.valueAt(4000), .001f)
+        assertEquals(1, lyricGraphemeRanges("a\u0301").size)
+    }
+
+    @Test fun coverGradientFollowsCaptionHeight() {
+        val start = com.novel.book.app.presentation.screens.coverClearFraction(200, 50)
+        assertEquals(.705f, start, .001f)
+        assertTrue(com.novel.book.app.presentation.screens.coverClearFraction(200, 70) < start)
+    }
+
     @Test fun lyricSourceAndEstimatedMotionRespectSettings() {
         val tags = mapOf("LYRICS" to arrayOf("[00:01]abc", "<tt>abc</tt>"))
         assertEquals("[00:01]abc", chooseLyrics(tags))

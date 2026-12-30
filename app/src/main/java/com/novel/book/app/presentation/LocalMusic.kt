@@ -241,6 +241,8 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var queue by mutableStateOf(emptyList<Song>())
     var current by mutableStateOf<Song?>(null)
         private set
+    private var sessionTrackId by mutableStateOf<String?>(null)
+    val hasMusicSession get() = sessionTrackId != null && current?.id == sessionTrackId
     var playing by mutableStateOf(false)
     var expanded by mutableStateOf(false)
     private fun selectTrack(song: Song?) {
@@ -261,7 +263,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var actionRows by mutableStateOf<List<Song>>(emptyList())
     var speed by mutableFloatStateOf(prefs.getFloat("music_speed", 1f).coerceIn(.5f, 2f))
         private set
-    var lyricBlur by mutableStateOf(prefs.getBoolean("lyric_blur", true))
+    var lyricBlur by mutableStateOf(prefs.getBoolean("lyric_blur", false))
         private set
     var wordMode by mutableIntStateOf(prefs.getInt("word_mode", 0))
         private set
@@ -305,10 +307,10 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             .putInt("lyric_align", align).apply()
     }
 
-    fun changeSpeed(value: Float, save: Boolean = true) {
+    fun changeSpeed(value: Float) {
         speed = value.coerceIn(.5f, 2f)
         controller?.setPlaybackSpeed(speed)
-        if (save) prefs.edit().putFloat("music_speed", speed).apply()
+        prefs.edit().putFloat("music_speed", speed).apply()
     }
 
     var pane by mutableStateOf("")
@@ -391,6 +393,9 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         playing = player.isPlaying
         repeat = player.repeatMode
         shuffle = player.shuffleModeEnabled
+        sessionTrackId = player.currentMediaItem?.mediaId?.takeIf {
+            player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING
+        }
         val song = byId[player.currentMediaItem?.mediaId] ?: return
         selectTrack(song)
         if (playing) {
@@ -406,6 +411,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     override fun onDisconnected(controller: MediaController) {
         if (this.controller !== controller) return
         this.controller = null
+        sessionTrackId = null
         playing = false
     }
 
@@ -500,6 +506,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         countdown.cancel()
         queue = emptyList()
         selectTrack(null)
+        sessionTrackId = null
         playing = false
         expanded = false
         queueVisible = false

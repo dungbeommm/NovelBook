@@ -1,6 +1,12 @@
 package com.novel.book.app.presentation
 
 import android.content.Intent
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
@@ -46,64 +52,100 @@ internal fun MusicQueueSheet(music: LocalMusic) {
     val current = queue.indexOfFirst { it.id == music.current?.id }
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
-    PlayerBottomSheet("Hàng đợi · ${queue.size}", { music.queueVisible = false }) {
-        val list = rememberLazyListState(current.coerceAtLeast(0))
-        var draft by remember(queue) { mutableStateOf<List<Song>?>(null) }
-        val reorder = rememberReorderableLazyListState(list) { from, to ->
+    val list = rememberLazyListState(current.coerceAtLeast(0))
+    var draft by remember(queue) { mutableStateOf<List<Song>?>(null) }
+    val displayed = draft ?: queue
+    val position = displayed.indexOfFirst { it.id == music.current?.id }
+    val close = { music.queueVisible = false }
+    val glass = useMiuixGlass()
+    val header: @Composable () -> Unit = {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            val dismissIcon: @Composable () -> Unit = { Icon(ReaderIcons.Close1, "Đóng", Modifier.size(28.dp)) }
+            if (glass) GlassIconButton(onClick = close, content = dismissIcon)
+            else ReaderIconButton(onClick = close, content = dismissIcon)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 86.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Hàng đợi", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text("${position + 1} / ${queue.size}", style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+            Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val locate: () -> Unit = {
+                    if (position >= 0) scope.launch {
+                        list.animateScrollToItem(position, -list.layoutInfo.viewportSize.height / 3)
+                    }
+                }
+                val locateIcon: @Composable () -> Unit = {
+                    Icon(painterResource(R.drawable.music_locate), "Đến bài đang phát", Modifier.size(28.dp))
+                }
+                val clearIcon: @Composable () -> Unit = { Icon(ReaderIcons.Delete, "Xóa hàng đợi", Modifier.size(28.dp)) }
+                if (glass && position >= 0) GlassIconButton(onClick = locate, content = locateIcon)
+                else ReaderIconButton(onClick = locate, enabled = position >= 0, content = locateIcon)
+                if (glass && queue.isNotEmpty()) GlassIconButton(onClick = { confirm = true }, content = clearIcon)
+                else ReaderIconButton(onClick = { confirm = true }, enabled = queue.isNotEmpty(), content = clearIcon)
+            }
+        }
+    }
+    val content: @Composable (PaddingValues) -> Unit = { padding ->
+        val reorder = rememberReorderableLazyListState(list, scrollThresholdPadding = padding) { from, to ->
             val rows = draft ?: queue
             val a = rows.indexOfFirst { it.id == from.key }
             val b = rows.indexOfFirst { it.id == to.key }
             if (a >= 0 && b >= 0) draft = rows.toMutableList().apply { add(b, removeAt(a)) }
         }
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Giữ và kéo để sắp xếp", Modifier.weight(1f), style = MiuixTheme.textStyles.footnote2)
-                ReaderIconButton(enabled = current >= 0, onClick = {
-                    scope.launch { list.animateScrollToItem(current.coerceAtLeast(0)) }
-                }) { Icon(painterResource(R.drawable.music_locate), "Đến bài đang phát", Modifier.size(22.dp)) }
-                ReaderIconButton(onClick = { confirm = true }) { Icon(ReaderIcons.Delete, "Xóa hàng đợi") }
-            }
-            PlayerSheetCard {
-                LazyColumn(Modifier.heightIn(max = 480.dp), state = list, userScrollEnabled = !reorder.isAnyItemDragging) {
-                    itemsIndexed(draft ?: queue, key = { _, item -> item.id }) { index, item ->
-                        ReorderableItem(reorder, key = item.id) { dragging ->
-                            val selected = item.id == music.current?.id
-                            val target = nextQueueIndex(index, current, queue.size)
-                            val highlight = if (selected) Modifier.readerCardMaterial(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp) else Modifier
-                            ReaderBasicComponent(
-                                modifier = Modifier.then(highlight).longPressDraggableHandle(onDragStopped = {
-                                    val rows = draft
-                                    if (rows != null && music.queue == queue) {
-                                        music.moveInQueue(queue.indexOf(item), rows.indexOf(item))
-                                    }
-                                    draft = null
-                                }),
-                                holdDownState = dragging || selected,
-                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                title = item.title, summary = item.artist,
-                                startAction = { AlbumArt(item, Modifier.padding(end = 10.dp).size(42.dp)) },
-                                endActions = {
-                                    AnimatedVisibility(target != null && draft == null) {
-                                        ReaderIconButton(onClick = { target?.let { music.moveInQueue(index, it) } }) {
-                                            val icon = if (index < current) R.drawable.melox_queue_play_next_end
-                                                else R.drawable.melox_queue_play_next_start
-                                            Icon(painterResource(icon), "Đưa lên phát tiếp", Modifier.size(24.dp))
-                                        }
-                                    }
-                                    ReaderIconButton(onClick = { music.removeQueued(item) }) {
-                                        Icon(ReaderIcons.Remove2, "Bỏ khỏi hàng đợi", Modifier.size(20.dp))
-                                    }
-                                },
-                                onClick = {
-                                    music.jumpTo(item)
-                                    music.queueVisible = false
-                                },
-                            )
-                        }
-                    }
+        val bottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+        LazyColumn(Modifier.fillMaxWidth(), state = list, userScrollEnabled = !reorder.isAnyItemDragging,
+            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = bottom + 12.dp)) {
+            itemsIndexed(draft ?: queue, key = { _, item -> item.id }) { index, item ->
+                ReorderableItem(reorder, key = item.id) { dragging ->
+                    val selected = item.id == music.current?.id
+                    val target = nextQueueIndex(index, current, queue.size)
+                    ReaderBasicComponent(
+                        modifier = Modifier.heightIn(min = 64.dp).longPressDraggableHandle(onDragStopped = {
+                            val rows = draft
+                            if (rows != null && music.queue == queue) {
+                                music.moveInQueue(queue.indexOf(item), rows.indexOf(item))
+                            }
+                            draft = null
+                        }),
+                        holdDownState = dragging || selected,
+                        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+                        title = item.title, summary = item.artist,
+                        startAction = { AlbumArt(item, Modifier.padding(end = 4.dp).size(48.dp)) },
+                        endActions = {
+                            AnimatedVisibility(target != null && draft == null) {
+                                ReaderIconButton(onClick = { target?.let { music.moveInQueue(index, it) } }) {
+                                    val icon = if (index < current) R.drawable.melox_queue_play_next_end
+                                        else R.drawable.melox_queue_play_next_start
+                                    Icon(painterResource(icon), "Đưa lên phát tiếp", Modifier.size(24.dp))
+                                }
+                            }
+                            ReaderIconButton(onClick = { music.removeQueued(item) }) {
+                                Icon(ReaderIcons.Remove2, "Bỏ khỏi hàng đợi", Modifier.size(20.dp))
+                            }
+                        },
+                        onClick = {
+                            music.jumpTo(item)
+                            music.queueVisible = false
+                        },
+                    )
                 }
             }
         }
+    }
+    if (glass) {
+        GlassBottomSheet(
+            show = true, onDismissRequest = close, backdrop = LocalOverlayBackdrop.current,
+            containerColor = readerSheetBackground(), insideMargin = DpSize.Zero,
+            sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
+            defaultWindowInsetsPadding = false, headerBottomContent = header,
+            progressiveBlur = true, renderInRootScaffold = true,
+            scrollOffset = { if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat() },
+            content = content,
+        )
+    } else {
+        ReaderBottomSheet(show = true, onDismissRequest = close, insideMargin = DpSize.Zero,
+            defaultWindowInsetsPadding = false) { Column { header(); content(PaddingValues(0.dp)) } }
     }
     if (confirm) ReaderDialog(true, "Xóa hàng đợi?", { confirm = false },
         summary = "Nhạc sẽ dừng. Các tệp vẫn còn trên thiết bị.") {
@@ -128,16 +170,15 @@ internal fun MusicSheets(
                 when (music.pane) {
                     "Âm thanh" -> {
                         PlayerSheetCard {
-                            ReaderBasicComponent(title = "Tốc độ phát · ${music.speed}×",
-                                endActions = {
-                                    ReaderIconButton(onClick = { music.changeSpeed(1f) }) {
-                                        Icon(ReaderIcons.Reset, "Đặt lại tốc độ")
-                                    }
-                                }, bottomAction = {
-                                    HapticSlider(music.speed, { music.changeSpeed((it * 20).roundToInt() / 20f, false) },
-                                        Modifier.fillMaxWidth(), valueRange = .5f..2f, steps = 29,
-                                        onValueChangeFinished = { music.changeSpeed(music.speed) })
-                                })
+                            VoiceAdjustment(
+                                title = "Tốc độ phát",
+                                icon = ReaderIcons.SpeedConversion,
+                                value = music.speed,
+                                max = 2f,
+                                increment = 0.1f,
+                                valueSuffix = "×",
+                                onValueChange = { music.changeSpeed(it) },
+                            )
                         }
                         MusicSystemEffects(music)
                     }

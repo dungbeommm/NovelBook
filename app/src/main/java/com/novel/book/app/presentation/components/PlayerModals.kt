@@ -584,7 +584,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
-private fun VoiceAdjustment(
+internal fun VoiceAdjustment(
     title: String,
     icon: ImageVector,
     value: Float,

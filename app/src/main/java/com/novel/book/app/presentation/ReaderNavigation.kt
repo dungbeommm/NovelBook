@@ -227,6 +227,7 @@ internal val LocalReaderBlurEnabled = staticCompositionLocalOf { false }
 internal val LocalPlayerReveal = staticCompositionLocalOf<PlayerRevealState?> { null }
 
 internal class PlayerRevealState {
+    var roundDock by mutableStateOf(false)
     var dockBounds by mutableStateOf<Rect?>(null)
     var dockCover by mutableStateOf<Rect?>(null)
     var dockLabels by mutableStateOf<Rect?>(null)
@@ -580,16 +581,23 @@ private fun ReaderNavigationContent(
         ui.videoUnlocked, videoState.episode != null, videoHidden, videoPip,
     )
     val miniStory = ui.miniPlayerStory()
+    val musicReady = vm.music.hasMusicSession && !ui.isPlaying && !videoState.playing
+    val musicDock = owner.musicDock(miniStory?.let { ui.readerSession() }, musicReady)
+    val dockSong = vm.music.current
     val miniContent: MiniDockContent? = when {
-        owner?.kind == MiniKind.MUSIC && vm.music.current != null && !videoExpanded -> { wide, compact, interactive ->
-            MusicMini(vm.music, ui, wide, compact, interactive)
-        }
-        videoMiniVisible -> { wide, compact, interactive ->
+        !videoExpanded && musicDock == MusicDock.FULL ->
+            MiniDockContent { wide, compact, interactive -> MusicMini(vm.music, ui, wide, compact, interactive) }
+        videoMiniVisible -> MiniDockContent { wide, compact, interactive ->
             VideoMiniDock(videoPlayback, videoState, ui, videoSurfaceHost, wide, compact, interactive && !videoExpanded, expanded = videoExpanded,
                 openEpisodes = { videoEpisodesOpen = true })
         }
         owner == null || owner?.kind == MiniKind.FILM || videoExpanded || miniStory == null -> null
-        else -> { wide, compact, interactive ->
+        else -> MiniDockContent(
+            reading = miniStory.isComic || ui.isTextReader,
+            music = if (musicDock == MusicDock.COVER && dockSong != null) { wide, interactive ->
+                MusicMini(vm.music, ui, wide, compact = false, interactive = interactive, roundSong = dockSong)
+            } else null,
+        ) { wide, compact, interactive ->
             ReaderMiniPlayer(vm, ui, miniStory, wide, interactive, compact)
         }
     }
@@ -1466,6 +1474,7 @@ internal fun PlayerMorphOverlay(
     fullLabels: Rect?,
     lyrics: Boolean,
     vinyl: Boolean,
+    roundDock: Boolean = false,
     readProgress: () -> Float,
 ) {
     val density = LocalDensity.current
@@ -1504,12 +1513,15 @@ internal fun PlayerMorphOverlay(
                     scaleX = (rect.width / baseW).coerceAtLeast(0.01f)
                     scaleY = (rect.height / baseH).coerceAtLeast(0.01f)
                     val curMin = minOf(rect.width, rect.height).coerceAtLeast(1f)
-                    val cornerPx = if (vinyl) {
+                    val cornerPx = if (roundDock) {
+                        curMin * 0.5f * (1f - p) + 12.dp.toPx() * p
+                    } else if (vinyl) {
                         val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
                         val startPx = 6.dp.toPx()
                         startPx + (curMin / 2f - startPx) * vf
                     } else {
-                        (6f + (if (song != null) 6f else if (lyrics) 6f else 18f) * p).dp.toPx()
+                        if (song != null && lyrics) (8f + 4f * p).dp.toPx()
+                        else (6f + (if (song != null || lyrics) 6f else 18f) * p).dp.toPx()
                     }
                     val pct = (cornerPx / curMin * 100f).coerceIn(0f, 50f)
                     val step = (pct / 50f * 24f).roundToInt().coerceIn(0, 24)
