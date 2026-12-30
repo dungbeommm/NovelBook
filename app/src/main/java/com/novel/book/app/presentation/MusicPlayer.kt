@@ -28,13 +28,14 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import com.novel.book.app.model.PlayerBackdropStyle
+import android.graphics.Bitmap
 import com.novel.book.app.presentation.theme.PlayerFlowTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,17 +90,12 @@ internal fun parseMusicLyrics(raw: String): List<Pair<Long, String>> {
 }
 
 @Composable
-internal fun MusicPlayer(music: LocalMusic, ui: UiState) {
+internal fun MusicPlayer(music: LocalMusic, ui: UiState, artwork: Bitmap?, dark: Boolean?, sheetDark: Boolean?) {
     val song = music.current ?: return
     val reveal = music.reveal
     var viewport by remember { mutableStateOf<Rect?>(null) }
     val host = viewport
     val panel = rememberPlayerPanel(host, reveal, music.expanded, ui)
-    val artwork = rememberPlayerBackdropArtwork(song.id, song.artwork, null, panel.visible)
-    val dark = when (ui.playerBackdropStyle) {
-        PlayerBackdropStyle.DYNAMIC_FLOW -> artwork?.isDarkFlowArtwork()
-        PlayerBackdropStyle.BLURRED -> true
-    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { viewport = it.readerBounds() }) {
         if (!panel.visible) return@Box
         CompositionLocalProvider(LocalPlayerReveal provides reveal) {
@@ -109,7 +105,7 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState) {
                 }) {
                     PlayerBackdrop(artwork, ui.playerBackdropStyle, ui.smoothAnimations, music.playing,
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
-                    MusicContent(song, music, ui, panel, host)
+                    MusicContent(song, music, ui, panel, host, sheetDark)
                 }
             }
         }
@@ -117,7 +113,7 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState) {
 }
 
 @Composable
-private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: PlayerPanelState, host: Rect?) {
+private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: PlayerPanelState, host: Rect?, sheetDark: Boolean?) {
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { 2 }
@@ -169,14 +165,36 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 30.dp)) {
+                val compact = maxHeight < 470.dp
+                val landscape = maxWidth > maxHeight && maxWidth >= 480.dp
                 if (index == 1) {
-                    MusicLyrics(song.id, lines, offset, music, ui.smoothAnimations) { music.pane = "Lời bài hát" }
+                    val lyrics: @Composable (Modifier) -> Unit = { modifier ->
+                        Box(modifier) {
+                            MusicLyrics(song.id, lines, offset, music, ui.smoothAnimations) { music.pane = "Lời bài hát" }
+                        }
+                    }
+                    val playback: @Composable ColumnScope.() -> Unit = {
+                        MusicSeek(music, song, ui.smoothAnimations)
+                        MusicControls(music, ui, compact)
+                    }
+                    if (music.hideControlsOnLyrics) {
+                        lyrics(Modifier.fillMaxSize())
+                    } else if (landscape) {
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            lyrics(Modifier.weight(1f).fillMaxHeight())
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = playback)
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            lyrics(Modifier.weight(1f).fillMaxWidth())
+                            playback()
+                        }
+                    }
                 } else {
-                    val compact = maxHeight < 470.dp
-                    val landscape = maxWidth > maxHeight && maxWidth >= 480.dp
                     val controls: @Composable ColumnScope.() -> Unit = {
-                        if (!compact || landscape) {
-                            MusicPreview(music, lines) { page(1) }
+                        if (music.showArtworkLyrics) {
+                            MusicPreview(music, lines, compact && !landscape) { page(1) }
                         }
                         MusicSeek(music, song, ui.smoothAnimations)
                         MusicControls(music, ui, compact)
@@ -211,14 +229,16 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
             dockLabels = if (showLabels) reveal.dockLabels else null, fullLabels = labels,
             lyrics = false, vinyl = false, readProgress = panel.progress)
     }
-    MusicSheets(music, song,
-        pick = { picker.launch(arrayOf("*/*")) },
-        chooseFolder = { folder.launch(null) },
-        restore = { scope.launch { music.restoreLyrics(song); revision++ } })
+    if (music.pane.isNotEmpty()) PlayerFlowTheme(ui.colorMode, sheetDark) {
+        MusicSheets(music, song,
+            pick = { picker.launch(arrayOf("*/*")) },
+            chooseFolder = { folder.launch(null) },
+            restore = { scope.launch { music.restoreLyrics(song); revision++ } })
+    }
 }
 
 @Composable
-private fun MusicPreview(music: LocalMusic, lines: List<Pair<Long, String>>, onClick: () -> Unit) {
+private fun MusicPreview(music: LocalMusic, lines: List<Pair<Long, String>>, compact: Boolean, onClick: () -> Unit) {
     var active by remember(lines) { mutableIntStateOf(0) }
     LaunchedEffect(lines) {
         if (lines.isEmpty() || lines.first().first < 0) return@LaunchedEffect
@@ -228,11 +248,12 @@ private fun MusicPreview(music: LocalMusic, lines: List<Pair<Long, String>>, onC
             delay(200)
         }
     }
-    Column(Modifier.fillMaxWidth().readerPressClick(onClick = onClick).padding(vertical = 14.dp)) {
-        val start = (active - 1).coerceIn(0, (lines.size - 3).coerceAtLeast(0))
+    Column(Modifier.fillMaxWidth().readerPressClick(onClick = onClick).padding(vertical = if (compact) 4.dp else 14.dp)) {
+        val count = if (compact) 1 else 3
+        val start = (active - count / 2).coerceIn(0, (lines.size - count).coerceAtLeast(0))
         if (lines.isEmpty()) Text("Thêm lời bài hát", style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurface.copy(alpha = .6f))
-        for (i in start until minOf(start + 3, lines.size)) {
+        for (i in start until minOf(start + count, lines.size)) {
             val text = remember(lines[i]) { timedLyricWords(lines[i].second).joinToString("") { it.second } }
             Text(text, style = MiuixTheme.textStyles.body2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (i == active) 1f else .5f))
@@ -267,13 +288,13 @@ private fun MusicControls(music: LocalMusic, ui: UiState, compact: Boolean) {
                 }
             }
         }
-        listOf("Hẹn giờ" to ReaderIcons.Timer, "Equalizer" to ReaderIcons.SoundWave,
+        SleepTimerAction(music.countdown, tint.copy(alpha = .8f)) { music.pane = "Hẹn giờ" }
+        listOf("Equalizer" to ReaderIcons.SoundWave,
             "Hàng đợi" to ReaderIcons.Playlist, "Tùy chọn" to ReaderIcons.More).forEach { (name, icon) ->
             ReaderIconButton(onClick = {
                 if (name == "Hàng đợi") music.queueVisible = true else music.pane = name
             }) {
-                Icon(icon, name, tint = if (name == "Hẹn giờ" && music.timerMinutes > 0)
-                    MiuixTheme.colorScheme.primary else tint.copy(alpha = .8f))
+                Icon(icon, name, tint = tint.copy(alpha = .8f))
             }
         }
     }
@@ -295,7 +316,9 @@ private fun MusicLyrics(
 ) {
     val colors = MiuixTheme.colorScheme
     if (lyrics.isEmpty()) {
-        ReaderBasicComponent(title = "Thêm lời bài hát", summary = "LRC, TTML, SRT, VTT hoặc TXT", onClick = pickFile)
+        if (music.hideControlsOnLyrics) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Chưa có lời bài hát", color = colors.onSurface.copy(alpha = .6f))
+        } else ReaderBasicComponent(title = "Thêm lời bài hát", summary = "LRC, TTML, SRT, VTT hoặc TXT", onClick = pickFile)
         return
     }
     val list = remember(songId, lyrics) { LazyListState() }
@@ -305,7 +328,13 @@ private fun MusicLyrics(
     var follow by remember(songId, lyrics) { mutableStateOf(true) }
     val userDragging by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(userDragging) { if (userDragging) follow = false }
-    LaunchedEffect(timed, lyrics, songId) {
+    LaunchedEffect(follow, list.isScrollInProgress, timed) {
+        if (timed && !follow && !list.isScrollInProgress) {
+            delay(5000)
+            follow = true
+        }
+    }
+    LaunchedEffect(timed, lyrics, songId, animate, music.playing) {
         if (!timed) return@LaunchedEffect
         while (true) {
             val position = music.position - music.lyricDelay
@@ -314,7 +343,9 @@ private fun MusicLyrics(
             if (index < 0) index = -index - 2
             while (index >= 0 && index < lyrics.lastIndex && lyrics[index + 1].first <= position) index++
             active = index
-            delay(if (music.playing) 100L else 250L)
+            if (animate && music.playing && lyrics.getOrNull(index)?.second?.contains('<') == true) {
+                withFrameNanos { }
+            } else delay(if (music.playing) 60L else 180L)
         }
     }
     LaunchedEffect(active, follow, userDragging, animate, music.lyricSize) {
@@ -324,10 +355,10 @@ private fun MusicLyrics(
         val item = layout.visibleItemsInfo.firstOrNull { it.index == active } ?: return@LaunchedEffect
         val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
         val distance = item.offset + item.size / 2f - center
-        if (animate) list.animateScrollBy(distance) else list.scrollBy(distance)
+        if (animate) list.animateScrollBy(distance, tween(380)) else list.scrollBy(distance)
     }
     Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(vertical = if (timed) maxHeight * .49f else 10.dp),
@@ -336,47 +367,54 @@ private fun MusicLyrics(
                     .drawWithContent {
                         drawContent()
                         drawRect(Brush.verticalGradient(
-                            0f to Color.Transparent, .12f to Color.Black, .88f to Color.Black, 1f to Color.Transparent,
+                            0f to Color.Transparent, .16f to Color.Black, .82f to Color.Black, 1f to Color.Transparent,
                         ), blendMode = BlendMode.DstIn)
                     },
             ) {
                 itemsIndexed(lyrics) { index, line ->
                     val focused = !timed || index == active
+                    val distance = kotlin.math.abs(index - active)
                     val blur by animateDpAsState(
-                        if (timed && follow && active >= 0 && kotlin.math.abs(index - active) > 1) 1.5.dp else 0.dp,
-                        label = "lyric blur",
+                        if (animate && timed && follow && active >= 0 && distance > 1)
+                            (distance - 1).coerceAtMost(3).dp else 0.dp,
+                        tween(300), label = "lyric blur",
                     )
-                    val words = remember(line.second) { timedLyricWords(line.second) }
-                    val foreground = colors.onSurface
-                    val textColor = foreground.copy(alpha = if (focused) 1f else .56f)
-                    val text = if (words.size == 1 && words.first().first < 0) {
-                        buildAnnotatedString { append(line.second) }
-                    } else {
-                        val position = if (timed && focused) playbackTime.longValue + offsetMs else 0L
-                        buildAnnotatedString {
-                            words.forEach { (start, word) ->
-                                val wordColor = if (focused && timed && start > position) foreground.copy(alpha = .48f) else textColor
-                                withStyle(SpanStyle(color = wordColor)) { append(word) }
-                            }
-                        }
+                    val emphasis by animateFloatAsState(if (focused) 1f else 0f,
+                        tween(if (animate) 300 else 0), label = "lyric focus")
+                    val sweep = remember(lyrics, index, offsetMs) {
+                        lyricSweep(line.second, line.first + offsetMs,
+                            (lyrics.getOrNull(index + 1)?.first ?: -1L) + offsetMs)
                     }
-                    BasicText(
-                        text, modifier = Modifier.fillMaxWidth().readerPressClick(enabled = timed, onClick = {
-                            music.seek((line.first + music.lyricDelay).coerceAtLeast(0))
-                            follow = true
-                        }).padding(vertical = 12.dp).blur(blur),
-                        style = MiuixTheme.textStyles.title3.copy(
-                            fontSize = music.lyricSize.sp, lineHeight = (music.lyricSize * 1.35f).sp,
-                            fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, color = textColor,
-                        ),
+                    val modifier = Modifier.fillMaxWidth().readerPressClick(enabled = timed, onClick = {
+                        music.seek((line.first + music.lyricDelay).coerceAtLeast(0))
+                        follow = true
+                    }).padding(vertical = 15.dp).graphicsLayer {
+                        alpha = if (follow) .4f + emphasis * .6f else .82f + emphasis * .18f
+                        translationY = -4f * emphasis
+                    }.blur(blur)
+                    val style = MiuixTheme.textStyles.title3.copy(
+                        fontSize = music.lyricSize.sp, lineHeight = (music.lyricSize * 1.18f).sp,
+                        fontWeight = FontWeight.SemiBold, color = colors.onSurface,
                     )
+                    if (timed && focused && sweep.timed && animate) {
+                        SweepingLyric(sweep, style, modifier, colors.onSurface) { playbackTime.longValue + offsetMs }
+                    } else BasicText(sweep.text, modifier, style)
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            ReaderIconButton(onClick = pickFile) { Text("T", style = MiuixTheme.textStyles.title3) }
-            if (timed && !follow) ReaderIconButton(onClick = { follow = true }) {
-                Icon(ReaderIcons.SoundWave, "Về dòng đang hát")
+            if (!music.hideControlsOnLyrics) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                ReaderIconButton(onClick = pickFile, backgroundColor = Color.Transparent) {
+                    val ink = colors.onSurface.copy(alpha = .78f)
+                    Box(Modifier.size(22.dp).drawBehind {
+                        drawRoundRect(ink, cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+                            style = Stroke(1.5.dp.toPx()))
+                    }, contentAlignment = Alignment.Center) {
+                        Text("T", fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = ink)
+                    }
+                }
+                if (timed && !follow) ReaderIconButton(onClick = { follow = true }) {
+                    Icon(ReaderIcons.SoundWave, "Về dòng đang hát")
+                }
             }
         }
     }

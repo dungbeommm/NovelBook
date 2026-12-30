@@ -84,6 +84,8 @@ import com.novel.book.app.presentation.comicChapterMatchesQuery
 import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.useReaderWideLayout
+import com.novel.book.app.presentation.sleepClock
+import com.novel.book.app.presentation.SleepCountdown
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.screens.SettingsSubHeader
@@ -127,6 +129,19 @@ import com.novel.book.app.presentation.components.readerModalButtonColors
 
 private fun snapIncrement(value: Float, step: Float, min: Float, max: Float): Float =
     (((value / step).roundToInt()) * step).coerceIn(min, max)
+
+@Composable
+internal fun SleepTimerAction(countdown: SleepCountdown, tint: Color, onClick: () -> Unit) {
+    val left by countdown.remaining.collectAsStateSafe()
+    IconButton(onClick = onClick) {
+        if (left > 0) {
+            Text(sleepClock(left).let { if (left < 3600) it.takeLast(5) else it },
+                fontSize = 11.sp, maxLines = 1, color = MiuixTheme.colorScheme.primary)
+        } else {
+            Icon(ReaderIcons.Timer, "Hẹn giờ tắt", tint = tint)
+        }
+    }
+}
 
 @Composable
 internal fun PlayerSheetCard(
@@ -180,7 +195,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
             TEXT_READER_TYPE, TEXT_READER_THEME -> TextReaderOptions(vm, ui.textSettings, sheet == TEXT_READER_THEME)
             "speed", "audio" -> AudioSheetContent(vm, ui)
             "voice" -> VoicePickerSheetContent(vm, ui)
-            "sleep" -> SleepTimerCardContent(vm, ui)
+            "sleep" -> SleepTimerCardContent(vm.countdown, vm::setSleepSeconds, ui.sleepMode, vm::setSmartSleep)
             "player_options", "more" -> PlayerOptionsSheetContent(vm, ui)
             else -> Unit
         }
@@ -913,121 +928,71 @@ private fun PlayerLinkInfoRow(label: String, url: String, vm: PlayerViewModel) {
 }
 
 @Composable
-private fun SleepTimerCardContent(vm: PlayerViewModel, ui: UiState) {
-    val wide = useReaderWideLayout()
-    val compactHeight = LocalConfiguration.current.screenHeightDp < 440
-    val pickerRows = if (compactHeight) 3 else 5
-    val durations = remember { listOf(15, 30, 45, 60) }
-    var customMinutes by remember { mutableIntStateOf((ui.sleepTimer ?: 30).coerceIn(5, 180)) }
-    val presets = listOf("Không hẹn giờ") + durations.map { "$it phút" } + listOf("Khi hết câu", "Khi hết chương")
-    val selectedPreset = when (ui.sleepMode) {
-        SleepMode.OFF -> 0
-        SleepMode.END_SENTENCE -> durations.size + 1
-        SleepMode.END_CHAPTER -> durations.size + 2
-        SleepMode.MINUTES -> durations.indexOfFirst { it == ui.sleepTimer }.let { if (it >= 0) it + 1 else -1 }
-    }
-    val presetsContent: @Composable () -> Unit = {
-        Column {
-            SettingsSubHeader("Thời điểm dừng nghe")
-            PlayerSheetCard {
-                ReaderDropdownPreference(
-                    title = "Dừng phát sau",
-                    items = presets,
-                    selectedIndex = selectedPreset,
-                    summary = if (selectedPreset == -1) ui.sleepTimer?.let { "Hẹn giờ tuỳ chỉnh · $it phút" } else null,
-                    onSelectedIndexChange = { index ->
-                        when (index) {
-                            0 -> vm.setSleepTimer(null)
-                            durations.size + 1 -> vm.setSmartSleep(SleepMode.END_SENTENCE)
-                            durations.size + 2 -> vm.setSmartSleep(SleepMode.END_CHAPTER)
-                            else -> {
-                                customMinutes = durations[index - 1]
-                                vm.setSleepTimer(customMinutes)
-                            }
+internal fun SleepTimerCardContent(
+    countdown: SleepCountdown,
+    setSeconds: (Int) -> Unit,
+    mode: SleepMode = SleepMode.OFF,
+    smart: ((SleepMode) -> Unit)? = null,
+) {
+    val left by countdown.remaining.collectAsStateSafe()
+    val rows = if (LocalConfiguration.current.screenHeightDp < 440) 3 else 5
+    var duration by remember { mutableIntStateOf(1800) }
+    val presets = listOf(15, 30, 45, 60, 90)
+    PlayerSheetColumn {
+        if (left > 0) {
+            SheetSectionCard("Dừng phát sau") {
+                Text(sleepClock(left), modifier = Modifier.align(Alignment.CenterHorizontally),
+                    fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            SheetSectionCard("Giờ · Phút · Giây") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (useGlassCards()) Box(Modifier.fillMaxWidth().height(NumberPickerDefaults.ItemHeight)
+                        .readerCardMaterial(MiuixTheme.colorScheme.surfaceContainerHigh, 12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        for (unit in listOf(3600, 60, 1)) {
+                            if (unit != 3600) Text(":", fontSize = 20.sp)
+                            NumberPicker(
+                                value = duration / unit % 60,
+                                onValueChange = { duration += (it - duration / unit % 60) * unit },
+                                modifier = Modifier.weight(1f),
+                                range = if (unit == 3600) 0..23 else 0..59,
+                                visibleItemCount = rows,
+                                label = { it.toString().padStart(2, '0') },
+                                wrapAround = true,
+                            )
                         }
-                    },
-                )
-            }
-        }
-    }
-    val customContent: @Composable () -> Unit = {
-        SheetSectionCard("Thời lượng tuỳ chỉnh") {
-            val hours = customMinutes / 60
-            val minutes = customMinutes % 60
-            val cs = MiuixTheme.colorScheme
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                // Native number-picker gestures remain unchanged. The selected
-                // band itself is an inner material, not a white rectangle.
-                if (useGlassCards()) {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .height(NumberPickerDefaults.ItemHeight)
-                            .readerCardMaterial(cs.surfaceContainerHigh, 12.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NumberPicker(
-                        value = hours,
-                        onValueChange = { customMinutes = (it * 60 + minutes).coerceAtMost(180) },
-                        modifier = Modifier.weight(1f),
-                        range = 0..3,
-                        visibleItemCount = pickerRows,
-                        label = { it.toString().padStart(2, '0') },
-                    )
-                    Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    NumberPicker(
-                        value = minutes,
-                        onValueChange = { customMinutes = hours * 60 + it },
-                        modifier = Modifier.weight(1f),
-                        range = 0..59,
-                        enabled = hours < 3,
-                        visibleItemCount = pickerRows,
-                        label = { it.toString().padStart(2, '0') },
-                        wrapAround = true,
-                    )
-                }
-            }
-            if (customMinutes < 5) {
-                Text("Tối thiểu 5 phút", style = MiuixTheme.textStyles.body2)
-            }
-        }
-    }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-    ) {
-        val sideBySide = maxWidth >= 480.dp && (wide || compactHeight)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(
-                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (sideBySide) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.weight(1f)) { presetsContent() }
-                        Box(Modifier.weight(1f)) { customContent() }
                     }
-                } else {
-                    presetsContent()
-                    customContent()
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (sideBySide) Spacer(Modifier.weight(1f))
-                TextButton(
-                    text = "Bắt đầu hẹn giờ",
-                    onClick = { vm.setSleepTimer(customMinutes) },
-                    enabled = customMinutes >= 5,
-                    modifier = Modifier.weight(1f),
-                    colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
-                )
-            }
         }
+        PlayerSheetCard {
+            ReaderDropdownPreference(
+                title = "Hẹn nhanh",
+                items = listOf("Không hẹn giờ") + presets.map { "$it phút" } +
+                    if (smart != null) listOf("Khi hết câu", "Khi hết chương") else emptyList(),
+                selectedIndex = when (mode) {
+                    SleepMode.END_SENTENCE -> presets.size + 1
+                    SleepMode.END_CHAPTER -> presets.size + 2
+                    else -> if (left > 0) -1 else 0
+                },
+                onSelectedIndexChange = { index ->
+                    when (index) {
+                        0 -> setSeconds(0)
+                        presets.size + 1 -> smart?.invoke(SleepMode.END_SENTENCE)
+                        presets.size + 2 -> smart?.invoke(SleepMode.END_CHAPTER)
+                        else -> setSeconds(presets[index - 1] * 60)
+                    }
+                },
+            )
+        }
+        TextButton(
+            text = if (left > 0) "Hủy hẹn giờ" else "Bắt đầu hẹn giờ",
+            onClick = { setSeconds(if (left > 0) 0 else duration) },
+            enabled = left > 0 || duration > 0,
+            modifier = Modifier.fillMaxWidth(),
+            colors = readerModalTextButtonColors(GlassDialogButtonRole.Primary),
+        )
     }
 }
 

@@ -281,20 +281,27 @@ internal fun ReaderNavigation(
     }
     val audioStory = ui.activeStory?.takeIf { !it.isComic && !ui.isTextReader && ui.comicImages.isEmpty() }
     val artwork = rememberPlayerBackdropArtwork(audioStory, ui.isPlayerOpen && audioStory != null)
+    val canShowMusic = !videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
+        ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
+    val song = vm.music.current
+    val musicOpen = canShowMusic && vm.music.expanded && song != null
+    val musicArtwork = rememberPlayerBackdropArtwork(song?.id, song?.artwork, null, musicOpen)
     val appDark = LocalUiStyleConfig.current.isDark
-    val flowDark = if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+    val flowArtwork = if (musicOpen) musicArtwork else artwork
+    val hasAudioBackdrop = musicOpen || audioStory != null
+    val flowDark = if (hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
         val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
-            remember(artwork) { artwork?.isDarkFlowArtwork() }
+            remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
         } else null
         val systemDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.SYSTEM) {
             rememberSystemNightMode()
         } else appDark
         ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
-    } else if (audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
+    } else if (hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
     val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
     val playerSheetDark = when {
-        !fullPlayerVisible -> null
-        audioStory != null && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
+        !fullPlayerVisible && !musicOpen -> null
+        hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
         else -> flowDark
     }
     val videoDark = when {
@@ -311,7 +318,7 @@ internal fun ReaderNavigation(
         else -> null
     }
     val barsDark = if (videoExpanded && ui.videoUnlocked) videoDark ?: appDark
-        else flowDark.takeIf { fullPlayerVisible } ?: appDark
+        else flowDark.takeIf { fullPlayerVisible || musicOpen } ?: appDark
     LaunchedEffect(barsDark) {
         onSystemBarsDarkChange(barsDark)
     }
@@ -319,7 +326,13 @@ internal fun ReaderNavigation(
         blurEnabled = ui.appBlur > 0,
         overlayTheme = { content -> PlayerFlowTheme(ui.colorMode, if (videoExpanded) videoDark else playerSheetDark, content) },
     ) {
-        val roots = vm.dockLayout.visible(ui.videoUnlocked, ui.currentTab)
+        // Keep the underlying pager stable while the user edits the dock.
+        // Apply the latest saved order and visibility on return to the root.
+        val roots = if (settingsNavigator.backStack.size > 1 || ui.standaloneSettingsRoute != null) {
+            remember(vm, ui.videoUnlocked, ui.currentTab) {
+                vm.dockLayout.visible(ui.videoUnlocked, ui.currentTab)
+            }
+        } else vm.dockLayout.visible(ui.videoUnlocked, ui.currentTab)
         CompositionLocalProvider(LocalAppUpdateState provides updates, LocalReaderTabs provides roots) {
             ReaderMessageHost {
                 val showMessage = LocalReaderMessage.current
@@ -331,12 +344,12 @@ internal fun ReaderNavigation(
                 ReaderNavigationContent(vm, ui, settingsNavigator, artwork, flowDark, playerSheetDark,
                     videoBrowser, videoPlayback, videoExpanded, videoPip, videoFull,
                     videoArtwork, videoDark, supportsVideoPip, onVideoFullscreen, onVideoRotate, onVideoPip, videoReveal)
-                if (!videoExpanded && !ui.isPlayerOpen && !ui.storyDetail.isOpen && ui.sheet == null &&
-                    ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
-                ) {
+                if (canShowMusic) {
                     SettingsUpdateNotice(updates)
-                    MusicPlayer(vm.music, ui)
-                    if (vm.music.queueVisible) MusicQueueSheet(vm.music)
+                    MusicPlayer(vm.music, ui, musicArtwork, flowDark, playerSheetDark)
+                    if (vm.music.queueVisible) PlayerFlowTheme(ui.colorMode, playerSheetDark) {
+                        MusicQueueSheet(vm.music)
+                    }
                 }
             }
         }
@@ -750,7 +763,7 @@ private fun ReaderNavigationContent(
                         onRootDrawn = if (waitForRootDraw && !rootDrawn) ({ rootDrawn = true }) else null,
                     ) { settingsRoot ->
                         ReaderTabs(
-                            vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
+                            tabs, vm, ui, pager, navigationTarget, settingsNavigator, settingsRoot,
                             Modifier.swipeBackFrom(BackPreviewTarget.SEARCH).then(previewModifier(BackPreviewTarget.SEARCH)),
                             selectedLibraryStoryId = selectedLibraryStoryId.takeIf { libraryContextAvailable },
                             onSelectLibraryStory = { selectedLibraryStoryId = it },
@@ -958,6 +971,7 @@ private enum class BackPreviewTarget { SEARCH, DETAIL, VIDEO_DETAIL, STANDALONE_
 
 @Composable
 private fun ReaderTabs(
+    tabs: List<Tab>,
     vm: PlayerViewModel,
     ui: UiState,
     pager: PagerState,
@@ -984,7 +998,6 @@ private fun ReaderTabs(
     val searchSurface = if (useReaderWideLayout()) wallpaperSurfaceColor(surface) else surface
     val pageState = rememberSaveableStateHolder()
     val homeRecommendations = rememberHomeRecommendationContent(ui)
-    val tabs = LocalReaderTabs.current ?: readerTabs(ui.videoUnlocked)
     val scrollBehaviors = tabs.map { tab -> key(tab) { MiuixScrollBehavior() } }
     var libraryCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
     val openEpubPicker = rememberLibraryEpubPicker(vm)
@@ -1070,9 +1083,6 @@ private fun ReaderTabs(
                             filmSearchHeader?.scrollBehavior ?: scrollBehaviors[tabs.indexOf(headerTab)]
                         else scrollBehaviors[tabs.indexOf(headerTab)],
                         hideTitleWithTopNavigation = true,
-                        navigationIcon = {
-                            if (headerTab == Tab.MUSIC) MusicShuffleAction(vm.music)
-                        },
                         actions = {
                             when (headerTab) {
                                 Tab.MUSIC -> MusicActions(vm.music)
@@ -1094,64 +1104,66 @@ private fun ReaderTabs(
                     )
                 },
             ) { padding ->
-                Box(Modifier.fillMaxSize().then(backdropModifier)) {
-                    HorizontalPager(
-                        state = pager,
-                        modifier = Modifier.fillMaxSize().then(
-                            if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
-                        ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
-                        userScrollEnabled = swipeEnabled && !crossAxis,
-                        pageNestedScrollConnection = pageScrollConnection,
-                        flingBehavior = fling,
-                        verticalAlignment = Alignment.Top,
-                        beyondViewportPageCount = 1,
-                        key = { tabs[it].name },
-                    ) { index ->
-                        val tab = tabs[index]
-                        pageState.SaveableStateProvider(tab.name) {
-                            val constraintsModifier = if (hasGlassRail) {
-                                val hidden = remember(pager, index) {
-                                    derivedStateOf {
-                                        abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
+                key(pager) {
+                    Box(Modifier.fillMaxSize().then(backdropModifier)) {
+                        HorizontalPager(
+                            state = pager,
+                            modifier = Modifier.fillMaxSize().then(
+                                if (searchOpen) Modifier.clearAndSetSemantics {} else Modifier,
+                            ).pagerGestureOverride(pagerState = pager, flingBehavior = fling, enabled = crossAxis),
+                            userScrollEnabled = swipeEnabled && !crossAxis,
+                            pageNestedScrollConnection = pageScrollConnection,
+                            flingBehavior = fling,
+                            verticalAlignment = Alignment.Top,
+                            beyondViewportPageCount = 1,
+                            key = { tabs.getOrNull(it)?.name ?: "removed-$it" },
+                        ) { index ->
+                            val tab = tabs.getOrNull(index) ?: return@HorizontalPager
+                            pageState.SaveableStateProvider(tab.name) {
+                                val constraintsModifier = if (hasGlassRail) {
+                                    val hidden = remember(pager, index) {
+                                        derivedStateOf {
+                                            abs(index - pager.currentPage - pager.currentPageOffsetFraction) >= 1f
+                                        }
                                     }
+                                    remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
+                                } else {
+                                    Modifier
                                 }
-                                remember(hidden) { Modifier.keepConstraintsWhile { hidden.value } }
-                            } else {
-                                Modifier
-                            }
-                            Box(constraintsModifier) {
-                                val scrollBehavior = scrollBehaviors[index]
-                                when (tab) {
-                                    Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC)
-                                    Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
-                                        if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
-                                    ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }
-                                    Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
-                                    Tab.VIDEO -> com.novel.book.app.video.VideoTab(
-                                        scrollBehavior = filmSearchHeader?.scrollBehavior ?: scrollBehavior,
-                                        browseGridState = filmGrid,
-                                        searchHeader = filmSearchHeader,
-                                        shelfQuery = filmShelfQuery,
-                                        insets = padding,
-                                        active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
-                                            !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded && currentFilmState.detailRoute == null,
-                                        settled = pagerSettled,
-                                        browserVm = videoBrowser,
-                                        headerIntegrated = true,
-                                        onPlay = videoPlayback::playFromBrowser,
-                                        onPlayTitle = videoPlayback::playTitle,
-                                        onOpenHistory = { mark -> videoPlayback.openEpisode(mark.source, mark.title.id, mark.episode) },
-                                        onOpenCatalog = {
-                                            vm.selectNovelBookCatalogRepo(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG)
-                                            vm.openSettingsRoute(SettingsRoute.EXTENSION_CATALOG)
-                                        },
-                                    )
-                                    Tab.SETTINGS -> settingsRoot(
-                                        Modifier.fillMaxSize().consumeWindowInsets(padding)
-                                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                                        padding.calculateTopPadding(),
-                                    )
-                                    Tab.SEARCH -> Unit
+                                Box(constraintsModifier) {
+                                    val scrollBehavior = scrollBehaviors[index]
+                                    when (tab) {
+                                        Tab.MUSIC -> MusicLibrary(vm.music, padding, musicHeader, musicList, ui.currentTab == Tab.MUSIC)
+                                        Tab.HOME -> HomeScreen(vm, ui, homeRecommendations, scrollBehavior, padding,
+                                            if (ui.videoUnlocked) currentFilmState.library.history else emptyList(),
+                                        ) { videoPlayback.openEpisode(it.source, it.title.id, it.episode) }
+                                        Tab.LIBRARY -> LibraryScreen(vm, ui, libraryCategory, scrollBehavior, padding, openEpubPicker, selectedLibraryStoryId, onSelectLibraryStory)
+                                        Tab.VIDEO -> com.novel.book.app.video.VideoTab(
+                                            scrollBehavior = filmSearchHeader?.scrollBehavior ?: scrollBehavior,
+                                            browseGridState = filmGrid,
+                                            searchHeader = filmSearchHeader,
+                                            shelfQuery = filmShelfQuery,
+                                            insets = padding,
+                                            active = ui.currentTab == Tab.VIDEO && ui.standaloneSettingsRoute == null &&
+                                                !ui.isPlayerOpen && !ui.storyDetail.isOpen && !videoExpanded && currentFilmState.detailRoute == null,
+                                            settled = pagerSettled,
+                                            browserVm = videoBrowser,
+                                            headerIntegrated = true,
+                                            onPlay = videoPlayback::playFromBrowser,
+                                            onPlayTitle = videoPlayback::playTitle,
+                                            onOpenHistory = { mark -> videoPlayback.openEpisode(mark.source, mark.title.id, mark.episode) },
+                                            onOpenCatalog = {
+                                                vm.selectNovelBookCatalogRepo(com.novel.book.app.engine.extensions.NovelBookMahoaCodec.VIDEO_CATALOG)
+                                                vm.openSettingsRoute(SettingsRoute.EXTENSION_CATALOG)
+                                            },
+                                        )
+                                        Tab.SETTINGS -> settingsRoot(
+                                            Modifier.fillMaxSize().consumeWindowInsets(padding)
+                                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                            padding.calculateTopPadding(),
+                                        )
+                                        Tab.SEARCH -> Unit
+                                    }
                                 }
                             }
                         }

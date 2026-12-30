@@ -85,18 +85,25 @@ internal fun parseTtml(raw: String): List<Pair<Long, String>> {
             val line = lines.item(index) as Element
             var start = ttmlMillis(line.getAttribute("begin"))
             val text = buildString {
+                fun stamp(ms: Long) {
+                    append("<" + ms / 60000 + ":" + (ms / 1000 % 60).toString().padStart(2, '0') +
+                        "." + (ms % 1000).toString().padStart(3, '0') + ">")
+                }
+                var lastEnd: Long? = null
                 for (i in 0 until line.childNodes.length) {
                     val node = line.childNodes.item(i)
                     if (node is Element) {
                         if (node.getAttribute("ttm:role") in listOf("x-translation", "x-roman")) continue
                         ttmlMillis(node.getAttribute("begin"))?.let { ms ->
                             if (start == null) start = ms
-                            append("<" + ms / 60000 + ":" + (ms / 1000 % 60).toString().padStart(2,'0') +
-                                "." + (ms % 1000).toString().padStart(3,'0') + ">")
+                            lastEnd?.takeIf { it < ms }?.let { stamp(it) }
+                            stamp(ms)
                         }
                         append(node.textContent)
+                        lastEnd = ttmlMillis(node.getAttribute("end"))
                     } else if (node.nodeType == Node.TEXT_NODE) append(node.nodeValue)
                 }
+                (lastEnd ?: ttmlMillis(line.getAttribute("end")))?.takeIf { '<' in this }?.let { stamp(it) }
             }.trim()
             start?.takeIf { text.isNotBlank() }?.let { it to text }
         }.sortedBy { it.first }

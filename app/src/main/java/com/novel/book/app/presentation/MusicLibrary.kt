@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.novel.book.app.R
 import kotlin.math.roundToInt
@@ -19,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -87,12 +89,7 @@ private val musicTabs = listOf("Bài hát", "Album", "Nghệ sĩ", "Thư mục")
 @Composable
 internal fun MusicActions(music: LocalMusic) {
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), music::importAudio)
-    ReaderGlassHeaderButton(onClick = { pickAudio.launch(arrayOf("*/*")) }) {
-        Icon(ReaderIcons.Add, "Thêm nhạc")
-    }
-    ReaderGlassHeaderButton(onClick = music::refresh, enabled = !music.loading) {
-        Icon(ReaderIcons.Refresh, "Quét lại nhạc")
-    }
+    MusicShuffleAction(music)
     var expanded by remember { mutableStateOf(false) }
     val groups = music.browsingGroups
     val selected = if (groups) music.groupSort else music.songSort
@@ -105,7 +102,8 @@ internal fun MusicActions(music: LocalMusic) {
                 if (groups) music.groupSort = field else music.songSort = field
             }
         } + ReaderMenuAction("Giảm dần", selected = music.descending) { music.descending = !music.descending }
-        choices.forEach { choice ->
+        val actions = choices + ReaderMenuAction("Thêm nhạc từ tệp") { pickAudio.launch(arrayOf("*/*")) }
+        actions.forEach { choice ->
             val select = { expanded = false; choice.onClick() }
             if (useMiuixGlass()) GlassPopupItem(text = choice.title, selected = choice.selected, onClick = select)
             else ReaderBasicComponent(title = choice.title, onClick = select, endActions = {
@@ -302,33 +300,37 @@ internal fun MusicLibrary(
                     }
                 } else {
                     items(visible, key = { it.id }, contentType = { "song" }) { song ->
-                        Row(Modifier.fillMaxWidth().readerPressClick(onClick={music.play(song,visible,open=false)})
-                            .padding(start = 16.dp, end = 19.dp, top = 8.dp, bottom = 8.dp),verticalAlignment=Alignment.CenterVertically) {
-                            AlbumArt(song,Modifier.size(48.dp),6.dp)
-                            val active=music.current?.id==song.id
+                        val active = music.current?.id == song.id
+                        val highlight = if (active) Modifier.readerCardMaterial(colors.surfaceContainerHigh, 16.dp)
+                            else Modifier
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
+                                .then(highlight).semantics { selected = active }
+                                .readerPressClick(onClick = { music.play(song, visible, open = false) })
+                                .padding(start = 8.dp, end = 3.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AlbumArt(song, Modifier.size(48.dp), 6.dp)
                             Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
                                 Text(song.title,color=if(active) colors.primary else colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val quality = musicQuality(song.filename, song.bitrate)
-                                    if (quality != null) {
-                                        val ink = if (quality == "SQ") Color(0xFF8864D6) else colors.primary
-                                        Text(quality, Modifier.background(ink.copy(alpha = .15f), RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 4.dp), color = ink, fontSize = 10.sp)
-                                        Spacer(Modifier.width(5.dp))
-                                    }
+                                    MusicQualityBadge(song)
                                     Text(song.artist, style = MiuixTheme.textStyles.footnote2,
                                         color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if(active && music.playing) Icon(ReaderIcons.SoundWave,"Đang phát",tint=colors.primary)
-                            else if (song.duration > 0) Text(musicTime(song.duration),
+                            if (song.duration > 0) Text(musicTime(song.duration),
                                 style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
                             var menu by remember { mutableStateOf(false) }
                             val context = LocalContext.current
-                            ReaderOverflowMenu("Tùy chọn", menu, { menu = it }, listOf(
-                                ReaderMenuAction("Phát ngay", ReaderIcons.MusicPlay) { music.play(song, visible) },
-                                ReaderMenuAction("Chia sẻ") { shareMusic(context, music, song) },
-                            ))
+                            ReaderAnchoredPopup(menu, { menu = false }, maxHeight = 200.dp, anchor = {
+                                ReaderIconButton(onClick = { menu = true }, backgroundColor = androidx.compose.ui.graphics.Color.Transparent) {
+                                    Icon(ReaderIcons.More, "Tùy chọn")
+                                }
+                            }) {
+                                ReaderBasicComponent(title = "Phát ngay", onClick = { menu = false; music.play(song, visible) })
+                                ReaderBasicComponent(title = "Chia sẻ", onClick = { menu = false; shareMusic(context, music, song) })
+                            }
                         }
                     }
                 }
@@ -410,8 +412,55 @@ internal fun musicInitial(title: String): String {
     }
 }
 
-internal fun musicQuality(filename: String, bitrate: Int): String? = when {
-    filename.substringAfterLast('.').lowercase() in setOf("flac", "alac") -> "SQ"
-    bitrate >= 256_000 -> "HQ"
-    else -> null
+private val losslessExtensions = setOf("aif", "aiff", "ape", "flac", "alac", "wav", "wave")
+
+internal fun musicQuality(filename: String, bitrate: Int, depth: Int = 0, rate: Int = 0, mime: String = ""): String? {
+    val lossless = filename.substringAfterLast('.', "").lowercase() in losslessExtensions ||
+        mime.lowercase().removePrefix("audio/").removePrefix("x-") in losslessExtensions
+    return when {
+        !lossless -> if (bitrate >= 320_000) "HQ" else null
+        depth >= 32 && rate >= 192_000 -> "RAW"
+        depth >= 24 && rate >= 44_100 -> "Hi-Res"
+        else -> "SQ"
+    }
+}
+
+private val qualityCache by lazy { android.util.LruCache<Song, String>(512) }
+private val qualityIo by lazy { Dispatchers.IO.limitedParallelism(2) }
+
+@Composable
+private fun MusicQualityBadge(song: Song) {
+    val context = LocalContext.current
+    val base = remember(song) { musicQuality(song.filename, song.bitrate, mime = song.mime) }
+    val label by key(song) { produceState(qualityCache.get(song) ?: base, song) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && qualityCache.get(song) == null &&
+            (base == "SQ" || song.bitrate == 0 || song.filename.endsWith(".m4a", true))) {
+            value = withContext(qualityIo) {
+                runCatching {
+                    val reader = MediaMetadataRetriever()
+                    try {
+                        reader.setDataSource(context, song.id.toUri())
+                        fun number(key: Int) = reader.extractMetadata(key)?.toIntOrNull() ?: 0
+                        musicQuality(song.filename, song.bitrate.takeIf { it > 0 }
+                            ?: number(MediaMetadataRetriever.METADATA_KEY_BITRATE),
+                            number(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE),
+                            number(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE),
+                            reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: song.mime)
+                    } finally { reader.release() }
+                }.getOrNull() ?: base
+            }
+            qualityCache.put(song, value.orEmpty())
+        }
+    } }
+    val dark = MiuixTheme.colorScheme.surface.luminance() < .5f
+    val (ink, fill) = when (label) {
+        "RAW" -> if (dark) 0xFFFF858D to 0xFF43191D else 0xFFE24D4D to 0xFFFFD6DA
+        "Hi-Res" -> if (dark) 0xFFE8C34A to 0xFF3A3010 else 0xFFB88600 to 0xFFFFE1A8
+        "SQ" -> if (dark) 0xFFC294F4 to 0xFF30203F else 0xFF8A5ED3 to 0xFFE3D6FB
+        "HQ" -> if (dark) 0xFF79B8FF to 0xFF102A43 else 0xFF3A7DDE to 0xFFD2E4FF
+        else -> return
+    }
+    Text(label.orEmpty(), Modifier.background(Color(fill), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        color = Color(ink), fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1)
+    Spacer(Modifier.width(5.dp))
 }

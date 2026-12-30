@@ -10,9 +10,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import android.media.audiofx.AudioEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,33 +41,27 @@ internal fun MusicQueueSheet(music: LocalMusic) {
     val queue = music.queue.ifEmpty { listOfNotNull(song) }
     PlayerBottomSheet("Hàng đợi", { music.queueVisible = false }) {
         val list = rememberLazyListState(queue.indexOfFirst { it.id == song?.id }.coerceAtLeast(0))
+        val reorder = rememberReorderableLazyListState(list) { from, to ->
+            val rows = music.queue
+            music.moveInQueue(rows.indexOfFirst { it.id == from.key }, rows.indexOfFirst { it.id == to.key })
+        }
         PlayerSheetCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            LazyColumn(Modifier.heightIn(max = 480.dp), state = list) {
+            LazyColumn(Modifier.heightIn(max = 480.dp), state = list, userScrollEnabled = !reorder.isAnyItemDragging) {
                 itemsIndexed(queue, key = { _, item -> item.id }) { _, item ->
-                    var rowHeight by remember { mutableIntStateOf(1) }
-                    ReaderBasicComponent(modifier = Modifier.onSizeChanged { rowHeight = it.height.coerceAtLeast(1) },
-                        title = item.title,
-                        summary = if (item.id == song?.id) "Đang chọn · " + item.artist else item.artist,
-                        startAction = { AlbumArt(item, Modifier.padding(end = 10.dp).size(42.dp)) },
-                        endActions = {
-                            if (queue.size > 1) Box(Modifier.size(44.dp).pointerInput(item.id) {
-                                var distance = 0f
-                                detectDragGesturesAfterLongPress(onDragStart = { distance = 0f }) { change, delta ->
-                                    change.consume()
-                                    distance += delta.y
-                                    if (kotlin.math.abs(distance) >= rowHeight) {
-                                        val from = music.queue.indexOfFirst { it.id == item.id }
-                                        music.moveInQueue(from, from + if (distance > 0) 1 else -1)
-                                        distance = 0f
-                                    }
+                    ReorderableItem(reorder, key = item.id) { dragging ->
+                        ReaderBasicComponent(modifier = Modifier.longPressDraggableHandle(), holdDownState = dragging,
+                            title = item.title,
+                            summary = if (item.id == song?.id) "Đang chọn · " + item.artist else item.artist,
+                            startAction = { AlbumArt(item, Modifier.padding(end = 10.dp).size(42.dp)) },
+                            endActions = {
+                                if (queue.size > 1) Box(Modifier.size(44.dp).draggableHandle(), contentAlignment = Alignment.Center) {
+                                    Icon(ReaderIcons.DrawerListHandle, "Kéo để đổi thứ tự")
                                 }
-                            }, contentAlignment = Alignment.Center) {
-                                Icon(ReaderIcons.DrawerListHandle, "Giữ và kéo để đổi thứ tự")
-                            }
-                        }, onClick = {
-                            music.play(item, queue, open = false)
-                            music.queueVisible = false
-                        })
+                            }, onClick = {
+                                music.play(item, queue, open = false)
+                                music.queueVisible = false
+                            })
+                    }
                 }
             }
         }
@@ -81,25 +77,25 @@ internal fun MusicSheets(
     fun dismiss() { music.pane = "" }
     PlayerBottomSheet(music.pane, ::dismiss) {
         key(music.pane) {
-            PlayerSheetColumn {
+            if (music.pane == "Hẹn giờ") {
+                SleepTimerCardContent(music.countdown, music::sleep)
+            } else PlayerSheetColumn {
                 when (music.pane) {
-                    "Hẹn giờ" -> {
-                        SettingsSubHeader("Thời điểm dừng nghe")
-                        PlayerSheetCard {
-                            val minutes = listOf(0, 15, 30, 45, 60, 90)
-                            ReaderDropdownPreference(
-                                title = "Dừng phát sau",
-                                items = minutes.map { if (it == 0) "Không hẹn giờ" else "$it phút" },
-                                selectedIndex = minutes.indexOf(music.timerMinutes),
-                                onSelectedIndexChange = { music.sleep(minutes[it]) },
-                            )
+                    "Equalizer" -> {
+                        MusicSystemEffects(music)
+                        MusicEqualizer(LocalMusicService.equalizer) {
+                            music.error = "Thiết bị không cho chỉnh Equalizer"
                         }
                     }
-                    "Equalizer" -> MusicEqualizer(LocalMusicService.equalizer) {
-                        music.error = "Thiết bị không cho chỉnh Equalizer"
-                    }
                     "Lời bài hát" -> {
-                        SettingsSubHeader("Hiển thị và đồng bộ")
+                        SettingsSubHeader("Hiển thị")
+                        PlayerSheetCard {
+                            SwitchPreference(title = "Ẩn các nút trên trang lời bài hát",
+                                checked = music.hideControlsOnLyrics, onCheckedChange = music::hideLyricControls)
+                            SwitchPreference(title = "Hiện lời bên dưới ảnh bìa",
+                                checked = music.showArtworkLyrics, onCheckedChange = music::showLyricsUnderCover)
+                        }
+                        SettingsSubHeader("Cỡ chữ và đồng bộ")
                         PlayerSheetCard {
                             ReaderBasicComponent(title = "Cỡ chữ · ${music.lyricSize}", bottomAction = {
                                 HapticSlider(music.lyricSize.toFloat(), { music.resizeLyrics(it.roundToInt()) },
@@ -140,6 +136,36 @@ internal fun MusicSheets(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MusicSystemEffects(music: LocalMusic) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    val miSound = remember(context) {
+        Intent().setClassName("com.miui.misound", "com.miui.misound.HeadsetSettingsActivity")
+            .takeIf { intent -> intent.resolveActivityInfo(context.packageManager, 0)?.let { it.enabled && it.exported } == true }
+    }
+    fun open(intent: Intent) {
+        try {
+            launcher.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            music.error = "Máy không có bộ chỉnh âm hệ thống"
+        } catch (_: SecurityException) {
+            music.error = "Máy không cho mở bộ chỉnh âm"
+        }
+    }
+    PlayerSheetCard {
+        ReaderArrowPreference(title = "Bộ chỉnh âm hệ thống", onClick = {
+            open(Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                val session = LocalMusicService.activeAudioSession
+                if (session > 0) putExtra(AudioEffect.EXTRA_AUDIO_SESSION, session)
+            })
+        })
+        if (miSound != null) ReaderArrowPreference(title = "Mi Sound", onClick = { open(miSound) })
     }
 }
 

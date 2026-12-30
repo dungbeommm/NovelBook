@@ -111,6 +111,7 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.collectAsStateSafe
 import com.novel.book.app.presentation.components.CoverArt
+import com.novel.book.app.presentation.components.SleepTimerAction
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
@@ -546,7 +547,8 @@ private fun ImmersivePlayerControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerLoopButton(ui.loop, vm::toggleLoop)
-        PlayerAction(ReaderIcons.TimeLapse, "Hẹn giờ tắt", active = sleepActive) { vm.openSheet("sleep") }
+        SleepTimerAction(vm.countdown, if (sleepActive) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)) { vm.openSheet("sleep") }
         PlayerAction(ReaderIcons.Audio, "Âm thanh", active = abs(ui.speed - 1f) > 0.02f) {
             vm.openSheet("speed")
         }

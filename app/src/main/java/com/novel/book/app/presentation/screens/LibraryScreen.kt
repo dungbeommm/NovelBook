@@ -37,9 +37,6 @@ import com.novel.book.app.presentation.components.ReaderGlassAction
 import com.novel.book.app.presentation.components.ReaderGlassActionBar
 import com.novel.book.app.presentation.components.rememberReaderActionBarCapture
 import com.novel.book.app.presentation.components.ReaderIconButton
-import com.novel.book.app.presentation.components.LocalPageWallpaperBackdrop
-import com.novel.book.app.presentation.components.LocalFixedWallpaperBackdrop
-import com.novel.book.app.presentation.components.rememberSolidMaterialBackdrop
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
@@ -91,7 +88,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassRenderer
 import top.yukonga.miuix.kmp.glass.LocalGlassRenderer
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -216,7 +212,7 @@ internal fun LibraryScreen(
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = if (wide) 230.dp else 132.dp),
+                    columns = GridCells.Adaptive(minSize = if (wide) 144.dp else 132.dp),
                     modifier = Modifier.fillMaxSize()
                         .then(actionBarCapture.modifier)
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -244,7 +240,6 @@ internal fun LibraryScreen(
                             story = story,
                             installedExtensions = ui.novelbook.installed,
                             showProgress = ui.showCoverProgress,
-                            wide = wide,
                             isSelected = selectedStoryId == story.id,
                             onClick = {
                                 if (selectedStoryId == null) vm.openStoryDetail(story)
@@ -406,7 +401,6 @@ private fun BookCard(
     story: Story,
     installedExtensions: List<NovelBookExtension>,
     showProgress: Boolean,
-    wide: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onSelect: () -> Unit,
@@ -417,18 +411,8 @@ private fun BookCard(
     val coverCorner = rememberCoverCornerDp()
     val glassInterface = useMiuixGlass()
     val renderGlass = glassInterface && isRuntimeShaderSupported()
-    // Record the actual cover only when the contextual icon overlays it. The
-    // icon is a sibling of CoverArt, never a descendant of the recorded layer.
-    val coverBackdrop = if (renderGlass && !wide) {
-        rememberLayerBackdrop(backgroundColor = cs.surface)
-    } else null
-    // The wide card's button is beside the title, not on the cover: follow the
-    // existing GlassReaderHeaderButton's independent wallpaper/solid source.
-    val wideBackdrop = if (renderGlass && wide) {
-        val fallback = rememberSolidMaterialBackdrop(cs.surface)
-        LocalPageWallpaperBackdrop.current ?: LocalFixedWallpaperBackdrop.current ?: fallback
-    } else null
-
+    // The menu and the gradient sample the same cover, excluding the overlaid controls.
+    val coverBackdrop = if (renderGlass) rememberLayerBackdrop(backgroundColor = cs.surface) else null
     val progress = if (showProgress) libraryProgressPercent(story) else null
     val menu: @Composable () -> Unit = {
         val onMenuClick = { haptics.tick(); onSelect() }
@@ -445,7 +429,7 @@ private fun BookCard(
             // explicit source is independent of the action and enclosing grid.
             GlassIconButton(
                 onClick = onMenuClick,
-                backdrop = coverBackdrop ?: wideBackdrop,
+                backdrop = coverBackdrop,
                 inheritTopBarMaterial = false,
                 size = 30.dp,
                 shading = renderGlass && LocalGlassRenderer.current == GlassRenderer.Miuix,
@@ -465,58 +449,6 @@ private fun BookCard(
         haptics.tick()
         onSelect()
     }
-    if (wide) {
-        Card(
-            modifier = modifier.fillMaxWidth().semantics { this.selected = isSelected },
-            cornerRadius = 16.dp,
-            insideMargin = PaddingValues(10.dp),
-            onClick = onClick,
-            onLongPress = onLongPress,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CoverArt(
-                    story = story,
-                    corner = 8.dp,
-                    modifier = Modifier.size(width = 46.dp, height = 64.dp),
-                    sizeHintPx = 160,
-                    asynchronousFallback = true,
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        story.title,
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            if (story.totalChapters > 0) "${story.totalChapters} chương" else story.author,
-                            modifier = Modifier.weight(1f),
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = cs.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (progress != null) {
-                            Text("$progress%", style = MiuixTheme.textStyles.footnote2, color = cs.onSurfaceVariantSummary)
-                        }
-                    }
-                }
-                menu()
-            }
-        }
-        return
-    }
-
     Card(
         modifier = modifier.fillMaxWidth().semantics { this.selected = isSelected },
         cornerRadius = coverCorner,
@@ -524,15 +456,16 @@ private fun BookCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            CoverArt(
-                story = story,
-                corner = 0.dp,
-                modifier = Modifier.fillMaxWidth().aspectRatio(0.72f)
-                    .then(if (coverBackdrop != null) Modifier.layerBackdrop(coverBackdrop) else Modifier),
-                sizeHintPx = 420,
-                asynchronousFallback = true,
-            )
+        Box(Modifier.fillMaxWidth().aspectRatio(.68f)) {
+            GradientCoverArtwork(clearUntil = .52f, coverBackdrop = coverBackdrop) { artwork ->
+                CoverArt(
+                    story = story,
+                    corner = 0.dp,
+                    modifier = artwork,
+                    sizeHintPx = 420,
+                    asynchronousFallback = true,
+                )
+            }
             if (story.sourceType == StorySourceType.EPUB) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(9.dp),
@@ -556,24 +489,30 @@ private fun BookCard(
             } else {
                 LibraryExtensionBadge(story, installedExtensions, Modifier.align(Alignment.TopStart).padding(8.dp))
             }
-            if (story.totalChapters > 0) {
-                LibraryCoverLabel("C${story.totalChapters}", Modifier.align(Alignment.BottomStart).padding(8.dp))
-            }
-            if (progress != null) {
-                LibraryCoverLabel("$progress%", Modifier.align(Alignment.BottomEnd).padding(8.dp))
-            }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { menu() }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    story.title,
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detail = if (story.totalChapters > 0) "${story.totalChapters} chương" else story.author
+                if (detail.isNotBlank() || progress != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(detail, Modifier.weight(1f), style = MiuixTheme.textStyles.footnote2,
+                            color = Color.White.copy(alpha = .86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (progress != null) Text("$progress%", style = MiuixTheme.textStyles.footnote2,
+                            fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                    }
+                }
+            }
         }
-        Text(
-            story.title,
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-        )
     }
 }
 
@@ -623,22 +562,4 @@ private fun libraryProgressPercent(story: Story): Int? {
         (story.currentChapter.coerceAtLeast(1) - 1 + chapterProgress) / story.totalChapters
     } else chapterProgress
     return (totalProgress.coerceIn(0f, 1f) * 100f).roundToInt()
-}
-
-@Composable
-private fun LibraryCoverLabel(label: String, modifier: Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.62f),
-        contentColor = Color.White,
-    ) {
-        Text(
-            label,
-            style = MiuixTheme.textStyles.footnote2,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
-    }
 }

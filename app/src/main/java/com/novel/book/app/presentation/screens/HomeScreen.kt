@@ -7,6 +7,7 @@ import com.novel.book.app.presentation.musicTime
 import com.novel.book.app.video.VideoCover
 import com.novel.book.app.video.timestamp
 import androidx.compose.ui.graphics.RectangleShape
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -545,12 +546,16 @@ private fun rememberHomeRecommendations(
 }
 
 @Composable
-private fun BoxScope.HomeArtwork(clearUntil: Float, cover: @Composable (Modifier) -> Unit) {
+internal fun BoxScope.GradientCoverArtwork(
+    clearUntil: Float,
+    coverBackdrop: LayerBackdrop? = null,
+    cover: @Composable (Modifier) -> Unit,
+) {
     val mask = remember(clearUntil) {
         Brush.verticalGradient(clearUntil to Color.Transparent, (clearUntil + .14f) to Color.Black)
     }
     if (isRuntimeShaderSupported()) {
-        val layer = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+        val layer = coverBackdrop ?: rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
         val ramp = remember(clearUntil) { ProgressiveBlur.Top.copy(startFraction = 1f, endFraction = clearUntil) }
         cover(Modifier.matchParentSize().layerBackdrop(layer))
         Spacer(Modifier.matchParentSize().drawBackdrop(
@@ -586,7 +591,7 @@ private fun ResumeBanner(story: Story, ui: UiState, onOpen: () -> Unit) {
     val playing = !reading && ui.activeStory?.id == story.id && ui.isPlaying
     Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
         .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = onOpen)) {
-        HomeArtwork(clearUntil = .22f) { modifier ->
+        GradientCoverArtwork(clearUntil = .30f) { modifier ->
             CoverArt(story, modifier = modifier, corner = 0.dp, sizeHintPx = 860)
         }
         Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -640,7 +645,7 @@ private fun HomeRecommendations(
                         Box(Modifier.width(width).height(width / .75f + 42.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .readerPressClick(onClick = { onOpen(book, shelf.source) })) {
-                            HomeArtwork(clearUntil = .58f) { modifier ->
+                            GradientCoverArtwork(clearUntil = .63f) { modifier ->
                                 CoverArt(
                                     colorHex = coverColor, imageUrl = book.cover, bookUrl = book.link,
                                     modifier = modifier, corner = 0.dp, fallbackKey = book.link, sizeHintPx = 360,

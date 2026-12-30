@@ -261,7 +261,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var progressFloorFraction = 0f
     private var chapterSig = ""
     private var backendReady = false
-    private var sleepSeconds = 0
+    internal val countdown = SleepCountdown(viewModelScope)
+    private val sleepSeconds get() = countdown.remaining.value
     private var progressJob: Job? = null
     private var persistJob: Job? = null
     private var settingsPersistJob: Job? = null
@@ -352,7 +353,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         ReadingMediaBridge.register(mediaCommands)
         loadPersisted()
         bootstrapBackend()
-        startSleepTimer()
         startPositionTicker()
     }
 
@@ -4119,14 +4119,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun toggleAutoNext() { _ui.update { it.copy(autoNextChapter = !it.autoNextChapter) }; persist() }
-    fun setSleepTimer(minutes: Int?) {
+    fun setSleepTimer(minutes: Int?) = setSleepSeconds((minutes ?: 0) * 60)
+
+    fun setSleepSeconds(seconds: Int) {
+        val minutes = ((seconds + 59) / 60).takeIf { it > 0 }
         stopAfterSentence = false; stopAfterChapter = false
         _ui.update { it.copy(sleepTimer = minutes, sleepMode = if (minutes == null) SleepMode.OFF else SleepMode.MINUTES) }
-        sleepSeconds = (minutes ?: 0) * 60
         if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+        countdown.set(seconds) { left ->
+            if (left in 1..30 && pcmActive) pcmEngine.setVolume(s.playerVolume * left / 30f)
+            if (left == 0) {
+                pause()
+                if (pcmActive) pcmEngine.setVolume(s.playerVolume)
+                _ui.update { it.copy(sleepTimer = null, sleepMode = SleepMode.OFF) }
+            } else if (s.sleepTimer != (left + 59) / 60) {
+                _ui.update { it.copy(sleepTimer = (left + 59) / 60) }
+            }
+        }
     }
     fun setSmartSleep(mode:SleepMode) {
-        sleepSeconds=0;stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER
+        countdown.cancel()
+        stopAfterSentence=mode==SleepMode.END_SENTENCE;stopAfterChapter=mode==SleepMode.END_CHAPTER
         stopAfterSentenceAt=if(stopAfterSentence)s.activeSentenceIndex else -1
         if(pcmActive)pcmEngine.setVolume(s.playerVolume)
         _ui.update{it.copy(sleepTimer=null,sleepMode=mode)}
@@ -5335,19 +5348,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Mo 1 URL chuong va phat ngay (dung cho luong "bam ket qua la nghe"). */
     private fun playChapterUrl(chapterUrl: String, baseStory: Story) =
         loadChapter(chapterUrl, autoPlay = !baseStory.isComic && !baseStory.readText, baseStory = baseStory, resumeSentence = 0, chapterNumberHint = 1)
-
-    // ---------- sleep ----------
-    private fun startSleepTimer() = viewModelScope.launch {
-        while (true) {
-            delay(1000)
-            if (sleepSeconds > 0) {
-                sleepSeconds--
-                if (sleepSeconds in 1..30 && pcmActive) pcmEngine.setVolume(s.playerVolume * sleepSeconds / 30f)
-                if (sleepSeconds <= 0) { pause();if(pcmActive)pcmEngine.setVolume(s.playerVolume);_ui.update { it.copy(sleepTimer=null,sleepMode=SleepMode.OFF) } }
-                else _ui.update { it.copy(sleepTimer = ceil(sleepSeconds / 60.0).toInt()) }
-            }
-        }
-    }
 
     // ---------- paste ----------
     fun setAutoOpenClipboardLink(enabled: Boolean) {

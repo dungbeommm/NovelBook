@@ -6,6 +6,53 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun musicUiClassesLoadWithoutInvalidBytecode() {
+        for (name in listOf("MusicLibraryKt", "MusicPlayerKt", "MusicSheetsKt", "MusicWordSweepKt")) {
+            Class.forName("com.novel.book.app.presentation." + name, false, javaClass.classLoader)
+        }
+    }
+
+    @Test fun meloxQualityRequiresBothResolutionThresholds() {
+        assertEquals("RAW", musicQuality("a.wav", 0, 32, 192000))
+        assertEquals("Hi-Res", musicQuality("a.flac", 0, 24, 44100))
+        assertEquals("SQ", musicQuality("a.aiff", 0, 16, 96000))
+        assertEquals("SQ", musicQuality("a.m4a", 0, mime = "audio/alac"))
+        assertNull(musicQuality("a.mp3", 256000, 32, 192000))
+    }
+
+    @Test fun wordSweepFollowsTimestampsAndExplicitEnds() {
+        val line = lyricSweep("<00:01.00>Xin <00:02.00>chào<00:02.50>", 0, 5000)
+        assertEquals("Xin chào", line.text)
+        assertEquals(0f, line.cursor(500), .001f)
+        assertEquals(2f, line.cursor(1500), .001f)
+        assertEquals(6f, line.cursor(2250), .001f)
+        assertEquals(8f, line.cursor(2500), .001f)
+        assertEquals(0f, line.cursor(1000), .001f)
+        assertFalse(lyricSweep("plain", 0, 5000).timed)
+    }
+
+    @Test fun queueDragFindsTracksByIdWhenLibraryAndPlayerDiffer() {
+        val player = listOf("missing", "a", "b", "c")
+        assertEquals(1, queueMediaIndex(0, "a", player.size, player::get))
+        assertEquals(3, queueMediaIndex(2, "c", player.size, player::get))
+        assertEquals(-1, queueMediaIndex(4, "gone", player.size, player::get))
+    }
+
+    @Test fun sleepClockRoundsUpAndStopsAtDeadline() {
+        assertEquals(2, remainingSleepSeconds(2001, 1000))
+        assertEquals(1, remainingSleepSeconds(2001, 1001))
+        assertEquals(0, remainingSleepSeconds(2001, 3000))
+        assertEquals("01:02:03", sleepClock(3723))
+    }
+
+    @Test fun hidingTabsKeepsSettingsAtValidPage() {
+        val tabs = readerTabs(true)
+        val visible = orderedRoots(tabs, tabs.toSet(), true, Tab.SETTINGS)
+        assertEquals(listOf(Tab.HOME, Tab.SETTINGS), visible)
+        assertEquals(Tab.SETTINGS, visible[tabs.lastIndex.coerceIn(visible.indices)])
+        assertEquals(tabs, orderedRoots(tabs, emptySet(), true, Tab.SETTINGS))
+    }
+
     @Test fun movingDockItemsInsertsAtDropPositionAndKeepsLockedVideo() {
         val order = listOf(Tab.HOME, Tab.LIBRARY, Tab.MUSIC, Tab.VIDEO, Tab.SETTINGS)
         val moved = reorderDock(order, Tab.SETTINGS, Tab.LIBRARY)
@@ -43,6 +90,11 @@ class MusicTest {
         val values = mapOf("USLT" to arrayOf("Plain"), "TXXX:SYNCED_LYRICS" to arrayOf("[00:02]Timed"))
         assertEquals("[00:02]Timed", chooseLyrics(values))
         assertNull(chooseLyrics(mapOf("TITLE" to arrayOf("Track"))))
+    }
+
+    @Test fun ttmlRetainsEndOfSustainedWord() {
+        val line = parseMusicLyrics("""<tt><body><p begin="1s"><span begin="1s" end="3s">Lâu</span></p></body></tt>""").single()
+        assertEquals(1.5f, lyricSweep(line.second, line.first, 9000).cursor(2000), .001f)
     }
 
     @Test fun ttmlReadsWordTimesAndSortsLines() {
