@@ -555,10 +555,10 @@ internal fun SettingsAppearanceLayoutPage(
 ) {
     val cs = MiuixTheme.colorScheme
     val subItems = listOf(
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", Pair(ui.taskbarStyle.title, ReaderIcons.Earphones)),
+        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", Pair(ui.taskbarStyle.title, ReaderIcons.Earphones)),
         Triple(
             SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
-            "Kiểu Player",
+            "Trình phát truyện",
             Pair("${ui.playerLayoutStyle.label} · ${ui.playerSeekStyle.label}", ReaderIcons.VolumeUp),
         ),
     )
@@ -613,7 +613,7 @@ internal fun SettingsAppearanceLayoutPage(
                 SettingsSubHeader("Ảnh bìa & danh sách")
                 SettingsPreferenceGroup {
                     SettingsToggleTile(
-                        title = "Hiển thị phần trăm tiến độ",
+                        title = "Tiến độ trên bìa trong Thư viện",
                         subtitle = "Hiện phần trăm đã đọc hoặc nghe trên thẻ truyện trong Thư viện",
                         checked = ui.showCoverProgress,
                         onCheckedChange = { vm.setShowCoverProgress(it) },
@@ -640,7 +640,7 @@ internal fun SettingsMiniPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
     ) {
         item("mini_player_hint") {
             Text(
-                "Nhấn giữ Mini Player ở kiểu nổi rồi kéo đến vị trí bạn muốn.",
+                "Áp dụng cho các thanh phát thu nhỏ. Với kiểu nổi, nhấn giữ rồi kéo để đổi vị trí.",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 style = MiuixTheme.textStyles.body2,
                 color = colors.onSurfaceVariantSummary,
@@ -742,7 +742,7 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
     ) {
         item("player_layout_section") {
             Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Bố cục màn hình Player")
+                SettingsSubHeader("Bố cục khi nghe truyện")
                 SettingsPreferenceGroup {
                     val entries = PlayerLayoutStyle.entries
                     entries.forEachIndexed { idx, style ->
@@ -761,7 +761,7 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 
         item("player_backdrop_section") {
             Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Nền trình phát")
+                SettingsSubHeader("Nền trình phát truyện")
                 SettingsPreferenceGroup {
                     PlayerBackdropStyle.entries.forEach { style ->
                         SettingsRadioTile(
@@ -778,7 +778,7 @@ internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
 
         item("player_seek_section") {
             Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Bìa trình phát")
+                SettingsSubHeader("Bìa khi nghe truyện")
                 SettingsPreferenceGroup {
                     val entries = listOf(PlayerSeekStyle.LINEAR, PlayerSeekStyle.VINYL)
                     entries.forEachIndexed { idx, style ->

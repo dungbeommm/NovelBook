@@ -260,8 +260,8 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Kiểu thanh phát, nền trình phát và tiến độ trên bìa truyện"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Kiểu Mini Player", "Thanh phát thu nhỏ"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Kiểu Player", "Bố cục, nền và ảnh bìa của trình phát toàn màn hình"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Trình phát truyện", "Bố cục, nền và bìa khi nghe truyện"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải mô hình giọng ngoại tuyến và nhân bản giọng"),
     SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Thay cách đọc tên riêng, từ viết tắt và thuật ngữ"),
@@ -303,8 +303,8 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_FONT -> "Phông chữ"
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
-    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Kiểu Mini Player"
-    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Kiểu Player"
+    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Thanh phát thu nhỏ"
+    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Trình phát truyện"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"

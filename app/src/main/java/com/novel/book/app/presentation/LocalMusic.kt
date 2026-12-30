@@ -173,6 +173,8 @@ private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
     }
 }
 
+internal fun musicQueueDirection(from: Int, to: Int) = if (to >= 0 && to < from) -1 else 1
+
 internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Immersive") }
 
 internal data class MusicAppearance(
@@ -339,7 +341,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     val lyricClock = MutableStateFlow(PlaybackUiState("", 0, 0, false, 1f, 0))
     var discontinuity by mutableLongStateOf(0L)
         private set
-    var transitionDirection = 1
+    var transitionDirection by mutableIntStateOf(1)
         private set
 
     var musicBackdropStyle by mutableStateOf(musicBackground(prefs.getString(MUSIC_BACKDROP, null), PlayerBackdropStyle.BLURRED))
@@ -499,6 +501,11 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         }, ContextCompat.getMainExecutor(app))
     }
 
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // Automatic transitions always turn forward, including shuffle and queue wrap.
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) transitionDirection = 1
+    }
+
     private fun sync(player: Player) {
         playing = player.isPlaying
         repeat = player.repeatMode
@@ -537,6 +544,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             return
         }
         beforePlay?.invoke()
+        transitionDirection = musicQueueDirection(rows.indexOfFirst { it.id == current?.id }, rows.indexOf(song))
         selectTrack(song)
         sessions.select(MiniSession(MiniKind.MUSIC, song.id))
         queue = rows.takeIf { song in it } ?: listOf(song)
@@ -591,7 +599,10 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         val index = queueMediaIndex(queue.indexOf(song), song.id, player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
         if (index < 0) return
         beforePlay?.invoke()
-        if (player.currentMediaItemIndex != index) player.seekToDefaultPosition(index)
+        if (player.currentMediaItemIndex != index) {
+            transitionDirection = musicQueueDirection(player.currentMediaItemIndex, index)
+            player.seekToDefaultPosition(index)
+        }
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
     }

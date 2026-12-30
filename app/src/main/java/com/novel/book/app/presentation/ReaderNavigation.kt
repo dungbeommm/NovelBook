@@ -294,7 +294,7 @@ internal fun ReaderNavigation(
         vm.music.appearance.cover == MusicCover.IMMERSIVE -> PlayerBackdropStyle.DYNAMIC_FLOW
         else -> vm.music.musicBackdropStyle
     }
-    val flowArtwork = if (musicOpen) musicArtwork else artwork
+    val flowArtwork = if (musicOpen) musicArtwork?.bitmap else artwork
     val hasAudioBackdrop = musicOpen || audioStory != null
     val flowDark = if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
         val artworkDark = if (flowMode == DynamicFlowColorMode.ADAPTIVE) {

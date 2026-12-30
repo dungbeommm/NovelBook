@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicMeloxTest {
+    @Test fun flipDirectionAndFaceBoundary() {
+        assertEquals(-1, musicQueueDirection(4, 1))
+        assertEquals(1, musicQueueDirection(1, 4))
+        assertEquals(1, musicQueueDirection(-1, 0))
+        val previous = artworkFlipFrame(.25f, -1)
+        val next = artworkFlipFrame(.25f, 1)
+        assertEquals(-next.rotationY, previous.rotationY, .001f)
+        assertFalse(next.showBack)
+        assertTrue(artworkFlipFrame(.5f, 1).showBack)
+    }
+
     private fun parse(text: String) = (musicDocument(text, 16000) as LyricsUiState.Available).document
 
     @Test fun duetSpacingAndClocks() {

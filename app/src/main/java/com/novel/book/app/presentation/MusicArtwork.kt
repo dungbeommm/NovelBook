@@ -23,10 +23,12 @@ internal data class MusicArt(val blend: ArtworkBlend, val circle: Boolean)
 
 // Publish only completed requests. Coil and the embedded fallback share one decoded bitmap
 // between the full-resolution face and the background, including across track changes.
+internal data class LoadedMusicArt(val mediaId: String, val bitmap: Bitmap?)
+
 @Composable
-internal fun rememberMusicArtwork(song: Song?, open: Boolean): Bitmap? {
+internal fun rememberMusicArtwork(song: Song?, open: Boolean): LoadedMusicArt? {
     val context = LocalContext.current
-    var published by remember { mutableStateOf<Bitmap?>(null) }
+    var published by remember { mutableStateOf<LoadedMusicArt?>(null) }
     LaunchedEffect(song?.id, song?.artwork, open) {
         if (song == null) {
             published = null
@@ -49,7 +51,7 @@ internal fun rememberMusicArtwork(song: Song?, open: Boolean): Bitmap? {
                 }
             }.getOrNull()?.let { decode(it) }
         }
-        published = bitmap
+        published = LoadedMusicArt(song.id, bitmap)
     }
     return published
 }
