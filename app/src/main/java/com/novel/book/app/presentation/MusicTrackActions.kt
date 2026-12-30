@@ -2,6 +2,8 @@ package com.novel.book.app.presentation
 
 import android.media.MediaMetadataRetriever
 import com.novel.book.app.model.PlayerBackdropStyle
+import com.novel.book.app.model.DynamicFlowColorMode
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -58,13 +60,30 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                     }
                     PlayerSheetCard {
                         if (music.expanded) {
-                            val styles = PlayerBackdropStyle.entries
-                            ReaderDropdownPreference(
-                                title = "Kiểu nền",
-                                items = styles.map { it.label },
-                                selectedIndex = music.musicBackdropStyle.ordinal,
-                                onSelectedIndexChange = { music.changeBackdrop(styles[it]) },
-                            )
+                            val look = music.appearance
+                            val immersive = look.cover == MusicCover.IMMERSIVE
+                            ReaderDropdownPreference(title = "Kiểu bìa", items = MusicCover.entries.map { it.label },
+                                selectedIndex = look.cover.ordinal,
+                                onSelectedIndexChange = { music.updateAppearance(look.copy(cover = MusicCover.entries[it])) })
+                            if (look.cover != MusicCover.CIRCLE) SwitchPreference(title = "Cho phép bìa chữ nhật",
+                                checked = if (immersive) look.immersiveRectangular else look.rectangular,
+                                onCheckedChange = { music.updateAppearance(if (immersive) look.copy(immersiveRectangular = it)
+                                    else look.copy(rectangular = it)) })
+                            if (!immersive) {
+                                val styles = PlayerBackdropStyle.entries
+                                ReaderDropdownPreference(title = "Kiểu nền", items = styles.map { it.label },
+                                    selectedIndex = music.musicBackdropStyle.ordinal,
+                                    onSelectedIndexChange = { music.changeBackdrop(styles[it]) })
+                            }
+                            if (immersive || music.musicBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+                                val modes = DynamicFlowColorMode.entries
+                                ReaderDropdownPreference(title = if (immersive) "Màu nền Immersive" else "Màu nền động",
+                                    items = modes.map { it.label }, selectedIndex = look.colorMode.ordinal,
+                                    onSelectedIndexChange = { music.updateAppearance(if (immersive) look.copy(immersive = modes[it])
+                                        else look.copy(flow = modes[it])) })
+                            }
+                            if (!immersive) SwitchPreference(title = "Lật bìa khi đổi bài", checked = look.flip,
+                                onCheckedChange = { music.updateAppearance(look.copy(flip = it)) })
                         }
                         if (music.expanded) TrackAction("Lời bài hát", ReaderIcons.EditSubtitle) {
                             close()

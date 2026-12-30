@@ -2,6 +2,7 @@ package com.novel.book.app.presentation
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import com.novel.book.app.presentation.melox.*
 import coil.request.ImageRequest
 import android.widget.Toast
 import android.content.Intent
@@ -68,6 +69,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun MusicEffects(vm: PlayerViewModel, video: VideoViewModel) {
     val music = vm.music
+    MusicLyricSession(music)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     val playback by video.state.collectAsStateSafe()
@@ -234,32 +236,15 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
         }
         return
     }
-    var subtitle by remember(song.id) { mutableStateOf(song.artist) }
-    LaunchedEffect(song.id, music.miniLyrics, music.expanded, music.lyricRevision, music.lyricsFolder,
-        music.preferTtml, music.preferFolder, interactive) {
-        if (!music.miniLyrics) subtitle = song.artist
-        if (!music.miniLyrics || music.expanded || !interactive) return@LaunchedEffect
-        val raw = music.lyrics(song)
-        val lines = withContext(Dispatchers.Default) { parseMusicLyrics(raw.orEmpty()) }
-        if (lines.isEmpty() || lines.first().first < 0) {
-            subtitle = song.artist
-            return@LaunchedEffect
-        }
-        var last = -2
-        while (true) {
-            val result = lines.binarySearchBy(music.position - music.lyricDelay) { it.first }
-            val index = if (result < 0) -result - 2 else result
-            if (last != index) {
-                last = index
-                subtitle = lines.getOrNull(index)?.let { line ->
-                    timedLyricWords(line.second).joinToString("") { it.second }
-                } ?: song.artist
-            }
-            delay(if (music.playing) 180L else 500L)
-        }
-    }
     CompositionLocalProvider(LocalPlayerReveal provides reveal) {
-        ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = subtitle, wide = wide,
+        ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = song.artist, wide = wide,
+        subtitleContent = if (!music.miniLyrics || !interactive || music.expanded) null else ({
+            key(song.id) {
+                MiniPlayerLyrics(compactLyricsDocument(music.lyricState, song.id), music.lyricClock,
+                    song.artist, MiuixTheme.textStyles.footnote1, MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = .74f),
+                    true, music.animationMode(ui.smoothAnimations))
+            }
+        }),
         compact = compact, interactive = interactive, smooth = ui.smoothAnimations, openLabel = "Mở nhạc",
         open = openPlayer, previous = music::previous, next = music::next,
         revealModifier = Modifier.swipeUpToOpen(interactive && !music.expanded, true, openPlayer),
@@ -425,7 +410,7 @@ internal fun MusicLibrary(
     val headerCount = if (group == null) 0 else 1
     Box(Modifier.fillMaxSize()) {
         ReaderPullToRefresh(scrollBehavior = header.scrollBehavior, busy = music.loading, enabled = music.granted,
-            headerInset = top, onRefresh = music::refresh) {
+            headerInset = top, onRefresh = music::pullRefresh) {
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 contentPadding = PaddingValues(top = top, bottom = bottom + 24.dp)) {
                 if (group != null) item {
@@ -486,8 +471,9 @@ internal fun MusicLibrary(
         }
         val currentIndex = remember(visible, music.current) { visible.indexOfFirst { it.id == music.current?.id } }
         if (currentIndex >= 0) ReaderIconButton(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = bottom + 10.dp),
-            backgroundColor = colors.surface.copy(alpha = .9f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = bottom + 10.dp)
+                .readerCardMaterial(colors.surface, androidx.compose.foundation.shape.CircleShape),
+            backgroundColor = androidx.compose.ui.graphics.Color.Transparent,
             onClick = { scope.launch { list.animateScrollToItem(currentIndex + headerCount) } },
         ) {
             Icon(painterResource(R.drawable.music_locate), "Đến bài đang phát", Modifier.size(24.dp), colors.onSurface)

@@ -65,7 +65,7 @@ internal fun companionLyrics(context: Context, song: Song, folder: String?, ttml
             }
         }
     }
-    val order = if (ttmlFirst) listOf("ttml", "lrc") else listOf("lrc", "ttml")
+    val order = if (ttmlFirst) listOf("ttml", "lrc", "spl") else listOf("lrc", "spl", "ttml")
     (order + listOf("srt", "vtt", "txt")).firstNotNullOfOrNull { ext ->
         files[ext]?.let { runCatching { readLyricText(context, it) }.getOrNull() }
     }

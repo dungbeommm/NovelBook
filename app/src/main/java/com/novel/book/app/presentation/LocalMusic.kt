@@ -1,6 +1,9 @@
 package com.novel.book.app.presentation
 
 import com.novel.book.app.model.PlayerBackdropStyle
+import com.novel.book.app.model.DynamicFlowColorMode
+import com.novel.book.app.presentation.melox.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.Manifest
 import android.app.Application
 import android.content.ComponentName
@@ -170,6 +173,30 @@ private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
     }
 }
 
+internal enum class MusicCover(val label: String) { NORMAL("Thường"), CIRCLE("Tròn"), IMMERSIVE("Immersive") }
+
+internal data class MusicAppearance(
+    val cover: MusicCover = MusicCover.NORMAL,
+    val rectangular: Boolean = true,
+    val immersiveRectangular: Boolean = false,
+    val flip: Boolean = true,
+    val flow: DynamicFlowColorMode = DynamicFlowColorMode.SYSTEM,
+    val immersive: DynamicFlowColorMode = DynamicFlowColorMode.ADAPTIVE,
+) {
+    val colorMode get() = if (cover == MusicCover.IMMERSIVE) immersive else flow
+}
+
+internal fun musicScanMessage(before: Map<String, Song>, after: Map<String, Song>): String {
+    val added = after.keys.count { it !in before }
+    val removed = before.keys.count { it !in after }
+    val updated = after.count { (id, song) -> id in before && before[id] != song }
+    return buildList {
+        if (added > 0) add("Quét được $added bài hát mới")
+        if (removed > 0) add("Đã xóa $removed bài hát")
+        if (updated > 0) add("Đã cập nhật $updated bài hát")
+    }.joinToString(" · ").ifEmpty { "Không có gì thay đổi" }
+}
+
 internal class LocalMusic(private val app: Application, private val scope: CoroutineScope,
     private val sessions: MiniSessionStore) : Player.Listener, MediaController.Listener {
     private val prefs = app.getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE)
@@ -291,6 +318,30 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var actionRows by mutableStateOf<List<Song>>(emptyList())
     var volume by mutableFloatStateOf(musicVolume(prefs.getFloat(MUSIC_VOLUME, 1f)))
         private set
+    var appearance by mutableStateOf(MusicAppearance(
+        MusicCover.entries.firstOrNull { it.name == prefs.getString("coverShape", null) } ?: MusicCover.NORMAL,
+        prefs.getBoolean("rectangularArt", true), prefs.getBoolean("immersiveRect", false),
+        prefs.getBoolean("flipArt", true),
+        DynamicFlowColorMode.entries.firstOrNull { it.id == prefs.getString("flowColor", null) } ?: DynamicFlowColorMode.SYSTEM,
+        DynamicFlowColorMode.entries.firstOrNull { it.id == prefs.getString("immersiveColor", null) } ?: DynamicFlowColorMode.ADAPTIVE,
+    ))
+        private set
+
+    fun updateAppearance(next: MusicAppearance) {
+        appearance = next
+        prefs.edit().putString("coverShape", next.cover.name).putBoolean("rectangularArt", next.rectangular)
+            .putBoolean("immersiveRect", next.immersiveRectangular).putBoolean("flipArt", next.flip)
+            .putString("flowColor", next.flow.id).putString("immersiveColor", next.immersive.id).apply()
+    }
+
+    var fallbackLyrics by mutableStateOf(emptyList<Pair<Long, String>>())
+    var lyricState by mutableStateOf<LyricsUiState>(LyricsUiState.Loading)
+    val lyricClock = MutableStateFlow(PlaybackUiState("", 0, 0, false, 1f, 0))
+    var discontinuity by mutableLongStateOf(0L)
+        private set
+    var transitionDirection = 1
+        private set
+
     var musicBackdropStyle by mutableStateOf(musicBackground(prefs.getString(MUSIC_BACKDROP, null), PlayerBackdropStyle.BLURRED))
         private set
 
@@ -375,7 +426,11 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     val position get() = controller?.currentPosition ?: 0L
     val duration get() = controller?.duration?.takeIf { it > 0 } ?: current?.duration ?: 0L
 
-    fun refresh() {
+    fun refresh() = refreshLibrary(false)
+    fun pullRefresh() = refreshLibrary(true)
+
+    private fun refreshLibrary(manual: Boolean) {
+        val before = byId
         scan?.cancel()
         granted = ContextCompat.checkSelfPermission(app, audioPermission) == PackageManager.PERMISSION_GRANTED
         val canScan = granted
@@ -392,6 +447,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                         val uri = id.toUri()
                         runCatching { readImportedSong(app, uri) }.getOrNull()?.copy(added = addedAt[uri] ?: 0L)
                     }
+                    if (manual) check(canScan && documents.size == imported.size)
                     val result = (indexed + documents).distinctBy(Song::id)
                     Triple(result, result.associateBy { it.id }, measureMusicFiles(app, indexed, documents,
                         canScan, documents.size != imported.size))
@@ -407,6 +463,8 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                     controller?.clearMediaItems()
                 }
                 if (current != null) connect()
+                if (manual && isActive) android.widget.Toast.makeText(app, musicScanMessage(before, index),
+                    android.widget.Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 deviceStorage = DeviceMusicStorage(0, canScan, incomplete = true)
@@ -458,7 +516,10 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             }
         }
     }
-    override fun onEvents(player: Player, events: Player.Events) = sync(player)
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) discontinuity++
+        sync(player)
+    }
     override fun onPlayerError(error: PlaybackException) { this.error = "Không phát được bài này. Thử quét lại thư viện." }
     override fun onDisconnected(controller: MediaController) {
         if (this.controller !== controller) return
@@ -511,8 +572,8 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     }
 
     fun pause() { pending = null; controller?.pause() }
-    fun next() { controller?.seekToNextMediaItem() }
-    fun previous() { controller?.seekToPrevious() }
+    fun next() { transitionDirection = 1; controller?.seekToNextMediaItem() }
+    fun previous() { transitionDirection = -1; controller?.seekToPrevious() }
     fun seek(ms: Long) { controller?.seekTo(ms) }
     fun cycle() {
         val player = controller ?: return

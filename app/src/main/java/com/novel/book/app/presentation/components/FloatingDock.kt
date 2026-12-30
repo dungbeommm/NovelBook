@@ -511,6 +511,7 @@ internal fun ReaderSessionMiniPlayer(
     labelBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     artwork: @Composable (Modifier, Dp, Dp) -> Unit,
     mainAction: @Composable (Dp) -> Unit,
+    subtitleContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val swipe = remember(sessionKey, interactive && (canGoBack || canGoForward), smooth) { ChapterSwipe() }
@@ -573,7 +574,7 @@ internal fun ReaderSessionMiniPlayer(
                 Column(Modifier.fillMaxWidth().graphicsLayer { translationX = swipe.progress * 32.dp.toPx() }) {
                     Text(title, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceContainer,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, style = MiuixTheme.textStyles.footnote1,
+                    if (subtitleContent != null) subtitleContent() else Text(subtitle, style = MiuixTheme.textStyles.footnote1,
                         color = colors.onSurfaceContainer.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

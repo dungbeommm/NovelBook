@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.presentation.components.*
-import com.novel.book.app.presentation.motion.HapticSlider
 import top.yukonga.miuix.kmp.basic.Icon
 import kotlin.math.roundToInt
 import com.novel.book.app.presentation.screens.SettingsSubHeader
@@ -183,14 +182,12 @@ internal fun MusicSheets(
                             )
                         }
                         PlayerSheetCard {
-                            VoiceAdjustment(
-                                title = "Tốc độ phát",
-                                icon = ReaderIcons.PlaybackSpeedFill,
-                                value = music.speed,
-                                max = 2f,
-                                increment = 0.1f,
-                                valueSuffix = "×",
-                                onValueChange = { music.changeSpeed(it) },
+                            PreciseSliderPreference(
+                                title = "Tốc độ phát", value = music.speed, defaultValue = 1f,
+                                valueRange = .5f..2f, steps = 14, decimalPlaces = 1, inputUnit = "×",
+                                valueText = { "${(it * 10).roundToInt() / 10f}×" },
+                                startAction = { Icon(ReaderIcons.PlaybackSpeedFill, null, Modifier.size(20.dp)) },
+                                onValueChange = { music.changeSpeed((it * 10).roundToInt() / 10f) },
                             )
                         }
                         MusicSystemEffects(music)
@@ -224,19 +221,25 @@ internal fun MusicSheets(
                                 items = listOf("Thường", "Vừa", "Đậm vừa", "Đậm"),
                                 selectedIndex = music.lyricWeight / 100 - 4,
                                 onSelectedIndexChange = { music.lyricOptions(weight = 400 + it * 100) })
-                            ReaderBasicComponent(title = "Cỡ chữ · ${music.lyricSize}", bottomAction = {
-                                HapticSlider(music.lyricSize.toFloat(), { music.resizeLyrics(it.roundToInt()) },
-                                    Modifier.fillMaxWidth(), valueRange = 16f..38f, steps = 21)
-                            })
-                            if (music.showArtworkLyrics) ReaderBasicComponent(title = "Cỡ lời dưới bìa · ${music.previewSize}", bottomAction = {
-                                HapticSlider(music.previewSize.toFloat(), { music.lyricOptions(preview = it.roundToInt()) },
-                                    Modifier.fillMaxWidth(), valueRange = 12f..24f, steps = 11)
-                            })
-                            ReaderBasicComponent(title = "Độ trễ · ${music.lyricDelay} ms", bottomAction = {
-                                HapticSlider(music.lyricDelay.toFloat(), { music.lyricDelay = (it / 100).roundToInt() * 100 },
-                                    Modifier.fillMaxWidth(), valueRange = -5000f..5000f, steps = 99,
-                                    onValueChangeFinished = { music.saveDelay(song) })
-                            })
+                            PreciseSliderPreference(
+                                title = "Cỡ chữ", value = music.lyricSize.toFloat(), defaultValue = 25f,
+                                valueRange = 16f..38f, steps = 21, inputUnit = "sp",
+                                valueText = { "${it.roundToInt()} sp" },
+                                onValueChange = { music.resizeLyrics(it.roundToInt()) },
+                            )
+                            if (music.showArtworkLyrics) PreciseSliderPreference(
+                                title = "Cỡ lời dưới bìa", value = music.previewSize.toFloat(), defaultValue = 16f,
+                                valueRange = 12f..24f, steps = 11, inputUnit = "sp",
+                                valueText = { "${it.roundToInt()} sp" },
+                                onValueChange = { music.lyricOptions(preview = it.roundToInt()) },
+                            )
+                            PreciseSliderPreference(
+                                title = "Độ trễ", value = music.lyricDelay.toFloat(), defaultValue = 0f,
+                                valueRange = -5000f..5000f, steps = 99, inputUnit = "ms",
+                                valueText = { "${it.roundToInt()} ms" },
+                                onValueChange = { music.lyricDelay = (it / 100).roundToInt() * 100 },
+                                onValueChangeFinished = { music.saveDelay(song) },
+                            )
                         }
                         SettingsSubHeader("Nguồn lời bài hát")
                         PlayerSheetCard {

@@ -286,19 +286,25 @@ internal fun ReaderNavigation(
         ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
     val song = vm.music.current
     val musicOpen = canShowMusic && vm.music.expanded && song != null
-    val musicArtwork = rememberPlayerBackdropArtwork(song?.id, song?.artwork, null, musicOpen)
+    val musicArtwork = rememberMusicArtwork(song, musicOpen)
     val appDark = LocalUiStyleConfig.current.isDark
-    val audioBackdropStyle = if (musicOpen) vm.music.musicBackdropStyle else ui.playerBackdropStyle
+    val flowMode = if (musicOpen) vm.music.appearance.colorMode else ui.dynamicFlowColorMode
+    val audioBackdropStyle = when {
+        !musicOpen -> ui.playerBackdropStyle
+        vm.music.appearance.cover == MusicCover.IMMERSIVE -> PlayerBackdropStyle.DYNAMIC_FLOW
+        else -> vm.music.musicBackdropStyle
+    }
     val flowArtwork = if (musicOpen) musicArtwork else artwork
     val hasAudioBackdrop = musicOpen || audioStory != null
     val flowDark = if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
-            remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
+        val artworkDark = if (flowMode == DynamicFlowColorMode.ADAPTIVE) {
+            if (musicOpen) rememberMusicArtworkDark(flowArtwork, vm.music.appearance)
+            else remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
         } else null
-        val systemDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.SYSTEM) {
+        val systemDark = if (flowMode == DynamicFlowColorMode.SYSTEM) {
             rememberSystemNightMode()
         } else appDark
-        ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
+        flowMode.isDark(systemDark, appDark, artworkDark)
     } else if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
     val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
     val playerSheetDark = when {
@@ -1476,6 +1482,7 @@ internal fun PlayerMorphOverlay(
     lyrics: Boolean,
     vinyl: Boolean,
     roundDock: Boolean = false,
+    musicArt: MusicArt? = null,
     readProgress: () -> Float,
 ) {
     val density = LocalDensity.current
@@ -1514,7 +1521,9 @@ internal fun PlayerMorphOverlay(
                     scaleX = (rect.width / baseW).coerceAtLeast(0.01f)
                     scaleY = (rect.height / baseH).coerceAtLeast(0.01f)
                     val curMin = minOf(rect.width, rect.height).coerceAtLeast(1f)
-                    val cornerPx = if (roundDock) {
+                    val cornerPx = if (musicArt?.circle == true) {
+                        curMin * .5f
+                    } else if (roundDock) {
                         curMin * 0.5f * (1f - p) + 12.dp.toPx() * p
                     } else if (vinyl) {
                         val vf = ((p - 0.12f) / 0.78f).coerceIn(0f, 1f)
@@ -1529,7 +1538,8 @@ internal fun PlayerMorphOverlay(
                     shape = MORPH_CORNER_SHAPES[step]
                     clip = true
                 }
-        if (song != null) AlbumArt(song, coverModifier, 0.dp)
+        if (song != null && musicArt != null) MusicCoverFace(song, musicArt, coverModifier)
+        else if (song != null) AlbumArt(song, coverModifier, 0.dp)
         else CoverArt(requireNotNull(story), modifier = coverModifier, corner = 0.dp, sizeHintPx = 640)
     }
     if (dockLabels != null) {
