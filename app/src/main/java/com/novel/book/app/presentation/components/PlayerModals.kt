@@ -138,7 +138,7 @@ internal fun SleepTimerAction(countdown: SleepCountdown, tint: Color, onClick: (
             Text(sleepClock(left).let { if (left < 3600) it.takeLast(5) else it },
                 fontSize = 11.sp, maxLines = 1, color = MiuixTheme.colorScheme.primary)
         } else {
-            Icon(ReaderIcons.Timer, "Hẹn giờ tắt", tint = tint)
+            Icon(ReaderIcons.TimeLapse, "Hẹn giờ tắt", tint = tint)
         }
     }
 }

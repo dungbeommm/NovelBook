@@ -76,6 +76,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Read
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Remove1
+import top.yukonga.miuix.kmp.icon.symbol.Remove2
+import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
 import top.yukonga.miuix.kmp.icon.symbol.SpeedConversion
 import top.yukonga.miuix.kmp.icon.symbol.SubtractSetCircleBottom
 import top.yukonga.miuix.kmp.icon.symbol.Reset
@@ -185,6 +187,8 @@ internal object ReaderIcons {
     val Read by lazy { MiuixIcons.Symbol.Read.toImageVector() }
     val Recent by lazy { MiuixIcons.Symbol.Recent.toImageVector() }
     val Refresh by lazy { MiuixIcons.Symbol.Refresh.toImageVector() }
+    val EditSubtitle by lazy { MiuixIcons.Symbol.EditSubtitle.toImageVector() }
+    val Remove2 by lazy { MiuixIcons.Symbol.Remove2.toImageVector() }
     val Remove1 by lazy { MiuixIcons.Symbol.Remove1.toImageVector() }
     val SpeedConversion by lazy { MiuixIcons.Symbol.SpeedConversion.toImageVector() }
     val Minus by lazy { MiuixIcons.Symbol.SubtractSetCircleBottom.toImageVector() }

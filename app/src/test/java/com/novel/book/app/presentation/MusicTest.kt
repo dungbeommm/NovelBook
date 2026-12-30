@@ -6,8 +6,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun lyricSourceAndEstimatedMotionRespectSettings() {
+        val tags = mapOf("LYRICS" to arrayOf("[00:01]abc", "<tt>abc</tt>"))
+        assertEquals("[00:01]abc", chooseLyrics(tags))
+        assertEquals("<tt>abc</tt>", chooseLyrics(tags, ttmlFirst = true))
+        assertEquals(2f, lyricSweep("abcd", 1000, 2000, estimate = true).cursor(1500), .001f)
+        assertFalse(lyricSweep("abcd", -1, -1, estimate = true).timed)
+    }
+
+    @Test fun queueNextHandlesMovesOnEitherSide() {
+        assertEquals(3, nextQueueIndex(1, 3, 5))
+        assertEquals(2, nextQueueIndex(4, 1, 5))
+        assertNull(nextQueueIndex(2, 1, 5))
+        assertNull(nextQueueIndex(1, 1, 5))
+        assertNull(nextQueueIndex(0, -1, 5))
+    }
+
+    @Test fun ttmlRecognizesAlternatingSingersAndMillisecondTimes() {
+        val annotations = MusicLyricAnnotations()
+        val lines = parseMusicLyrics("""<tt xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body>
+            <p begin="500ms" ttm:agent="a">A</p><p begin="2s" ttm:agent="b">B<span ttm:role="x-roman">Bee</span></p>
+            </body></tt>""", annotations)
+        assertEquals(500L, lines.first().first)
+        assertEquals(setOf(2000L to "B"), annotations.alternate)
+        assertEquals("Bee", annotations.readings[lines.last()])
+    }
+
     @Test fun musicUiClassesLoadWithoutInvalidBytecode() {
-        for (name in listOf("MusicLibraryKt", "MusicPlayerKt", "MusicSheetsKt", "MusicWordSweepKt")) {
+        for (name in listOf("MusicLibraryKt", "MusicPlayerKt", "MusicSheetsKt", "MusicTrackActionsKt", "MusicWordSweepKt")) {
             Class.forName("com.novel.book.app.presentation." + name, false, javaClass.classLoader)
         }
     }

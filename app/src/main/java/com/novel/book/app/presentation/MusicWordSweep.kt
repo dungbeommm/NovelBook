@@ -36,7 +36,7 @@ internal class LyricSweep(val text: String, private val words: List<WordInterval
 
 private val stamp = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
 
-internal fun lyricSweep(raw: String, lineStart: Long, lineEnd: Long): LyricSweep {
+internal fun lyricSweep(raw: String, lineStart: Long, lineEnd: Long, estimate: Boolean = false): LyricSweep {
     val words = mutableListOf<WordInterval>()
     val text = StringBuilder()
     var start = lineStart
@@ -55,7 +55,12 @@ internal fun lyricSweep(raw: String, lineStart: Long, lineEnd: Long): LyricSweep
         offset = mark.range.last + 1
         start = time
     }
-    if (offset == 0) return LyricSweep(raw, emptyList())
+    if (offset == 0) {
+        if (!estimate || lineStart < 0 || raw.isBlank()) return LyricSweep(raw, emptyList())
+        // For line-only lyrics, distribute the interval by visible text length.
+        val duration = if (lineEnd > lineStart) lineEnd - lineStart else 3500L
+        return LyricSweep(raw, listOf(WordInterval(lineStart, lineStart + duration, 0, raw.length)))
+    }
     appendUntil(raw.length, if (lineEnd > start) lineEnd else start + 700)
     return LyricSweep(text.toString(), words)
 }

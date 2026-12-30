@@ -3,7 +3,12 @@ package com.novel.book.app.presentation
 import android.content.Intent
 import android.content.Context
 import androidx.core.net.toUri
-import android.media.audiofx.Equalizer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.res.painterResource
+import com.novel.book.app.R
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -37,33 +42,74 @@ internal fun shareMusic(context: Context, music: LocalMusic, song: Song) {
 
 @Composable
 internal fun MusicQueueSheet(music: LocalMusic) {
-    val song = music.current
-    val queue = music.queue.ifEmpty { listOfNotNull(song) }
-    PlayerBottomSheet("Hàng đợi", { music.queueVisible = false }) {
-        val list = rememberLazyListState(queue.indexOfFirst { it.id == song?.id }.coerceAtLeast(0))
+    val queue = music.queue.ifEmpty { listOfNotNull(music.current) }
+    val current = queue.indexOfFirst { it.id == music.current?.id }
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    PlayerBottomSheet("Hàng đợi · ${queue.size}", { music.queueVisible = false }) {
+        val list = rememberLazyListState(current.coerceAtLeast(0))
+        var draft by remember(queue) { mutableStateOf<List<Song>?>(null) }
         val reorder = rememberReorderableLazyListState(list) { from, to ->
-            val rows = music.queue
-            music.moveInQueue(rows.indexOfFirst { it.id == from.key }, rows.indexOfFirst { it.id == to.key })
+            val rows = draft ?: queue
+            val a = rows.indexOfFirst { it.id == from.key }
+            val b = rows.indexOfFirst { it.id == to.key }
+            if (a >= 0 && b >= 0) draft = rows.toMutableList().apply { add(b, removeAt(a)) }
         }
-        PlayerSheetCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            LazyColumn(Modifier.heightIn(max = 480.dp), state = list, userScrollEnabled = !reorder.isAnyItemDragging) {
-                itemsIndexed(queue, key = { _, item -> item.id }) { _, item ->
-                    ReorderableItem(reorder, key = item.id) { dragging ->
-                        ReaderBasicComponent(modifier = Modifier.longPressDraggableHandle(), holdDownState = dragging,
-                            title = item.title,
-                            summary = if (item.id == song?.id) "Đang chọn · " + item.artist else item.artist,
-                            startAction = { AlbumArt(item, Modifier.padding(end = 10.dp).size(42.dp)) },
-                            endActions = {
-                                if (queue.size > 1) Box(Modifier.size(44.dp).draggableHandle(), contentAlignment = Alignment.Center) {
-                                    Icon(ReaderIcons.DrawerListHandle, "Kéo để đổi thứ tự")
-                                }
-                            }, onClick = {
-                                music.play(item, queue, open = false)
-                                music.queueVisible = false
-                            })
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Giữ và kéo để sắp xếp", Modifier.weight(1f), style = MiuixTheme.textStyles.footnote2)
+                ReaderIconButton(enabled = current >= 0, onClick = {
+                    scope.launch { list.animateScrollToItem(current.coerceAtLeast(0)) }
+                }) { Icon(painterResource(R.drawable.music_locate), "Đến bài đang phát", Modifier.size(22.dp)) }
+                ReaderIconButton(onClick = { confirm = true }) { Icon(ReaderIcons.Delete, "Xóa hàng đợi") }
+            }
+            PlayerSheetCard {
+                LazyColumn(Modifier.heightIn(max = 480.dp), state = list, userScrollEnabled = !reorder.isAnyItemDragging) {
+                    itemsIndexed(draft ?: queue, key = { _, item -> item.id }) { index, item ->
+                        ReorderableItem(reorder, key = item.id) { dragging ->
+                            val selected = item.id == music.current?.id
+                            val target = nextQueueIndex(index, current, queue.size)
+                            val highlight = if (selected) Modifier.readerCardMaterial(MiuixTheme.colorScheme.surfaceContainerHigh, 16.dp) else Modifier
+                            ReaderBasicComponent(
+                                modifier = Modifier.then(highlight).longPressDraggableHandle(onDragStopped = {
+                                    val rows = draft
+                                    if (rows != null && music.queue == queue) {
+                                        music.moveInQueue(queue.indexOf(item), rows.indexOf(item))
+                                    }
+                                    draft = null
+                                }),
+                                holdDownState = dragging || selected,
+                                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                title = item.title, summary = item.artist,
+                                startAction = { AlbumArt(item, Modifier.padding(end = 10.dp).size(42.dp)) },
+                                endActions = {
+                                    AnimatedVisibility(target != null && draft == null) {
+                                        ReaderIconButton(onClick = { target?.let { music.moveInQueue(index, it) } }) {
+                                            val icon = if (index < current) R.drawable.melox_queue_play_next_end
+                                                else R.drawable.melox_queue_play_next_start
+                                            Icon(painterResource(icon), "Đưa lên phát tiếp", Modifier.size(24.dp))
+                                        }
+                                    }
+                                    ReaderIconButton(onClick = { music.removeQueued(item) }) {
+                                        Icon(ReaderIcons.Remove2, "Bỏ khỏi hàng đợi", Modifier.size(20.dp))
+                                    }
+                                },
+                                onClick = {
+                                    music.jumpTo(item)
+                                    music.queueVisible = false
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+    if (confirm) ReaderDialog(true, "Xóa hàng đợi?", { confirm = false },
+        summary = "Nhạc sẽ dừng. Các tệp vẫn còn trên thiết bị.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReaderTextButton("Hủy", { confirm = false }, Modifier.weight(1f))
+            ReaderTextButton("Xóa hàng đợi", { confirm = false; music.clearQueue() }, Modifier.weight(1f))
         }
     }
 }
@@ -73,7 +119,6 @@ internal fun MusicSheets(
     music: LocalMusic, song: Song, pick: () -> Unit, chooseFolder: () -> Unit, restore: () -> Unit,
 ) {
     if (music.pane.isEmpty()) return
-    val context = LocalContext.current
     fun dismiss() { music.pane = "" }
     PlayerBottomSheet(music.pane, ::dismiss) {
         key(music.pane) {
@@ -81,11 +126,20 @@ internal fun MusicSheets(
                 SleepTimerCardContent(music.countdown, music::sleep)
             } else PlayerSheetColumn {
                 when (music.pane) {
-                    "Equalizer" -> {
-                        MusicSystemEffects(music)
-                        MusicEqualizer(LocalMusicService.equalizer) {
-                            music.error = "Thiết bị không cho chỉnh Equalizer"
+                    "Âm thanh" -> {
+                        PlayerSheetCard {
+                            ReaderBasicComponent(title = "Tốc độ phát · ${music.speed}×",
+                                endActions = {
+                                    ReaderIconButton(onClick = { music.changeSpeed(1f) }) {
+                                        Icon(ReaderIcons.Reset, "Đặt lại tốc độ")
+                                    }
+                                }, bottomAction = {
+                                    HapticSlider(music.speed, { music.changeSpeed((it * 20).roundToInt() / 20f, false) },
+                                        Modifier.fillMaxWidth(), valueRange = .5f..2f, steps = 29,
+                                        onValueChangeFinished = { music.changeSpeed(music.speed) })
+                                })
                         }
+                        MusicSystemEffects(music)
                     }
                     "Lời bài hát" -> {
                         SettingsSubHeader("Hiển thị")
@@ -95,11 +149,34 @@ internal fun MusicSheets(
                             SwitchPreference(title = "Hiện lời bên dưới ảnh bìa",
                                 checked = music.showArtworkLyrics, onCheckedChange = music::showLyricsUnderCover)
                         }
+                        PlayerSheetCard {
+                            ReaderDropdownPreference(title = "Căn lời bài hát",
+                                items = listOf("Tự động", "Trái", "Giữa", "Phải"), selectedIndex = music.lyricAlign,
+                                onSelectedIndexChange = { music.changeLyricStyle(align = it) })
+                            SwitchPreference(title = "Hiện phiên âm có trong TTML", checked = music.showReadings,
+                                onCheckedChange = { music.lyricOptions(readings = it) })
+                            SwitchPreference(title = "Làm mờ dòng ở xa", checked = music.lyricBlur,
+                                onCheckedChange = { music.changeLyricStyle(blur = it) })
+                            ReaderDropdownPreference(title = "Hiệu ứng từng từ",
+                                items = listOf("Dòng có mốc từng từ", "Mở rộng cho cả bài", "Luôn bật", "Tắt"),
+                                selectedIndex = music.wordMode,
+                                onSelectedIndexChange = { music.changeLyricStyle(motion = it) })
+                            SwitchPreference(title = "Hiện lời trên trình phát thu nhỏ", checked = music.miniLyrics,
+                                onCheckedChange = { music.lyricOptions(mini = it) })
+                        }
                         SettingsSubHeader("Cỡ chữ và đồng bộ")
                         PlayerSheetCard {
+                            ReaderDropdownPreference(title = "Độ đậm chữ",
+                                items = listOf("Thường", "Vừa", "Đậm vừa", "Đậm"),
+                                selectedIndex = music.lyricWeight / 100 - 4,
+                                onSelectedIndexChange = { music.lyricOptions(weight = 400 + it * 100) })
                             ReaderBasicComponent(title = "Cỡ chữ · ${music.lyricSize}", bottomAction = {
                                 HapticSlider(music.lyricSize.toFloat(), { music.resizeLyrics(it.roundToInt()) },
                                     Modifier.fillMaxWidth(), valueRange = 16f..38f, steps = 21)
+                            })
+                            if (music.showArtworkLyrics) ReaderBasicComponent(title = "Cỡ lời dưới bìa · ${music.previewSize}", bottomAction = {
+                                HapticSlider(music.previewSize.toFloat(), { music.lyricOptions(preview = it.roundToInt()) },
+                                    Modifier.fillMaxWidth(), valueRange = 12f..24f, steps = 11)
                             })
                             ReaderBasicComponent(title = "Độ trễ · ${music.lyricDelay} ms", bottomAction = {
                                 HapticSlider(music.lyricDelay.toFloat(), { music.lyricDelay = (it / 100).roundToInt() * 100 },
@@ -109,6 +186,10 @@ internal fun MusicSheets(
                         }
                         SettingsSubHeader("Nguồn lời bài hát")
                         PlayerSheetCard {
+                            SwitchPreference(title = "Ưu tiên thư mục lời thay vì lời nhúng", checked = music.preferFolder,
+                                onCheckedChange = { music.lyricOptions(folder = it) })
+                            SwitchPreference(title = "Ưu tiên TTML thay vì LRC", checked = music.preferTtml,
+                                onCheckedChange = { music.lyricOptions(ttml = it) })
                             ReaderBasicComponent(title = "Chọn tệp lời", summary = "LRC, TTML, SRT, VTT hoặc TXT",
                                 onClick = { dismiss(); pick() })
                             ReaderBasicComponent(title = "Chọn thư mục lời tự động",
@@ -116,21 +197,6 @@ internal fun MusicSheets(
                                 onClick = { dismiss(); chooseFolder() })
                             ReaderBasicComponent(title = "Dùng lại lời tự động",
                                 summary = "Bỏ bản lời nhập thủ công của bài này", onClick = { restore(); dismiss() })
-                        }
-                    }
-                    "Tùy chọn" -> {
-                        PlayerSheetCard {
-                            ReaderBasicComponent(title = song.title, summary = song.artist,
-                                startAction = { AlbumArt(song, Modifier.padding(end = 12.dp).size(52.dp)) })
-                            ReaderBasicComponent(title = "Thông tin tệp", summary = listOfNotNull(song.filename,
-                                song.album, musicTime(song.duration),
-                                song.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
-                                song.sizeBytes.takeIf { it > 0 }?.let { android.text.format.Formatter.formatFileSize(context, it) }
-                            ).joinToString(" · "))
-                        }
-                        PlayerSheetCard {
-                            ReaderArrowPreference(title = "Lời bài hát", onClick = { music.pane = "Lời bài hát" })
-                            ReaderBasicComponent(title = "Chia sẻ", onClick = { shareMusic(context, music, song) })
                         }
                     }
                 }
@@ -166,37 +232,5 @@ private fun MusicSystemEffects(music: LocalMusic) {
             })
         })
         if (miSound != null) ReaderArrowPreference(title = "Mi Sound", onClick = { open(miSound) })
-    }
-}
-
-@Composable
-private fun MusicEqualizer(effect: Equalizer?, onError: () -> Unit) {
-    val bands = remember(effect) { runCatching { effect?.numberOfBands?.toInt() }.getOrNull() }
-    if (effect == null || bands == null || bands <= 0) {
-        PlayerSheetCard {
-            ReaderBasicComponent(title = "Bộ cân bằng chưa khả dụng", summary = "Hãy phát nhạc trên thiết bị hỗ trợ Equalizer.")
-        }
-        return
-    }
-    var enabled by remember(effect) { mutableStateOf(runCatching { effect.enabled }.getOrDefault(false)) }
-    PlayerSheetCard {
-        SwitchPreference(title = "Bật Equalizer", checked = enabled, onCheckedChange = {
-            try { effect.enabled = it; enabled = effect.enabled } catch (_: RuntimeException) { onError() }
-        })
-    }
-    val range = remember(effect) { runCatching { effect.bandLevelRange }.getOrNull() } ?: return
-    SettingsSubHeader("Dải tần")
-    PlayerSheetCard {
-        repeat(bands) { i ->
-            val band = i.toShort()
-            val hz = remember(effect) { runCatching { effect.getCenterFreq(band) / 1000 }.getOrNull() }
-            var level by remember(effect) { mutableFloatStateOf(runCatching { effect.getBandLevel(band).toFloat() }.getOrDefault(0f)) }
-            ReaderBasicComponent(title = "$hz Hz · ${level.roundToInt() / 100f} dB", bottomAction = {
-                HapticSlider(level, { value ->
-                    try { effect.setBandLevel(band, value.roundToInt().toShort()); level = value }
-                    catch (_: RuntimeException) { onError() }
-                }, Modifier.fillMaxWidth(), enabled = enabled, valueRange = range[0].toFloat()..range[1].toFloat())
-            })
-        }
     }
 }

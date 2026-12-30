@@ -41,6 +41,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.novel.book.app.presentation.components.*
 import com.novel.book.app.video.VideoViewModel
 import top.yukonga.miuix.kmp.basic.Icon
@@ -169,8 +170,32 @@ internal fun MusicMini(music: LocalMusic, ui: UiState, wide: Boolean, compact: B
     val song = music.current ?: return
     val reveal = music.reveal
     val openPlayer = { reveal.fromDock = true; music.pane = ""; music.expanded = true }
+    var subtitle by remember(song.id) { mutableStateOf(song.artist) }
+    LaunchedEffect(song.id, music.miniLyrics, music.expanded, music.lyricRevision, music.lyricsFolder,
+        music.preferTtml, music.preferFolder, interactive) {
+        if (!music.miniLyrics) subtitle = song.artist
+        if (!music.miniLyrics || music.expanded || !interactive) return@LaunchedEffect
+        val raw = music.lyrics(song)
+        val lines = withContext(Dispatchers.Default) { parseMusicLyrics(raw.orEmpty()) }
+        if (lines.isEmpty() || lines.first().first < 0) {
+            subtitle = song.artist
+            return@LaunchedEffect
+        }
+        var last = -2
+        while (true) {
+            val result = lines.binarySearchBy(music.position - music.lyricDelay) { it.first }
+            val index = if (result < 0) -result - 2 else result
+            if (last != index) {
+                last = index
+                subtitle = lines.getOrNull(index)?.let { line ->
+                    timedLyricWords(line.second).joinToString("") { it.second }
+                } ?: song.artist
+            }
+            delay(if (music.playing) 180L else 500L)
+        }
+    }
     CompositionLocalProvider(LocalPlayerReveal provides reveal) {
-        ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = song.artist, wide = wide,
+        ReaderSessionMiniPlayer(sessionKey = song.id, title = song.title, subtitle = subtitle, wide = wide,
         compact = compact, interactive = interactive, smooth = ui.smoothAnimations, openLabel = "Mở nhạc",
         open = openPlayer, previous = music::previous, next = music::next,
         revealModifier = Modifier.swipeUpToOpen(interactive && !music.expanded, true, openPlayer),
@@ -321,15 +346,11 @@ internal fun MusicLibrary(
                             }
                             if (song.duration > 0) Text(musicTime(song.duration),
                                 style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-                            var menu by remember { mutableStateOf(false) }
-                            val context = LocalContext.current
-                            ReaderAnchoredPopup(menu, { menu = false }, maxHeight = 200.dp, anchor = {
-                                ReaderIconButton(onClick = { menu = true }, backgroundColor = androidx.compose.ui.graphics.Color.Transparent) {
-                                    Icon(ReaderIcons.More, "Tùy chọn")
-                                }
-                            }) {
-                                ReaderBasicComponent(title = "Phát ngay", onClick = { menu = false; music.play(song, visible) })
-                                ReaderBasicComponent(title = "Chia sẻ", onClick = { menu = false; shareMusic(context, music, song) })
+                            ReaderIconButton(onClick = {
+                                music.actionRows = visible
+                                music.actionSong = song
+                            }, backgroundColor = Color.Transparent) {
+                                Icon(ReaderIcons.More, "Tùy chọn")
                             }
                         }
                     }
@@ -429,7 +450,7 @@ private val qualityCache by lazy { android.util.LruCache<Song, String>(512) }
 private val qualityIo by lazy { Dispatchers.IO.limitedParallelism(2) }
 
 @Composable
-private fun MusicQualityBadge(song: Song) {
+internal fun MusicQualityBadge(song: Song) {
     val context = LocalContext.current
     val base = remember(song) { musicQuality(song.filename, song.bitrate, mime = song.mime) }
     val label by key(song) { produceState(qualityCache.get(song) ?: base, song) {

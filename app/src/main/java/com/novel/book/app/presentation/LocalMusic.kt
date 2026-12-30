@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
-import android.media.audiofx.Equalizer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import android.net.Uri
 import android.os.Build
@@ -40,16 +39,10 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
 
         internal var activeAudioSession by mutableIntStateOf(0)
             private set
-        internal var equalizer by mutableStateOf<Equalizer?>(null)
-            private set
     }
 
     override fun onAudioSessionIdChanged(audioSessionId: Int) {
         activeAudioSession = audioSessionId
-        equalizer?.release()
-        equalizer = if (audioSessionId <= 0) null else runCatching {
-            Equalizer(0, audioSessionId)
-        }.getOrNull()
     }
 
     private lateinit var session: MediaSession
@@ -76,6 +69,11 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
         session.release()
         super.onDestroy()
     }
+}
+
+internal fun nextQueueIndex(from: Int, current: Int, size: Int): Int? {
+    if (from !in 0 until size || current !in 0 until size || from == current || from == current + 1) return null
+    return if (from < current) current else current + 1
 }
 
 internal inline fun queueMediaIndex(index: Int, id: String, count: Int, mediaId: (Int) -> String): Int {
@@ -196,13 +194,15 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
 
     suspend fun restoreLyrics(song: Song) = withContext(Dispatchers.IO) {
         lyricFile(song).delete()
+        lyricRevision++
         lyrics(song)
     }
 
     suspend fun lyrics(song: Song): String? = withContext(Dispatchers.IO) {
+        fun embedded() = embeddedLyrics(app, song, preferTtml)
+        fun external() = companionLyrics(app, song, lyricsFolder, preferTtml)
         runCatching { lyricFile(song).readText() }.getOrNull()
-            ?: embeddedLyrics(app, song)
-            ?: companionLyrics(app, song, lyricsFolder)
+            ?: if (preferFolder) external() ?: embedded() else embedded() ?: external()
     }
 
     suspend fun importLyrics(song: Song, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -210,6 +210,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         val file = lyricFile(song)
         file.parentFile?.mkdirs()
         file.writeText(raw)
+        lyricRevision++
         raw
     }
 
@@ -256,6 +257,60 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var descending by mutableStateOf(false)
     var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
+    var actionSong by mutableStateOf<Song?>(null)
+    var actionRows by mutableStateOf<List<Song>>(emptyList())
+    var speed by mutableFloatStateOf(prefs.getFloat("music_speed", 1f).coerceIn(.5f, 2f))
+        private set
+    var lyricBlur by mutableStateOf(prefs.getBoolean("lyric_blur", true))
+        private set
+    var wordMode by mutableIntStateOf(prefs.getInt("word_mode", 0))
+        private set
+    var lyricWeight by mutableIntStateOf(prefs.getInt("lyrics_weight", 400))
+        private set
+    var showReadings by mutableStateOf(prefs.getBoolean("lyric_readings", true))
+        private set
+    var previewSize by mutableIntStateOf(prefs.getInt("preview_size", 16))
+        private set
+    var miniLyrics by mutableStateOf(prefs.getBoolean("mini_lyrics", true))
+        private set
+    var preferFolder by mutableStateOf(prefs.getBoolean("lyrics_external", false))
+        private set
+    var preferTtml by mutableStateOf(prefs.getBoolean("lyrics_ttml", false))
+        private set
+    var lyricRevision by mutableIntStateOf(0)
+        private set
+
+    fun lyricOptions(weight: Int = lyricWeight, mini: Boolean = miniLyrics,
+                     folder: Boolean = preferFolder, ttml: Boolean = preferTtml,
+                     readings: Boolean = showReadings, preview: Int = previewSize) {
+        showReadings = readings
+        previewSize = preview
+        lyricWeight = weight
+        miniLyrics = mini
+        preferFolder = folder
+        preferTtml = ttml
+        prefs.edit().putBoolean("lyric_readings", readings).putInt("preview_size", preview)
+            .putInt("lyrics_weight", weight).putBoolean("mini_lyrics", mini)
+            .putBoolean("lyrics_external", folder).putBoolean("lyrics_ttml", ttml).apply()
+    }
+
+    var lyricAlign by mutableIntStateOf(prefs.getInt("lyric_align", 0))
+        private set
+
+    fun changeLyricStyle(blur: Boolean = lyricBlur, motion: Int = wordMode, align: Int = lyricAlign) {
+        lyricBlur = blur
+        wordMode = motion
+        lyricAlign = align
+        prefs.edit().putBoolean("lyric_blur", blur).putInt("word_mode", motion)
+            .putInt("lyric_align", align).apply()
+    }
+
+    fun changeSpeed(value: Float, save: Boolean = true) {
+        speed = value.coerceIn(.5f, 2f)
+        controller?.setPlaybackSpeed(speed)
+        if (save) prefs.edit().putFloat("music_speed", speed).apply()
+    }
+
     var pane by mutableStateOf("")
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     var shuffle by mutableStateOf(false)
@@ -318,6 +373,7 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             else try {
                 val player = future.get()
                 controller = player
+                player.setPlaybackSpeed(speed)
                 player.addListener(this)
                 queue = (0 until player.mediaItemCount).mapNotNull { byId[player.getMediaItemAt(it).mediaId] }
                 sync(player)
@@ -392,6 +448,75 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         val mode = nextMusicMode(shuffle, repeat)
         player.shuffleModeEnabled = mode.first
         player.repeatMode = mode.second
+    }
+
+    fun jumpTo(song: Song) {
+        val player = controller
+        if (player == null || player.mediaItemCount == 0) {
+            play(song, queue, open = false)
+            return
+        }
+        val index = queueMediaIndex(queue.indexOf(song), song.id, player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+        if (index < 0) return
+        beforePlay?.invoke()
+        if (player.currentMediaItemIndex != index) player.seekToDefaultPosition(index)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
+    fun enqueue(song: Song, next: Boolean) {
+        if (song.id !in byId) return
+        val player = controller
+        if (player == null) {
+            pending = { enqueue(song, next) }
+            connect()
+            return
+        }
+        if (player.mediaItemCount == 0) {
+            val initial = listOfNotNull(current, song).distinctBy { it.id }
+            queue = initial
+            selectTrack(initial.first())
+            player.setMediaItems(initial.map { it.media() })
+            player.prepare()
+            sessions.select(MiniSession(MiniKind.MUSIC, initial.first().id))
+            return
+        }
+        val from = queue.indexOfFirst { it.id == song.id }
+        val active = queue.indexOfFirst { it.id == current?.id }
+        if (from >= 0) {
+            if (next) nextQueueIndex(from, active, queue.size)?.let { moveInQueue(from, it) }
+            else error = "Bài hát đã có trong hàng đợi"
+            return
+        }
+        val at = if (next && active >= 0) active + 1 else queue.size
+        if (next) player.addMediaItem(player.currentMediaItemIndex + 1, song.media()) else player.addMediaItem(song.media())
+        queue = queue.toMutableList().apply { add(at, song) }
+    }
+
+    fun clearQueue() {
+        pending = null
+        controller?.pause()
+        controller?.clearMediaItems()
+        countdown.cancel()
+        queue = emptyList()
+        selectTrack(null)
+        playing = false
+        expanded = false
+        queueVisible = false
+        pane = ""
+        if (sessions.session.value?.kind == MiniKind.MUSIC) sessions.select(MiniSession.Empty)
+    }
+
+    fun removeQueued(song: Song) {
+        val player = controller ?: return
+        val index = queue.indexOfFirst { it.id == song.id }
+        if (index < 0) return
+        if (queue.size == 1) return clearQueue()
+        val mediaIndex = queueMediaIndex(index, song.id, player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+        if (mediaIndex < 0) return
+        queue = queue.filterNot { it.id == song.id }
+        player.removeMediaItem(mediaIndex)
+        sync(player)
     }
 
     fun moveInQueue(from: Int, to: Int) {

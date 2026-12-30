@@ -347,6 +347,17 @@ internal fun ReaderNavigation(
                 if (canShowMusic) {
                     SettingsUpdateNotice(updates)
                     MusicPlayer(vm.music, ui, musicArtwork, flowDark, playerSheetDark)
+                    vm.music.actionSong?.let { selected ->
+                        PlayerFlowTheme(ui.colorMode, playerSheetDark) {
+                            MusicTrackActions(vm.music, selected) { category, group ->
+                                vm.music.expanded = false
+                                vm.music.query = ""
+                                vm.music.category = category
+                                vm.music.group = group
+                                vm.setTab(Tab.MUSIC)
+                            }
+                        }
+                    }
                     if (vm.music.queueVisible) PlayerFlowTheme(ui.colorMode, playerSheetDark) {
                         MusicQueueSheet(vm.music)
                     }

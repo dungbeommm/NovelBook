@@ -30,21 +30,27 @@ internal fun readLyricText(context: Context, uri: Uri): String? =
         }
     }?.trimStart('\uFEFF')?.takeIf(String::isNotBlank)
 
-internal fun embeddedLyrics(context: Context, song: Song): String? = runCatching {
+internal fun embeddedLyrics(context: Context, song: Song, ttmlFirst: Boolean = false): String? = runCatching {
     val tags = context.contentResolver.openFileDescriptor(Uri.parse(song.id), "r")?.use {
         TagLib.getMetadata(it.dup().detachFd(), false)?.propertyMap
     } ?: return null
-    chooseLyrics(tags)
+    chooseLyrics(tags, ttmlFirst)
 }.getOrNull()
 
-internal fun chooseLyrics(tags: Map<String, Array<String>>): String? =
+internal fun chooseLyrics(tags: Map<String, Array<String>>, ttmlFirst: Boolean = false): String? =
     tags.entries.asSequence().filter { (key, _) ->
         val name = key.uppercase().substringAfter("TXXX:").replace("_", "").replace(" ", "")
         name in setOf("LYRICS", "LYRIC", "SYNCEDLYRICS", "UNSYNCEDLYRICS", "USLT", "SYLT", "TTML", "TTMLLYRICS")
     }.flatMap { it.value.asSequence() }.filter { it.isNotBlank() && it.length <= 256_000 }
-        .maxByOrNull { if (it.contains("<tt") || Regex("""\[\d+:\d+""").containsMatchIn(it)) 1 else 0 }
+        .maxByOrNull {
+            when {
+                it.contains("<tt") -> if (ttmlFirst) 2 else 1
+                Regex("""\[\d+:\d+""").containsMatchIn(it) -> if (ttmlFirst) 1 else 2
+                else -> 0
+            }
+        }
 
-internal fun companionLyrics(context: Context, song: Song, folder: String?): String? = runCatching {
+internal fun companionLyrics(context: Context, song: Song, folder: String?, ttmlFirst: Boolean = false): String? = runCatching {
     val tree = Uri.parse(folder ?: return null)
     val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
@@ -59,12 +65,14 @@ internal fun companionLyrics(context: Context, song: Song, folder: String?): Str
             }
         }
     }
-    listOf("lrc", "ttml", "srt", "vtt", "txt").firstNotNullOfOrNull { ext ->
+    val order = if (ttmlFirst) listOf("ttml", "lrc") else listOf("lrc", "ttml")
+    (order + listOf("srt", "vtt", "txt")).firstNotNullOfOrNull { ext ->
         files[ext]?.let { runCatching { readLyricText(context, it) }.getOrNull() }
     }
 }.getOrNull()
 
 private fun ttmlMillis(value: String): Long? {
+    if (value.endsWith("ms")) return value.dropLast(2).toLongOrNull()?.takeIf { it in 0..59999999 }
     val parts = value.removeSuffix("s").split(':')
     val seconds = parts.last().toDoubleOrNull() ?: return null
     val minutes = parts.getOrNull(parts.size - 2)?.toLongOrNull() ?: 0
@@ -73,7 +81,12 @@ private fun ttmlMillis(value: String): Long? {
         .takeIf { it in 0..59999999 }
 }
 
-internal fun parseTtml(raw: String): List<Pair<Long, String>> {
+internal class MusicLyricAnnotations {
+    val alternate = mutableSetOf<Pair<Long, String>>()
+    val readings = mutableMapOf<Pair<Long, String>, String>()
+}
+
+internal fun parseTtml(raw: String, annotations: MusicLyricAnnotations? = null): List<Pair<Long, String>> {
     if (raw.length > 256_000 || raw.contains("<!DOCTYPE", true) || raw.contains("<!ENTITY", true)) return emptyList()
     return runCatching {
         val parser = DocumentBuilderFactory.newInstance().apply {
@@ -81,8 +94,10 @@ internal fun parseTtml(raw: String): List<Pair<Long, String>> {
             isExpandEntityReferences = false
         }.newDocumentBuilder()
         val lines = parser.parse(ByteArrayInputStream(raw.toByteArray())).getElementsByTagNameNS("*", "p")
+        var firstVoice: String? = null
         (0 until lines.length).mapNotNull { index ->
             val line = lines.item(index) as Element
+            val reading = StringBuilder()
             var start = ttmlMillis(line.getAttribute("begin"))
             val text = buildString {
                 fun stamp(ms: Long) {
@@ -93,7 +108,13 @@ internal fun parseTtml(raw: String): List<Pair<Long, String>> {
                 for (i in 0 until line.childNodes.length) {
                     val node = line.childNodes.item(i)
                     if (node is Element) {
-                        if (node.getAttribute("ttm:role") in listOf("x-translation", "x-roman")) continue
+                        when (node.getAttribute("ttm:role")) {
+                            "x-translation" -> continue
+                            "x-roman", "x-romanization" -> {
+                                reading.append(node.textContent)
+                                continue
+                            }
+                        }
                         ttmlMillis(node.getAttribute("begin"))?.let { ms ->
                             if (start == null) start = ms
                             lastEnd?.takeIf { it < ms }?.let { stamp(it) }
@@ -105,7 +126,14 @@ internal fun parseTtml(raw: String): List<Pair<Long, String>> {
                 }
                 (lastEnd ?: ttmlMillis(line.getAttribute("end")))?.takeIf { '<' in this }?.let { stamp(it) }
             }.trim()
-            start?.takeIf { text.isNotBlank() }?.let { it to text }
+            val voice = line.getAttribute("ttm:agent").ifBlank { line.getAttribute("agent") }
+            start?.takeIf { text.isNotBlank() }?.let { it to text }?.also { entry ->
+                if (reading.isNotBlank()) annotations?.readings?.put(entry, reading.toString().trim())
+                if (voice.isNotBlank()) {
+                    if (firstVoice == null) firstVoice = voice
+                    if (voice != firstVoice) annotations?.alternate?.add(entry)
+                }
+            }
         }.sortedBy { it.first }
     }.getOrDefault(emptyList())
 }

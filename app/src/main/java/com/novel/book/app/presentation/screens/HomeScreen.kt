@@ -591,23 +591,23 @@ private fun ResumeBanner(story: Story, ui: UiState, onOpen: () -> Unit) {
     val playing = !reading && ui.activeStory?.id == story.id && ui.isPlaying
     Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
         .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = onOpen)) {
-        GradientCoverArtwork(clearUntil = .30f) { modifier ->
+        GradientCoverArtwork(clearUntil = .39f) { modifier ->
             CoverArt(story, modifier = modifier, corner = 0.dp, sizeHintPx = 860)
         }
-        Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
                 Text(if (reading) "Đọc tiếp" else if (playing) "Đang nghe" else "Nghe tiếp",
-                    color = Color.White.copy(alpha = .86f), style = MiuixTheme.textStyles.footnote1)
-                Text(story.title, style = MiuixTheme.textStyles.title4, color = Color.White,
+                    color = Color.White.copy(alpha = .86f), style = MiuixTheme.textStyles.footnote2)
+                Text(story.title, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.SemiBold, color = Color.White,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("Chương ${story.currentChapter} · ${(ratio * 100).toInt()}%", color = Color.White,
                     style = MiuixTheme.textStyles.footnote2)
-                Box(Modifier.padding(top = 8.dp).fillMaxWidth(.84f).height(4.dp)
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(.84f).height(4.dp)
                     .clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .28f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(Color.White))
                 }
             }
-            Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .22f), RoundedCornerShape(22.dp)),
+            Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .22f), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center) {
                 if (reading) Icon(ReaderIcons.Book, "Đọc tiếp", tint = Color.White)
                 else ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
