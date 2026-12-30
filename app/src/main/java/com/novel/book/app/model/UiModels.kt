@@ -72,22 +72,6 @@ enum class CoverRadiusStyle(
     }
 }
 
-enum class PlayerLayoutStyle(
-    val id: String,
-    val label: String,
-    val description: String,
-) {
-    FULL("full", "Bìa lớn", "Ảnh bìa trung tâm lớn & các nút điều khiển nổi bật"),
-    KARAOKE("karaoke", "Karaoke", "Thu gọn bìa, mở rộng danh sách câu lời đọc trực tiếp"),
-    NIGHT("night", "Tối giản hiện đại", "Bìa trung tâm gọn hơn, giữ đầy đủ các nút điều khiển"),
-    ;
-
-    companion object {
-        fun fromId(raw: String?): PlayerLayoutStyle =
-            entries.firstOrNull { it.id == raw || it.name == raw } ?: FULL
-    }
-}
-
 enum class PlayerSeekStyle(
     val id: String,
     val label: String,

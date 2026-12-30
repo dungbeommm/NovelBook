@@ -134,7 +134,7 @@ internal fun HomeTabActions(vm: PlayerViewModel) {
         Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
     }
     ReaderGlassHeaderButton(onClick = { vm.openSettingsRoute(SettingsRoute.ACCOUNT) }) {
-        Icon(ReaderIcons.Profile, "Quản lý tài khoản")
+        Icon(ReaderIcons.ContactsFill, "Quản lý tài khoản")
     }
 }
 

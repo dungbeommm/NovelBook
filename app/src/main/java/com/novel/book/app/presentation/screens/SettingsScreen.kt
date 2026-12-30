@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -73,7 +72,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import com.novel.book.app.presentation.components.ProfilePhoto
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.Tab
@@ -146,7 +145,6 @@ internal object SettingsRoute {
     const val APPEARANCE_FONT = "appearance_font"
     const val APPEARANCE_LAYOUT = "appearance_layout"
     const val APPEARANCE_LAYOUT_DOCK = "appearance_layout_dock"
-    const val APPEARANCE_LAYOUT_PLAYER = "appearance_layout_player"
     const val READER_VOICE = "reader_voice"
     const val VOICE_MODELS = "voice_models"
     const val VOICE_API = "voice_api"
@@ -259,9 +257,8 @@ private val settingsSearchEntries = SETTINGS_CATEGORY_GROUPS.flatMap { it.items 
     SettingsCategory(SettingsRoute.APPEARANCE_WALLPAPER, "Hình nền ứng dụng", "Ảnh nền, nền động và độ mờ của hình nền"),
     SettingsCategory(SettingsRoute.APPEARANCE_ICON, "Biểu tượng ứng dụng", "Đổi icon trên màn hình chính"),
     SettingsCategory(SettingsRoute.APPEARANCE_FONT, "Phông chữ", "Phông hệ thống, font có sẵn và nhập tệp TTF hoặc OTF"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Kiểu thanh phát, nền trình phát và tiến độ trên bìa truyện"),
+    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT, "Bố cục & hiển thị", "Thanh phát thu nhỏ và tiến độ trên bìa thư viện"),
     SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", "Kiểu cố định hoặc nổi cho truyện, nhạc và phim"),
-    SettingsCategory(SettingsRoute.APPEARANCE_LAYOUT_PLAYER, "Trình phát truyện", "Bố cục, nền và bìa khi nghe truyện"),
     SettingsCategory(SettingsRoute.VOICE_MODELS, "Quản lý mô hình", "Tải mô hình giọng ngoại tuyến và nhân bản giọng"),
     SettingsCategory(SettingsRoute.VOICE_API, "Giọng tiện ích & nghe thử", "Tìm kiếm, nghe thử giọng tiện ích và hệ thống"),
     SettingsCategory(SettingsRoute.PRONUNCIATION, "Quy tắc phát âm", "Thay cách đọc tên riêng, từ viết tắt và thuật ngữ"),
@@ -278,8 +275,7 @@ private val settingsSearchKeywords = mapOf(
 )
 
 private fun parentRoute(route: String?): String? = when (route) {
-    SettingsRoute.APPEARANCE_LAYOUT_DOCK,
-    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsRoute.APPEARANCE_LAYOUT
+    SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsRoute.APPEARANCE_LAYOUT
     SettingsRoute.APPEARANCE_STYLE,
     SettingsRoute.APPEARANCE_FONT,
     SettingsRoute.APPEARANCE_ICON,
@@ -304,7 +300,6 @@ private fun routeTitle(route: String?): String = when (route) {
     SettingsRoute.APPEARANCE_ICON -> "Biểu tượng ứng dụng"
     SettingsRoute.APPEARANCE_LAYOUT -> "Bố cục & hiển thị"
     SettingsRoute.APPEARANCE_LAYOUT_DOCK -> "Thanh phát thu nhỏ"
-    SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> "Trình phát truyện"
     SettingsRoute.READER_VOICE -> "Trình đọc & giọng AI"
     SettingsRoute.VOICE_MODELS -> "Quản lý mô hình"
     SettingsRoute.VOICE_API -> "Giọng tiện ích & nghe thử"
@@ -601,7 +596,6 @@ internal fun SettingsScreen(
                             onNavigate = navigateTo,
                         )
                         SettingsRoute.APPEARANCE_LAYOUT_DOCK -> SettingsMiniPlayerStylePage(vm, ui)
-                        SettingsRoute.APPEARANCE_LAYOUT_PLAYER -> SettingsPlayerStylePage(vm, ui)
                         SettingsRoute.READER_VOICE -> SettingsReaderVoicePage(
                             vm = vm,
                             ui = ui,
@@ -908,17 +902,18 @@ private fun SettingsCategorySection(
 @Composable
 private fun SettingsCategoryIcon(route: String) {
     val (icon, light, dark) = when (route) {
-        SettingsRoute.APPEARANCE -> Triple(ReaderIcons.Theme, Color(0xFFAB2971), Color(0xFFF58ABC))
-        SettingsRoute.READER_VOICE -> Triple(ReaderIcons.Earphones, Color(0xFF6549BD), Color(0xFFB29AFF))
+        SettingsRoute.ACCOUNT -> Triple(ReaderIcons.ContactsFill, Color(0xFF2262B9), Color(0xFF79B2FF))
+        SettingsRoute.APPEARANCE -> Triple(ReaderIcons.ThemeCategories, Color(0xFFAB2971), Color(0xFFF58ABC))
+        SettingsRoute.READER_VOICE -> Triple(ReaderIcons.MicFill, Color(0xFF6549BD), Color(0xFFB29AFF))
         SettingsRoute.STATS -> Triple(ReaderIcons.DigitalStatistics, Color(0xFF9B590B), Color(0xFFF4B45F))
-        SettingsRoute.STORAGE -> Triple(ReaderIcons.Folder, Color(0xFF9A6513), Color(0xFFF2C36E))
-        SettingsRoute.BACKUP -> Triple(ReaderIcons.Backup, Color(0xFF187760), Color(0xFF5BD7B3))
+        SettingsRoute.STORAGE -> Triple(ReaderIcons.FolderFill, Color(0xFF9A6513), Color(0xFFF2C36E))
+        SettingsRoute.BACKUP -> Triple(ReaderIcons.BackupFill, Color(0xFF187760), Color(0xFF5BD7B3))
         SettingsRoute.BROWSER -> Triple(ReaderIcons.Compass, Color(0xFF2262B9), Color(0xFF79B2FF))
-        SettingsRoute.EXTENSIONS -> Triple(ReaderIcons.ThirdPartyAppsData, Color(0xFF10757E), Color(0xFF64D2DE))
+        SettingsRoute.EXTENSIONS -> Triple(ReaderIcons.StoreFill, Color(0xFF10757E), Color(0xFF64D2DE))
         SettingsRoute.QUICK_START -> Triple(ReaderIcons.Book, Color(0xFF6549BD), Color(0xFFB29AFF))
-        SettingsRoute.UPDATE -> Triple(ReaderIcons.Update, Color(0xFF3959B8), Color(0xFF8EA7FF))
-        SettingsRoute.LOGS -> Triple(ReaderIcons.Log, Color(0xFF5B38C8), Color(0xFFA68BFF))
-        else -> Triple(ReaderIcons.Info, Color(0xFF2262B9), Color(0xFF79B2FF))
+        SettingsRoute.UPDATE -> Triple(ReaderIcons.UpdateFill, Color(0xFF3959B8), Color(0xFF8EA7FF))
+        SettingsRoute.LOGS -> Triple(ReaderIcons.NotesFill, Color(0xFF5B38C8), Color(0xFFA68BFF))
+        else -> Triple(ReaderIcons.InfoFill, Color(0xFF2262B9), Color(0xFF79B2FF))
     }
     SettingsIconBadge(icon, light, dark)
 }
@@ -943,26 +938,7 @@ private fun SettingsProfileHeroCard(
                     modifier = Modifier.size(52.dp).clip(CircleShape).background(colors.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (profile.photoUrl.isNotBlank()) {
-                        val avatarCtx = LocalContext.current
-                        val avatarReq = remember(avatarCtx, profile.photoUrl) {
-                            coil.request.ImageRequest.Builder(avatarCtx)
-                                .data(profile.photoUrl)
-                                .size(192)
-                                .precision(coil.size.Precision.INEXACT)
-                                .allowHardware(true)
-                                .crossfade(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = avatarReq,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(ReaderIcons.Profile, null, Modifier.size(28.dp), tint = colors.onPrimaryContainer)
-                    }
+                    ProfilePhoto(profile.photoUrl, 192, 28.dp, colors.onPrimaryContainer, null)
                 }
             },
             onClick = onClick,
@@ -1025,30 +1001,7 @@ private fun ProfileEditPopup(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (photoDraft.isNotBlank()) {
-                    val draftReq = remember(context, photoDraft) {
-                        coil.request.ImageRequest.Builder(context)
-                            .data(photoDraft)
-                            .size(320)
-                            .precision(coil.size.Precision.INEXACT)
-                            .allowHardware(true)
-                            .crossfade(false)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = draftReq,
-                        contentDescription = "Ảnh đại diện",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = ReaderIcons.Profile,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(56.dp),
-                    )
-                }
+                ProfilePhoto(photoDraft, 320, 56.dp, cs.onPrimaryContainer, "Ảnh đại diện")
             }
 
             Spacer(Modifier.height(18.dp))

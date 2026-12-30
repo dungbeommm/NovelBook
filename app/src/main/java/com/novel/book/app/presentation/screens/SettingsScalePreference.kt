@@ -97,7 +97,7 @@ internal fun SettingsScalePreference(percent: Int, onChange: (Int) -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(ReaderIcons.Theme, null, Modifier.size(26.dp), tint = colors.primary)
+                            Icon(ReaderIcons.ThemeCategories, null, Modifier.size(26.dp), tint = colors.primary)
                             Column(Modifier.weight(1f)) {
                                 Text("NovelBook", style = MiuixTheme.textStyles.body1)
                                 Text(summary, style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceSecondary)

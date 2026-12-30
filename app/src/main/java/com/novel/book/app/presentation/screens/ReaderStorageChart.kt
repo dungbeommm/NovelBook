@@ -306,7 +306,7 @@ internal fun ReaderStorageChart(
                             Text(if (measured) formatByteSize(entry.bytes) else "—", style = MiuixTheme.textStyles.body1)
                         }
                         Icon(
-                            if (managesModels) ReaderIcons.ChevronForward else ReaderIcons.Info,
+                            if (managesModels) ReaderIcons.ChevronForward else ReaderIcons.InfoFill,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariantActions,

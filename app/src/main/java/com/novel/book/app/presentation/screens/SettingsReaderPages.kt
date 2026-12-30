@@ -90,12 +90,12 @@ private data class ReaderSourceDescriptor(
 
 private val AVAILABLE_TTS_SOURCES = listOf(
     ReaderSourceDescriptor("android", "Android (Thiết bị)", "local", "Local", "Giọng hệ thống cài sẵn", ReaderIcons.Phone),
-    ReaderSourceDescriptor("piper", "Piper", "local", "Local", "Mô hình ngoại tuyến Piper", ReaderIcons.Mic),
-    ReaderSourceDescriptor("vifast", "ViFast", "local", "Local", "Mô hình ngoại tuyến ViFast", ReaderIcons.Mic),
-    ReaderSourceDescriptor("vieneu", "VieNeu", "local", "Local", "Mô hình ngoại tuyến VieNeu", ReaderIcons.Mic),
-    ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", ReaderIcons.Mic),
-    ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", ReaderIcons.Mic),
-    ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", ReaderIcons.Mic),
+    ReaderSourceDescriptor("piper", "Piper", "local", "Local", "Mô hình ngoại tuyến Piper", ReaderIcons.MicFill),
+    ReaderSourceDescriptor("vifast", "ViFast", "local", "Local", "Mô hình ngoại tuyến ViFast", ReaderIcons.MicFill),
+    ReaderSourceDescriptor("vieneu", "VieNeu", "local", "Local", "Mô hình ngoại tuyến VieNeu", ReaderIcons.MicFill),
+    ReaderSourceDescriptor("vieneu_nano", "VieNeu Nano", "local", "Local", "Mô hình ngoại tuyến VieNeu Nano", ReaderIcons.MicFill),
+    ReaderSourceDescriptor("supertonic", "Supertonic", "local", "Local", "Mô hình ngoại tuyến Supertonic", ReaderIcons.MicFill),
+    ReaderSourceDescriptor("korva", "Korva", "local", "Local", "Mô hình ngoại tuyến Korva", ReaderIcons.MicFill),
     ReaderSourceDescriptor("exttts", "Tiện ích TTS", "extension", "Tiện ích", "Giọng đọc từ tiện ích mở rộng", ReaderIcons.HtmlViewer),
 )
 

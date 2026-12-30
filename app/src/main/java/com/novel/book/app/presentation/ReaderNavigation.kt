@@ -105,7 +105,6 @@ import kotlin.math.abs
 import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.screens.AppUpdateState
@@ -1381,7 +1380,7 @@ private fun ReaderPlayerLayer(
             }
 
             val isReader = story.isComic || ui.comicImages.isNotEmpty() || ui.isTextReader
-            val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+            val lyrics = ui.isKaraoke
             val hasHeroOverlay = morphing && !isReader && !(widePlayer && lyrics) &&
                 reveal.dockCover?.let { dock?.contains(it.center) == true } == true
             val hasLabelsOverlay = morphing && !isReader &&

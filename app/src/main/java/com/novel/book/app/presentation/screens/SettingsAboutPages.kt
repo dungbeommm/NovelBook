@@ -267,7 +267,7 @@ internal fun SettingsAboutPage(
                                                             uri.openUri("https://t.me/novelbook_app")
                                                         }
                                                         AboutDivider(60.dp)
-                                                        AboutRow("Ghi công", ReaderIcons.Info, AboutIconColor.Pink, onClick = onOpenCredits)
+                                                        AboutRow("Ghi công", ReaderIcons.InfoFill, AboutIconColor.Pink, onClick = onOpenCredits)
                                                     }
                                                     InformationCard {
                                                         AboutRow(
@@ -544,7 +544,7 @@ internal fun SettingsAboutCreditsPage() {
                         credits.forEachIndexed { index, credit ->
                             if (index > 0) AboutDivider(60.dp)
                             AboutRow(
-                                credit.name, ReaderIcons.Info, accents[index % accents.size],
+                                credit.name, ReaderIcons.InfoFill, accents[index % accents.size],
                                 summary = credit.summary, external = true,
                             ) { uri.openUri(credit.url) }
                         }

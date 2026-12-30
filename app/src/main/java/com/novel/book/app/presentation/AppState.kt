@@ -225,7 +225,6 @@ data class UiState(
     val backPreviewStyle: BackPreviewStyle = BackPreviewStyle.MIUIX,
     val miuixAppearance: MiuixAppearance = MiuixAppearance(),
     val keepScreenAwake: Boolean = false,
-    val playerLayoutStyle: com.novel.book.app.model.PlayerLayoutStyle = com.novel.book.app.model.PlayerLayoutStyle.FULL,
     val dynamicFlowColorMode: DynamicFlowColorMode = DynamicFlowColorMode.DARK,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.BLURRED,
     val playerSeekStyle: com.novel.book.app.model.PlayerSeekStyle = com.novel.book.app.model.PlayerSeekStyle.LINEAR,

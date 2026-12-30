@@ -36,7 +36,6 @@ import com.novel.book.app.model.ExtensionStatusSummary
 import com.novel.book.app.model.GoogleProfile
 import com.novel.book.app.model.DynamicFlowColorMode
 import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.ReadingStatsSummary
 import com.novel.book.app.model.StorageStatsSummary
@@ -80,11 +79,6 @@ fun PlayerViewModel.setBackPreviewStyle(style: BackPreviewStyle) {
 
 fun PlayerViewModel.setKeepScreenAwake(enabled: Boolean) {
     updateUiState { it.copy(keepScreenAwake = enabled) }
-    persist()
-}
-
-fun PlayerViewModel.setPlayerLayoutStyle(style: PlayerLayoutStyle) {
-    updateUiState { it.copy(playerLayoutStyle = style) }
     persist()
 }
 
@@ -440,7 +434,6 @@ fun PlayerViewModel.exportSelectiveBackupJson(
                 .put("uiStyle", st.uiStyle.id)
                 .put("taskbarStyle", st.taskbarStyle.id)
                 .put("amoledDark", st.amoledDark)
-                .put("playerLayoutStyle", st.playerLayoutStyle.id)
                 .put("playerSeekStyle", st.playerSeekStyle.id)
                 .put("playerBackdropStyle", st.playerBackdropStyle.id)
                 .put("dynamicFlowColorMode", st.dynamicFlowColorMode.id)
@@ -791,7 +784,6 @@ fun PlayerViewModel.resetReadingPreferencesToDefault() {
             backPreviewStyle = BackPreviewStyle.MIUIX,
             miuixAppearance = MiuixAppearance(),
             keepScreenAwake = false,
-            playerLayoutStyle = PlayerLayoutStyle.FULL,
             playerSeekStyle = PlayerSeekStyle.LINEAR,
             playerBackdropStyle = PlayerBackdropStyle.BLURRED,
             dynamicFlowColorMode = DynamicFlowColorMode.DARK,

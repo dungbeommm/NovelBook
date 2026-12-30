@@ -58,9 +58,6 @@ import com.novel.book.app.model.BackPreviewStyle
 import com.novel.book.app.model.ColorMode
 import com.novel.book.app.model.FrameRateMode
 import com.novel.book.app.model.MIUIX_MONET
-import com.novel.book.app.model.PlayerBackdropStyle
-import com.novel.book.app.model.PlayerLayoutStyle
-import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.TaskbarStyle
 import com.novel.book.app.model.UiTheme
 import com.novel.book.app.presentation.MiuixAppearance
@@ -84,9 +81,6 @@ import com.novel.book.app.presentation.setMiuixBackdropBlur
 import com.novel.book.app.presentation.setMiuixGlobalBlurEnabled
 import com.novel.book.app.presentation.setMiuixDarkStyle
 import com.novel.book.app.presentation.setKeepScreenAwake
-import com.novel.book.app.presentation.setPlayerBackdropStyle
-import com.novel.book.app.presentation.setPlayerLayoutStyle
-import com.novel.book.app.presentation.setPlayerSeekStyle
 import com.novel.book.app.presentation.setShowCoverProgress
 import com.novel.book.app.presentation.setSmoothAnimations
 import com.novel.book.app.presentation.setTaskbarStyle
@@ -364,7 +358,7 @@ internal fun SettingsAppearancePage(
                                     )
                                     ArrowPreference(
                                         title = "Tuỳ chỉnh bố cục & hiển thị",
-                                        summary = "Mini Player, trình phát và tiến độ trên bìa",
+                                        summary = "Thanh phát thu nhỏ và tiến độ trên bìa thư viện",
                                         onClick = onOpenLayout,
                                     )
                                 }
@@ -554,14 +548,6 @@ internal fun SettingsAppearanceLayoutPage(
     onNavigate: (String) -> Unit,
 ) {
     val cs = MiuixTheme.colorScheme
-    val subItems = listOf(
-        Triple(SettingsRoute.APPEARANCE_LAYOUT_DOCK, "Thanh phát thu nhỏ", Pair(ui.taskbarStyle.title, ReaderIcons.Earphones)),
-        Triple(
-            SettingsRoute.APPEARANCE_LAYOUT_PLAYER,
-            "Trình phát truyện",
-            Pair("${ui.playerLayoutStyle.label} · ${ui.playerSeekStyle.label}", ReaderIcons.VolumeUp),
-        ),
-    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -577,33 +563,31 @@ internal fun SettingsAppearanceLayoutPage(
             Column(Modifier.fillMaxWidth()) {
                 SettingsSubHeader("Tuỳ biến giao diện")
                 SettingsPreferenceGroup {
-                    subItems.forEachIndexed { idx, (id, title, meta) ->
-                        SettingsGroupedTile(
-                            title = title,
-                            subtitle = meta.first,
-                            shape = RectangleShape,
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(cs.secondaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(meta.second, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            trailingContent = {
-                                Icon(
-                                    ReaderIcons.ChevronForward,
-                                    null,
-                                    tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            onClick = { onNavigate(id) },
-                        )
-                    }
+                    SettingsGroupedTile(
+                        title = "Thanh phát thu nhỏ",
+                        subtitle = ui.taskbarStyle.title,
+                        shape = RectangleShape,
+                        leadingContent = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cs.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(ReaderIcons.Earphones, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                            }
+                        },
+                        trailingContent = {
+                            Icon(
+                                ReaderIcons.ChevronForward,
+                                null,
+                                tint = cs.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = { onNavigate(SettingsRoute.APPEARANCE_LAYOUT_DOCK) },
+                    )
                 }
             }
         }
@@ -722,127 +706,6 @@ private fun MiniPlayerPreview(style: TaskbarStyle) {
                 ReaderChapterSkipIcon(previous = false, size = 16.dp, tint = colors.onSurface)
             } else {
                 Icon(ReaderIcons.Playlist, null, Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SettingsPlayerStylePage(vm: PlayerViewModel, ui: UiState) {
-    val cs = MiuixTheme.colorScheme
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsOuterPadding,
-            top = LocalSettingsHeaderInset.current + 4.dp,
-            end = SettingsOuterPadding,
-            bottom = 28.dp + LocalBottomBarInset.current,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item("player_layout_section") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Bố cục khi nghe truyện")
-                SettingsPreferenceGroup {
-                    val entries = PlayerLayoutStyle.entries
-                    entries.forEachIndexed { idx, style ->
-                        SettingsRadioTile(
-                            title = style.label,
-                            subtitle = style.description,
-                            selected = ui.playerLayoutStyle == style,
-                            shape = RectangleShape,
-                            leadingContent = { PlayerLayoutSchematic(style) },
-                            onClick = { vm.setPlayerLayoutStyle(style) },
-                        )
-                    }
-                }
-            }
-        }
-
-        item("player_backdrop_section") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Nền trình phát truyện")
-                SettingsPreferenceGroup {
-                    PlayerBackdropStyle.entries.forEach { style ->
-                        SettingsRadioTile(
-                            title = style.label,
-                            subtitle = style.description,
-                            selected = ui.playerBackdropStyle == style,
-                            shape = RectangleShape,
-                            onClick = { vm.setPlayerBackdropStyle(style) },
-                        )
-                    }
-                }
-            }
-        }
-
-        item("player_seek_section") {
-            Column(Modifier.fillMaxWidth()) {
-                SettingsSubHeader("Bìa khi nghe truyện")
-                SettingsPreferenceGroup {
-                    val entries = listOf(PlayerSeekStyle.LINEAR, PlayerSeekStyle.VINYL)
-                    entries.forEachIndexed { idx, style ->
-                        SettingsRadioTile(
-                            title = style.label,
-                            subtitle = style.description,
-                            selected = ui.playerSeekStyle == style,
-                            shape = RectangleShape,
-                            onClick = { vm.setPlayerSeekStyle(style) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayerLayoutSchematic(style: PlayerLayoutStyle) {
-    val cs = MiuixTheme.colorScheme
-    val isNight = false
-    val frameBg = cs.surfaceContainerHighest
-    val accent = cs.primary
-    Column(
-        modifier = Modifier
-            .size(width = 42.dp, height = 56.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(frameBg)
-            .border(1.dp, cs.dividerLine, RoundedCornerShape(10.dp))
-            .padding(5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        when (style) {
-            PlayerLayoutStyle.FULL -> {
-                Box(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(5.dp)).background(cs.primaryContainer))
-                Box(Modifier.fillMaxWidth(0.8f).height(4.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.5f)))
-                Box(Modifier.size(12.dp).clip(CircleShape).background(accent))
-            }
-            PlayerLayoutStyle.KARAOKE -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(cs.primaryContainer))
-                    Box(Modifier.weight(1f).height(4.dp).align(Alignment.CenterVertically).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.5f)))
-                }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(accent))
-                    Box(Modifier.fillMaxWidth(0.75f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
-                    Box(Modifier.fillMaxWidth(0.85f).height(3.dp).clip(CircleShape).background(cs.onSurfaceVariantSummary.copy(alpha = 0.45f)))
-                }
-                Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
-            }
-            PlayerLayoutStyle.NIGHT -> {
-                Box(
-                    Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(cs.primaryContainer),
-                )
-                Box(Modifier.size(12.dp).clip(CircleShape).background(accent))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
-                    Box(Modifier.width(7.dp).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
-                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.25f)))
-                }
             }
         }
     }

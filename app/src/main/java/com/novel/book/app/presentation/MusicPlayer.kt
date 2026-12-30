@@ -270,7 +270,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
                 headerContent = { width, center -> Box(Modifier.width(width)) { header(center) } },
                 lyricsToggleContent = { showing, enabled, toggle ->
                     if (enabled) ReaderIconButton(onClick = toggle) {
-                        Icon(if (showing) ReaderIcons.SoundWave else ReaderIcons.EditSubtitle,
+                        Icon(if (showing) ReaderIcons.NotesFill else ReaderIcons.Notes,
                             if (showing) "Hiện điều khiển" else "Hiện lời bài hát", Modifier.size(28.dp))
                     }
                 },
@@ -455,7 +455,7 @@ private fun MusicLyrics(song: Song, music: LocalMusic, ui: UiState, visible: Boo
         if (!music.hideControlsOnLyrics) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             ReaderIconButton(onClick = pickFile, backgroundColor = Color.Transparent) {
-                Icon(ReaderIcons.EditSubtitle, "Cài đặt lời bài hát", Modifier.size(24.dp), tint = colors.onSurface.copy(alpha = .78f))
+                Icon(ReaderIcons.TextExtraction, "Cài đặt lời bài hát", Modifier.size(28.dp), tint = colors.onSurface.copy(alpha = .78f))
             }
             if (browse != null) ReaderIconButton(onClick = { resume++ }) {
                 Icon(painterResource(R.drawable.music_locate), "Về dòng đang hát", Modifier.size(24.dp))

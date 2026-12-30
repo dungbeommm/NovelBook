@@ -40,7 +40,6 @@ import com.novel.book.app.presentation.PlayerViewModel
 import com.novel.book.app.presentation.UiState
 import com.novel.book.app.presentation.addBrowserAccount
 import com.novel.book.app.presentation.components.GoogleAvatar
-import com.novel.book.app.presentation.components.GoogleGLogo
 import com.novel.book.app.presentation.components.ReaderIcons
 import com.novel.book.app.presentation.deleteLocalBackup
 import com.novel.book.app.presentation.motion.Motion
@@ -148,17 +147,17 @@ internal fun SettingsAccountPage(
                         "Đồng bộ thư viện, tiến độ đọc và cài đặt"
                     },
                     startAction = {
-                        if (signedIn) {
+                        if (signedIn || profile.photoUrl.isNotBlank()) {
                             GoogleAvatar(
                                 name = displayName,
                                 email = profile.email,
                                 photoUrl = profile.photoUrl,
                                 size = 52.dp,
-                                showGoogleBadge = true,
+                                showGoogleBadge = signedIn,
                                 badgeBorderColor = cs.surfaceVariant,
                             )
                         } else {
-                            GoogleGLogo(size = 24.dp)
+                            Icon(ReaderIcons.ContactsFill, null, Modifier.size(24.dp))
                         }
                     },
                     onClick = if (signedIn) onEditProfile else ({ googleFlow.pickAccount() }),

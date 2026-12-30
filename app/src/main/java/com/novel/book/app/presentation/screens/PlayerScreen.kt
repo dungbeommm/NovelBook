@@ -102,7 +102,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novel.book.app.presentation.LocalReaderMessage
 import com.novel.book.app.R
-import com.novel.book.app.model.PlayerLayoutStyle
 import com.novel.book.app.model.PlayerSeekStyle
 import com.novel.book.app.model.SleepMode
 import com.novel.book.app.model.Story
@@ -174,7 +173,7 @@ internal fun PlayerScreen(
     actionBarBackdrop: Backdrop?,
 ) {
     val story = ui.activeStory ?: return
-    val lyrics = if (ui.playerLayoutStyle == PlayerLayoutStyle.KARAOKE) !ui.isKaraoke else ui.isKaraoke
+    val lyrics = ui.isKaraoke
     val wide = useReaderWideLayout()
     LaunchedEffect(lyrics, ui.isPlayerOpen, ui.sheet, ui.standaloneSettingsRoute) {
         if (!lyrics || !ui.isPlayerOpen || ui.sheet != null || ui.standaloneSettingsRoute != null) {
@@ -445,13 +444,12 @@ private fun PlayerModeContent(
             )
         } else {
             val vinyl = ui.playerSeekStyle == PlayerSeekStyle.VINYL
-            val compact = ui.playerLayoutStyle == PlayerLayoutStyle.NIGHT
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val artWidth = minOf(
-                    maxWidth * if (compact) 0.72f else 0.92f,
+                    maxWidth * 0.92f,
                     maxHeight * if (vinyl) 1f else 0.74f,
                     if (vinyl) 390.dp else 320.dp,
                 )

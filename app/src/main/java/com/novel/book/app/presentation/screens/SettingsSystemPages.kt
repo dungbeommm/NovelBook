@@ -1025,7 +1025,7 @@ internal fun SettingsExtensionsPage(
         ReaderMenuAction("Nhập tiện ích mở rộng", ReaderIcons.Link) {
             showImportSheet = true
         },
-        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.Update) {
+        ReaderMenuAction("Kiểm tra tiện ích", ReaderIcons.UpdateFill) {
             vm.refreshExtensionStatus()
             shownRepos.forEach { repo ->
                 vm.refreshNovelBookRepo(repo.url) { message, isError ->

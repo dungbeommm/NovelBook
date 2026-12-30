@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -190,20 +191,26 @@ private val GoogleAvatarPalette = listOf(
     Color(0xFF3949AB),
 )
 
-private val AvatarShouldersWatermarkPath by lazy {
-    parseSvgPath("M12 58c2-11 10-18 20-18s18 7 20 18z")
-}
-
-private val WhitespaceRegex = Regex("\\s+")
-
-private fun avatarInitials(name: String, email: String): String {
-    val source = name.trim().ifBlank { email.substringBefore('@').trim() }
-    if (source.isEmpty()) return "G"
-    val parts = source.split(WhitespaceRegex).filter { it.isNotEmpty() }
-    return when {
-        parts.isEmpty() -> "G"
-        parts.size == 1 -> parts[0].take(2).uppercase()
-        else -> "${parts[parts.size - 2].first()}${parts.last().first()}".uppercase()
+@Composable
+internal fun ProfilePhoto(photo: String, pixels: Int, iconSize: Dp, tint: Color, description: String?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val failed = remember(photo) { androidx.compose.runtime.mutableStateOf(false) }
+    if (photo.isBlank() || failed.value) {
+        top.yukonga.miuix.kmp.basic.Icon(ReaderIcons.ContactsFill, description, Modifier.size(iconSize), tint)
+    } else {
+        val request = remember(context, photo, pixels) {
+            coil.request.ImageRequest.Builder(context)
+                .data(java.io.File(photo).takeIf { it.isAbsolute } ?: photo)
+                .size(pixels)
+                .precision(coil.size.Precision.INEXACT)
+                .allowHardware(true)
+                .crossfade(false)
+                .build()
+        }
+        AsyncImage(
+            model = request, contentDescription = description, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(), onError = { failed.value = true },
+        )
     }
 }
 
@@ -227,8 +234,6 @@ fun GoogleAvatar(
             GoogleAvatarPalette[(hash and 0x7FFFFFFF) % GoogleAvatarPalette.size]
         }
     }
-    val fgColor = Color.White
-    val initials = remember(name, email) { avatarInitials(name, email) }
     val badgeSize = (size * 0.36f).coerceAtLeast(16.dp)
 
     Box(modifier = modifier.size(size)) {
@@ -239,39 +244,7 @@ fun GoogleAvatar(
                 .background(bgColor),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val watermark = fgColor.copy(alpha = 0.20f)
-                drawInViewport(64f, 64f) {
-                    drawCircle(color = watermark, radius = 11f, center = Offset(32f, 23f))
-                    drawPath(AvatarShouldersWatermarkPath, color = watermark)
-                }
-            }
-            Text(
-                text = initials,
-                color = fgColor,
-                fontSize = (size.value * 0.34f).coerceAtLeast(12f).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-                maxLines = 1,
-            )
-            if (photoUrl.isNotBlank()) {
-                val avatarCtx = androidx.compose.ui.platform.LocalContext.current
-                val avatarReq = remember(avatarCtx, photoUrl) {
-                    coil.request.ImageRequest.Builder(avatarCtx)
-                        .data(photoUrl)
-                        .size(256)
-                        .precision(coil.size.Precision.INEXACT)
-                        .allowHardware(true)
-                        .crossfade(false)
-                        .build()
-                }
-                AsyncImage(
-                    model = avatarReq,
-                    contentDescription = name.ifBlank { email },
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
+            ProfilePhoto(photoUrl, 256, size * (28f / 52f), Color.White, name.ifBlank { email })
         }
         if (showGoogleBadge) {
             Box(
