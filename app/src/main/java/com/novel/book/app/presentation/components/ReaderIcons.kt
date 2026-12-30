@@ -99,6 +99,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.icon.symbol.ViewInDocumentViewer
 import top.yukonga.miuix.kmp.icon.symbol.Speaker
+import top.yukonga.miuix.kmp.icon.symbol.VolumeHigh
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
@@ -181,7 +182,19 @@ internal object ReaderIcons {
     val Phone by lazy { MiuixIcons.Symbol.Phone.toImageVector() }
     val Photos by lazy { MiuixIcons.Symbol.Photos.toImageVector() }
     val Play by lazy { MiuixIcons.Symbol.Play.toImageVector() }
+    val VolumeHigh by lazy { MiuixIcons.Symbol.VolumeHigh.toImageVector() }
     val PlaybackSpeed by lazy { MiuixIcons.Symbol.PlaybackSpeed.toImageVector() }
+    val PlaybackSpeedFill by lazy {
+        // Miuix 0.9.5-rc07 has two outer triangles followed by their two cutouts.
+        val symbol = PlaybackSpeed
+        val path = (symbol.root[0] as? VectorPath)?.pathData ?: return@lazy symbol
+        val contours = path.indices.filter { path[it] == PathNode.Close }
+        if (contours.size != 4) return@lazy symbol
+        ImageVector.Builder("PlaybackSpeedFill", symbol.defaultWidth, symbol.defaultHeight,
+            symbol.viewportWidth, symbol.viewportHeight).apply {
+            addPath(path.take(contours[1] + 1), fill = SolidColor(Color.Black))
+        }.build()
+    }
     val Playlist by lazy { MiuixIcons.Symbol.Playlist.toImageVector() }
     val Profile by lazy { MiuixIcons.Symbol.Profile.toImageVector() }
     val Read by lazy { MiuixIcons.Symbol.Read.toImageVector() }

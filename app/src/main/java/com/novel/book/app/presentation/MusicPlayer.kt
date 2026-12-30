@@ -128,7 +128,7 @@ internal fun MusicPlayer(music: LocalMusic, ui: UiState, artwork: Bitmap?, dark:
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     playerPanelMotion(panel.frame, host, panel.progress(), panel.travel)
                 }) {
-                    PlayerBackdrop(artwork, ui.playerBackdropStyle, ui.smoothAnimations, music.playing,
+                    PlayerBackdrop(artwork, music.musicBackdropStyle, ui.smoothAnimations, music.playing,
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
                     MusicContent(song, music, ui, panel, host)
                 }

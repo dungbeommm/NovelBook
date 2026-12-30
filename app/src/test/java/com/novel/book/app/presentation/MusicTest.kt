@@ -2,10 +2,28 @@ package com.novel.book.app.presentation
 
 import androidx.media3.common.Player
 import com.novel.book.app.model.Tab
+import com.novel.book.app.model.PlayerBackdropStyle
+import com.novel.book.app.presentation.components.ReaderIcons
 import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun musicVolumeAndBackdropAreIndependentOfReaderPreferences() {
+        assertEquals(0f, musicVolume(-1f), 0f)
+        assertEquals(1f, musicVolume(1.5f), 0f)
+        assertEquals(.37f, musicVolume(.37f), .0001f)
+        assertEquals(1f, musicVolume(Float.NaN), 0f)
+        for (initial in PlayerBackdropStyle.entries) {
+            val inherited = musicBackground(null, initial)
+            assertEquals(initial, inherited)
+            for (reader in PlayerBackdropStyle.entries) {
+                assertEquals(initial, musicBackground(inherited.id, reader))
+            }
+        }
+        assertTrue(ReaderIcons.VolumeHigh.root.size > 0)
+        assertEquals("PlaybackSpeedFill", ReaderIcons.PlaybackSpeedFill.name)
+    }
+
     @Test fun permissionPromptOnlyBlocksDeviceMusicWithoutAccess() {
         assertEquals(MusicAccess.REQUEST, musicAccess(false, false, false))
         assertEquals(MusicAccess.SETTINGS, musicAccess(false, true, false))

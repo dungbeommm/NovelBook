@@ -115,6 +115,7 @@ import top.yukonga.miuix.kmp.basic.NumberPickerDefaults
 
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.Slider
 import com.novel.book.app.presentation.components.ReaderTextButton as TextButton
 import com.novel.book.app.presentation.components.ReaderThemedTextField as TextField
 import com.novel.book.app.presentation.components.ReaderArrowPreference as ArrowPreference
@@ -533,7 +534,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
     val speedControl: @Composable () -> Unit = {
         VoiceAdjustment(
             title = "Tốc độ đọc",
-            icon = ReaderIcons.SpeedConversion,
+            icon = ReaderIcons.PlaybackSpeedFill,
             value = ui.speed.coerceIn(0.5f, 3f),
             max = 3f,
             increment = 0.1f,
@@ -563,7 +564,7 @@ private fun AudioSheetContent(vm: PlayerViewModel, ui: UiState) {
                 valueRange = 0f..100f,
                 onValueChange = { vm.setPlayerVolume(it / 100f) },
                 sliderHeight = if (wide) 20.dp else 24.dp,
-                startAction = { Icon(ReaderIcons.VolumeUp, null, Modifier.size(20.dp)) },
+                startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
             )
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -612,12 +613,8 @@ internal fun VoiceAdjustment(
         valueText = { formatter.format(it.toDouble()) + valueSuffix },
         sliderHeight = sliderHeight,
         startAction = { Icon(icon, null, Modifier.size(20.dp)) },
-        bottomAction = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        sliderRow = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AudioStepButton(
                     icon = ReaderIcons.Minus,
                     description = "Giảm $controlName",
@@ -625,6 +622,8 @@ internal fun VoiceAdjustment(
                     onClick = { changeStep(value - increment) },
                     enabled = value > min,
                 )
+                Slider(value = value, onValueChange = changeStep, modifier = Modifier.weight(1f),
+                    valueRange = min..max, height = sliderHeight)
                 AudioStepButton(
                     icon = ReaderIcons.Add,
                     description = "Tăng $controlName",

@@ -288,9 +288,10 @@ internal fun ReaderNavigation(
     val musicOpen = canShowMusic && vm.music.expanded && song != null
     val musicArtwork = rememberPlayerBackdropArtwork(song?.id, song?.artwork, null, musicOpen)
     val appDark = LocalUiStyleConfig.current.isDark
+    val audioBackdropStyle = if (musicOpen) vm.music.musicBackdropStyle else ui.playerBackdropStyle
     val flowArtwork = if (musicOpen) musicArtwork else artwork
     val hasAudioBackdrop = musicOpen || audioStory != null
-    val flowDark = if (hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
+    val flowDark = if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.DYNAMIC_FLOW) {
         val artworkDark = if (ui.dynamicFlowColorMode == DynamicFlowColorMode.ADAPTIVE) {
             remember(flowArtwork) { flowArtwork?.isDarkFlowArtwork() }
         } else null
@@ -298,11 +299,11 @@ internal fun ReaderNavigation(
             rememberSystemNightMode()
         } else appDark
         ui.dynamicFlowColorMode.isDark(systemDark, appDark, artworkDark)
-    } else if (hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
+    } else if (hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED) true else null
     val fullPlayerVisible = ui.isPlayerOpen && ui.standaloneSettingsRoute == null
     val playerSheetDark = when {
         !fullPlayerVisible && !musicOpen -> null
-        hasAudioBackdrop && ui.playerBackdropStyle == PlayerBackdropStyle.BLURRED -> false
+        hasAudioBackdrop && audioBackdropStyle == PlayerBackdropStyle.BLURRED -> false
         else -> flowDark
     }
     val videoDark = when {

@@ -666,11 +666,11 @@ private fun ResumeBanner(
                         PlayerBackdrop("music:${song.id}", song.artwork, art,
                             render, ui.smoothAnimations, Modifier.matchParentSize())
                         val side = bannerAlbumSide(maxHeight)
-                        val albumInset = minOf(inset, (maxHeight - side) / 2)
+                        val albumInset = (maxHeight - side) / 2
                         Row(Modifier.fillMaxSize().padding(horizontal = albumInset),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             key(song.id, song.artwork) {
-                                AlbumArt(song, Modifier.size(side), corner - albumInset) { art = BannerArtwork(it) }
+                                AlbumArt(song, Modifier.size(side), (corner - albumInset).coerceAtLeast(0.dp)) { art = BannerArtwork(it) }
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(song.title, style = MiuixTheme.textStyles.body2, color = Color.White,
@@ -697,32 +697,44 @@ private fun BannerCaption(story: Story, portrait: Boolean, small: Boolean, modif
             Icon(if (reading) ReaderIcons.Book else ReaderIcons.MusicPlay, null, Modifier.size(20.dp), tint = Color.White)
         }
     }
-    Column(if (portrait) modifier.padding(8.dp) else modifier, verticalArrangement = Arrangement.Bottom) {
-        val label = if (reading) "Đọc tiếp" else "Nghe tiếp"
-        if (portrait) {
-            Text(label, style = styles.footnote2, color = Color.White.copy(alpha = .9f), maxLines = 1)
-        } else {
+    val label = if (reading) "Đọc tiếp" else "Nghe tiếp"
+    val title: @Composable () -> Unit = {
+        Text(story.title, style = styles.body2, fontWeight = FontWeight.SemiBold, color = Color.White,
+            maxLines = if (portrait || !small) 2 else 1, overflow = TextOverflow.Ellipsis)
+    }
+    val metadata: @Composable () -> Unit = {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val measurer = rememberTextMeasurer()
+            fun fits(candidate: String) =
+                measurer.measure(candidate, style = styles.footnote2).size.width <= constraints.maxWidth
+            val compact = "${story.currentChapter} · $progress%"
+            val text = bannerProgress(story.currentChapter, progress, ::fits).let {
+                if ((portrait || small) && '\n' in it && fits(compact)) compact else it
+            }
+            Text(text, style = styles.footnote2, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (portrait) {
+        Box(modifier.padding(8.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(end = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(label, style = styles.footnote2, color = Color.White.copy(alpha = .9f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                title()
+                metadata()
+            }
+            Box(Modifier.align(Alignment.BottomEnd)) { action() }
+        }
+    } else {
+        Column(modifier, verticalArrangement = Arrangement.Bottom) {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 Box(Modifier.align(Alignment.TopEnd)) { action() }
                 Text(label, Modifier.align(Alignment.BottomStart).padding(end = if (maxHeight < 52.dp) 34.dp else 0.dp),
                     style = styles.footnote2, color = Color.White.copy(alpha = .9f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        Text(story.title, style = styles.body2, fontWeight = FontWeight.SemiBold, color = Color.White,
-            maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val measurer = rememberTextMeasurer()
-                fun fits(candidate: String) =
-                    measurer.measure(candidate, style = styles.footnote2).size.width <= constraints.maxWidth
-                val compact = "${story.currentChapter} · $progress%"
-                val metadata = bannerProgress(story.currentChapter, progress, ::fits).let {
-                    if (!portrait && small && '\n' in it && fits(compact)) compact else it
-                }
-                Text(metadata, style = styles.footnote2, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (portrait) action()
+            title()
+            metadata()
         }
     }
 }

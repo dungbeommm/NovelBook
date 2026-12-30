@@ -170,9 +170,22 @@ internal fun MusicSheets(
                 when (music.pane) {
                     "Âm thanh" -> {
                         PlayerSheetCard {
+                            PreciseSliderPreference(
+                                title = "Âm lượng",
+                                value = music.volume * 100f,
+                                defaultValue = 100f,
+                                inputUnit = "%",
+                                valueText = { "${it.roundToInt()}%" },
+                                valueRange = 0f..100f,
+                                onValueChange = { music.changeVolume(it / 100f) },
+                                sliderHeight = if (useReaderWideLayout()) 20.dp else 24.dp,
+                                startAction = { Icon(ReaderIcons.VolumeHigh, null, Modifier.size(20.dp)) },
+                            )
+                        }
+                        PlayerSheetCard {
                             VoiceAdjustment(
                                 title = "Tốc độ phát",
-                                icon = ReaderIcons.SpeedConversion,
+                                icon = ReaderIcons.PlaybackSpeedFill,
                                 value = music.speed,
                                 max = 2f,
                                 increment = 0.1f,

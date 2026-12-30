@@ -3,6 +3,7 @@ package com.novel.book.app.presentation
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -88,12 +89,14 @@ internal fun DockOrderSettings(layout: DockLayout, unlocked: Boolean) {
                     },
                     startAction = { Icon(item.icon, null, Modifier.padding(end = 12.dp).size(24.dp), tint) },
                     endActions = {
-                        if (optional) ReaderIconButton(onClick = { layout.toggle(tab) }) {
-                            Icon(if (hidden) ReaderIcons.Hide else ReaderIcons.Show,
-                                (if (hidden) "Hiện " else "Ẩn ") + item.label, tint = tint)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (optional) ReaderIconButton(onClick = { layout.toggle(tab) }) {
+                                Icon(if (hidden) ReaderIcons.Hide else ReaderIcons.Show,
+                                    (if (hidden) "Hiện " else "Ẩn ") + item.label, tint = tint)
+                            }
+                            Icon(ReaderIcons.DrawerListHandle, "Giữ và kéo để xếp lại",
+                                Modifier.padding(start = 10.dp).size(24.dp), colors.onSurfaceVariantActions)
                         }
-                        Icon(ReaderIcons.DrawerListHandle, "Giữ và kéo để xếp lại",
-                            Modifier.padding(start = 10.dp).size(24.dp), colors.onSurfaceVariantActions)
                     },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 )

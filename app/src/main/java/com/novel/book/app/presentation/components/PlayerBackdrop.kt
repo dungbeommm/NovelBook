@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.IntSize
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -127,8 +129,8 @@ internal fun PlayerBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalUiStyleConfig.current.isDark
+    val state = rememberDynamicFlowBackgroundState()
     if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
-        val state = rememberDynamicFlowBackgroundState()
         val flowArtwork = remember(artwork) { artwork?.let(::DynamicFlowArtwork) }
         val backgroundColor = remember(artwork, dark) { dynamicFlowBackgroundColor(artwork, dark) }
         DynamicFlowBackground(
@@ -143,6 +145,12 @@ internal fun PlayerBackdrop(
         val blurred = produceState<Bitmap?>(null, artwork) {
             value = withContext(Dispatchers.Default) { artwork?.let(::createPlayerBlurredArtwork) }
         }.value
+        // Retain one frame across style changes, without keeping both renderers active.
+        val outgoing = remember(state, artwork) { state.displayedFrame?.takeIf { artwork != null } }
+        val latest by rememberUpdatedState(blurred)
+        DisposableEffect(state) {
+            onDispose { latest?.let { state.publishFrame(it) } }
+        }
         Box(modifier.background(Color(0xFF242424)).clipToBounds()) {
             Crossfade(
                 targetState = blurred,
@@ -151,6 +159,7 @@ internal fun PlayerBackdrop(
                 label = "blurredArtwork",
             ) { frame ->
                 if (frame != null) MovingBlurredPlayerArtwork(frame, animate && flowPlaying)
+                else if (outgoing != null) Image(outgoing.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
     }

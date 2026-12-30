@@ -1,6 +1,7 @@
 package com.novel.book.app.presentation
 
 import android.media.MediaMetadataRetriever
+import com.novel.book.app.model.PlayerBackdropStyle
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -56,6 +57,15 @@ internal fun MusicTrackActions(music: LocalMusic, song: Song, browse: (Int, Stri
                         TrackAction("Thư mục", ReaderIcons.Folder, song.folder) { close(); browse(3, song.folder) }
                     }
                     PlayerSheetCard {
+                        if (music.expanded) {
+                            val styles = PlayerBackdropStyle.entries
+                            ReaderDropdownPreference(
+                                title = "Kiểu nền",
+                                items = styles.map { it.label },
+                                selectedIndex = music.musicBackdropStyle.ordinal,
+                                onSelectedIndexChange = { music.changeBackdrop(styles[it]) },
+                            )
+                        }
                         if (music.expanded) TrackAction("Lời bài hát", ReaderIcons.EditSubtitle) {
                             close()
                             music.pane = "Lời bài hát"

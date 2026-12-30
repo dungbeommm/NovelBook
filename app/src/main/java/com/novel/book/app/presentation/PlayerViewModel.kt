@@ -365,6 +365,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(settingsLoaded = true) }
             return@launch
         }
+        music.inheritBackdrop(p.playerBackdropStyle)
         _ui.update {
             it.copy(
                 settingsLoaded = true,
