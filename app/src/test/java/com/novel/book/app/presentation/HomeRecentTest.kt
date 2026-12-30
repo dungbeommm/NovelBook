@@ -1,5 +1,8 @@
 package com.novel.book.app.presentation
 
+import androidx.compose.ui.unit.dp
+import com.novel.book.app.presentation.screens.bannerAlbumSide
+import com.novel.book.app.presentation.screens.recommendationSize
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.presentation.screens.bannerStories
 import com.novel.book.app.presentation.screens.bannerProgress
@@ -11,6 +14,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HomeRecentTest {
+    @Test fun bentoAlbumFitsNarrowCardsAndRecommendationsScaleOnBothAxes() {
+        assertEquals(38.dp, bannerAlbumSide(50.dp))
+        assertEquals(44.dp, bannerAlbumSide(56.dp))
+        assertEquals(46.dp, bannerAlbumSide(120.dp))
+        for (width in listOf(92f, 116f, 146f)) {
+            val size = recommendationSize(width.dp)
+            assertEquals(width * .9f, size.width.value, .01f)
+            assertEquals((width / .75f + 42f) * .9f, size.height.value, .01f)
+        }
+    }
+
     @Test fun chapterAndPercentageRemainVisibleAtDifferentWidths() {
         assertEquals("Chương 1234 · 100%", bannerProgress(1234, 100) { true })
         assertEquals("Ch. 1234 · 100%", bannerProgress(1234, 100) { it.startsWith("Ch.") })

@@ -159,25 +159,36 @@ internal fun PlayerBackdrop(
 internal data class BannerArtwork(val bitmap: Bitmap?)
 
 private data class BannerKey(
-    val id: String, val cover: String?, val style: PlayerBackdropStyle, val dark: Boolean,
+    val id: String, val cover: String?, val dark: Boolean,
     val size: IntSize, val dpi: Int,
 )
 
-private data class BannerFrame(val bitmap: Bitmap, val shade: Float)
+internal data class BannerFrame(val bitmap: Bitmap, val shade: Float)
+
+// The player downsamples by 16–20x. Keep enough samples for the mesh and blur on a short card.
+internal fun renderBannerFrame(source: Bitmap, size: IntSize, dpi: Int, dark: Boolean): BannerFrame {
+    val scale = dynamicFlowDownsampleFactor(dpi)
+    val width = (size.width / scale).coerceIn(144f, 256f)
+    val height = (width * size.height / size.width).coerceIn(48f, 256f)
+    val viewport = IntSize((width * scale).roundToInt(), (height * scale).roundToInt())
+    val image = DynamicFlowSource(DynamicFlowArtwork(source), dynamicFlowBackgroundColor(source, dark),
+        dark, DynamicFlowFrameBufferPool()).render(viewport, dpi, 0L, null, resetHistory = true)
+    return BannerFrame(image, if (image.isDarkFlowArtwork() == true) .24f else .49f)
+}
 
 // Only completed, downsampled frames survive LazyColumn and pager disposal.
 private val bannerFrames = android.util.LruCache<BannerKey, BannerFrame>(8)
 
 @Composable
 internal fun PlayerBackdrop(
-    id: String, cover: String?, artwork: BannerArtwork?, style: PlayerBackdropStyle,
+    id: String, cover: String?, artwork: BannerArtwork?,
     visible: Boolean, smooth: Boolean, modifier: Modifier,
 ) {
     val dark = LocalUiStyleConfig.current.isDark
     val dpi = LocalContext.current.resources.displayMetrics.densityDpi
     BoxWithConstraints(modifier.clipToBounds()) {
         val size = IntSize(constraints.maxWidth, constraints.maxHeight)
-        val cacheKey = remember(id, cover, style, dark, size, dpi) { BannerKey(id, cover, style, dark, size, dpi) }
+        val cacheKey = remember(id, cover, dark, size, dpi) { BannerKey(id, cover, dark, size, dpi) }
         // produceState retains the previous value while the next cover loads or rendering is paused.
         val frame by produceState<BannerFrame?>(bannerFrames.get(cacheKey), cacheKey, artwork, visible) {
             val cached = bannerFrames.get(cacheKey)
@@ -192,11 +203,7 @@ internal fun PlayerBackdrop(
                 return@produceState
             }
             val next = withContext(Dispatchers.Default) {
-                val image = if (style == PlayerBackdropStyle.DYNAMIC_FLOW) {
-                    DynamicFlowSource(DynamicFlowArtwork(source), dynamicFlowBackgroundColor(source, dark),
-                        dark, DynamicFlowFrameBufferPool()).render(size, dpi, 0L, null, resetHistory = true)
-                } else createPlayerBlurredArtwork(source)
-                BannerFrame(image, if (image.isDarkFlowArtwork() == true) .38f else .59f)
+                renderBannerFrame(source, size, dpi, dark)
             }
             bannerFrames.put(cacheKey, next)
             value = next
