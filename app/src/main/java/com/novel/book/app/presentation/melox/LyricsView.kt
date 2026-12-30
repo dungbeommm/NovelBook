@@ -162,7 +162,13 @@ internal val LyricLineHeightStyle = LineHeightStyle(
 
 @Composable
 internal fun rememberLyricFontFamily(weight: Int): FontFamily = remember(weight) {
-    FontFamily(Typeface.create(Typeface.DEFAULT, weight.coerceIn(1, 1000), false))
+    val face = if (android.os.Build.VERSION.SDK_INT >= 28) {
+        Typeface.create(Typeface.DEFAULT, weight.coerceIn(1, 1000), false)
+    } else {
+        // Android 8 only accepts style flags in the Typeface overload.
+        Typeface.create(Typeface.DEFAULT, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+    }
+    FontFamily(face)
 }
 
 internal fun lyricEdgeFadeHeights(showBottomFade: Boolean): Pair<Float, Float> =
