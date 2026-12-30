@@ -67,6 +67,7 @@ private val StorageBandColors = listOf(
     Color(0xFFC3326C),
     Color(0xFF128873),
     Color(0xFFD57412),
+    Color(0xFF4C82A2),
 )
 
 private const val MIN_VISIBLE_BAND_RATIO = 0.036f

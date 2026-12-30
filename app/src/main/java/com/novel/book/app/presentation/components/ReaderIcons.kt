@@ -10,6 +10,11 @@ import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.AuthenticityCheck
 import top.yukonga.miuix.kmp.icon.symbol.Audio
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.NextFill
+import top.yukonga.miuix.kmp.icon.symbol.PreviousFill
+import top.yukonga.miuix.kmp.icon.symbol.PauseFill
+import top.yukonga.miuix.kmp.icon.symbol.PlayFill
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Backup
 import top.yukonga.miuix.kmp.icon.symbol.Book
@@ -102,6 +107,11 @@ internal object ReaderIcons {
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }
     val Backup by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val Audio by lazy { MiuixIcons.Symbol.Audio.toImageVector() }
+    val Music1 by lazy { MiuixIcons.Symbol.Music1.toImageVector() }
+    val MusicNext by lazy { MiuixIcons.Symbol.NextFill.toImageVector() }
+    val MusicPrevious by lazy { MiuixIcons.Symbol.PreviousFill.toImageVector() }
+    val MusicPause by lazy { MiuixIcons.Symbol.PauseFill.toImageVector() }
+    val MusicPlay by lazy { MiuixIcons.Symbol.PlayFill.toImageVector() }
     val TimeLapse by lazy { MiuixIcons.Symbol.TimeLapse.toImageVector() }
     val Book by lazy { MiuixIcons.Symbol.Book.toImageVector() }
     val ChevronBackward by lazy { MiuixIcons.Symbol.ChevronBackward.toImageVector() }

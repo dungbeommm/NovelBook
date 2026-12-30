@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -80,6 +86,7 @@ import com.novel.book.app.presentation.components.ReaderMenuAction
 import com.novel.book.app.presentation.components.ReaderFilterTabs
 import com.novel.book.app.presentation.components.ReaderPageGutter
 import com.novel.book.app.presentation.components.ReaderPlayPauseButton
+import com.novel.book.app.presentation.components.ReaderPlayPauseIcon
 import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
@@ -140,9 +147,9 @@ internal fun HomeScreen(
             .filterNot { it.id == placeholderStory.id }
             .distinctBy { it.id }
     }
-    var resumeCategory by rememberSaveable { mutableStateOf(StoryCategory.ALL) }
-    val visibleResume = remember(resumeStories, resumeCategory) {
-        recentActivity(resumeStories.filter(resumeCategory::includes), limit = 6)
+    var recentTab by rememberSaveable { mutableIntStateOf(0) }
+    val visibleResume = remember(resumeStories) {
+        recentActivity(resumeStories, limit = 6)
     }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -183,6 +190,7 @@ internal fun HomeScreen(
         },
     ) {
         LazyColumn(
+            state = remember { androidx.compose.foundation.lazy.LazyListState() },
             modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding() + 4.dp,
@@ -194,49 +202,39 @@ internal fun HomeScreen(
                 val first = resumeStories.first()
                 item("resume_feature") {
                     val ratio = first.progress.coerceIn(0f, 1f)
+                    val colors = MiuixTheme.colorScheme
                     Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
                         .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = { vm.openPlayer(first) })) {
                         CoverArt(first, modifier = Modifier.matchParentSize(), sizeHintPx = 860)
+                        CoverArt(first, modifier = Modifier.matchParentSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.verticalGradient(
+                                    .3f to Color.Transparent, .85f to Color.Black,
+                                    startY = 0f, endY = size.height,
+                                ), topLeft = Offset.Zero, blendMode = BlendMode.DstIn)
+                            }.blur(24.dp), sizeHintPx = 860)
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = .78f)))))
+                            0f to Color.Transparent, .38f to Color.Transparent, .74f to colors.surface.copy(alpha = .78f), 1f to colors.surface)))
                         Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).padding(end = 14.dp)) {
-                                Text(if (first.isComic || first.readText) "Đọc tiếp" else "Nghe tiếp", color = Color.White)
-                                Text(first.title, style = MiuixTheme.textStyles.title4, color = Color.White,
+                                Text(if (first.isComic || first.readText) "Đọc tiếp" else "Nghe tiếp", color = colors.onSurface)
+                                Text(first.title, style = MiuixTheme.textStyles.title4, color = colors.onSurface,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Chương ${first.currentChapter} · ${(ratio * 100).toInt()}%", color = Color.White,
+                                Text("Chương ${first.currentChapter} · ${(ratio * 100).toInt()}%", color = colors.onSurface,
                                     style = MiuixTheme.textStyles.footnote2)
                                 Box(Modifier.padding(top = 8.dp).fillMaxWidth(.84f).height(4.dp)
-                                    .clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .3f))) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(Color.White))
+                                    .clip(RoundedCornerShape(4.dp)).background(colors.onSurface.copy(alpha = .3f))) {
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(colors.primary))
                                 }
                             }
-                            Box(Modifier.size(44.dp).background(Color.White, RoundedCornerShape(22.dp)),contentAlignment = Alignment.Center) {
-                                Icon(if (first.isComic || first.readText) ReaderIcons.Book else ReaderIcons.Play, "Tiếp tục", tint = Color.Black)
+                            Box(Modifier.size(44.dp).background(colors.primary, RoundedCornerShape(22.dp)),contentAlignment = Alignment.Center) {
+                                if (first.isComic || first.readText) Icon(ReaderIcons.Book, "Đọc tiếp", tint = colors.onPrimary)
+                                else ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
+                                    iconSize = 22.dp, tint = colors.onPrimary, describeAction = true)
                             }
                         }
-                    }
-                }
-                item("reading_shelf") {
-                    HomeSection("Truyện đang đọc") {
-                        LazyRow(contentPadding = PaddingValues(horizontal = ReaderPageGutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(resumeStories.take(10), key = { it.id }) { story ->
-                                Column(Modifier.width(106.dp).readerPressClick(onClick = { vm.openStoryDetail(story) })) {
-                                    CoverArt(story, modifier = Modifier.fillMaxWidth().aspectRatio(.75f), corner = 14.dp)
-                                    Text(story.title, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (vm.music.recent.isNotEmpty()) item("music_shelf") {
-                HomeSection("Nhạc gần đây") { RecentMusic(vm.music) }
-            }
-            if (films.isNotEmpty()) item("film_shelf") {
-                HomeSection("Phim đang xem") {
-                    films.distinctBy { it.source to it.title.id }.take(3).forEach { film ->
-                        BasicComponent(title = film.title.name, summary = film.name, onClick = { playFilm(film) })
                     }
                 }
             }
@@ -264,35 +262,32 @@ internal fun HomeScreen(
                     onOpen = vm::openStoryDetailFromExplore,
                 )
             }
-            if (resumeStories.isNotEmpty()) {
+            val recentMusic = vm.music.recent
+            val recentFilms = films.distinctBy { it.source to it.title.id }.take(6)
+            if (visibleResume.isNotEmpty() || recentMusic.isNotEmpty() || recentFilms.isNotEmpty()) {
                 item(key = "resume", contentType = "resume_section") {
-                    val resumeTabs = remember {
-                        StoryCategory.entries.map { if (it == StoryCategory.ALL) "Gần đây" else it.label }
-                    }
-                    HomeSection("Đọc và nghe tiếp") {
+                    HomeSection("Gần đây") {
                         ReaderFilterTabs(
-                            tabs = resumeTabs,
-                            selectedTabIndex = resumeCategory.ordinal,
-                            onTabSelected = { resumeCategory = StoryCategory.entries[it] },
-                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp)
-                                .fillMaxWidth(),
+                            tabs = listOf("Truyện", "Nhạc", "Phim"),
+                            selectedTabIndex = recentTab,
+                            onTabSelected = { recentTab = it },
+                            modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp).fillMaxWidth(),
                         )
-                        if (visibleResume.isEmpty()) {
-                            Text(
-                                "Chưa có truyện trong mục này",
-                                modifier = Modifier.padding(horizontal = TopAppBarDefaults.TitlePadding, vertical = 8.dp),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        } else {
-                            HomeActivityList(
+                        when (recentTab) {
+                            0 -> if (visibleResume.isEmpty()) RecentEmpty("Chưa đọc hoặc nghe truyện") else HomeActivityList(
                                 stories = visibleResume,
                                 ui = ui,
                                 onOpen = { vm.openStoryDetail(it) },
                                 onPlay = { story ->
-                                    if (!story.isComic && !ui.isTextReader && ui.activeStory?.id == story.id && ui.sentences.isNotEmpty()) vm.togglePlay() else vm.openPlayer(story)
+                                    if (!story.isComic && !ui.isTextReader && ui.activeStory?.id == story.id && ui.sentences.isNotEmpty())
+                                        vm.togglePlay()
+                                    else vm.openPlayer(story)
                                 },
                             )
+                            1 -> if (recentMusic.isEmpty()) RecentEmpty("Chưa nghe nhạc") else RecentMusic(vm.music)
+                            2 -> if (recentFilms.isEmpty()) RecentEmpty("Chưa xem phim") else recentFilms.forEach { film ->
+                                BasicComponent(title = film.title.name, summary = film.name, onClick = { playFilm(film) })
+                            }
                         }
                     }
                 }
@@ -681,6 +676,12 @@ private fun HomeSection(title: String, onSettings: (() -> Unit)? = null, content
         }
         content()
     }
+}
+
+@Composable
+private fun RecentEmpty(message: String) {
+    Text(message, Modifier.padding(horizontal = ReaderPageGutter, vertical = 12.dp),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
 }
 
 private fun recentActivity(history: List<Story>, limit: Int): List<Story> {

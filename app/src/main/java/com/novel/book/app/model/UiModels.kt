@@ -186,12 +186,13 @@ data class StorageStatsSummary(
     val voiceModelBytes: Long = 0L,
     val browserDataBytes: Long = 0L,
     val databaseBytes: Long = 0L,
+    val localMusicBytes: Long = 0L,
     val driveUsedBytes: Long = 0L,
     val driveQuotaBytes: Long = 15L * 1024L * 1024L * 1024L,
     val measuredAtMillis: Long = 0L,
 ) {
     val totalLocalBytes: Long
-        get() = epubBytes + audioCacheBytes + coverCacheBytes + voiceModelBytes + browserDataBytes + databaseBytes
+        get() = epubBytes + audioCacheBytes + coverCacheBytes + voiceModelBytes + browserDataBytes + databaseBytes + localMusicBytes
 }
 
 @Immutable

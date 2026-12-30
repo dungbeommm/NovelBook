@@ -23,6 +23,14 @@ class ReaderDockSearchPolicyTest {
         assertEquals(listOf(1005L to "Two", 5100L to "One", 62340L to "One"), actual)
     }
 
+    @Test fun musicLyricsReadSubtitleCuesAndUntimedText() {
+        val subtitles = "WEBVTT\n\n00:01.200 --> 00:03.000\nLời đầu\n\n00:05.100 --> 00:07.000\nLời sau"
+        assertEquals(listOf(1200L to "Lời đầu", 5100L to "Lời sau"), parseMusicLyrics(subtitles))
+        assertEquals(listOf(250L to "Lời LRC"), parseMusicLyrics("[offset:750]\n[00:01.000]Lời LRC"))
+        assertEquals(listOf(-1L to "Lời thường"), parseMusicLyrics("Lời thường"))
+        assertEquals(listOf(1250L to "Một ", 1750L to "hai"), timedLyricWords("<00:01.25>Một <00:01.75>hai"))
+    }
+
     @Test fun rootSearchIsContextualAndSettingsHasNoTrailingAction() {
         assertEquals(ReaderDockSearchTarget.STORY, readerDockSearchTarget(Tab.HOME, false))
         assertEquals(ReaderDockSearchTarget.STORY, readerDockSearchTarget(Tab.LIBRARY, true))

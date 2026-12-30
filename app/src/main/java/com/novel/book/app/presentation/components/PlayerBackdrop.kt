@@ -58,15 +58,20 @@ private const val BLURRED_SIZE = 128
 
 @Composable
 internal fun rememberPlayerBackdropArtwork(story: Story?, playerOpen: Boolean): Bitmap? {
-    val context = LocalContext.current
     val coverUrl = story?.coverUrl
     val bookUrl = story?.storyUrl ?: story?.chapterUrl
     val referer = remember(coverUrl, bookUrl) {
         coverUrl?.let { Covers.coverReferer(it, bookUrl) }
     }
-    val request = remember(context, story?.id, coverUrl, referer) {
+    return rememberPlayerBackdropArtwork(story?.id, coverUrl, referer, playerOpen)
+}
+
+@Composable
+internal fun rememberPlayerBackdropArtwork(id: String?, coverUrl: String?, referer: String?, playerOpen: Boolean): Bitmap? {
+    val context = LocalContext.current
+    val request = remember(context, id, coverUrl, referer) {
         coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            val key = fastCoverCacheKey("${story?.id}|$url|${referer.orEmpty()}|player-backdrop-source-256")
+            val key = fastCoverCacheKey("$id|$url|${referer.orEmpty()}|player-backdrop-source-256")
             ImageRequest.Builder(context)
                 .data(url)
                 .coverHeaders(url, referer)

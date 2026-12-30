@@ -165,6 +165,7 @@ internal fun SettingsStoragePage(
         ReaderStorageBand("Ảnh bìa", "Bộ nhớ đệm ảnh bìa đã tải", storage.coverCacheBytes),
         ReaderStorageBand("Dữ liệu trình duyệt", "Lịch sử, cookie và bộ nhớ đệm", storage.browserDataBytes),
         ReaderStorageBand("Dữ liệu đọc và thư viện", "Tiến độ chương, tủ sách và quy tắc", storage.databaseBytes),
+        ReaderStorageBand("Nhạc local", "Lời bài hát, yêu thích, playlist và lịch sử.", storage.localMusicBytes),
     )
     var selectedBand by rememberSaveable { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -256,6 +257,13 @@ internal fun SettingsStoragePage(
         if (info != null) {
             Text(info.description, Modifier.padding(bottom = 8.dp), color = colors.onSurfaceVariantSummary)
             Text("Dung lượng: ${if (measured) formatByteSize(info.bytes) else "Đang đo"}")
+            if (info.label == "Nhạc local") {
+                val songs = vm.music.songs
+                val mediaBytes = remember(songs) { songs.sumOf { it.sizeBytes } }
+                Text("${songs.size} bài hát trong thư viện · ${formatByteSize(mediaBytes)}",
+                    modifier = Modifier.padding(top = 8.dp))
+                Text("Tệp nhạc được giữ ở vị trí gốc.", color = colors.onSurfaceVariantSummary)
+            }
         }
     }
     var draft by remember(reminderMiB, showReminderEditor) { mutableFloatStateOf(reminderMiB.toFloat()) }

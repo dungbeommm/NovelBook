@@ -119,7 +119,7 @@ internal fun readerNavigationItems(videoUnlocked: Boolean = false, tabs: List<Ta
     tab to when (tab) {
         Tab.HOME -> NavigationItem("Trang chủ", ReaderIcons.HomeScreen)
         Tab.LIBRARY -> NavigationItem("Thư viện", ReaderIcons.Book)
-        Tab.MUSIC -> NavigationItem("Nhạc", ReaderIcons.Audio)
+        Tab.MUSIC -> NavigationItem("Nhạc", ReaderIcons.Music1)
         Tab.VIDEO -> NavigationItem("Phim", ReaderIcons.Movie)
         Tab.SETTINGS -> NavigationItem("Cài đặt", ReaderIcons.AppSettings)
         Tab.SEARCH -> NavigationItem("Tìm kiếm", ReaderIcons.Search)
@@ -485,13 +485,15 @@ internal fun ReaderSessionMiniPlayer(
                 artwork(Modifier, if (wide) 36.dp else 30.dp, 8.dp)
             }
             IconButton(onClick = previous, enabled = interactive && canGoBack, minWidth = 44.dp, minHeight = 44.dp) {
-                ReaderChapterSkipIcon(previous = true, size = 20.dp,
-                    tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface, contentDescription = previousLabel)
+                val tint = if (canGoBack) colors.onSurfaceContainer else colors.disabledOnSurface
+                if (trailingNext) Icon(ReaderIcons.MusicPrevious, previousLabel, Modifier.size(20.dp), tint = tint)
+                else ReaderChapterSkipIcon(previous = true, size = 20.dp, tint = tint, contentDescription = previousLabel)
             }
             mainAction(22.dp)
             IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
-                ReaderChapterSkipIcon(previous = false, size = 20.dp,
-                    tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface, contentDescription = nextLabel)
+                val tint = if (canGoForward) colors.onSurfaceContainer else colors.disabledOnSurface
+                if (trailingNext) Icon(ReaderIcons.MusicNext, nextLabel, Modifier.size(20.dp), tint = tint)
+                else ReaderChapterSkipIcon(previous = false, size = 20.dp, tint = tint, contentDescription = nextLabel)
             }
         }
         return
@@ -537,7 +539,7 @@ internal fun ReaderSessionMiniPlayer(
         mainAction(24.dp)
         if (trailingNext) {
             IconButton(onClick = next, enabled = interactive && canGoForward, minWidth = 44.dp, minHeight = 44.dp) {
-                Icon(ReaderIcons.NextPlayback, nextLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
+                Icon(ReaderIcons.MusicNext, nextLabel, modifier = Modifier.size(22.dp), tint = colors.onSurfaceContainer)
             }
         } else {
             IconButton(onClick = openList, enabled = interactive && listEnabled, minWidth = 44.dp, minHeight = 44.dp) {

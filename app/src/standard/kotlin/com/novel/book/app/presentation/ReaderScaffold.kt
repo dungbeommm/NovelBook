@@ -144,7 +144,7 @@ internal fun ReaderScaffold(
                                                     modifier = Modifier.weight(1f),
                                                     selected = !searchOpen && selectedPage == index,
                                                     icon = item.icon,
-                                                    label = item.label,
+                                                    label = item.label.replace(' ', '\u00A0'),
                                                     onClick = { onSelectPage(index) },
                                                 )
                                             }

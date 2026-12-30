@@ -333,7 +333,7 @@ internal fun ReaderNavigation(
                     ui.currentTab != Tab.SEARCH && ui.standaloneSettingsRoute == null
                 ) {
                     SettingsUpdateNotice(updates)
-                    MusicPlayer(vm.music)
+                    MusicPlayer(vm.music, ui)
                 }
             }
         }

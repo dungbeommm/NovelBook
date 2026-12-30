@@ -1,10 +1,13 @@
 package com.novel.book.app.presentation
 
 import android.content.Context
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.novel.book.app.model.Tab
 import com.novel.book.app.presentation.components.ReaderIcons
@@ -47,25 +50,44 @@ internal fun DockLayoutButton(vm: PlayerViewModel) {
         val available = readerTabs(vm.currentUi().videoUnlocked)
         val rows = layout.order.filter { it in available }
         rows.forEachIndexed { i, tab ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(when(tab) {
-                    Tab.HOME -> "Trang chủ"
-                    Tab.LIBRARY -> "Thư viện"
-                    Tab.MUSIC -> "Nhạc"
-                    Tab.VIDEO -> "Phim"
-                    Tab.SETTINGS -> "Cài đặt"
-                    Tab.SEARCH -> ""
-                }, Modifier.weight(1f))
-                if (tab != Tab.HOME && tab != Tab.SETTINGS) {
-                    ReaderIconButton(onClick = { layout.toggle(tab) }) {
-                        Icon(if (tab in layout.hidden) ReaderIcons.Hide else ReaderIcons.Show, "Ẩn hoặc hiện")
+            key(tab) {
+                var rowHeight by remember { mutableIntStateOf(1) }
+                Row(Modifier.fillMaxWidth().onSizeChanged { rowHeight = it.height.coerceAtLeast(1) }
+                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).pointerInput(tab, available) {
+                        var distance = 0f
+                        detectDragGesturesAfterLongPress(onDragStart = { distance = 0f }) { change, delta ->
+                            change.consume()
+                            distance += delta.y
+                            if (kotlin.math.abs(distance) >= rowHeight) {
+                                val current = layout.order.filter { it in available }
+                                val step = if (distance > 0) 1 else -1
+                                current.getOrNull(current.indexOf(tab) + step)?.let { layout.move(tab, it) }
+                                distance = 0f
+                            }
+                        }
+                    }, contentAlignment = Alignment.Center) {
+                        Icon(ReaderIcons.ListView, "Giữ và kéo để đổi thứ tự")
                     }
-                }
-                ReaderIconButton(enabled = i > 0, onClick = { layout.move(tab, rows[i-1]) }) {
-                    Icon(ReaderIcons.ExpandLess,"Lên")
-                }
-                ReaderIconButton(enabled = i < rows.lastIndex, onClick = { layout.move(tab, rows[i+1]) }) {
-                    Icon(ReaderIcons.ExpandMore1,"Xuống")
+                    Text(when(tab) {
+                        Tab.HOME -> "Trang chủ"
+                        Tab.LIBRARY -> "Thư viện"
+                        Tab.MUSIC -> "Nhạc"
+                        Tab.VIDEO -> "Phim"
+                        Tab.SETTINGS -> "Cài đặt"
+                        Tab.SEARCH -> ""
+                    }, Modifier.weight(1f))
+                    if (tab != Tab.HOME && tab != Tab.SETTINGS) {
+                        ReaderIconButton(onClick = { layout.toggle(tab) }) {
+                            Icon(if (tab in layout.hidden) ReaderIcons.Hide else ReaderIcons.Show, "Ẩn hoặc hiện")
+                        }
+                    }
+                    ReaderIconButton(enabled = i > 0, onClick = { layout.move(tab, rows[i-1]) }) {
+                        Icon(ReaderIcons.ExpandLess,"Lên")
+                    }
+                    ReaderIconButton(enabled = i < rows.lastIndex, onClick = { layout.move(tab, rows[i+1]) }) {
+                        Icon(ReaderIcons.ExpandMore1,"Xuống")
+                    }
                 }
             }
         }

@@ -724,6 +724,8 @@ fun PlayerViewModel.refreshStatsAndStorage() {
         val webBytes = webCacheBytes +
             (ctx.filesDir.parentFile?.let { directorySizeBytes(File(it, "app_webview")) } ?: 0L)
         val dbBytes = directorySizeBytes(Config.dataDir)
+        val musicBytes = directorySizeBytes(File(ctx.filesDir, "local_music_lyrics")) +
+            File(ctx.applicationInfo.dataDir, "shared_prefs/local_music_v1.xml").length()
         val driveBytes = st.driveBackups.sumOf { it.sizeBytes.coerceAtLeast(0L) }
 
         updateUiState { cur ->
@@ -746,6 +748,7 @@ fun PlayerViewModel.refreshStatsAndStorage() {
                     voiceModelBytes = voiceBytes,
                     browserDataBytes = webBytes,
                     databaseBytes = dbBytes,
+                    localMusicBytes = musicBytes,
                     driveUsedBytes = driveBytes,
                     measuredAtMillis = System.currentTimeMillis(),
                 ),
