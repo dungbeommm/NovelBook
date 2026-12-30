@@ -2,8 +2,17 @@ package com.novel.book.app.presentation.screens
 
 import com.novel.book.app.presentation.components.ReaderPullToRefresh
 import com.novel.book.app.presentation.components.readerPressClick
-import com.novel.book.app.presentation.DockLayoutButton
-import com.novel.book.app.presentation.RecentMusic
+import com.novel.book.app.presentation.AlbumArt
+import com.novel.book.app.presentation.musicTime
+import com.novel.book.app.video.VideoCover
+import com.novel.book.app.video.timestamp
+import androidx.compose.ui.graphics.RectangleShape
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlurEffect
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.novel.book.app.video.Watch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
@@ -11,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,7 +58,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +68,6 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import com.novel.book.app.LocalHomeLaunchFallback
 import com.novel.book.app.LocalHomeLaunchReady
 import com.novel.book.app.model.Story
-import com.novel.book.app.model.StoryCategory
 import com.novel.book.app.model.Tab
 import com.novel.book.app.model.placeholderStory
 import com.novel.book.app.engine.extensions.NovelBookBookItem
@@ -91,8 +97,6 @@ import com.novel.book.app.presentation.openExtensionsSettings
 import com.novel.book.app.presentation.openSettingsRoute
 import com.novel.book.app.presentation.openStoryDetail
 import com.novel.book.app.presentation.openStoryDetailFromExplore
-import com.novel.book.app.presentation.useGlassCards
-import com.novel.book.app.presentation.theme.rememberCoverSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -104,7 +108,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import com.novel.book.app.presentation.components.ReaderBasicComponent as BasicComponent
 import com.novel.book.app.presentation.components.WallpaperCard as Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import com.novel.book.app.presentation.components.ReaderIconButton as IconButton
@@ -116,7 +119,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun HomeTabActions(vm: PlayerViewModel) {
-    DockLayoutButton(vm)
     ReaderGlassHeaderButton(onClick = vm::openPaste) {
         Icon(ReaderIcons.Link, "Mở truyện từ liên kết")
     }
@@ -148,9 +150,10 @@ internal fun HomeScreen(
             .distinctBy { it.id }
     }
     var recentTab by rememberSaveable { mutableIntStateOf(0) }
-    val visibleResume = remember(resumeStories) {
-        recentActivity(resumeStories, limit = 6)
-    }
+    val recentMusic = vm.music.recent.take(6)
+    val recentFilms = remember(films) { recentMovies(films) }
+    val novels = remember(resumeStories) { recentStories(resumeStories, comics = false) }
+    val comicsHistory = remember(resumeStories) { recentStories(resumeStories, comics = true) }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val windowInfo = LocalWindowInfo.current
@@ -198,57 +201,24 @@ internal fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            if (resumeStories.isNotEmpty()) {
-                val first = resumeStories.first()
-                item("resume_feature") {
-                    val ratio = first.progress.coerceIn(0f, 1f)
-                    val colors = MiuixTheme.colorScheme
-                    Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
-                        .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = { vm.openPlayer(first) })) {
-                        CoverArt(first, modifier = Modifier.matchParentSize(), sizeHintPx = 860)
-                        CoverArt(first, modifier = Modifier.matchParentSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(Brush.verticalGradient(
-                                    .3f to Color.Transparent, .85f to Color.Black,
-                                    startY = 0f, endY = size.height,
-                                ), topLeft = Offset.Zero, blendMode = BlendMode.DstIn)
-                            }.blur(24.dp), sizeHintPx = 860)
-                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                            0f to Color.Transparent, .38f to Color.Transparent, .74f to colors.surface.copy(alpha = .78f), 1f to colors.surface)))
-                        Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(end = 14.dp)) {
-                                Text(if (first.isComic || first.readText) "Đọc tiếp" else "Nghe tiếp", color = colors.onSurface)
-                                Text(first.title, style = MiuixTheme.textStyles.title4, color = colors.onSurface,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Chương ${first.currentChapter} · ${(ratio * 100).toInt()}%", color = colors.onSurface,
-                                    style = MiuixTheme.textStyles.footnote2)
-                                Box(Modifier.padding(top = 8.dp).fillMaxWidth(.84f).height(4.dp)
-                                    .clip(RoundedCornerShape(4.dp)).background(colors.onSurface.copy(alpha = .3f))) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(colors.primary))
-                                }
-                            }
-                            Box(Modifier.size(44.dp).background(colors.primary, RoundedCornerShape(22.dp)),contentAlignment = Alignment.Center) {
-                                if (first.isComic || first.readText) Icon(ReaderIcons.Book, "Đọc tiếp", tint = colors.onPrimary)
-                                else ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
-                                    iconSize = 22.dp, tint = colors.onPrimary, describeAction = true)
-                            }
-                        }
+            // Keep the first key stable while history loads. Otherwise LazyColumn anchors
+            // the first recommendation and positions a late-arriving banner above the viewport.
+            item(key = "home_top") {
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    resumeStories.firstOrNull()?.let { first ->
+                        ResumeBanner(first, ui) { vm.openPlayer(first) }
                     }
+                    HomeRecommendations(
+                        title = "Đề xuất truyện audio",
+                        hasSource = audio.hasSource,
+                        unavailableSelection = audio.unavailableSelection,
+                        onSettings = { showRecommendationSettings = true },
+                        recommendations = audio.state,
+                        onBrowseSources = vm::openExtensionsSettings,
+                        onRetry = audio.retry,
+                        onOpen = vm::openStoryDetailFromExplore,
+                    )
                 }
-            }
-            item(key = "audio_recommendations", contentType = "recommendations") {
-                HomeRecommendations(
-                    title = "Đề xuất truyện audio",
-                    hasSource = audio.hasSource,
-                    unavailableSelection = audio.unavailableSelection,
-                    onSettings = { showRecommendationSettings = true },
-                    recommendations = audio.state,
-                    onBrowseSources = vm::openExtensionsSettings,
-                    onRetry = audio.retry,
-                    onOpen = vm::openStoryDetailFromExplore,
-                )
             }
             item(key = "comic_recommendations", contentType = "recommendations") {
                 HomeRecommendations(
@@ -262,31 +232,62 @@ internal fun HomeScreen(
                     onOpen = vm::openStoryDetailFromExplore,
                 )
             }
-            val recentMusic = vm.music.recent
-            val recentFilms = films.distinctBy { it.source to it.title.id }.take(6)
-            if (visibleResume.isNotEmpty() || recentMusic.isNotEmpty() || recentFilms.isNotEmpty()) {
+            if (resumeStories.isNotEmpty() || recentMusic.isNotEmpty() || recentFilms.isNotEmpty()) {
                 item(key = "resume", contentType = "resume_section") {
                     HomeSection("Gần đây") {
+                        val tabs = if (ui.videoUnlocked) listOf("Truyện chữ", "Truyện tranh", "Nhạc", "Phim")
+                            else listOf("Truyện chữ", "Truyện tranh", "Nhạc")
+                        val selected = recentTab.takeIf { it in tabs.indices } ?: 0
                         ReaderFilterTabs(
-                            tabs = listOf("Truyện", "Nhạc", "Phim"),
-                            selectedTabIndex = recentTab,
+                            tabs = tabs, selectedTabIndex = selected,
                             onTabSelected = { recentTab = it },
                             modifier = Modifier.padding(horizontal = ReaderPageGutter, vertical = 4.dp).fillMaxWidth(),
+                            minWidth = 60.dp,
                         )
-                        when (recentTab) {
-                            0 -> if (visibleResume.isEmpty()) RecentEmpty("Chưa đọc hoặc nghe truyện") else HomeActivityList(
-                                stories = visibleResume,
-                                ui = ui,
-                                onOpen = { vm.openStoryDetail(it) },
-                                onPlay = { story ->
+                        when (selected) {
+                            0, 1 -> {
+                                val stories = if (selected == 0) novels else comicsHistory
+                                if (stories.isEmpty()) RecentEmpty(if (selected == 0) "Chưa đọc hoặc nghe truyện chữ" else "Chưa đọc truyện tranh")
+                                else HomeActivityList(stories, ui, onOpen = { vm.openStoryDetail(it) }) { story ->
                                     if (!story.isComic && !ui.isTextReader && ui.activeStory?.id == story.id && ui.sentences.isNotEmpty())
                                         vm.togglePlay()
                                     else vm.openPlayer(story)
-                                },
-                            )
-                            1 -> if (recentMusic.isEmpty()) RecentEmpty("Chưa nghe nhạc") else RecentMusic(vm.music)
-                            2 -> if (recentFilms.isEmpty()) RecentEmpty("Chưa xem phim") else recentFilms.forEach { film ->
-                                BasicComponent(title = film.title.name, summary = film.name, onClick = { playFilm(film) })
+                                }
+                            }
+                            2 -> if (recentMusic.isEmpty()) RecentEmpty("Chưa nghe nhạc") else ActivityCard {
+                                recentMusic.forEach { song ->
+                                    val active = song.id == vm.music.current?.id
+                                    ActivityRow(song.title, listOfNotNull(song.artist,
+                                        song.duration.takeIf { it > 0 }?.let(::musicTime)).joinToString(" · "),
+                                        artwork = { AlbumArt(song, it.size(44.dp), 9.dp) },
+                                        onOpen = {
+                                            if (active) vm.music.expanded = true else vm.music.play(song, vm.music.recent)
+                                        },
+                                    ) {
+                                        ReaderPlayPauseButton(playing = active && vm.music.playing, buffering = false,
+                                            smooth = ui.smoothAnimations, size = 44.dp, iconSize = 19.dp,
+                                            tint = if (active) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                            onClick = {
+                                                if (active) vm.music.toggle()
+                                                else vm.music.play(song, vm.music.recent, open = false)
+                                            })
+                                    }
+                                }
+                            }
+                            3 -> if (recentFilms.isEmpty()) RecentEmpty("Chưa xem phim") else ActivityCard {
+                                recentFilms.forEach { film ->
+                                    val resume = { playFilm(film) }
+                                    val progress = if (film.duration > 0) " / " + timestamp(film.duration) else ""
+                                    ActivityRow(film.title.name, film.name.ifBlank { "Xem tiếp" } + " · " + timestamp(film.position) + progress,
+                                        artwork = { VideoCover(film.title, it.size(44.dp, 58.dp).clip(RoundedCornerShape(9.dp))) },
+                                        onOpen = resume,
+                                    ) {
+                                        IconButton(onClick = resume, minWidth = 44.dp, minHeight = 44.dp) {
+                                            ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
+                                                iconSize = 19.dp, tint = MiuixTheme.colorScheme.onSurface, describeAction = true)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -544,6 +545,74 @@ private fun rememberHomeRecommendations(
 }
 
 @Composable
+private fun BoxScope.HomeArtwork(clearUntil: Float, cover: @Composable (Modifier) -> Unit) {
+    val mask = remember(clearUntil) {
+        Brush.verticalGradient(clearUntil to Color.Transparent, (clearUntil + .14f) to Color.Black)
+    }
+    if (isRuntimeShaderSupported()) {
+        val layer = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+        val ramp = remember(clearUntil) { ProgressiveBlur.Top.copy(startFraction = 1f, endFraction = clearUntil) }
+        cover(Modifier.matchParentSize().layerBackdrop(layer))
+        Spacer(Modifier.matchParentSize().drawBackdrop(
+            backdrop = layer,
+            shape = { RectangleShape },
+            effects = { progressiveTextureBlurEffect(blurRadiusX = 50f, gradient = ramp) },
+            progressiveGradient = ramp,
+            onDrawFront = { drawRect(mask, blendMode = BlendMode.DstIn) },
+        ))
+    } else {
+        cover(Modifier.matchParentSize())
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            cover(Modifier.matchParentSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(mask, blendMode = BlendMode.DstIn)
+                }.blur(20.dp))
+        }
+    }
+    val shade = remember(clearUntil) {
+        Brush.verticalGradient(clearUntil to Color.Transparent,
+            (clearUntil + (1f - clearUntil) * .55f) to Color.Black.copy(alpha = .37f),
+            1f to Color.Black.copy(alpha = .65f))
+    }
+    Spacer(Modifier.matchParentSize().background(shade))
+}
+
+@Composable
+private fun ResumeBanner(story: Story, ui: UiState, onOpen: () -> Unit) {
+    val ratio = story.progress.coerceIn(0f, 1f)
+    val reading = story.isComic || story.readText
+    val playing = !reading && ui.activeStory?.id == story.id && ui.isPlaying
+    Box(Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth().aspectRatio(1.85f)
+        .clip(RoundedCornerShape(22.dp)).readerPressClick(onClick = onOpen)) {
+        HomeArtwork(clearUntil = .22f) { modifier ->
+            CoverArt(story, modifier = modifier, corner = 0.dp, sizeHintPx = 860)
+        }
+        Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 14.dp)) {
+                Text(if (reading) "Đọc tiếp" else if (playing) "Đang nghe" else "Nghe tiếp",
+                    color = Color.White.copy(alpha = .86f), style = MiuixTheme.textStyles.footnote1)
+                Text(story.title, style = MiuixTheme.textStyles.title4, color = Color.White,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Chương ${story.currentChapter} · ${(ratio * 100).toInt()}%", color = Color.White,
+                    style = MiuixTheme.textStyles.footnote2)
+                Box(Modifier.padding(top = 8.dp).fillMaxWidth(.84f).height(4.dp)
+                    .clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = .28f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(Color.White))
+                }
+            }
+            Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .22f), RoundedCornerShape(22.dp)),
+                contentAlignment = Alignment.Center) {
+                if (reading) Icon(ReaderIcons.Book, "Đọc tiếp", tint = Color.White)
+                else ReaderPlayPauseIcon(playing = false, buffering = false, smooth = ui.smoothAnimations,
+                    iconSize = 22.dp, tint = Color.White, describeAction = true)
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeRecommendations(
     title: String,
     hasSource: Boolean,
@@ -568,44 +637,32 @@ private fun HomeRecommendations(
                 ) {
                     items(shelf.books, key = { it.link }, contentType = { "home_recommendation_book" }) { book ->
                         val coverColor = CoverDefaults.colorForKey(book.link)
-                        val colors = MiuixTheme.colorScheme
-                        val glassCards = useGlassCards()
-                        val contentColor = if (glassCards) colors.onSurface else Color.White
-                        val captionColor = if (glassCards) colors.surfaceContainer else {
-                            lerp(rememberCoverSeedColor(book.cover, colors.surfaceContainerHigh), Color.Black, 0.58f)
-                        }
-                        Card(
-                            modifier = Modifier.width(width),
-                            cornerRadius = 18.dp,
-                            insideMargin = PaddingValues(0.dp),
-                            colors = CardDefaults.defaultColors(color = captionColor, contentColor = contentColor),
-                            onClick = { onOpen(book, shelf.source) },
-                        ) {
-                            CoverArt(
-                                colorHex = coverColor,
-                                imageUrl = book.cover,
-                                bookUrl = book.link,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
-                                corner = 0.dp,
-                                fallbackKey = book.link,
-                                sizeHintPx = 360,
-                            )
+                        Box(Modifier.width(width).height(width / .75f + 42.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .readerPressClick(onClick = { onOpen(book, shelf.source) })) {
+                            HomeArtwork(clearUntil = .58f) { modifier ->
+                                CoverArt(
+                                    colorHex = coverColor, imageUrl = book.cover, bookUrl = book.link,
+                                    modifier = modifier, corner = 0.dp, fallbackKey = book.link, sizeHintPx = 360,
+                                )
+                            }
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(1.dp),
                             ) {
                                 Text(
                                     book.name,
                                     style = MiuixTheme.textStyles.body1,
                                     fontWeight = FontWeight.Medium,
-                                    color = contentColor,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     shelf.source.metadata.name,
                                     style = MiuixTheme.textStyles.footnote1,
-                                    color = contentColor.copy(alpha = 0.76f),
+                                    color = Color.White.copy(alpha = 0.76f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -684,6 +741,13 @@ private fun RecentEmpty(message: String) {
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
 }
 
+internal fun recentStories(history: List<Story>, comics: Boolean): List<Story> =
+    history.filter { it.isComic == comics }.sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
+        .distinctBy { it.id }.take(6)
+
+internal fun recentMovies(history: List<Watch>): List<Watch> =
+    history.sortedByDescending { it.updated }.distinctBy { it.source to it.title.id }.take(6)
+
 private fun recentActivity(history: List<Story>, limit: Int): List<Story> {
     val ordered = history.distinctBy(Story::id)
         .sortedByDescending { maxOf(it.updatedAt, it.lastListenedAt) }
@@ -730,6 +794,36 @@ internal fun RecentListeningSheet(vm: PlayerViewModel, ui: UiState) {
 }
 
 @Composable
+private fun ActivityCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth(),
+        insideMargin = PaddingValues(vertical = 4.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun ActivityRow(
+    title: String,
+    subtitle: String,
+    artwork: @Composable (Modifier) -> Unit,
+    onOpen: () -> Unit,
+    action: @Composable () -> Unit,
+) {
+    BasicComponent(
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+        startAction = { artwork(Modifier.padding(end = 12.dp)) },
+        endActions = { action() },
+        onClick = onOpen,
+    ) {
+        Text(title, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun HomeActivityList(
     stories: List<Story>,
     ui: UiState,
@@ -737,60 +831,26 @@ private fun HomeActivityList(
     onPlay: (Story) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    Card(
-        modifier = Modifier.padding(horizontal = ReaderPageGutter).fillMaxWidth(),
-        insideMargin = PaddingValues(vertical = 4.dp),
-    ) {
+    ActivityCard {
         stories.forEach { story ->
             val active = ui.activeStory?.id == story.id
-            BasicComponent(
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                startAction = {
-                    CoverArt(
-                        story,
-                        modifier = Modifier.padding(end = 12.dp).size(width = 44.dp, height = 58.dp),
-                        corner = 9.dp,
-                        showProgressBar = false,
-                        sizeHintPx = 128,
-                    )
-                },
-                endActions = {
-                    if (story.isComic || story.readText) {
-                        IconButton(
-                            onClick = { onPlay(story) },
-                            minWidth = 44.dp,
-                            minHeight = 44.dp,
-                        ) {
-                            Icon(ReaderIcons.Book, "Đọc tiếp", tint = colors.onSurface, modifier = Modifier.size(19.dp))
-                        }
-                    } else {
-                        ReaderPlayPauseButton(
-                            playing = active && ui.isPlaying,
-                            buffering = active && ui.isBuffering,
-                            smooth = ui.smoothAnimations,
-                            size = 44.dp,
-                            iconSize = 19.dp,
-                            tint = if (active) colors.primary else colors.onSurface,
-                            onClick = { onPlay(story) },
-                        )
-                    }
-                },
-                onClick = { onOpen(story) },
+            ActivityRow(
+                story.title, story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
+                artwork = { CoverArt(story, modifier = it.size(44.dp, 58.dp), corner = 9.dp, sizeHintPx = 128) },
+                onOpen = { onOpen(story) },
             ) {
-                Text(
-                    story.title,
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    story.chapterTitle.ifBlank { "Chương ${story.currentChapter}" },
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = colors.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (story.isComic || story.readText) {
+                    IconButton(onClick = { onPlay(story) }, minWidth = 44.dp, minHeight = 44.dp) {
+                        Icon(ReaderIcons.Book, "Đọc tiếp", tint = colors.onSurface, modifier = Modifier.size(19.dp))
+                    }
+                } else {
+                    ReaderPlayPauseButton(
+                        playing = active && ui.isPlaying, buffering = active && ui.isBuffering,
+                        smooth = ui.smoothAnimations, size = 44.dp, iconSize = 19.dp,
+                        tint = if (active) colors.primary else colors.onSurface,
+                        onClick = { onPlay(story) },
+                    )
+                }
             }
         }
     }

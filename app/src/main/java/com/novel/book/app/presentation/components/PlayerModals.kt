@@ -173,15 +173,7 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
         else -> return
     }
 
-    val wide = useReaderWideLayout()
-    ReaderBottomSheet(
-        show = true,
-        sheetMaxWidth = if (wide) 760.dp else BottomSheetDefaults.maxWidth,
-        title = title,
-        onDismissRequest = vm::closeSheet,
-        insideMargin = DpSize(0.dp, 8.dp),
-        defaultWindowInsetsPadding = false,
-    ) {
+    PlayerBottomSheet(title, vm::closeSheet) {
         when (sheet) {
             "chapters" -> ChapterListSheetContent(vm, ui)
             TEXT_READER_MARKS -> TextBookmarks(vm, ui)
@@ -193,6 +185,19 @@ fun PlayerSheetModal(vm: PlayerViewModel, ui: UiState) {
             else -> Unit
         }
     }
+}
+
+@Composable
+internal fun PlayerBottomSheet(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ReaderBottomSheet(
+        show = true,
+        sheetMaxWidth = if (useReaderWideLayout()) 760.dp else BottomSheetDefaults.maxWidth,
+        title = title,
+        onDismissRequest = onDismiss,
+        insideMargin = DpSize(0.dp, 8.dp),
+        defaultWindowInsetsPadding = false,
+        content = content,
+    )
 }
 
 @Composable

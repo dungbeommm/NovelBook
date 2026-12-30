@@ -102,6 +102,7 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.novel.book.app.presentation.components.readerCardMaterial
+import com.novel.book.app.presentation.DockOrderSettings
 import com.novel.book.app.presentation.components.WallpaperCard as Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -366,6 +367,15 @@ internal fun SettingsAppearancePage(
                                         summary = "Mini Player, trình phát và tiến độ trên bìa",
                                         onClick = onOpenLayout,
                                     )
+                                }
+                            }
+                        }
+
+                        item("appearance_navigation_order") {
+                            Column {
+                                SettingsSubHeader("Thứ tự thanh điều hướng")
+                                Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                                    DockOrderSettings(vm.dockLayout, ui.videoUnlocked)
                                 }
                             }
                         }

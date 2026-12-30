@@ -1,6 +1,12 @@
 package com.novel.book.app.presentation.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathNode
+import androidx.compose.ui.graphics.vector.VectorPath
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.DrawerListHandle
 import top.yukonga.miuix.kmp.icon.symbol.Activity
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.AddBookmark
@@ -107,7 +113,18 @@ internal object ReaderIcons {
     val Back by lazy { MiuixIcons.Symbol.Back.toImageVector() }
     val Backup by lazy { MiuixIcons.Symbol.Backup.toImageVector() }
     val Audio by lazy { MiuixIcons.Symbol.Audio.toImageVector() }
-    val Music1 by lazy { MiuixIcons.Symbol.Music1.toImageVector() }
+    val DrawerListHandle by lazy { MiuixIcons.Symbol.DrawerListHandle.toImageVector() }
+    val Music1 by lazy {
+        val note = MiuixIcons.Symbol.Music1.toImageVector()
+        // Keep the outer silhouette of the Miuix note for the filled navigation glyph.
+        val path = (note.root[0] as? VectorPath)?.pathData ?: return@lazy note
+        val end = path.indexOf(PathNode.Close)
+        if (end < 1) return@lazy note
+        ImageVector.Builder("FilledMusic", note.defaultWidth, note.defaultHeight,
+            note.viewportWidth, note.viewportHeight).apply {
+            addPath(path.subList(0, end + 1), fill = SolidColor(Color.Black))
+        }.build()
+    }
     val MusicNext by lazy { MiuixIcons.Symbol.NextFill.toImageVector() }
     val MusicPrevious by lazy { MiuixIcons.Symbol.PreviousFill.toImageVector() }
     val MusicPause by lazy { MiuixIcons.Symbol.PauseFill.toImageVector() }

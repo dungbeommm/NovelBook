@@ -187,6 +187,7 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0"
     implementation "org.jsoup:jsoup:1.23.1"
     implementation "io.github.dokar3:quickjs-kt:1.1.4"
+    implementation "sh.calvin.reorderable:reorderable:3.1.0"
     implementation "io.github.kyant0:taglib:1.0.6"
     implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1"
     def media3Version = "1.8.0"

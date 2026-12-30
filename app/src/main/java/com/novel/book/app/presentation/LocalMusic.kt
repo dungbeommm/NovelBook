@@ -16,6 +16,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.media3.common.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
@@ -64,7 +65,7 @@ class LocalMusicService : MediaSessionService(), Player.Listener {
 
 internal data class Song(val id: String, val title: String, val artist: String, val album: String,
     val folder: String, val artwork: String, val duration: Long, val sizeBytes: Long = 0L,
-    val filename: String = title, val bitrate: Int = 0) {
+    val filename: String = title, val bitrate: Int = 0, val added: Long = 0L) {
     fun media() = MediaItem.Builder().setMediaId(id).setUri(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
             .setArtworkUri(Uri.parse(artwork)).build()).build()
@@ -108,7 +109,7 @@ private fun readSongs(context: Context): List<Song> = try {
 private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
     val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val folder = if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
-    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name") +
+    val columns = arrayOf("_id", "title", "artist", "album", "album_id", folder, "duration", "_size", "_display_name", "date_added") +
         (if (withBitrate) arrayOf("bitrate") else emptyArray<String>())
     return buildList {
         context.contentResolver.query(uri, columns, "is_music != 0 AND duration > 0", null, "title COLLATE NOCASE")?.use { c ->
@@ -119,7 +120,7 @@ private fun querySongs(context: Context, withBitrate: Boolean): List<Song> {
                     c.getString(3) ?: "Không rõ album",
                     (if (Build.VERSION.SDK_INT >= 29) path else path.substringBeforeLast('/')).ifEmpty { "Bộ nhớ" },
                     "content://media/external/audio/albumart/" + c.getLong(4), c.getLong(6), c.getLong(7).coerceAtLeast(0L),
-                    c.getString(8).orEmpty(), if (c.columnCount > 9) c.getInt(9) else 0))
+                    c.getString(8).orEmpty(), if (c.columnCount > 10) c.getInt(10) else 0, c.getLong(9)))
             }
         }
     }
@@ -201,8 +202,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
     var songs by mutableStateOf(emptyList<Song>())
     private var byId = emptyMap<String,Song>()
     var recent by mutableStateOf(emptyList<Song>())
-    var favorites by mutableStateOf(ids("favorites").toSet())
-    var playlist by mutableStateOf(ids("playlist"))
     var queue by mutableStateOf(emptyList<Song>())
     var current by mutableStateOf<Song?>(null)
         private set
@@ -213,9 +212,15 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
         current = song
     }
     val reveal = PlayerRevealState()
-    var libraryMenu by mutableStateOf(false)
+    var category by mutableIntStateOf(0)
+    var group by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+    val browsingGroups get() = category != 0 && group == null
+    var songSort by mutableStateOf(MusicSort.TITLE)
+    var groupSort by mutableStateOf(MusicSort.TITLE)
+    var descending by mutableStateOf(false)
+    var queueVisible by mutableStateOf(false)
     var shuffleRequest by mutableIntStateOf(0)
-    var searching by mutableStateOf(false)
     var pane by mutableStateOf("")
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     var shuffle by mutableStateOf(false)
@@ -241,7 +246,13 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
             try {
                 val (rows, index) = withContext(Dispatchers.IO) {
                     val indexed = if (canScan) readSongs(app) else emptyList()
-                    val documents = imported.mapNotNull { runCatching { readImportedSong(app, Uri.parse(it)) }.getOrNull() }
+                    // MediaStore uses seconds. For SAF documents the persisted grant records the import time.
+                    val addedAt = if (imported.isEmpty()) emptyMap() else
+                        app.contentResolver.persistedUriPermissions.associate { it.uri to it.persistedTime.coerceAtLeast(0L) / 1000 }
+                    val documents = imported.mapNotNull { id ->
+                        val uri = id.toUri()
+                        runCatching { readImportedSong(app, uri) }.getOrNull()?.copy(added = addedAt[uri] ?: 0L)
+                    }
                     val result = (indexed + documents).distinctBy(Song::id)
                     result to result.associateBy { it.id }
                 }
@@ -259,16 +270,6 @@ internal class LocalMusic(private val app: Application, private val scope: Corou
                 if (e is CancellationException) throw e
                 error = "Không đọc được thư viện nhạc"
             } finally { loading = false }
-        }
-    }
-
-    fun toggleSaved(song: Song, favorite: Boolean) {
-        if (favorite) {
-            favorites = if (song.id in favorites) favorites - song.id else favorites + song.id
-            save("favorites", favorites.toList())
-        } else {
-            playlist = if (song.id in playlist) playlist - song.id else playlist + song.id
-            save("playlist", playlist)
         }
     }
 

@@ -1,10 +1,34 @@
 package com.novel.book.app.presentation
 
 import androidx.media3.common.Player
+import com.novel.book.app.model.Tab
 import org.junit.Assert.*
 import org.junit.Test
 
 class MusicTest {
+    @Test fun movingDockItemsInsertsAtDropPositionAndKeepsLockedVideo() {
+        val order = listOf(Tab.HOME, Tab.LIBRARY, Tab.MUSIC, Tab.VIDEO, Tab.SETTINGS)
+        val moved = reorderDock(order, Tab.SETTINGS, Tab.LIBRARY)
+        assertEquals(listOf(Tab.HOME, Tab.SETTINGS, Tab.LIBRARY, Tab.MUSIC, Tab.VIDEO), moved)
+        assertEquals(order, reorderDock(moved, Tab.SETTINGS, Tab.VIDEO))
+        assertEquals(listOf(Tab.HOME, Tab.SETTINGS, Tab.MUSIC),
+            orderedRoots(moved, setOf(Tab.LIBRARY), false, Tab.SETTINGS))
+        assertEquals(moved, reorderDock(moved, Tab.SEARCH, Tab.HOME))
+    }
+
+    @Test fun sortingUsesTrackMetadataAndKeepsOriginalQueue() {
+        val a = Song("a", "Ánh", "Minh", "B", "", "", 900, 100, "02.flac", added = 2)
+        val b = Song("b", "Đêm", "An", "A", "", "", 800, 200, "01.mp3", added = 1)
+        val songs = listOf(a, b)
+        assertEquals(songs, sortMusic(songs, MusicSort.TITLE, false))
+        for (field in listOf(MusicSort.ARTIST, MusicSort.ALBUM, MusicSort.FILE, MusicSort.DURATION, MusicSort.ADDED)) {
+            assertEquals(listOf(b, a), sortMusic(songs, field, false))
+            assertEquals(songs, sortMusic(songs, field, true))
+        }
+        assertEquals(listOf(b, a), sortMusic(songs, MusicSort.SIZE, true))
+        assertEquals(listOf(a, b), songs)
+    }
+
     @Test fun modesCycleWithoutCombiningShuffleAndRepeat() {
         var mode = false to Player.REPEAT_MODE_OFF
         val expected = listOf(true to Player.REPEAT_MODE_OFF, false to Player.REPEAT_MODE_ONE,

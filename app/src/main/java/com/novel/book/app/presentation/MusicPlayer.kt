@@ -152,7 +152,7 @@ private fun MusicContent(song: Song, music: LocalMusic, ui: UiState, panel: Play
     fun page(index: Int) {
         scope.launch { if (ui.smoothAnimations) pager.animateScrollToPage(index) else pager.scrollToPage(index) }
     }
-    BackHandler(music.expanded && music.pane.isEmpty()) {
+    BackHandler(music.expanded && music.pane.isEmpty() && !music.queueVisible) {
         if (pager.currentPage == 1) page(0) else music.expanded = false
     }
     Column(Modifier.fillMaxSize().graphicsLayer {
@@ -269,7 +269,9 @@ private fun MusicControls(music: LocalMusic, ui: UiState, compact: Boolean) {
         }
         listOf("Hẹn giờ" to ReaderIcons.Timer, "Equalizer" to ReaderIcons.SoundWave,
             "Hàng đợi" to ReaderIcons.Playlist, "Tùy chọn" to ReaderIcons.More).forEach { (name, icon) ->
-            ReaderIconButton(onClick = { music.pane = name }) {
+            ReaderIconButton(onClick = {
+                if (name == "Hàng đợi") music.queueVisible = true else music.pane = name
+            }) {
                 Icon(icon, name, tint = if (name == "Hẹn giờ" && music.timerMinutes > 0)
                     MiuixTheme.colorScheme.primary else tint.copy(alpha = .8f))
             }
